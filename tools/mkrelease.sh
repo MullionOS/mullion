@@ -24,7 +24,9 @@ VERSION=$2 EXPIRES=$3 SIGNKEY=$4 BASE=$5 KERNEL=$6
 shift 6
 TOOLS=$(cd "$(dirname "$0")" && pwd)
 
-echo "$VERSION" | grep -Eq '^20[0-9][0-9]\.[0-9]{1,2}\.[0-9]{1,3}$' \
+# YYYY.M.N for a release; a test build adds a fourth part, the commits
+# since the release it follows (mktestbuild.sh).
+echo "$VERSION" | grep -Eq '^20[0-9][0-9]\.[0-9]{1,2}\.[0-9]{1,3}(\.[0-9]{1,5})?$' \
     || { echo "mkrelease: RELEASE=YYYY.M.N, e.g. 2026.12.2" >&2; exit 1; }
 # SIGNKEY=later builds every file and signs nothing, and prints the one
 # command that signs them: for a key that is mounted on another system's

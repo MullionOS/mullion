@@ -34,9 +34,25 @@
  * (update_tick), which is where the boot log is written too, so that no
  * second thread ever touches the file system.
  *
+ * TWO CHANNELS, 24.6. "Release", the default, asks UPDATE_SOURCE and
+ * believes the release key alone. "Test builds" asks that AND the test
+ * channel's manifest, UPDATE_TEST_SOURCE - a pre-release whose files each
+ * test build replaces - and believes the second only with the TEST key
+ * (keys/test.pub), whose secret half stays on the builder's machine.
+ * Whichever believed manifest is newer is installed. A test build is
+ * numbered after the release it follows - 2026.12.1.7 is the seventh
+ * commit after 2026.12.1 - so it sorts after that release and before the
+ * next, and a machine on Test builds takes the next release when it
+ * comes. On Release, nothing signed with the test key is ever fetched,
+ * let alone believed: `pick` is that rule, and the self-check holds it.
+ * A machine moved back to Release keeps the test build it has until a
+ * release newer than it arrives.
+ *
  * SETTINGS, in UPDATE.INI in the Windows directory, section [Update]:
  *   Mode=Install | Notify | Off     default Install
+ *   Channel=Release | Test          default Release
  *   Source=URL                      the manifest; default UPDATE_SOURCE
+ *   TestSource=URL                  the test channel's; UPDATE_TEST_SOURCE
  *   Delay=seconds                   after the network is up; default 300
  *   Interval=hours                  between checks; default 24
  *
@@ -46,6 +62,8 @@
 
 #define UPDATE_SOURCE \
     "https://github.com/MullionOS/mullion/releases/latest/download/MANIFEST.TXT"
+#define UPDATE_TEST_SOURCE \
+    "https://github.com/MullionOS/mullion/releases/download/test/MANIFEST.TXT"
 
 void        update_boot(void);      /* the desktop is up: read the settings,
                                        start the thread */

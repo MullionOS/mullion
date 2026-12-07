@@ -16,6 +16,15 @@
 #   4  the boot after it                   tried and confirmed, B holds
 #                                          2026.12.2, and that is the latest
 #
+# And the channels, 24.6, with a second throwaway key as the test key and
+# test build 2026.12.2.3 served beside the release at /test/:
+#
+#   5  Releases only                       the test build not even asked for
+#   6  Test builds, the test build signed  REFUSED: the test channel believes
+#      with the RELEASE key                the test key alone
+#   7  Test builds                         2026.12.2.3 into slot A, next=A
+#   8  the boot after it                   tried and confirmed, A holds it
+#
 # Plain HTTP is the test's, so no certificate is needed: the signature is
 # what the updater trusts, and that is what is being tested. It boots a
 # copy and builds the kernel back with the real key file afterwards.
@@ -26,23 +35,33 @@ OUT=build/updtest.txt
 SRV=build/updserve
 SYSOFF=$(((2048 + 2048 + 65536) * 512))
 LOGOFF=$(((2048 + 2048 + 65536 + 393216) * 512))
-KEYS="RELEASE_KEY=build/testkey.pub"
+KEYS="RELEASE_KEY=build/testkey.pub TEST_KEY=build/testkey2.pub"
 
 # the throwaway key's secret half outside the repository, where relsign.py
 # insists any secret key goes
 TESTSEC=/tmp/mullion-test.sec
 [ -s $TESTSEC ] && [ -s build/testkey.pub ] \
     || { rm -f $TESTSEC; python3 -I tools/relsign.py genkey $TESTSEC build/testkey.pub; }
+TESTSEC2=/tmp/mullion-test2.sec
+[ -s $TESTSEC2 ] && [ -s build/testkey2.pub ] \
+    || { rm -f $TESTSEC2; python3 -I tools/relsign.py genkey $TESTSEC2 build/testkey2.pub; }
 : > "$OUT"
 make $KEYS > build/updtest-build.log 2>&1
 make img $KEYS RELEASE=2026.12.1 IMGOUT=$IMG >> build/updtest-build.log 2>&1
 make release $KEYS RELEASE=2026.12.2 SIGNKEY=$TESTSEC >> build/updtest-build.log 2>&1
+make testbuild $KEYS TESTKEY=$TESTSEC2 TESTVERSION=2026.12.2.3 TESTBASE= \
+    >> build/updtest-build.log 2>&1
 
-printf '[Update]\r\nSource=http://10.0.2.2:8000/MANIFEST.TXT\r\nDelay=1\r\n' > /tmp/upd.ini
-mcopy -o -i "$IMG@@$LOGOFF" /tmp/upd.ini ::/MULLION/UPDATE.INI
+ini() {         # CHANNEL
+    printf '[Update]\r\nSource=http://10.0.2.2:8000/MANIFEST.TXT\r\nTestSource=http://10.0.2.2:8000/test/MANIFEST.TXT\r\nChannel=%s\r\nDelay=1\r\n' \
+        "$1" > /tmp/upd.ini
+    mcopy -o -i "$IMG@@$LOGOFF" /tmp/upd.ini ::/MULLION/UPDATE.INI
+}
+ini Release
 
-serve() {       # DIR: what the "release server" holds from now on
+serve() {       # DIR [TESTDIR]: what the "release server" holds from now on
     rm -rf "$SRV"; cp -r "$1" "$SRV"
+    [ -z "${2:-}" ] || cp -r "$2" "$SRV/test"
 }
 python3 -m http.server 8000 --bind 127.0.0.1 --directory "$SRV" >/dev/null 2>&1 &
 HTTP=$!
@@ -87,12 +106,40 @@ boot "the release" "will be tried at the next start\|FAILED"
 boot "the boot after it" "is the latest release\|REFUSED\|FAILED"
 
 echo "== slot B holds: $(mtype -i "$IMG@@$SYSOFF" ::/slots/B/VERSION)" >> "$OUT"
-make > build/updtest-build.log 2>&1 || true     # the real key file again
+
+# 5: a newer test build on the server, and the machine on Releases only
+serve build/release build/testrel
+boot "Releases only, a test build served" "is the latest release\|REFUSED\|FAILED"
+RELONLY=$(grep -ac "asking http://10.0.2.2:8000/test/" build/updtest.log || true)
+echo "== Releases only asked the test channel $RELONLY times" >> "$OUT"
+
+# 6: the test build signed with the release key, on Test builds
+rm -rf /tmp/upd-imp; cp -r build/testrel /tmp/upd-imp
+python3 -I tools/relsign.py manifest /tmp/upd-imp 2026.12.2.3 \
+    "$(date -u -d '+30 days' +%Y-%m-%d)" $TESTSEC >> build/updtest-build.log
+serve build/release /tmp/upd-imp
+ini Test
+boot "Test builds, signed with the release key" "test manifest REFUSED\|will be tried"
+
+# 7 and 8: the test build
+serve build/release build/testrel
+boot "Test builds" "will be tried at the next start\|FAILED"
+boot "the boot after the test build" "is the latest release\|REFUSED\|FAILED"
+echo "== slot A holds: $(mtype -i "$IMG@@$SYSOFF" ::/slots/A/VERSION)" >> "$OUT"
+
+make > build/updtest-build.log 2>&1 || true     # the real key files again
 cat "$OUT"
 grep -q "signature does not verify" "$OUT" \
     && grep -q "its SHA-256 is not the manifest's" "$OUT" \
     && grep -q "2026.12.2 is in slot B and will be tried" "$OUT" \
     && grep -q "slot B reached the desktop and is the good slot now" "$OUT" \
     && grep -q "2026.12.2 is the latest release, and this is 2026.12.2" "$OUT" \
-    && [ "$(grep -c 'next=[AB]' "$OUT")" -eq 1 ] \
+    && [ "$RELONLY" -eq 0 ] \
+    && grep -q "test manifest REFUSED - the signature does not verify" "$OUT" \
+    && grep -q "the test build 2026.12.2.3 is the newest" "$OUT" \
+    && grep -q "2026.12.2.3 is in slot A and will be tried" "$OUT" \
+    && grep -q "slot A reached the desktop and is the good slot now" "$OUT" \
+    && grep -q "2026.12.2.3 is the latest release, and this is 2026.12.2.3" "$OUT" \
+    && grep -q "slot A holds: 2026.12.2.3" "$OUT" \
+    && [ "$(grep -c 'next=[AB]' "$OUT")" -eq 2 ] \
     && echo "updtest: OK" || { echo "updtest: FAILED"; exit 1; }

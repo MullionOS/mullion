@@ -346,7 +346,13 @@ FORCE:
 RELEASE_KEY ?= keys/release.pub
 build/relkey_gen.h: FORCE | build
 	@python3 -I tools/relsign.py header $(RELEASE_KEY) $@
-build/update.o: build/relkey_gen.h
+# And the test channel's key, 24.6: what a test build is signed with,
+# believed only by a machine whose Updates are set to Test builds. Its
+# secret half is on the builder's machine, at TESTKEY below.
+TEST_KEY ?= keys/test.pub
+build/testkey_gen.h: FORCE | build
+	@python3 -I tools/relsign.py header $(TEST_KEY) $@ g_test_key
+build/update.o: build/relkey_gen.h build/testkey_gen.h
 
 build/%.o: src/kernel/%.S | build
 	$(CC) $(ASFLAGS) -c $< -o $@
@@ -1122,6 +1128,16 @@ release: kernel.elf $(RELEASE_MODULES)
 	sh tools/mkrelease.sh build/release "$(RELEASE)" "$(RELEASE_EXPIRES)" \
 	    "$(SIGNKEY)" "$(RELEASE_BASE)" kernel.elf $(RELEASE_MODULES)
 
+# A test build, 24.6: the same files into build/testrel, numbered after
+# the last release tag and signed with the TEST key, whose secret half is
+# kept on the builder's machine outside the repository. tools/pubtest.py
+# puts it on the `test` pre-release.
+TESTKEY  ?= $(HOME)/.mullion/test.key
+TESTBASE ?= https://github.com/MullionOS/mullion/releases/download/test/
+testbuild: kernel.elf $(RELEASE_MODULES)
+	sh tools/mktestbuild.sh "$(TESTKEY)" "$(TESTVERSION)" "$(TESTBASE)" \
+	    kernel.elf $(RELEASE_MODULES)
+
 # Both firmwares, a confirmed try and a cut-off one - on a COPY, so that
 # mullion.img stays as it was made. See tools/abtest.sh.
 test-img: img
@@ -1387,4 +1403,4 @@ clean:
 # plainly declares.
 -include $(OBJS:.o=.d)
 
-.PHONY: fmglyph pmglyph helps wav opltab win16names all iso img test-img release test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks icons splash hello watcom clean
+.PHONY: fmglyph pmglyph helps wav opltab win16names all iso img test-img release testbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks icons splash hello watcom clean

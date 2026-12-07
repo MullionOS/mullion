@@ -150,6 +150,8 @@ typedef struct {
 #define ID_U_OFF        804
 #define ID_U_INTERVAL   805
 #define ID_U_NOW        806
+#define ID_U_RELEASE    807
+#define ID_U_TEST       808
 
 /* UPDATE, the kernel's own module for this applet (spec/update.spec). */
 WORD FAR PASCAL UpdateGetInfo(LPSTR buf, WORD which, WORD max);
@@ -869,10 +871,15 @@ static void upd_load(HWND dlg)
     id = (mode[0] == 'o' || mode[0] == 'O') ? ID_U_OFF
        : (mode[0] == 'n' || mode[0] == 'N') ? ID_U_NOTIFY : ID_U_AUTO;
     CheckRadioButton(dlg, ID_U_AUTO, ID_U_OFF, id);
+    GetPrivateProfileString("Update", "Channel", "Release", mode, sizeof mode,
+                            ini);
+    CheckRadioButton(dlg, ID_U_RELEASE, ID_U_TEST,
+                     (mode[0] == 't' || mode[0] == 'T') ? ID_U_TEST
+                                                        : ID_U_RELEASE);
     SetDlgItemInt(dlg, ID_U_INTERVAL,
                   GetPrivateProfileInt("Update", "Interval", 24, ini), FALSE);
-    for (id = ID_U_AUTO; id <= ID_U_INTERVAL; id++)
-        EnableWindow(GetDlgItem(dlg, id), on);
+    for (id = ID_U_AUTO; id <= ID_U_TEST; id++)
+        if (id != ID_U_NOW) EnableWindow(GetDlgItem(dlg, id), on);
     upd_refresh(dlg);
 }
 
@@ -895,6 +902,9 @@ static BOOL upd_save(HWND dlg)
                               IsDlgButtonChecked(dlg, ID_U_OFF) ? "Off"
                               : IsDlgButtonChecked(dlg, ID_U_NOTIFY) ? "Notify"
                               : "Install", ini);
+    WritePrivateProfileString("Update", "Channel",
+                              IsDlgButtonChecked(dlg, ID_U_TEST) ? "Test"
+                              : "Release", ini);
     wsprintf(n, "%u", h);
     WritePrivateProfileString("Update", "Interval", n, ini);
     UpdateReload();

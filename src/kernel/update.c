@@ -19,6 +19,7 @@
 #include "ldt.h"
 
 #include "../../build/relkey_gen.h"
+#include "../../build/testkey_gen.h"
 
 #define MAN_MAX     65536           /* a manifest is a page of text */
 #define FILES_MAX   128
@@ -29,6 +30,7 @@
 #define HOPS_MAX    6
 
 enum { MODE_INSTALL, MODE_NOTIFY, MODE_OFF };
+enum { CH_RELEASE, CH_TEST };
 
 enum {
     S_IDLE,         /* nothing under way */
@@ -53,8 +55,9 @@ struct manifest {
     struct mfile f[FILES_MAX];
 };
 
-static int   g_mode;
+static int   g_mode, g_channel;
 static char  g_source[URL_MAX];
+static char  g_test_source[URL_MAX];
 static int   g_delay_s, g_interval_h;
 static char  g_installed[24];       /* the running slot's VERSION */
 static char  g_spare;               /* the slot an update goes into */
@@ -63,6 +66,9 @@ static char  g_status[96] = "The updater has not run.";
 
 static struct manifest g_man;       /* the thread's; the message loop's
                                        once g_state is S_READY */
+static struct manifest g_tman;      /* the test channel's, 24.6 */
+static struct manifest *g_pick = &g_man;    /* the one being installed */
+static const char *g_pick_src = g_source;   /* and where it came from */
 static volatile int g_state;
 
 /*
@@ -269,7 +275,7 @@ static const char *man_parse_key(const uint8_t key[32], const char *t,
     int k, have_ver = 0, have_exp = 0, kern = 0, cfg = 0;
 
     for (k = 0; k < 32 && key[k] == none[k]; k++) { }
-    if (k == 32) return "no release key was built into this kernel";
+    if (k == 32) return "no key to check it with was built into this kernel";
 
     /* the signature line: the last line, and the only one of its kind */
     if (len < 12 || t[len - 1] != '\n') return "the manifest is cut short";
@@ -588,11 +594,13 @@ static void free_files(struct manifest *m)
         if (m->f[i].data) { kfree(m->f[i].data); m->f[i].data = 0; }
 }
 
-/* The file's URL: the manifest's base, else the manifest's own directory. */
-static void file_url(const struct manifest *m, const char *name, char *out)
+/* The file's URL: the manifest's base, else the directory of SRC, the
+   manifest's own address. */
+static void file_url(const struct manifest *m, const char *src,
+                     const char *name, char *out)
 {
     int n = 0, cut = 0, i;
-    const char *b = m->base[0] ? m->base : g_source;
+    const char *b = m->base[0] ? m->base : src;
 
     for (i = 0; b[i] && n < URL_MAX - 1; i++) {
         if (!m->base[0] && b[i] == '?') break;
@@ -607,61 +615,95 @@ static void file_url(const struct manifest *m, const char *name, char *out)
 
 enum { C_NOTHING, C_RETRY, C_INSTALLED };
 
+/*
+ * Which manifest a check installs from, 24.6: 0 neither, 1 the release,
+ * 2 the test build. REL_OK and TEST_OK say whether each was believed -
+ * the release with the release key, the test build with the test key.
+ * **ON THE RELEASE CHANNEL THE ANSWER IS NEVER 2**, whatever is handed in:
+ * that is the whole of what keeps a test build off a machine that did not
+ * ask for one, so it is one function the self-check can hold to it.
+ */
+static int pick(int channel, int rel_ok, const char *rel_ver,
+                int test_ok, const char *test_ver)
+{
+    if (channel != CH_TEST || !test_ok) return rel_ok ? 1 : 0;
+    if (!rel_ok) return 2;
+    return vcompare(test_ver, rel_ver) == 1 ? 2 : 1;
+}
+
 static int check(void)
 {
     static uint8_t text[MAN_MAX];
     static char url[URL_MAX];
     uint32_t len = 0;
-    const char *why;
-    int i, r, cmp;
+    const char *why, *twhy = "not asked";
+    int i, r, rt = 0, cmp, which;
+    struct manifest *M;
 
     kprintf("update: asking %s\n", g_source);
     r = http_get(g_source, text, MAN_MAX, &len);
-    if (r != 0) {
-        set_status("The last check could not reach the release server.", 0);
-        return C_RETRY;
-    }
-    why = man_parse((const char *)text, len, rtc_unix_time(), &g_man);
-    if (why) {
-        kprintf("update: manifest REFUSED - %s\n", why);
-        set_status("The last check found a release that could not be trusted.", 0);
-        return C_RETRY;
+    why = r ? "unreachable"
+        : man_parse((const char *)text, len, rtc_unix_time(), &g_man);
+    if (why && !r) kprintf("update: manifest REFUSED - %s\n", why);
+
+    /* the test channel asks a second manifest, believed with the test key
+       alone - and the release channel never asks it at all */
+    if (g_channel == CH_TEST) {
+        kprintf("update: asking %s\n", g_test_source);
+        rt = http_get(g_test_source, text, MAN_MAX, &len);
+        twhy = rt ? "unreachable"
+             : man_parse_key(g_test_key, (const char *)text, len,
+                             rtc_unix_time(), &g_tman);
+        if (twhy && !rt) kprintf("update: test manifest REFUSED - %s\n", twhy);
     }
 
-    cmp = vcompare(g_man.version, g_installed);
+    which = pick(g_channel, !why, g_man.version, !twhy, g_tman.version);
+    if (!which) {
+        set_status(r && (g_channel != CH_TEST || rt)
+                   ? "The last check could not reach the release server."
+                   : "The last check found a release that could not be trusted.",
+                   0);
+        return C_RETRY;
+    }
+    M = g_pick = which == 2 ? &g_tman : &g_man;
+    g_pick_src = which == 2 ? g_test_source : g_source;
+    if (which == 2) kprintf("update: the test build %s is the newest\n",
+                            M->version);
+
+    cmp = vcompare(M->version, g_installed);
     if (cmp != -2 && cmp <= 0) {
         kprintf("update: %s is the latest release, and this is %s\n",
-                g_man.version, g_installed);
+                M->version, g_installed);
         set_status("Mullion is up to date: ", g_installed);
         return C_NOTHING;
     }
     if (cmp == -2) {
         kprintf("update: %s is available; this is a developer system (%s), "
-                "so it is not installed\n", g_man.version, g_installed);
-        set_status("A developer system; the latest release is ", g_man.version);
+                "so it is not installed\n", M->version, g_installed);
+        set_status("A developer system; the latest release is ", M->version);
         return C_NOTHING;
     }
     if (g_mode == MODE_NOTIFY && !g_force) {
         int k;
 
         kprintf("update: %s is available, and the settings say to ask\n",
-                g_man.version);
-        set_status("An update is available: ", g_man.version);
+                M->version);
+        set_status("An update is available: ", M->version);
         /* said once a version, not once a check */
-        for (k = 0; g_alerted[k] && g_alerted[k] == g_man.version[k]; k++) { }
-        if (g_alerted[k] || g_man.version[k]) {
-            scopy(g_alerted, g_man.version, sizeof g_alerted);
-            alert("Mullion ", g_man.version, " is available. To install it, "
+        for (k = 0; g_alerted[k] && g_alerted[k] == M->version[k]; k++) { }
+        if (g_alerted[k] || M->version[k]) {
+            scopy(g_alerted, M->version, sizeof g_alerted);
+            alert("Mullion ", M->version, " is available. To install it, "
                   "open Control Panel, choose Updates and then Update Now.");
         }
         return C_NOTHING;
     }
 
     kprintf("update: %s is newer than %s - %d files into slot %c\n",
-            g_man.version, g_installed, g_man.n, g_spare);
-    set_status("Downloading ", g_man.version);
-    for (i = 0; i < g_man.n; i++) {
-        struct mfile *f = &g_man.f[i];
+            M->version, g_installed, M->n, g_spare);
+    set_status("Downloading ", M->version);
+    for (i = 0; i < M->n; i++) {
+        struct mfile *f = &M->f[i];
         uint8_t h[SHA256_LEN];
         uint32_t got = 0;
         int k;
@@ -669,15 +711,15 @@ static int check(void)
         f->data = kalloc(f->size ? f->size : 1);
         if (!f->data) {
             kprintf("update: no memory for %s (%u bytes)\n", f->name, f->size);
-            free_files(&g_man);
+            free_files(M);
             return C_RETRY;
         }
-        file_url(&g_man, f->name, url);
+        file_url(M, g_pick_src, f->name, url);
         r = http_get(url, f->data, f->size, &got);
         if (r != 0 || got != f->size) {
             kprintf("update: %s did not download (%u of %u bytes)\n",
                     f->name, got, f->size);
-            free_files(&g_man);
+            free_files(M);
             set_status("The last download did not finish.", 0);
             return C_RETRY;
         }
@@ -686,16 +728,16 @@ static int check(void)
         if (k < SHA256_LEN) {
             kprintf("update: %s REFUSED - its SHA-256 is not the manifest's\n",
                     f->name);
-            free_files(&g_man);
+            free_files(M);
             set_status("The last download did not match its release.", 0);
             return C_RETRY;
         }
     }
-    kprintf("update: all %d files downloaded and verified\n", g_man.n);
+    kprintf("update: all %d files downloaded and verified\n", M->n);
 
     g_state = S_READY;
     while (g_state == S_READY || g_state == S_WRITING) thread_sleep(500);
-    free_files(&g_man);
+    free_files(M);
     if (g_state == S_DONE) return C_INSTALLED;
     g_state = S_IDLE;
     return C_RETRY;
@@ -816,8 +858,8 @@ void update_tick(void)
         return;
     }
 
-    while (budget && file < g_man.n) {
-        struct mfile *m = &g_man.f[file];
+    while (budget && file < g_pick->n) {
+        struct mfile *m = &g_pick->f[file];
         uint32_t chunk;
 
         if (!f && vfs_create(slot_path(path, m->name), &f) != 0) {
@@ -843,13 +885,13 @@ void update_tick(void)
         }
         if (!chunk) budget = budget > 4096 ? budget - 4096 : 0;
     }
-    if (file < g_man.n) return;
+    if (file < g_pick->n) return;
 
     {
         char v[32];
-        int n = slen(g_man.version);
+        int n = slen(g_pick->version);
 
-        scopy(v, g_man.version, sizeof v - 1);
+        scopy(v, g_pick->version, sizeof v - 1);
         v[n++] = '\n';
         if (vfs_create(slot_path(path, "VERSION"), &f) != 0
             || vfs_write(f, v, (uint32_t)n) != n) {
@@ -864,9 +906,9 @@ void update_tick(void)
     if (ab_set_next(g_spare) != 0) { fail_write("GRUB's block"); return; }
 
     kprintf("update: %s is in slot %c and will be tried at the next start\n",
-            g_man.version, g_spare);
-    set_status("Restart to finish installing ", g_man.version);
-    alert("Mullion ", g_man.version, " has been installed. It will be used "
+            g_pick->version, g_spare);
+    set_status("Restart to finish installing ", g_pick->version);
+    alert("Mullion ", g_pick->version, " has been installed. It will be used "
           "the next time you start Mullion.");
     g_state = S_DONE;
 }
@@ -899,7 +941,7 @@ static void read_version(void)
    whenever the settings applet says it changed them. */
 static void read_settings(void)
 {
-    char ini[VFS_MAX_PATH], mode[16];
+    char ini[VFS_MAX_PATH], mode[16], channel[16];
     const char *d = vfs_system_dir();
     int n;
 
@@ -908,12 +950,16 @@ static void read_settings(void)
     scopy(ini + n, "\\UPDATE.INI", 16);
     profile_get(ini, "Update", "Mode", "Install", mode, sizeof mode);
     profile_get(ini, "Update", "Source", UPDATE_SOURCE, g_source, sizeof g_source);
+    profile_get(ini, "Update", "Channel", "Release", channel, sizeof channel);
+    profile_get(ini, "Update", "TestSource", UPDATE_TEST_SOURCE, g_test_source,
+                sizeof g_test_source);
     g_delay_s = profile_get_int(ini, "Update", "Delay", 300);
     g_interval_h = profile_get_int(ini, "Update", "Interval", 24);
     if (g_delay_s < 0) g_delay_s = 0;
     if (g_interval_h < 1) g_interval_h = 1;
     g_mode = lower(mode[0]) == 'o' ? MODE_OFF
            : lower(mode[0]) == 'n' ? MODE_NOTIFY : MODE_INSTALL;
+    g_channel = lower(channel[0]) == 't' ? CH_TEST : CH_RELEASE;
 }
 
 static void start_thread(void)
@@ -946,9 +992,10 @@ void update_boot(void)
         set_status("Checking for updates is off.", 0);
         return;
     }
-    kprintf("update: slot %c holds %s; checking every %d h, %s\n",
+    kprintf("update: slot %c holds %s; checking every %d h, %s, %s\n",
             ab_booted(), g_installed, g_interval_h,
-            g_mode == MODE_NOTIFY ? "reporting only" : "installing");
+            g_mode == MODE_NOTIFY ? "reporting only" : "installing",
+            g_channel == CH_TEST ? "release and test builds" : "releases");
     set_status("Not checked yet since Mullion started.", 0);
     start_thread();
 }
@@ -988,7 +1035,7 @@ WORD W16UpdateGetInfo(DWORD buf, WORD which, WORD max)
     case 0: s = g_status; break;
     case 1: s = ab_booted() ? g_installed : ""; break;
     case 2: s = slot; break;
-    case 3: s = g_man.version; break;
+    case 3: s = g_pick->version; break;
     }
     if (d && max) {
         if (lim < max) max = (WORD)lim;
@@ -1004,9 +1051,10 @@ void W16UpdateReload(void)
 {
     if (!ab_booted() || !g_sys) return;
     read_settings();
-    kprintf("update: settings read again - %s, every %d h\n",
+    kprintf("update: settings read again - %s, every %d h, %s\n",
             g_mode == MODE_OFF ? "off" : g_mode == MODE_NOTIFY
-            ? "reporting only" : "installing", g_interval_h);
+            ? "reporting only" : "installing", g_interval_h,
+            g_channel == CH_TEST ? "release and test builds" : "releases");
     if (g_mode == MODE_OFF) set_status("Checking for updates is off.", 0);
     else start_thread();
 }
@@ -1111,9 +1159,8 @@ void update_selftest(void)
         static char out[URL_MAX];
         uint32_t ip = 0;
 
-        scopy(g_source, u1, URL_MAX);
         m.base[0] = 0;
-        file_url(&m, "kernel.elf", out);
+        file_url(&m, u1, "kernel.elf", out);
         if (starts(out, "https://github.com/a/b/releases/latest/download/kernel.elf")
             && slen(out) == 58
             && url_parse("http://10.0.2.2:8000/r/M.TXT", &u) == 0 && !u.tls
@@ -1121,11 +1168,36 @@ void update_selftest(void)
             && ip_literal(u.host, &ip) == 0 && ip == IPV4(10, 0, 2, 2)
             && url_parse("ftp://x/y", &u) != 0)
             score |= 256;
-        g_source[0] = 0;
     }
+    /* the channels, 24.6: Release never takes a test build however new,
+       Test takes whichever believed manifest is newer, and either falls
+       back to the other when one was not believed */
+    if (pick(CH_RELEASE, 1, "2026.12.1", 1, "2026.12.1.7") == 1
+        && pick(CH_RELEASE, 0, "", 1, "2026.12.1.7") == 0
+        && pick(CH_TEST, 1, "2026.12.1", 1, "2026.12.1.7") == 2
+        && pick(CH_TEST, 1, "2026.12.2", 1, "2026.12.1.7") == 1
+        && pick(CH_TEST, 0, "", 1, "2026.12.1.7") == 2
+        && pick(CH_TEST, 1, "2026.12.1", 0, "") == 1
+        && pick(CH_TEST, 0, "", 0, "") == 0)
+        score |= 512;
+    /* a test key is built in, and it is not the release key */
+    {
+        int z = 1, same = 1;
 
-    if (score == 511)
-        kprintf("update: selftest OK, %d of 511\n", score);
+        for (i = 0; i < 32; i++) {
+            if (g_test_key[i]) z = 0;
+            if (g_test_key[i] != g_release_key[i]) same = 0;
+        }
+        if (!z && !same) score |= 1024;
+    }
+    /* a test build sorts after the release it follows, before the next */
+    if (vcompare("2026.12.1.7", "2026.12.1") == 1
+        && vcompare("2026.12.1.7", "2026.12.2") == -1
+        && vcompare("2026.12.1.10", "2026.12.1.9") == 1)
+        score |= 2048;
+
+    if (score == 4095)
+        kprintf("update: selftest OK, %d of 4095\n", score);
     else
-        kprintf("update: selftest WRONG, %d of 511\n", score);
+        kprintf("update: selftest WRONG, %d of 4095\n", score);
 }

@@ -20401,3 +20401,54 @@ Two checks read the first letter of an error text - MCI's for
 MCIERR_FILE_NOT_FOUND and waveOut's for WAVERR_UNPREPARED, both "T" -
 and both new sentences begin with one. A self-test boot afterwards: 57
 checks OK, APITEST at full score, wave 32767 and MCI 8191.
+
+## 24.6: the update channels, and a key that stays on this PC
+
+December 2026, the day after the first release, and asked for by the
+person whose project this is: a stream of builds between releases for
+the machines being tested on, without mounting the encrypted stick that
+holds the release key for every one of them.
+
+**Two channels, two keys.** Releases only, the default, asks GitHub's
+"latest release" and believes the release key alone - exactly what 24.4
+did. Releases and test builds also asks a fixed pre-release called
+`test`, whose files each test build replaces, and believes that manifest
+only with the TEST key. The test key's secret half lives in WSL's home
+directory on the builder's machine (`~/.mullion/test.key`); its public
+half is `keys/test.pub`, compiled in beside the release key by the same
+`relsign.py header`, which now takes the array's name. A leaked test key
+can reach only machines that chose Test builds.
+
+**A test build is numbered after the release it follows**: 2026.12.1.7
+is the seventh commit after the tag v2026.12.1. vparse already took four
+parts, so a test build sorts after its release and before the next, and
+a machine on Test builds takes the next release when it comes without
+any rule of its own. `make testbuild` works the number out and refuses
+a tree with uncommitted changes, since two builds would otherwise share
+one number, and a commit that is itself a release.
+
+**The rule is one function.** `pick(channel, rel_ok, rel_ver, test_ok,
+test_ver)` returns which manifest to install from, and on Releases only
+it can never return the test build; seven cases of it are a bit of the
+self-check, which is 4095 of 4095 with a check that a test key is built
+in and differs from the release key and one of the four-part ordering.
+check() on Releases only does not fetch the test manifest at all.
+
+**`make test-update` was extended rather than written beside**: a second
+throwaway key as the test key, test build 2026.12.2.3 served at /test/,
+and four boots after the release ones. On Releases only the test channel
+was asked zero times; on Test builds, the test build re-signed with the
+RELEASE key was refused ("test manifest REFUSED - the signature does not
+verify") while the release went on being judged; then the real test
+build went into slot A and was confirmed there, and the boot after it
+found 2026.12.2.3 the newest. A self-test boot: 57 checks, APITEST full.
+
+**Publishing stays the builder's.** `tools/pubtest.py` makes the `test`
+pre-release the first time, refuses to write to it if it is ever not a
+pre-release - GitHub's "latest" must never name it - and uploads every
+file before the manifest, so a machine that reads the new manifest finds
+its files there, and one that read the old a moment earlier refuses a
+mismatch and asks again in an hour. It uses `gh`, installed and signed in
+on the builder's machine this day.
+
+The applet's second group is `docs/screenshots/24-channels.png`.

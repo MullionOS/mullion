@@ -2816,9 +2816,17 @@ tools/relsign.py      the release key (genkey, check) and the manifest it
                       before it signs, and refusing to write a secret
                       into the repository or a synced folder
 tools/mkrelease.sh    `make release`: one slot's files and MANIFEST.TXT,
-                      refusing any of Microsoft's programs by name
+                      refusing any of Microsoft's programs by name;
+                      SIGNKEY=later builds them unsigned for a key that is
+                      mounted elsewhere
+tools/mktestbuild.sh  `make testbuild`, 24.6: a test build numbered after
+                      the last release tag and signed with the test key
+tools/pubtest.py      a test build onto the `test` pre-release through gh,
+                      the manifest last - the builder's action
+keys/test.pub         the test channel's public key; its secret is never
+                      in the tree
 tools/updtest.sh      `make test-update`: the updater end to end against
-                      a release served from the host, with a throwaway key
+                      a release served from the host, with throwaway keys
 spec/update.spec      UPDATE, the kernel's module for Control Panel's
                       Updates applet (24.5): status, reload, Update Now
 src/kernel/fb.c       linear framebuffer primitives
@@ -3902,10 +3910,25 @@ make release RELEASE=2026.12.2 SIGNKEY=/mnt/e/mullion-release.key
                 # build/release: every file to attach to a GitHub
                 # release, MANIFEST.TXT signed with the offline key.
                 # RELEASE_EXPIRES and RELEASE_BASE are optional
+make PUBLIC=1 iso
+make PUBLIC=1 img RELEASE=2026.12.1
+make PUBLIC=1 release RELEASE=2026.12.1 SIGNKEY=later
+                # what a release is built with: no Microsoft programs, and
+                # a C: with nothing of the builder's - no build/wifi.ini.
+                # The owner of the key then signs build/release with
+                # `python tools\relsign.py manifest ...` as printed
+make testbuild
+python tools\pubtest.py
+                # a test build, 24.6: numbered from the last release tag
+                # on a committed tree, signed with ~/.mullion/test.key, and
+                # published to the `test` pre-release - the second step
+                # being the builder's
 make test-update
                 # the updater end to end, tools/updtest.sh: a tampered
                 # manifest and a tampered file refused, a release written
-                # into slot B, tried and confirmed
+                # into slot B, tried and confirmed - and the channels:
+                # Releases only ignoring a test build, Test refusing one
+                # signed with the wrong key and installing the right one
 make img IMGOUT=x.img LOGPART=part.img RELEASE=2026.12.1
                 # a builder's own image: another name, a C: volume made
                 # elsewhere, and the release its slots say they hold
@@ -10067,8 +10090,24 @@ movable entries.
           way it says Print Manager's alerts. The release key is made
           (keys/release.pub; its secret on two VeraCrypt sticks), and the
           source is github.com/MullionOS/mullion. See "24.5: the Updates
-          applet, and a library's stack". Next: the first release, once
-          the repository is public.
+          applet, and a library's stack".
+
+          **AND THE FIRST RELEASE, 2026.12.1, ON 8 DECEMBER 2026**, the
+          repository public from one clean first commit with its history
+          kept privately (branch `history`). Images for it are made with
+          `make PUBLIC=1`; see "Going public: the words, and Terminal's
+          dialogs".
+    24.6  ~~**Update channels.**~~ Done: Releases only, the default, and
+          Releases and test builds, chosen in the Updates applet
+          (`Channel=` in UPDATE.INI). A test build is numbered after the
+          release it follows - 2026.12.1.7 - and signed with a TEST key
+          whose secret stays on the builder's machine (`~/.mullion/
+          test.key` in WSL), believed only on that channel; `pick` in
+          update.c is the rule, and Releases only never even fetches the
+          test manifest. `make testbuild` builds one, `tools/pubtest.py`
+          puts it on the `test` pre-release through `gh`. `make
+          test-update` covers both channels. See "24.6: the update
+          channels, and a key that stays on this PC".
 
 ## Gotchas already paid for
 
@@ -17364,6 +17403,23 @@ observation with a number attached, which is worth more than a theory.
   .COM, .PIF or an MZ with no NE or PE header goes to a DOS box
   (`dosprompt_run`), so File Manager, Program Manager and File - Run all
   get it from one place.
+- **AN IMAGE BUILT ON THE BUILDER'S MACHINE CARRIES THE BUILDER'S
+  FILES**: the stick's C: took build/wifi.ini - a Wi-Fi passphrase - and
+  WINTUTOR.DAT and CALC.HLP whenever they were there, and the ISO took
+  every module ever copied into isodir, which was never emptied, so
+  Microsoft's programs were on ISOs built long after they left MODULES.
+  `make PUBLIC=1` and an isodir made from nothing; and a release's images
+  are listed and byte-searched for the passphrase (counts only) before
+  anything is uploaded.
+- **ASK AS NOBODY**: the repository was believed public and answered 404
+  to an unauthenticated request - and the updater is unauthenticated, so
+  a private repository's release is one no machine can fetch. `curl`
+  with no login, or `gh repo view --json visibility`, says which.
+- **A CHANNEL IS A RULE ABOUT WHICH KEY, SO IT IS ONE FUNCTION.** `pick`
+  never answers "the test build" on Releases only, whatever it is handed,
+  and the self-check holds it there; check() on that channel does not
+  even fetch the test manifest, and `make test-update` counts that it
+  asked zero times.
 
 ## Conventions
 
