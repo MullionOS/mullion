@@ -26,7 +26,12 @@ TOOLS=$(cd "$(dirname "$0")" && pwd)
 
 echo "$VERSION" | grep -Eq '^20[0-9][0-9]\.[0-9]{1,2}\.[0-9]{1,3}$' \
     || { echo "mkrelease: RELEASE=YYYY.M.N, e.g. 2026.12.2" >&2; exit 1; }
-[ -s "$SIGNKEY" ] || { echo "mkrelease: SIGNKEY names no key file" >&2; exit 1; }
+# SIGNKEY=later builds every file and signs nothing, and prints the one
+# command that signs them: for a key that is mounted on another system's
+# drive letter, so that the key is read by the person holding it and by
+# nothing that built the files.
+[ "$SIGNKEY" = later ] || [ -s "$SIGNKEY" ] \
+    || { echo "mkrelease: SIGNKEY names no key file" >&2; exit 1; }
 [ -n "$EXPIRES" ] || EXPIRES=$(date -u -d '+90 days' +%Y-%m-%d)
 
 FOREIGN="calc.exe cardfile.exe charmap.exe clipbrd.exe clock.exe commctrl.dll
@@ -41,6 +46,12 @@ for m in "$@"; do
     done
 done
 
+rm -rf "$OUT"
 sh "$TOOLS/mkslot.sh" "$OUT" "$VERSION" "$KERNEL" "$@"
+if [ "$SIGNKEY" = later ]; then
+    echo "mkrelease: $OUT holds release $VERSION, unsigned. To sign it:"
+    echo "  python3 tools/relsign.py manifest $OUT $VERSION $EXPIRES KEYFILE $BASE"
+    exit 0
+fi
 python3 -I "$TOOLS/relsign.py" manifest "$OUT" "$VERSION" "$EXPIRES" "$SIGNKEY" $BASE
 echo "mkrelease: $OUT holds release $VERSION, $(ls "$OUT" | wc -l) files to attach"

@@ -226,6 +226,23 @@ MODULES += fonts/DejaVuSans.ttf
 # draws with these - see tfont.h.
 MODULES += $(sort $(wildcard fonts/Liberation*.ttf))
 
+# The builder's own copies of Microsoft's programs, picked up above when
+# they are in build/. A release leaves them out (decision 9), and so does
+# any image made with PUBLIC=1 - a release's mullion.iso and mullion.img,
+# whose C: tools/mkdisk.sh then fills with the Windows directory alone:
+# no test fixtures, no build/wifi.ini and its passphrase, none of the
+# builder's own Microsoft files. Here, before any rule names MODULES,
+# because a prerequisite list is expanded when the rule is read.
+FOREIGN_MODULES := calc.exe cardfile.exe charmap.exe clipbrd.exe clock.exe \
+    commctrl.dll control.exe ddeml.dll mplayer.exe nddeapi.dll notepad.exe \
+    packager.exe pbrush.dll pbrush.exe pifedit.exe recorder.dll recorder.exe \
+    regedit.exe sol.exe soundrec.exe sysedit.exe terminal.exe winhelp.exe \
+    winmine.exe wintutor.exe winver.exe write.exe
+ifeq ($(PUBLIC),1)
+MODULES := $(filter-out $(addprefix build/,$(FOREIGN_MODULES)),$(MODULES))
+endif
+export PUBLIC
+
 OBJS := build/boot.o build/main.o build/serial.o build/screenlog.o build/fb.o
 OBJS += build/version.o
 OBJS += build/splash.o build/splash_data.o build/fwcfg.o build/lzexpand.o build/ver.o
@@ -1060,6 +1077,10 @@ build/help/%.hlp: src/help/%.txt tools/mkhlp.py
 helps: $(HELPS)
 
 iso: kernel.elf $(MODULES) $(HELPS)
+	@# From an empty directory, because grub-mkrescue takes all of it: a
+	@# module dropped from MODULES - a PUBLIC=1 build's Microsoft files -
+	@# would otherwise stay on every ISO made after it.
+	@rm -rf isodir
 	@mkdir -p isodir/boot/grub
 	cp kernel.elf isodir/boot/
 	@for m in $(MODULES); do cp $$m isodir/boot/; done
@@ -1094,13 +1115,8 @@ img: kernel.elf $(MODULES) $(HELPS)
 
 # A release, milestone 24.4: one slot's files and MANIFEST.TXT, signed
 # with SIGNKEY, into build/release - see tools/mkrelease.sh. The builder's
-# own copies of Microsoft's programs are left out here and refused again
-# there (decision 9).
-FOREIGN_MODULES := calc.exe cardfile.exe charmap.exe clipbrd.exe clock.exe \
-    commctrl.dll control.exe ddeml.dll mplayer.exe nddeapi.dll notepad.exe \
-    packager.exe pbrush.dll pbrush.exe pifedit.exe recorder.dll recorder.exe \
-    regedit.exe sol.exe soundrec.exe sysedit.exe terminal.exe winhelp.exe \
-    winmine.exe wintutor.exe winver.exe write.exe
+# own copies of Microsoft's programs are left out here, as FOREIGN_MODULES
+# above says, and refused again there (decision 9).
 RELEASE_MODULES = $(filter-out $(addprefix build/,$(FOREIGN_MODULES)),$(MODULES))
 release: kernel.elf $(RELEASE_MODULES)
 	sh tools/mkrelease.sh build/release "$(RELEASE)" "$(RELEASE_EXPIRES)" \

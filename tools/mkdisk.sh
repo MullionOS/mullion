@@ -271,7 +271,22 @@ mkdir -p "$WORK/mullion"
 LDSO=build/musl/out/lib/libc.so
 CHILDPROG=build/childprog.elf
 
+#
+# **PUBLIC=1 IS AN IMAGE FOR SOMEBODY ELSE**: a release's mullion.iso and
+# mullion.img. It carries the Windows directory and nothing of the test
+# rig's or the builder's own - no fixtures, no build/wifi.ini, which holds
+# a builder's Wi-Fi passphrase, and none of the builder's own copies of
+# Microsoft's files (decision 9). Each of those is left out by name below,
+# so a file added to this function is in the public image unless it says
+# otherwise.
+#
 put_files() {
+    img=$1
+    [ "${PUBLIC:-}" = 1 ] || put_fixtures "$img"
+    put_system "$img"
+}
+
+put_fixtures() {
     img=$1
     mmd   -i "$img" ::/SUB
     mcopy -i "$img" "$WORK/HELLO.TXT"          ::/HELLO.TXT
@@ -286,6 +301,35 @@ put_files() {
         mcopy -i "$img" "$WORK/PRIMARY.ISO"    ::/IMAGES/PRIMARY.ISO
     fi
 
+    # A shipped application's own data file, if whoever is building this
+    # has one. Decision 9 keeps Microsoft's assets out of the tree, so
+    # this is the `$(wildcard build/calc.exe)` arrangement one layer
+    # down: present it if it is there, say nothing if it is not.
+    if [ -f build/wintutor.dat ]; then
+        mcopy -i "$img" build/wintutor.dat ::/WINTUTOR.DAT
+    fi
+
+    # And a help file, on the same terms: WINHELP.EXE is given one to
+    # open, and what is in it is whoever is building this's own copy.
+    if [ -f build/calc.hlp ]; then
+        mcopy -i "$img" build/calc.hlp ::/CALC.HLP
+    fi
+
+    if [ -f "$LDSO" ]; then
+        mmd   -i "$img" ::/lib
+        mcopy -i "$img" "$LDSO" ::/lib/ld-musl-x86_64.so.1
+    fi
+
+    # A program to be executed from here rather than loaded at boot,
+    # which is what milestone 12.20 is about.
+    if [ -f "$CHILDPROG" ]; then
+        mmd   -i "$img" ::/bin
+        mcopy -i "$img" "$CHILDPROG" ::/bin/childprog.elf
+    fi
+}
+
+put_system() {
+    img=$1
     mmd   -i "$img" ::/MULLION
     mcopy -i "$img" "$WORK/mullion/WIN.INI"     ::/MULLION/WIN.INI
     mcopy -i "$img" "$WORK/mullion/SYSTEM.INI"  ::/MULLION/SYSTEM.INI
@@ -342,7 +386,7 @@ put_files() {
     # Or a builder's own, from build/wifi.ini when it is there - which is
     # how a test machine keeps its network across rebuilt images. build/
     # is ignored by git, so a passphrase put there never reaches a commit.
-    if [ -f build/wifi.ini ]; then
+    if [ -f build/wifi.ini ] && [ "${PUBLIC:-}" != 1 ]; then
         mcopy -i "$img" build/wifi.ini ::/MULLION/WIFI.INI
         echo "mkdisk: WIFI.INI from build/wifi.ini" >&2
     else
@@ -351,33 +395,6 @@ put_files() {
             "; Left empty, the card only scans and logs what is in range." \
             "[Network]" "SSID=" "Passphrase=" > "$WORK/wifi.ini"
         mcopy -i "$img" "$WORK/wifi.ini" ::/MULLION/WIFI.INI
-    fi
-
-
-    # A shipped application's own data file, if whoever is building this
-    # has one. Decision 9 keeps Microsoft's assets out of the tree, so
-    # this is the `$(wildcard build/calc.exe)` arrangement one layer
-    # down: present it if it is there, say nothing if it is not.
-    if [ -f build/wintutor.dat ]; then
-        mcopy -i "$img" build/wintutor.dat ::/WINTUTOR.DAT
-    fi
-
-    # And a help file, on the same terms: WINHELP.EXE is given one to
-    # open, and what is in it is whoever is building this's own copy.
-    if [ -f build/calc.hlp ]; then
-        mcopy -i "$img" build/calc.hlp ::/CALC.HLP
-    fi
-
-    if [ -f "$LDSO" ]; then
-        mmd   -i "$img" ::/lib
-        mcopy -i "$img" "$LDSO" ::/lib/ld-musl-x86_64.so.1
-    fi
-
-    # A program to be executed from here rather than loaded at boot,
-    # which is what milestone 12.20 is about.
-    if [ -f "$CHILDPROG" ]; then
-        mmd   -i "$img" ::/bin
-        mcopy -i "$img" "$CHILDPROG" ::/bin/childprog.elf
     fi
 }
 
