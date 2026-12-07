@@ -1,0 +1,50 @@
+// winmine.txt - Minesweeper's help, written here.
+// See tools/mkhlp.py for the markup.
+title: Minesweeper Help
+
+= contents | Contents for Minesweeper Help
+Minesweeper hides mines under a field of squares. Uncover every square
+that is not a mine, as quickly as you can.
+
+## How To...
+* [Play the Game](rules)
+* [Mark the Mines](mark)
+* [Choose the Size of the Field](level)
+
+## Commands
+* [Game Menu Commands](gamemenu)
+
+= rules | Playing the Game
+keywords: rules; playing; numbers
+
+Click a square to uncover it. If it is a mine, the game is over. If it
+is not, it shows how many mines are in the eight squares around it,
+and an empty square uncovers its neighbours for you.
+
+The counter at the left shows the mines not yet marked, and the
+counter at the right the seconds since you began. Click the face to
+start again.
+
+= mark | Marking the Mines
+keywords: marking; flags; question marks
+
+Click a square with the right mouse button to mark it as a mine. Click
+it again for a question mark, if Marks (?) is checked on the Game menu,
+and again to clear it.
+
+= level | Choosing the Size of the Field
+keywords: Beginner; Intermediate; Expert; Custom
+
+From the Game menu, choose **Beginner**, **Intermediate** or **Expert**,
+or choose **Custom** to type your own height, width and number of
+mines.
+
+= gamemenu | Game Menu Commands
+**New** starts a new game (F2).
+
+**Beginner**, **Intermediate**, **Expert** and **Custom** choose the
+field.
+
+**Marks (?)** allows question marks.
+
+**Best Times** shows the fastest games at each level.

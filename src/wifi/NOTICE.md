@@ -1,0 +1,45 @@
+# Third-party code in src/wifi
+
+This directory is mostly OpenBSD's Wi-Fi code, taken from the
+`openbsd/src` repository in November 2026. Each file keeps the
+`$OpenBSD$` revision line and the copyright and licence text it was
+published with. Those licences are ISC, BSD-2-Clause and BSD-3-Clause,
+and the MIT-licensed tree around this directory may use them. That is
+the decision recorded on 2026-11-19 in `docs/notes/wifi.md`.
+
+| Here | Upstream | Licence | Changed |
+|---|---|---|---|
+| `net80211/*` except `ieee80211_nocrypto.c` | `sys/net80211` | BSD and ISC, per file | no |
+| `dev/pci/if_iwn*` | `sys/dev/pci` | ISC | no |
+| `dev/pci/if_iwm*` | `sys/dev/pci` | ISC | no |
+| `crypto/*` | `sys/crypto` | BSD, ISC and public domain, per file | no |
+| `kern/subr_tree.c` | `sys/kern` | ISC | no |
+| `compat/sys/queue.h`, `compat/sys/tree.h` | `sys/sys` | BSD and ISC | no |
+| `compat/net/if_media.h`, `compat/net/if_llc.h` | `sys/net` | BSD | an include and forward declarations added at the top |
+
+"No" means byte-identical to the revision named in the file's own
+`$OpenBSD$` line. So any change this project needs in those files is
+made in the compat headers and in the glue, not in the files.
+
+## Written here (MIT, the tree's licence)
+
+- `bsdglue.c`
+- `wifi.c`
+- `iwndiag.c`, which wraps iwn's TX-done pointer from outside rather than
+  editing `if_iwn.c`
+- `iwnhook.h`, forced in front of `if_iwn.c` by the Makefile, which turns
+  its five comparisons with `IEEE80211_CIPHER_CCMP` into a run-time
+  choice between the card's CCMP and net80211's - `if_iwn.c` itself is
+  still byte-identical
+- `iwmhook.h`, forced in front of `if_iwm.c` the same way, which routes
+  iwm's calls to `ieee80211_inputm` through the sniffer's logger in
+  `wifi.c` - `if_iwm.c` itself is still byte-identical
+- `net80211/ieee80211_nocrypto.c`
+- everything else under `compat/`, `sys/refcnt.h` among it
+
+## Firmware
+
+`firmware/intel/` holds the cards' microcode, unmodified, under Intel's
+redistribution licence in `LICENCE.iwlwifi_firmware`. It ships with that
+licence beside it, as the fonts do. The licence forbids reverse
+engineering and modification, and this project does neither.

@@ -1,0 +1,194 @@
+/*
+ * clipbrd.rc - ClipBook Viewer's own resources. Milestone 17.9.
+ *
+ * **EVERYTHING HERE IS THE REAL ONE'S, MEASURED OUT OF CLIPBRD.EXE**:
+ * menu 8 item for item with its ids (`menuscan.py --dump`), the
+ * accelerator table entry for entry, the Paste dialog control for
+ * control (`dlgscan.py --dump`), and the strings at their own ids -
+ * including the MenuHelp table, which is 4096 plus a command's id and
+ * 4352 plus a popup's position, and which is how the status line
+ * describes a menu item.
+ *
+ * The network's two dialogs, Select Computer and Share ClipBook Page,
+ * are not here: Connect, Disconnect, Share and Stop Sharing are greyed,
+ * because WfW's network is a non-goal and the real one reaches every
+ * one of them through ClipSrv over NetDDE.
+ */
+
+#include <windows.h>
+
+CB_ICON    ICON clipbrd.ico
+CB_CLIP    ICON cbclip.ico
+CB_BOOK    ICON cbbook.ico
+CB_TOOL    BITMAP cbtool.bmp
+
+8 MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&Open...",                     27
+        MENUITEM "Save &As...",                  28
+        MENUITEM SEPARATOR
+        MENUITEM "&Share...",                    24
+        MENUITEM "S&top Sharing",                36
+        MENUITEM SEPARATOR
+        MENUITEM "&Connect...",                  30
+        MENUITEM "&Disconnect",                  31
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit",                        21
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Copy\tCtrl+C",                22
+        MENUITEM "&Paste...\tCtrl+V",            35
+        MENUITEM "&Delete\tDel",                 23
+    END
+    POPUP "&View"
+    BEGIN
+        MENUITEM "&Toolbar",                     37
+        MENUITEM "&Status Bar",                  38
+        MENUITEM SEPARATOR
+        MENUITEM "Table of &Contents",           45
+        MENUITEM "Thumb&nails",                  46
+        MENUITEM "&Full Page",                   47
+    END
+    POPUP "&Window"
+    BEGIN
+        MENUITEM "&Cascade\tShift+F5",           40
+        MENUITEM "Tile &Horizontally",           48
+        MENUITEM "&Tile Vertically\tShift+F4",   39
+        MENUITEM "&Arrange &Icons",              41
+        MENUITEM "&Refresh\tF5",                 44
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Contents",                    32
+        MENUITEM "&Search for Help on...",       33
+        MENUITEM "&How to Use Help",             34
+        MENUITEM SEPARATOR
+        MENUITEM "&About ClipBook Viewer...",    20
+    END
+END
+
+/* The real one's table, entry for entry: flags 1 VIRTKEY, 4 SHIFT,
+   8 CONTROL. Ctrl+PgUp and Ctrl+PgDn are 204 and 205, which step the
+   Full Page view from one page to the next. */
+1 ACCELERATORS
+BEGIN
+    VK_F5,      44,  VIRTKEY, NOINVERT
+    VK_F1,      32,  VIRTKEY
+    VK_F5,      40,  VIRTKEY, SHIFT, NOINVERT
+    VK_F4,      39,  VIRTKEY, SHIFT, NOINVERT
+    "^V",       35,  NOINVERT
+    VK_INSERT,  35,  VIRTKEY, SHIFT, NOINVERT
+    "^C",       22,  NOINVERT
+    VK_INSERT,  22,  VIRTKEY, CONTROL, NOINVERT
+    VK_DELETE,  23,  VIRTKEY, NOINVERT
+    VK_RETURN,  47,  VIRTKEY, NOINVERT
+    VK_PRIOR,   204, VIRTKEY, CONTROL, NOINVERT
+    VK_NEXT,    205, VIRTKEY, CONTROL, NOINVERT
+END
+
+/* The Paste dialog, which names a new page. Share Item Now is greyed
+   by the program: sharing is the network's. */
+300 DIALOG 9, 21, 234, 66
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Paste"
+FONT 8, "Helv"
+BEGIN
+    LTEXT           "&Page Name",      302, 10, 8, 39, 8
+    EDITTEXT                           301, 57, 7, 118, 12, ES_AUTOHSCROLL
+    CONTROL         "&Share Item Now", 304, "Button",
+                    BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP, 58, 31, 64, 10
+    DEFPUSHBUTTON   "OK",              IDOK, 181, 7, 40, 14
+    PUSHBUTTON      "Cancel",          IDCANCEL, 181, 25, 40, 14
+    PUSHBUTTON      "&Help",           303, 181, 43, 40, 14
+END
+
+STRINGTABLE
+BEGIN
+    1    "&Text"
+    2    "&Bitmap"
+    3    "&Picture"
+    4    "&Sylk"
+    5    "&DIF"
+    6    "T&IFF"
+    7    "&OEM Text"
+    8    "&DIB Bitmap"
+    9    "Pal&ette"
+    10   "Pe&n Data"
+    11   "&RIFF"
+    12   "&Wave Audio"
+    21   "MS Sans Serif"
+    22   "ClipBook Viewer"
+    26   "Something went wrong, and ClipBook Viewer could not finish."
+    27   "Local ClipBook"
+    28   "Clipboard"
+    29   "ClipBook Viewer cannot reach that information just now."
+    30   "Reading the Clipboard file."
+    31   "Shows the contents as %s."
+    32   "Brings the %s window to the front."
+    34   "&Default Format"
+    35   "Getting the Clipboard ready to show."
+    36   "A page already has that name. Choose another."
+    38   "That computer could not be reached."
+    39   "Connecting"
+    40   "ClipBook on %s"
+    41   "1 Page"
+    42   "%d Pages"
+    43   "Page %d of %d"
+    44   "Delete"
+    45   "Delete '%s'?"
+    46   "Clipboard Files(*.CLP)"
+    47   "Paste"
+    48   "Share"
+    49   "A page name cannot hold an equal sign (=) or a comma (,). Choose another."
+    50   "A password cannot hold a comma (,). Choose another."
+    51   "Sharing the page failed."
+    52   "The ClipBook has no room for another page. Delete a page first."
+    53   "The file could not be made."
+    54   "The file could not be opened, or has no Clipboard contents in it."
+    128  "O&wner display"
+    129  "Disp&lay Text"
+    130  "Displa&y Bitmap"
+    131  "Display Pict&ure"
+    202  "What you copied cannot be shown here. Paste it into a document to see it."
+    203  "These contents are binary data and cannot be shown here. Paste them into a document to see them."
+    204  "The Clipboard could not be emptied."
+    207  "These contents cannot be shown in this form. Paste them into a document to see them."
+    208  "The Clipboard holds nothing in that form."
+    209  "Another application has the Clipboard open. Close it, then try again."
+    211  "This display cannot show these contents as a bitmap."
+    212  "Clear Clipboard"
+    213  "Empty the Clipboard?"
+    4116 "Shows the version and copyright."
+    4117 "Ends ClipBook Viewer."
+    4118 "Puts the selected page on the Clipboard."
+    4119 "Removes the selected page, or empties the Clipboard"
+    4120 "Lets other people see the selected page."
+    4123 "Shows what a saved Clipboard file holds."
+    4124 "Keeps the Clipboard contents in a file."
+    4126 "Connects to another computer's ClipBook."
+    4127 "Disconnects from another computer's ClipBook."
+    4128 "Opens ClipBook Viewer Help."
+    4129 "Finds a Help topic by keyword."
+    4130 "Explains how Help works."
+    4131 "Keeps the Clipboard contents as a new page."
+    4132 "Stops sharing the selected page."
+    4133 "Shows the toolbar, or hides it."
+    4134 "Shows the status bar, or hides it."
+    4135 "Lays the windows out one above another."
+    4136 "Stacks the windows, each caption showing."
+    4137 "Lines up the icons along the bottom."
+    4140 "Reads the active window's contents again."
+    4141 "Lists the pages by name."
+    4142 "Shows a small picture of every page."
+    4143 "Shows one page at a time, full size."
+    4144 "Lays the windows out side by side."
+    4352 "Files, and other computers' ClipBooks."
+    4353 "Moving contents in and out of pages."
+    4354 "How the contents are shown."
+    4355 "The windows."
+    4356 "ClipBook Viewer Help."
+    4496 "Shows the contents in the usual form."
+END

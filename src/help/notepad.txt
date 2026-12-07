@@ -1,0 +1,128 @@
+// notepad.txt - Notepad's help, written here. See tools/mkhlp.py for
+// the markup and the reason this is not Microsoft's text.
+title: Notepad Help
+
+= contents | Contents for Notepad Help
+Notepad is a small editor for plain text files: notes, lists, and the
+settings files programs keep, such as WIN.INI.
+
+## How To...
+* [Create a New Document](new)
+* [Open a File](open)
+* [Save Your Work](save)
+* [Find Text](find)
+* [Cut, Copy and Paste Text](clip)
+* [Wrap Long Lines](wrap)
+* [Insert the Time and Date](timedate)
+
+## Commands
+* [File Menu Commands](filemenu)
+* [Edit Menu Commands](editmenu)
+* [Search Menu Commands](searchmenu)
+
+= new | Creating a New Document
+keywords: new documents; documents, creating
+
+Notepad starts with an empty document called Untitled.
+
+## To start another document
+1. From the File menu, choose New.
+2. If the current document has changes, Notepad asks whether to save
+them first.
+
+= open | Opening a File
+keywords: opening files; files, opening
+
+## To open a file
+1. From the File menu, choose Open.
+2. Choose the drive and the directory the file is in.
+3. Select the file name and choose OK.
+
+   Notepad shows text files. A file that is not text may show as
+   characters that do not make sense.
+
+= save | Saving Your Work
+keywords: saving files; files, saving
+
+## To save a document
+1. From the File menu, choose Save.
+2. If the document has no name yet, type one in the File Name box and
+choose OK.
+
+   To keep the original and save the changes under a new name, choose
+   Save As instead.
+
+= find | Finding Text
+keywords: finding text; searching; text, finding
+
+## To find text
+1. From the Search menu, choose Find.
+2. Type the text in the Find What box.
+3. To find only text with the same capitals, check Match Case.
+4. Choose Find Next.
+
+   To find the same text again, choose Find Next from the Search menu,
+   or press F3.
+
+= clip | Cutting, Copying and Pasting Text
+keywords: copying text; cutting text; pasting text; Clipboard
+
+Text you cut or copy goes to the {Clipboard}(glossclip), where Paste
+can take it, in this document or in another program.
+
+## To move or copy text
+1. Select the text.
+2. From the Edit menu, choose Cut to move it, or Copy to copy it.
+3. Put the insertion point where the text is to go.
+4. From the Edit menu, choose Paste.
+
+= wrap | Wrapping Long Lines
+keywords: word wrap; lines, wrapping
+
+Without word wrap, each line of the file is one line on the screen, and
+a long one runs off the right edge.
+
+## To wrap lines to the window
+1. From the Edit menu, choose Word Wrap.
+
+   The file is not changed: the lines are only broken for display.
+
+= timedate | Inserting the Time and Date
+keywords: time and date; date, inserting
+
+## To insert the time and date
+1. Put the insertion point where they are to go.
+2. From the Edit menu, choose Time/Date, or press F5.
+
+= filemenu | File Menu Commands
+**New** starts a new document.
+
+**Open** opens a text file.
+
+**Save** saves the document under its name.
+
+**Save As** saves the document under a new name.
+
+**Exit** closes Notepad.
+
+= editmenu | Edit Menu Commands
+**Undo** takes back the last change.
+
+**Cut**, **Copy** and **Paste** move text to and from the Clipboard.
+
+**Delete** removes the selected text.
+
+**Select All** selects the whole document.
+
+**Time/Date** inserts the current time and date.
+
+**Word Wrap** breaks long lines to fit the window.
+
+= searchmenu | Search Menu Commands
+**Find** searches for text.
+
+**Find Next** finds the same text again.
+
+= glossclip | Clipboard
+The Clipboard holds the last text or picture that was cut or copied, so
+that it can be pasted somewhere else.

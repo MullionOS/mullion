@@ -1,0 +1,70 @@
+// recorder.txt - Recorder's help, written here.
+// See tools/mkhlp.py for the markup.
+title: Recorder Help
+
+= contents | Contents for Recorder Help
+Recorder records what you type and do with the mouse as a macro, and
+plays it back when you ask.
+
+## How To...
+* [Record a Macro](record)
+* [Play a Macro](run)
+* [Change a Macro](props)
+* [Save and Open Macro Files](files)
+
+## Commands
+* [Macro Menu Commands](macromenu)
+* [Options Menu Commands](optmenu)
+
+= record | Recording a Macro
+keywords: recording; macros, recording; shortcut keys
+
+## To record a macro
+1. From the Macro menu, choose Record.
+2. Type a name for the macro, and choose a {shortcut key}(glosskey)
+if you want one.
+3. Choose Start. Recorder shrinks to an icon.
+4. Do what the macro is to do.
+5. Click the Recorder icon, or press CTRL+BREAK, and choose to save
+the macro.
+
+= run | Playing a Macro
+keywords: playing macros; running macros
+
+Press the macro's shortcut key, or select it in Recorder's window and
+choose Run from the Macro menu.
+
+To stop a macro while it plays, press CTRL+BREAK.
+
+= props | Changing a Macro
+keywords: macros, changing; Properties
+
+Select the macro and choose Properties from the Macro menu to change
+its name, its shortcut key and how it plays back.
+
+= files | Saving and Opening Macro Files
+keywords: saving; opening; .REC files
+
+Recorder keeps its macros in a file ending in .REC. Choose Save from
+the File menu to keep them, and Open to bring a file back.
+
+= macromenu | Macro Menu Commands
+**Run** plays the selected macro.
+
+**Record** records a new one.
+
+**Delete** removes the selected macro.
+
+**Properties** changes it.
+
+= optmenu | Options Menu Commands
+**Control+Break Checking** lets CTRL+BREAK stop a macro.
+
+**Shortcut Keys** turns the shortcut keys on or off.
+
+**Minimize On Use** shrinks Recorder when a macro runs.
+
+**Preferences** chooses the defaults for new macros.
+
+= glosskey | shortcut key
+A key combination that plays the macro from any program.

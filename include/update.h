@@ -1,0 +1,64 @@
+#ifndef UPDATE_H
+#define UPDATE_H
+
+#include "types.h"
+
+/*
+ * update.c - the updater, milestone 24.4: a check in the background, and
+ * a new release written into the slot that is not running.
+ *
+ * WHAT IT ASKS AND WHAT IT TELLS. A check is one HTTPS GET of a manifest
+ * - GitHub's "latest release" asset - with a User-Agent of "Mullion" and
+ * nothing else: no version, no machine, no identifier. That is the
+ * whole of what leaves the machine, and it is a rule rather than a
+ * default (decided December 2026: no telemetry, ever).
+ *
+ * WHAT IT BELIEVES. The manifest is signed with the project's Ed25519
+ * release key, which lives offline and whose public half is compiled in
+ * (keys/release.pub, through tools/relsign.py header). A manifest is
+ * believed only when that signature verifies over every byte before it;
+ * then it must name a release NEWER than the one running and an expiry
+ * not yet passed - so an old manifest replayed cannot roll a machine
+ * back or hold it on a release with a known hole for ever. Every file is
+ * held to its SHA-256 and its size from the manifest. TLS is privacy;
+ * the signature is what the trust rests on.
+ *
+ * WHERE IT WRITES. Only on mullion.img, booted from a slot (ab.h): the
+ * files go into the other slot, its old contents first removed, and
+ * `next` is set in GRUB's block last of all - so a download that fails
+ * half way leaves nothing asked for, and a release that does not come
+ * up is never confirmed and the good slot boots again by itself.
+ *
+ * WHO DOES WHAT. A kernel thread waits for the network, checks, and
+ * downloads into memory; the DISK is written from the message loop
+ * (update_tick), which is where the boot log is written too, so that no
+ * second thread ever touches the file system.
+ *
+ * SETTINGS, in UPDATE.INI in the Windows directory, section [Update]:
+ *   Mode=Install | Notify | Off     default Install
+ *   Source=URL                      the manifest; default UPDATE_SOURCE
+ *   Delay=seconds                   after the network is up; default 300
+ *   Interval=hours                  between checks; default 24
+ *
+ * A slot whose VERSION says "dev" - any build that is not a release -
+ * is checked and reported on and never installed over.
+ */
+
+#define UPDATE_SOURCE \
+    "https://github.com/MullionOS/mullion/releases/latest/download/MANIFEST.TXT"
+
+void        update_boot(void);      /* the desktop is up: read the settings,
+                                       start the thread */
+void        update_tick(void);      /* the message loop: write what is ready */
+const char *update_status(void);    /* one line, for the settings applet */
+/* One sentence for Program Manager to put in a message box - an update
+   installed, or one available - taken once. */
+int         update_take_alert(char *out, int max);
+
+/* UPDATE, the settings applet's module (spec/update.spec), 24.5. */
+WORD W16UpdateGetInfo(DWORD buf, WORD which, WORD max);
+void W16UpdateReload(void);
+BOOL W16UpdateCheckNow(void);
+void        update_selftest(void);
+
+#endif

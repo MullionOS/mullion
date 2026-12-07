@@ -1,0 +1,89 @@
+/*
+ * calc.rc - the Calculator's menu, strings and icon.
+ *
+ * The MENU is CALC.EXE's own, item for item, out of `menuscan.py
+ * --dump`: three popups, twelve items, the letters where it puts them
+ * and the one separator above About. The accelerator column is part
+ * of the item's own string after a TAB, which is 16.44's finding and
+ * is why Ctrl+C and Ctrl+V are written here rather than drawn.
+ *
+ * The STRINGS are the key labels at the real table's ids, which
+ * `nedump -s CALC.EXE` prints. They are not consecutive: the table
+ * runs down each keypad column and the scientific keys fill the gaps,
+ * so 20 to 23 are the memory column, 25 to 28 the first digit column
+ * and so on. Keeping the numbering means a reader can put the two
+ * dumps side by side.
+ *
+ * Ours start at 100, clear of the real one's 65.
+ */
+#include <windows.h>
+
+1 ICON "src/win16/calc.ico"
+
+1 MENU
+BEGIN
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Copy\tCtrl+C",            300
+        MENUITEM "&Paste\tCtrl+V",           301
+    END
+    POPUP "&View"
+    BEGIN
+        MENUITEM "&Scientific",              305
+        MENUITEM "S&tandard",                306
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Contents",                65535
+        MENUITEM "&Search for Help On...",   33
+        MENUITEM "&How to Use Help",         65532
+        MENUITEM SEPARATOR
+        MENUITEM "&About Calculator...",     303
+    END
+END
+
+1 ACCELERATORS
+BEGIN
+    "^C",   300
+    "^V",   301
+END
+
+STRINGTABLE
+BEGIN
+    20,  "MC"
+    21,  "MR"
+    22,  "MS"
+    23,  "M+"
+    25,  "7"
+    26,  "4"
+    27,  "1"
+    28,  "0"
+    30,  "8"
+    31,  "5"
+    32,  "2"
+    33,  "+/-"
+    35,  "9"
+    36,  "6"
+    37,  "3"
+    38,  "."
+    40,  "/"
+    41,  "*"
+    42,  "-"
+    43,  "+"
+    48,  "sqrt"
+    49,  "%"
+    50,  "1/x"
+    51,  "="
+    58,  "C"
+    59,  "CE"
+    60,  "Back"
+END
+
+STRINGTABLE
+BEGIN
+    100, "Calculator"
+    101, "E r r o r"
+    102, "Mullion Calculator\r\n\r\nStandard mode, written for this project.\r\nThe keypad, its colours and its labels were measured out of the real one's own drawing calls."
+    103, "About Calculator"
+    104, "M"
+END

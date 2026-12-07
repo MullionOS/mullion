@@ -1,0 +1,24 @@
+# write.lnk - the link script for Write.
+#
+# The Clock's and Notepad's shape, for their reason: written against
+# <windows.h> and linked against the vendor's import libraries, so what
+# the finished binary asks this kernel for is chosen by the compiler,
+# the runtime and the linker rather than by us.
+format windows
+option nocaseexact
+name build/wwrite.exe
+file build/write.obj
+file build/prt.obj
+
+library windows
+library commdlg
+
+option quiet
+
+# The document is in global blocks rather than DGROUP, so the local
+# heap holds only the format tables and a word processor's ordinary
+# bookkeeping; the stack is Paintbrush's, because a dialog procedure
+# nested in a modal loop nested in a window procedure is deep.
+option heapsize=8192
+option stack=16384
+option description 'win311 Write'

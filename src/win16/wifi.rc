@@ -1,0 +1,99 @@
+/*
+ * wifi.rc - Wireless Networks' resources.
+ *
+ * Windows 3.1 had no wireless networking, so there is no template to
+ * measure: what is measured is the SHAPE, which is Character Map's - a
+ * dialog that is the program's main window, its own CLASS, a column of
+ * push buttons down the right with Close at the top - and Control
+ * Panel's applets for the small dialogs. Every control is one 3.1's
+ * USER had, at the style 3.1's own templates used for it, laid out in
+ * dialog units against the template font every template of the era
+ * named.
+ *
+ * The network list is LBS_OWNERDRAWFIXED, the second commonest list box
+ * style in the shipped desktop (16.53), because a signal is a picture:
+ * four bars, drawn by the program, on the terms Character Map draws its
+ * grid.
+ */
+
+#include <windows.h>
+#include "wifi.h"
+
+WIFI_ICON ICON wifi.ico
+
+WIFI DIALOG 16, 24, 256, 146
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | DS_SETFONT
+CAPTION "Wireless Networks"
+CLASS "WifiDlgClass"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "Status:", -1, 6, 6, 26, 8
+    LTEXT           "", IDC_STATUS, 34, 6, 160, 8, SS_NOPREFIX
+    LTEXT           "", IDC_DETAIL, 34, 16, 166, 8, SS_NOPREFIX
+    LTEXT           "&Networks in range:", IDC_LISTLABEL, 6, 30, 120, 8
+    LISTBOX         IDC_LIST, 6, 40, 190, 100, LBS_NOTIFY | LBS_HASSTRINGS |
+                    LBS_OWNERDRAWFIXED | WS_VSCROLL | WS_BORDER | WS_TABSTOP
+    PUSHBUTTON      "Close", IDC_CLOSE, 204, 6, 46, 14
+    DEFPUSHBUTTON   "&Connect", IDC_CONNECT, 204, 40, 46, 14
+    PUSHBUTTON      "&Disconnect", IDC_DISCONNECT, 204, 57, 46, 14
+    PUSHBUTTON      "&Refresh", IDC_REFRESH, 204, 74, 46, 14
+    PUSHBUTTON      "&Saved...", IDC_SAVED, 204, 91, 46, 14
+    PUSHBUTTON      "&About...", IDC_ABOUT, 204, 126, 46, 14
+END
+
+PASSWORD DIALOG 40, 40, 200, 86
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Connect to Network"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "Network:", -1, 8, 8, 34, 8
+    LTEXT           "", IDC_PWNAME, 46, 8, 100, 8, SS_NOPREFIX
+    LTEXT           "&Password:", -1, 8, 24, 36, 8
+    EDITTEXT        IDC_PWEDIT, 46, 22, 100, 12, ES_PASSWORD | ES_AUTOHSCROLL
+    CONTROL         "&Remember this network", IDC_PWSAVE, "BUTTON",
+                    BS_AUTOCHECKBOX | WS_TABSTOP, 46, 40, 100, 10
+    LTEXT           "A password is 8 to 63 characters.", -1, 8, 62, 140, 8
+    DEFPUSHBUTTON   "OK", IDOK, 154, 6, 40, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 154, 23, 40, 14
+END
+
+SAVED DIALOG 30, 30, 200, 112
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Saved Networks"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "&Saved networks:", -1, 6, 6, 100, 8
+    LISTBOX         IDC_SVLIST, 6, 16, 140, 90, LBS_NOTIFY | LBS_SORT |
+                    WS_VSCROLL | WS_BORDER | WS_TABSTOP
+    DEFPUSHBUTTON   "Close", IDOK, 154, 6, 40, 14
+    PUSHBUTTON      "&Add...", IDC_SVADD, 154, 23, 40, 14
+    PUSHBUTTON      "&Delete", IDC_SVDELETE, 154, 40, 40, 14
+END
+
+ADDNET DIALOG 40, 40, 200, 72
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Add Network"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "Network &name:", -1, 8, 8, 52, 8
+    EDITTEXT        IDC_ADNAME, 62, 6, 84, 12, ES_AUTOHSCROLL
+    LTEXT           "&Password:", -1, 8, 26, 52, 8
+    EDITTEXT        IDC_ADPASS, 62, 24, 84, 12, ES_PASSWORD | ES_AUTOHSCROLL
+    LTEXT           "Leave the password empty for an open network.", -1,
+                    8, 44, 140, 20
+    DEFPUSHBUTTON   "OK", IDOK, 154, 6, 40, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 154, 23, 40, 14
+END
+
+ABOUT DIALOG 40, 40, 210, 66
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "About Wireless Networks"
+FONT 8, "MS Sans Serif"
+BEGIN
+    ICON            "WIFI_ICON", -1, 8, 8, 18, 20
+    LTEXT           "Wireless Networks", -1, 36, 8, 166, 8
+    LTEXT           "Version 1.0", -1, 36, 18, 166, 8
+    LTEXT           "Copyright (c) 2026 the Mullion authors", -1,
+                    36, 28, 166, 8
+    DEFPUSHBUTTON   "OK", IDOK, 85, 46, 40, 14
+END

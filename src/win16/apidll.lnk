@@ -1,0 +1,34 @@
+# apidll.lnk - a Win16 dynamic link library, built by the vendor's own
+# linker. Milestone 16.24.
+#
+# `format windows dll` is what sets the LIBMODULE bit in the header's
+# application flags and SINGLEDATA in its program flags - the two things
+# `ne_load` reads to decide that this is a library rather than a
+# program, and the two that make it one.
+#
+# THE EXPORTS ARE ORDINALS, and apitest.lnk imports them by number. That
+# is deliberate: an import by ordinal is what a 1993 linker emitted and
+# what the loader's entry-table walk resolves, and 16.14 recorded what
+# happens when a tool accepts a name instead.
+
+format windows dll
+name build/apidll.dll
+file build/apidll.obj
+
+option quiet
+option start=APIDLLSTART
+option heapsize=512
+
+export APIDLLSTART
+export APIDLLADD.1
+export APIDLLCOUNT.2
+export APIDLLINST.3
+export APIDLLHEAP.4
+# The one export whose answer depends on the library running with its OWN
+# data segment - see g_magic in apidll.c, and the prologue patch in
+# neload.c that 16.33 had to write for it to be true.
+export APIDLLMAGIC.5
+export WEP.5
+
+import LOCALINIT   KERNEL.4
+import LOCALALLOC  KERNEL.5

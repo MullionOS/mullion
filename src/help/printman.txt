@@ -1,0 +1,103 @@
+// printman.txt - Print Manager's help, written here.
+// See tools/mkhlp.py for the markup.
+title: Print Manager Help
+
+= contents | Contents for Print Manager Help
+Print Manager shows your printers and the documents waiting to print on
+them. It starts by itself, as an icon, when a program prints to a
+printer on the network, and closes again when the documents have gone.
+
+## How To...
+* [See What Is Printing](queue)
+* [Pause and Resume a Printer](pauseprinter)
+* [Pause, Delete or Reorder a Document](documents)
+* [Choose the Default Printer](default)
+* [Add a Printer on the Network](setup)
+* [Choose How Warnings Are Shown](background)
+
+## Commands
+* [Printer Menu Commands](printermenu)
+* [Document Menu Commands](documentmenu)
+* [View and Options Menu Commands](viewmenu)
+
+= queue | Seeing What Is Printing
+keywords: queue; documents, waiting; status
+
+Each printer has a line of its own, and the documents waiting for it
+are listed under it in the order they will print. The Status column
+says whether the printer is idle, printing, paused or stalled; the Size
+column says how much of a document has been sent.
+
+A printer is stalled when a document could not be sent to it - it is
+switched off, or not on the network. The document stays in the list.
+Put the printer right, select it and choose Resume Printer.
+
+= pauseprinter | Pausing and Resuming a Printer
+keywords: pausing a printer; resuming a printer; stalled printer
+
+## To pause a printer
+1. Select the printer's line.
+2. From the Printer menu, choose Pause Printer.
+
+Documents wait in the list until you choose Resume Printer. Resuming a
+stalled printer tries its first document again.
+
+= documents | Pausing, Deleting and Reordering Documents
+keywords: deleting documents; pausing documents; moving documents
+
+Select a document, then choose a command from the Document menu.
+
+**Pause Printing Document** holds the document; others go ahead of it.
+**Resume Printing Document** lets it print again.
+
+**Delete Document** removes it from the list. A document already being
+sent stops at once.
+
+**Move Document Up** and **Move Document Down** change the order in
+which waiting documents print.
+
+= default | Choosing the Default Printer
+keywords: default printer
+
+Select a printer and choose Set Default Printer from the Printer menu.
+Programs print to the default printer unless you choose another in
+their Print Setup.
+
+= setup | Adding a Printer on the Network
+keywords: Printer Setup; network printers; adding a printer
+
+From the Options menu, choose Printer Setup. Printers that answer on
+the network are listed with "on Network" after their names. Choose
+one, then OK: it is added to your printers and becomes the default.
+
+= background | Choosing How Warnings Are Shown
+keywords: background printing; warnings; messages
+
+From the Options menu, choose Background Printing. When Print Manager
+is not the active window, a warning about a printer can be shown at
+once, shown when you next switch to Print Manager - its window or icon
+flashes until you do - or only written on its status line.
+
+= printermenu | Printer Menu Commands
+**Pause Printer** and **Resume Printer** stop and start printing to the
+selected printer.
+
+**Set Default Printer** makes the selected printer the default.
+
+**Exit** closes Print Manager. Documents still waiting are cancelled.
+
+= documentmenu | Document Menu Commands
+**Pause Printing Document**, **Resume Printing Document**, **Delete
+Document**, **Move Document Up** and **Move Document Down** act on the
+selected document.
+
+= viewmenu | View and Options Menu Commands
+**Time/Date Sent**, **Print File Size** and **Status Text** show or
+hide those columns.
+
+**Toolbar** and **Status Bar** show or hide them. **Font** chooses the
+font of the list. **Set Column Widths** lets you move the columns' edges
+with the arrow keys: Tab goes to the next edge, Enter keeps them. You
+can also drag an edge in the column headings.
+
+**Printer Setup** chooses and adds printers.

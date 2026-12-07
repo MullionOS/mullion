@@ -1,0 +1,41 @@
+// control.txt - Control Panel's help, written here.
+// See tools/mkhlp.py for the markup.
+title: Control Panel Help
+
+= contents | Contents for Control Panel Help
+Control Panel changes how your system looks and works. Each icon in it
+opens the settings for one part of the system.
+
+## The Icons
+* [International](intl)
+* [Date/Time](datetime)
+* [Mouse](mouse)
+
+## How To...
+* [Open a Setting](open)
+
+= open | Opening a Setting
+keywords: icons; opening settings
+
+Double-click an icon, or choose its name from the Settings menu.
+
+= intl | International
+keywords: International; date format; time format; country
+
+International sets how dates, times and numbers are written: the
+country, the order of the day, month and year, the separators, and
+whether the clock is 12-hour or 24-hour. Programs that show dates,
+such as File Manager and the Clock, use these settings.
+
+= datetime | Date/Time
+keywords: Date/Time; clock; setting the date
+
+Date/Time sets your computer's clock. Change the date or the time and
+choose OK.
+
+= mouse | Mouse
+keywords: Mouse; double-click speed; swap buttons
+
+Mouse sets how quickly you must click twice for a double-click, and
+whether the left and right buttons are swapped. Double-click the TEST
+box to try a speed.

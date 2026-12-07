@@ -1,0 +1,64 @@
+/*
+ * charmap.rc - Character Map's own resources.
+ *
+ * **THE DIALOG IS THE MEASURED ONE**, control for control -
+ * `dlgscan.py --dump CHARMAP.EXE` - at the real template's positions,
+ * sizes, ids and style words, which are written out in hexadecimal
+ * here rather than rebuilt from names so that a reader can lay the two
+ * side by side. The template names its own CLASS, which is what makes
+ * the dialog the program's main window, and its own FONT, which this
+ * kernel reads and does not apply: our dialog base units are 6 by 13,
+ * and those are 8-point MS Sans Serif's at 96 dpi, so the template
+ * comes out at the size it was laid out for.
+ *
+ * **ONE DEVIATION, AND IT IS A STATEMENT.** The real font combo is
+ * CBS_OWNERDRAWFIXED, because it draws a TrueType glyph beside a
+ * TrueType name - BITMAP 110 in its resources. That glyph is artwork
+ * nobody here has drawn, which "Fidelity: still unverified" already
+ * records for the Font dialog, so this combo carries strings and draws
+ * them itself: 0x50210303 where the real one is 0x50210313.
+ *
+ * **THE STRINGS ARE AT THE REAL ONE'S IDS**, and 100 to 108 are not an
+ * accident of numbering: each is the description of the CONTROL WITH
+ * THAT ID, which is what the left pane of the status line shows for
+ * whichever control has the focus.
+ */
+
+#include <windows.h>
+
+CM_ICON ICON charmap.ico
+
+CHARMAP DIALOG 9, 33, 348, 118
+STYLE 0x84CA0040L
+CAPTION "Character Map"
+CLASS "MyDlgClass"
+FONT 8, "MS Sans Serif"
+BEGIN
+    CONTROL "&Font:", 106, "STATIC", 0x50000000L, 3, 6, 17, 8
+    CONTROL "", 105, "COMBOBOX", 0x50210303L, 28, 4, 125, 67
+    CONTROL "Ch&aracters to Copy:", 107, "STATIC", 0x50000000L, 163, 7, 65, 8
+    CONTROL "", 104, "EDIT", 0x50810180L, 230, 4, 66, 14
+    CONTROL "Close", 101, "BUTTON", 0x50010000L, 307, 4, 38, 14
+    CONTROL "&Select", 103, "BUTTON", 0x50010001L, 307, 21, 38, 14
+    CONTROL "&Copy", 102, "BUTTON", 0x50010000L, 307, 38, 38, 14
+    CONTROL "&Help", 100, "BUTTON", 0x50010000L, 307, 55, 38, 14
+END
+
+STRINGTABLE
+BEGIN
+    100, "Opens Help for Character Map."
+    101, "Ends Character Map."
+    102, "Puts what is in the Characters to Copy box on the Clipboard."
+    103, "Adds the chosen character to the Characters to Copy box."
+    104, "What will go on the Clipboard when you choose Copy."
+    105, "The font whose characters are shown."
+    108, "Every character the chosen font has."
+    112, "charmap.hlp"
+    113, "Rich Text Format"
+    114, "Keystroke: "
+    115, "Spacebar"
+    116, "Ctrl+"
+    117, "Ctrl+Alt+"
+    118, "Shift+Ctrl+Alt+"
+    119, "Alt+0"
+END

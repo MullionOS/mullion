@@ -1,0 +1,98 @@
+// winfile.txt - File Manager's help, written here.
+// See tools/mkhlp.py for the markup.
+title: File Manager Help
+
+= contents | Contents for File Manager Help
+File Manager shows the files and directories on your disks.
+
+## How To...
+* [Choose a Drive](drive)
+* [Move Through Directories](tree)
+* [Open a File or Start a Program](open)
+* [Delete Files and Directories](delete)
+* [Choose What Is Shown](view)
+* [Refresh the Window](refresh)
+* [Connect a Disk Image](images)
+
+## Commands
+* [View Menu Commands](viewmenu)
+* [Window Menu Commands](winmenu)
+
+= drive | Choosing a Drive
+keywords: drives, choosing; drive icons
+
+The icons along the top of the window are your drives. Click one to
+show what is on it.
+
+= tree | Moving Through Directories
+keywords: directories; directory tree; folders
+
+The left side of the window is the {directory tree}(glosstree). Click
+a directory to show its files on the right. Double-click a directory
+to show the directories inside it.
+
+= open | Opening a File or Starting a Program
+keywords: starting programs; opening files
+
+Double-click a program in the file list to start it.
+
+= view | Choosing What Is Shown
+keywords: All File Details; Name; sorting; details
+
+From the View menu, choose **Name** to list only names, or **All File
+Details** to show each file's size, date and attributes as well. The
+Sort commands put the list in order by name, type, size or date.
+
+= refresh | Refreshing the Window
+keywords: Refresh; F5
+
+If files have changed, choose Refresh from the Window menu, or press
+F5, to read the directory again.
+
+= delete | Deleting Files and Directories
+keywords: deleting; Delete; files, deleting; directories, deleting
+
+Select a file or directory and choose Delete from the File menu, or
+press DEL. The Delete box shows its name; you can type other names,
+separated by spaces, or a pattern such as *.TMP.
+
+File Manager asks before deleting each one. Choose **Yes** to delete
+it, **Yes to All** to delete the rest without asking, **No** to keep it,
+or **Cancel** to stop. Deleting a directory deletes everything in it.
+
+A disk that was not prepared for this system is read-only, and File
+Manager cannot delete anything on it.
+
+= images | Connecting a Disk Image
+keywords: disk images; Connect Disk Image; Disconnect Disk Image; ISO files; floppy images
+
+A disk image is a file holding a whole floppy disk or CD, such as
+INSTALL.IMG or DISC.ISO. File Manager can show one as a drive of its
+own, and programs can read from it as they would from a disk.
+
+To connect one, choose **Connect Disk Image** from the Disk menu, type
+the image's name or choose **Browse** to find it, and choose OK. You
+can also double-click the image in a directory window. A floppy image
+becomes drive A or B, and a CD image the next free letter after C,
+unless you choose a drive in the **Drive** box.
+
+To take one away, choose **Disconnect Disk Image** from the Disk menu
+and choose the drive. Close any file that is open on it first.
+
+A disk image is read-only: nothing on it can be changed.
+
+= viewmenu | View Menu Commands
+**Tree and Directory**, **Tree Only** and **Directory Only** choose the
+parts of the window shown.
+
+**Name** and **All File Details** choose how much is shown for each
+file.
+
+**Sort by Name**, **Sort by Type**, **Sort by Size** and **Sort by
+Date** put the list in order.
+
+= winmenu | Window Menu Commands
+**Refresh** reads the directory again.
+
+= glosstree | directory tree
+The directories on a disk, drawn as branches from the root.

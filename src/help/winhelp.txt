@@ -1,0 +1,106 @@
+// winhelp.txt - How to Use Help, written here. Every program's How to
+// Use Help item opens this file. See tools/mkhlp.py for the markup.
+title: How to Use Help
+
+= contents | Contents for How to Use Help
+Help shows information about a program while you work with it. Each
+page of information is a topic, and topics are joined by jumps.
+
+## How To...
+* [Move Around in Help](moving)
+* [Use the Help Buttons](buttons)
+* [Search for a Topic](search)
+* [Go Back to Topics You Have Seen](back)
+* [Copy Help Text](copy)
+* [Keep Help Open While You Work](open)
+
+## Commands
+* [File Menu Commands](filemenu)
+* [Edit Menu Commands](editmenu)
+* [Help Menu Commands](helpmenu)
+
+= moving | Moving Around in Help
+keywords: jumps; moving around; topics
+
+Text underlined in green is a {jump}(glossjump): click it to go to
+the topic it names. Text with a dotted green underline shows a
+{definition}(glossdef) in a small window; click anywhere to close it.
+
+When the pointer is over a jump or a definition, it changes to a hand.
+
+## To use the keyboard
+1. Press TAB to select the next jump, or SHIFT+TAB the one before.
+2. Press ENTER to go to the selected jump.
+3. Use the arrow keys, PAGE UP and PAGE DOWN to scroll a long topic.
+
+= buttons | Using the Help Buttons
+keywords: buttons; Contents button; Search button
+
+The buttons under the menu bar move you around the Help file.
+
+**Contents** shows the list of topics the file begins with.
+
+**Search** finds topics by the words they are listed under.
+
+**Back** returns to the topic you saw before this one.
+
+**History** lists the topics you have seen.
+
+Some Help files add buttons of their own beside these.
+
+= search | Searching for a Topic
+keywords: searching; keywords; finding topics
+
+## To search for a topic
+1. Choose the Search button.
+2. Type a word, or pick one in the list. The list moves to the
+first word that begins with what you type.
+3. Choose Show Topics.
+4. Select a topic in the lower list and choose Go To.
+
+= back | Going Back to Topics You Have Seen
+keywords: Back; History; topics, returning to
+
+Choose the Back button to return to the topic you saw before. Choose
+it again to keep going back.
+
+Choose the History button to see a list of the topics you have seen,
+most recent first. Double-click one to go back to it.
+
+= copy | Copying Help Text
+keywords: copying Help text; Clipboard
+
+## To copy the text of a topic
+1. From the Edit menu, choose Copy.
+2. Select the text you want, or select nothing to copy all of it.
+3. Choose Copy. The text is put on the Clipboard.
+
+= open | Keeping Help Open While You Work
+keywords: Help window; working with Help open
+
+The Help window stays open beside the program that opened it. To
+return to the program, click its window. To close Help, choose Exit
+from the File menu.
+
+= filemenu | File Menu Commands
+**Open** opens another Help file.
+
+**Print Setup** chooses a printer.
+
+**Exit** closes Help.
+
+= editmenu | Edit Menu Commands
+**Copy** copies the text of the topic to the Clipboard.
+
+= helpmenu | Help Menu Commands
+**How to Use Help** shows this file.
+
+**Always on Top** keeps the Help window over other windows.
+
+**About Help** shows the version of Help.
+
+= glossjump | jump
+Text that takes you to another topic when you click it.
+
+= glossdef | definition
+A short explanation shown in a small window over the topic.

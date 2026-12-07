@@ -1,0 +1,33 @@
+# clock.lnk - the link script for the Clock.
+#
+# Modelled on winapp.lnk rather than apitest.lnk, and the difference
+# matters. apitest names every import by REAL Windows ordinal, because
+# what it is for is checking entry points one at a time. This is an
+# APPLICATION: it is written against <windows.h> and linked against
+# the vendor's import library, so the list in the finished binary is
+# chosen by the compiler, the runtime and the linker.
+#
+# That is the whole argument for the Win16 form in milestone 17.1 - a
+# program that goes through the thunks is a test of the runtime as well
+# as a deliverable, and it is only a test if nobody here picked what it
+# would ask for.
+#
+# `format windows` plus `option nocaseexact` is what `system windows`
+# expands to, written out for the reason winapp.lnk gives: wlink here
+# does not find the system definition, warns, and carries on producing
+# a module whose target byte says OS/2 - which is exactly the kind of
+# thing a loader should refuse.
+format windows
+option nocaseexact
+name build/wclock.exe
+file build/clock.obj
+
+# KERNEL, USER, GDI and their neighbours. The libpaths are on the
+# command line because the system definition spells them with an
+# unexpanded %WATCOM%.
+library windows
+
+option quiet
+option heapsize=4096
+option stack=8192
+option description 'win311 Clock'

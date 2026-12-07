@@ -1,0 +1,25 @@
+build/
+isodir/
+*.o
+*.elf
+*.iso
+/mullion.img
+/mullion-demo.img
+*.exe
+__pycache__/
+
+spike/longmode/build/
+spike/longmode/isodir/
+spike/longmode/spike.elf
+spike/longmode/spike.iso
+
+spike/longmode/BOOTX64.EFI
+spike/longmode/spike-usb.img
+spike/longmode/font8_data.c
+
+build/
+
+# wrc intermediates: produced from the .rc during the build, and the
+# .rc is the source. apitest.res had been tracked since 16.4; 17.1
+# declined to add a second rather than perpetuate it.
+src/win16/*.res

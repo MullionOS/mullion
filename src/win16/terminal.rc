@@ -1,0 +1,670 @@
+/*
+ * terminal.rc - Terminal's resources. Milestone 17.9.
+ *
+ * The menu is the real one's MENU "TERMINAL" item for item, with its
+ * ids. The dialogs keep the real one's controls, order, ids and labels
+ * and are laid out here - see the note above them. The string table is
+ * at the real one's ids, its labels as they were and every sentence in
+ * this project's own words; the two that credited the people who wrote
+ * that Terminal are left out, this not being theirs.
+ *
+ * Its two printing items, Print Setup and Printer Echo, were greyed here
+ * until printing arrived in 19.2.
+ */
+#include <windows.h>
+
+TERM_ICON ICON terminal.ico
+
+TERMINAL MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New",                257
+        MENUITEM "&Open...",            258
+        MENUITEM SEPARATOR
+        MENUITEM "&Save",               273
+        MENUITEM "Save &As...",         274
+        MENUITEM SEPARATOR
+        MENUITEM "P&rint Setup...",     290
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit",               511
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Copy\tCtrl+C",       546
+        MENUITEM "&Paste\tCtrl+V",      547
+        MENUITEM "Se&nd\tCtrl+Shift+Ins", 577
+        MENUITEM "Select &All",         529
+        MENUITEM SEPARATOR
+        MENUITEM "Cl&ear Buffer",       548
+    END
+    POPUP "&Settings"
+    BEGIN
+        MENUITEM "Phone &Number...",    1025
+        MENUITEM "&Terminal Emulation...", 1026
+        MENUITEM "Terminal &Preferences...", 1027
+        MENUITEM "Function &Keys...",   1028
+        MENUITEM "Te&xt Transfers...",  1029
+        MENUITEM "&Binary Transfers...", 1030
+        MENUITEM "&Communications...",  1031
+        MENUITEM "Mo&dem Commands...",  1032
+        MENUITEM SEPARATOR
+        MENUITEM "Printer &Echo",       305
+        MENUITEM "T&imer Mode",         306
+        MENUITEM "Show &Function Keys", 2066
+    END
+    POPUP "&Phone"
+    BEGIN
+        MENUITEM "&Dial",               1281
+        MENUITEM "&Hangup",             1282
+    END
+    POPUP "&Transfers"
+    BEGIN
+        MENUITEM "&Send Text File...",  1537
+        MENUITEM "&Receive Text File...", 1538
+        MENUITEM "&View Text File...",  1539
+        MENUITEM SEPARATOR
+        MENUITEM "Send &Binary File...", 1553
+        MENUITEM "Receive Binary &File...", 1554
+        MENUITEM SEPARATOR
+        MENUITEM "&Pause",              1569
+        MENUITEM "R&esume",             1570
+        MENUITEM "St&op",               1571
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Contents",           65535
+        MENUITEM "&Search For Help On ...", 261
+        MENUITEM "&How To Use Help",    65532
+        MENUITEM SEPARATOR
+        MENUITEM "&About Terminal...",  2559
+    END
+END
+
+/*
+ * The dialogs. Each carries the real one's controls in the real one's
+ * order, with its ids, its classes, its style bits and its labels,
+ * because those are how the program and its user operate it - the tab
+ * order, the radio groups and the mnemonics are what 17.9's
+ * byte-for-byte .TRM checks drove. Where each control SITS is laid out
+ * here, on this project's own grid: a six-unit margin, rows twelve
+ * apart, fields twelve high and buttons fourteen.
+ *
+ * Two of the numbers are read by the program and kept for that reason:
+ * the function-key bar's buttons are 12 high, which sets g_btnh, and
+ * the transfer bar's panes are laid out left to right by their widths.
+ */
+
+#define T_DLG    DS_MODALFRAME | WS_CAPTION | WS_SYSMENU
+#define T_LBL    WS_CHILD | WS_VISIBLE | SS_LEFT
+#define T_LBLG   T_LBL | WS_GROUP
+#define T_CTR    WS_CHILD | WS_VISIBLE | WS_GROUP | SS_CENTER
+#define T_EDIT   WS_CHILD | WS_VISIBLE | WS_BORDER | WS_TABSTOP
+#define T_FIELD  T_EDIT | ES_AUTOHSCROLL
+#define T_NAME   T_FIELD | ES_OEMCONVERT
+#define T_LIST   WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_BORDER | WS_TABSTOP | LBS_NOTIFY
+#define T_SLIST  T_LIST | LBS_SORT
+#define T_FLIST  T_SLIST | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_DISABLENOSCROLL
+#define T_COMBO  WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_BORDER | WS_TABSTOP | CBS_DROPDOWNLIST | CBS_AUTOHSCROLL
+#define T_DRIVES T_COMBO | CBS_OWNERDRAWFIXED | CBS_SORT | CBS_HASSTRINGS
+#define T_OK     WS_CHILD | WS_VISIBLE | WS_GROUP | WS_TABSTOP | BS_DEFPUSHBUTTON
+#define T_BTN    WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON
+#define T_BTNG   T_BTN | WS_GROUP
+#define T_CHK    WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_CHECKBOX
+#define T_CHKG   T_CHK | WS_GROUP
+#define T_ACHKG  WS_CHILD | WS_VISIBLE | WS_GROUP | WS_TABSTOP | BS_AUTOCHECKBOX
+#define T_RAD    WS_CHILD | WS_VISIBLE | BS_RADIOBUTTON
+#define T_RADG   T_RAD | WS_GROUP
+#define T_BOX    WS_CHILD | WS_VISIBLE | BS_GROUPBOX
+#define T_BOXG   T_BOX | WS_GROUP
+#define T_KEY    WS_CHILD | WS_VISIBLE | BS_USERBUTTON
+#define T_PANE   WS_CHILD | WS_VISIBLE | SS_WHITERECT
+
+/* The common file dialog's controls, which COMMDLG finds by id: a name
+   field and its list on the left, the directories on the right, the
+   two combo boxes under them and the buttons down the side. */
+#define FILE_NAME \
+    CONTROL "File &Name:", 1090, "STATIC", T_LBL, 6, 6, 92, 8 \
+    CONTROL "", 1152, "EDIT", T_NAME, 6, 16, 92, 12
+#define FILE_REST(types) \
+    CONTROL "", 1120, "LISTBOX", T_FLIST, 6, 32, 92, 68 \
+    CONTROL "&Directories:", -1, "STATIC", T_LBL, 104, 6, 94, 8 \
+    CONTROL "", 1088, "STATIC", T_LBL, 104, 18, 94, 8 \
+    CONTROL "", 1121, "LISTBOX", T_FLIST, 104, 32, 94, 68 \
+    CONTROL types, 1089, "STATIC", T_LBL, 6, 104, 92, 8 \
+    CONTROL "", 1136, "COMBOBOX", T_COMBO, 6, 114, 92, 40 \
+    CONTROL "Dri&ves:", -1, "STATIC", T_LBL, 104, 104, 94, 8 \
+    CONTROL "", 1137, "COMBOBOX", T_DRIVES, 104, 114, 94, 64 \
+    CONTROL "OK", 1, "BUTTON", T_OK, 206, 6, 56, 14 \
+    CONTROL "Cancel", 2, "BUTTON", T_BTNG, 206, 24, 56, 14 \
+    CONTROL "Help", 1038, "BUTTON", T_BTNG, 206, 44, 56, 14 \
+    CONTROL "&Read only", 1040, "BUTTON", T_ACHKG, 206, 64, 56, 12
+
+602 DIALOG 32, 24, 268, 136
+STYLE T_DLG
+CAPTION "Open"
+FONT 8, "MS Sans Serif"
+BEGIN
+    FILE_NAME
+    FILE_REST("List Files of &Type:")
+END
+
+603 DIALOG 32, 24, 268, 136
+STYLE T_DLG
+CAPTION "Send Text File"
+FONT 8, "MS Sans Serif"
+BEGIN
+    FILE_NAME
+    FILE_REST("List Files of &Type:")
+    CONTROL "Following CR:", -1, "STATIC", T_LBLG, 206, 82, 56, 8
+    CONTROL "&Append LF", 694, "BUTTON", T_CHKG, 206, 94, 56, 10
+    CONTROL "&Strip LF", 695, "BUTTON", T_CHK, 206, 106, 56, 10
+END
+
+/* The name the file has at the other end goes under the rest, where it
+   is in nothing's way. */
+604 DIALOG 32, 24, 268, 152
+STYLE T_DLG
+CAPTION "Send Binary File"
+FONT 8, "MS Sans Serif"
+BEGIN
+    FILE_NAME
+    CONTROL "H&OST File:", 633, "STATIC", T_LBLG, 6, 138, 44, 8
+    CONTROL "", 634, "EDIT", T_NAME, 52, 136, 146, 12
+    FILE_REST("List Files of &Type:")
+END
+
+611 DIALOG 32, 24, 268, 136
+STYLE T_DLG
+FONT 8, "MS Sans Serif"
+BEGIN
+    FILE_NAME
+    FILE_REST("Save Files of &Type:")
+END
+
+613 DIALOG 32, 24, 268, 136
+STYLE T_DLG
+CAPTION "Receive Text File"
+FONT 8, "MS Sans Serif"
+BEGIN
+    FILE_NAME
+    FILE_REST("List Files of &Type:")
+    CONTROL "&Append File", 691, "BUTTON", T_CHKG, 206, 82, 60, 10
+    CONTROL "Save &Controls", 692, "BUTTON", T_CHK, 206, 94, 60, 10
+    CONTROL "Table &Format", 693, "BUTTON", T_CHK, 206, 106, 60, 10
+END
+
+614 DIALOG 32, 24, 268, 152
+STYLE T_DLG
+CAPTION "Receive Binary File"
+FONT 8, "MS Sans Serif"
+BEGIN
+    FILE_NAME
+    CONTROL "D&OS File:", 633, "STATIC", T_LBLG, 6, 138, 44, 8
+    CONTROL "", 634, "EDIT", T_NAME, 52, 136, 146, 12
+    FILE_REST("List Files of &Type:")
+END
+
+/* The function-key bar, two rows of four keys and the level and clock
+   at the end; the program moves each key into place itself. */
+98 DIALOG 0, 0, 320, 25
+STYLE WS_CHILD | WS_BORDER
+FONT 8, "Helv"
+BEGIN
+    CONTROL "", 10, "BUTTON", T_KEY, 0, 0, 64, 12
+    CONTROL "", 11, "BUTTON", T_KEY, 0, 12, 64, 12
+    CONTROL "", 12, "BUTTON", T_KEY, 64, 0, 64, 12
+    CONTROL "", 13, "BUTTON", T_KEY, 64, 12, 64, 12
+    CONTROL "", 14, "BUTTON", T_KEY, 128, 0, 64, 12
+    CONTROL "", 15, "BUTTON", T_KEY, 128, 12, 64, 12
+    CONTROL "", 16, "BUTTON", T_KEY, 192, 0, 64, 12
+    CONTROL "", 17, "BUTTON", T_KEY, 192, 12, 64, 12
+    CONTROL "", 24, "BUTTON", T_KEY, 256, 0, 64, 12
+    CONTROL "", 9, "BUTTON", T_KEY, 256, 12, 64, 12
+END
+
+/* The transfer bar: Stop, Pause and four panes, placed left to right
+   by their widths when it is shown. */
+24 DIALOG 0, 0, 320, 12
+STYLE WS_CHILD | WS_CLIPSIBLINGS | WS_BORDER
+FONT 8, "Helv"
+BEGIN
+    CONTROL "Stop", 16384, "BUTTON", T_KEY, 0, 0, 32, 12
+    CONTROL "Pause", 8192, "BUTTON", T_KEY, 0, 0, 36, 12
+    CONTROL "", 4096, "STATIC", T_PANE, 0, 0, 20, 12
+    CONTROL "", 2048, "STATIC", T_PANE, 0, 0, 60, 12
+    CONTROL "", 512, "STATIC", T_PANE, 0, 0, 140, 12
+    CONTROL "", 256, "STATIC", T_PANE, 0, 0, 56, 12
+END
+
+89 DIALOG 10, 10, 108, 62
+STYLE T_DLG
+CAPTION "Default Serial Port"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "Serial &Ports:", -1, "STATIC", T_LBLG, 6, 6, 54, 8
+    CONTROL "", 61, "LISTBOX", T_SLIST, 6, 16, 54, 40
+    CONTROL "OK", 1, "BUTTON", T_OK, 66, 6, 36, 14
+END
+
+25 DIALOG 10, 10, 192, 80
+STYLE T_DLG
+CAPTION "Printer Setup"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "&Printer", -1, "STATIC", T_LBLG, 6, 6, 50, 8
+    CONTROL "", 11, "LISTBOX", T_SLIST, 6, 16, 130, 58
+    CONTROL "OK", 1, "BUTTON", T_OK, 142, 6, 44, 14
+    CONTROL "Cancel", 2, "BUTTON", T_BTN, 142, 24, 44, 14
+    CONTROL "&Setup...", 21, "BUTTON", T_BTN, 142, 56, 44, 14
+END
+
+88 DIALOG 10, 10, 120, 58
+STYLE T_DLG
+CAPTION "Terminal"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "Sending to Print", -1, "STATIC", T_CTR, 0, 8, 120, 8
+    CONTROL "", 99, "STATIC", T_CTR, 0, 18, 120, 8
+    CONTROL "Cancel", 2, "BUTTON", T_OK, 42, 36, 36, 14
+END
+
+1 DIALOG 10, 10, 220, 60
+STYLE T_DLG
+CAPTION "Phone Number"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "&Dial:", -1, "STATIC", T_LBLG, 6, 8, 24, 8
+    CONTROL "", 11, "EDIT", T_FIELD, 32, 6, 136, 12
+    CONTROL "&Timeout If Not Connected In", -1, "STATIC", T_LBLG, 6, 24, 110, 8
+    CONTROL "", 13, "EDIT", T_EDIT, 118, 22, 18, 12
+    CONTROL "Seconds", -1, "STATIC", T_LBLG, 140, 24, 30, 8
+    CONTROL "&Redial After Timing Out", 12, "BUTTON", T_CHKG, 6, 42, 104, 10
+    CONTROL "&Signal When Connected", 14, "BUTTON", T_CHK, 114, 42, 100, 10
+    CONTROL "OK", 1, "BUTTON", T_OK, 176, 6, 40, 14
+    CONTROL "Cancel", 2, "BUTTON", T_BTN, 176, 24, 40, 14
+END
+
+2 DIALOG 10, 10, 148, 46
+STYLE T_DLG
+CAPTION "Terminal Emulation"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "&TTY (Generic)", 11, "BUTTON", T_RAD, 8, 6, 84, 10
+    CONTROL "DEC VT-&100 (ANSI)", 14, "BUTTON", T_RAD, 8, 18, 84, 10
+    CONTROL "DEC VT-&52", 13, "BUTTON", T_RAD, 8, 30, 84, 10
+    CONTROL "OK", 1, "BUTTON", T_OK, 102, 6, 40, 14
+    CONTROL "Cancel", 2, "BUTTON", T_BTN, 102, 24, 40, 14
+END
+
+3 DIALOG 10, 10, 180, 178
+STYLE T_DLG
+CAPTION "Terminal Preferences"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "Terminal Modes", -1, "BUTTON", T_BOX, 6, 4, 68, 48
+    CONTROL "Line &Wrap", 11, "BUTTON", T_CHKG, 12, 16, 56, 10
+    CONTROL "Local &Echo", 12, "BUTTON", T_CHK, 12, 28, 56, 10
+    CONTROL "&Sound", 13, "BUTTON", T_CHK, 12, 40, 56, 10
+    CONTROL "CR -> CR/LF", -1, "BUTTON", T_BOXG, 80, 4, 56, 40
+    CONTROL "&Inbound", 21, "BUTTON", T_CHKG, 86, 16, 46, 10
+    CONTROL "&Outbound", 22, "BUTTON", T_CHK, 86, 28, 46, 10
+    CONTROL "Columns", -1, "BUTTON", T_BOXG, 6, 56, 68, 26
+    CONTROL "&80", 31, "BUTTON", T_RADG, 12, 68, 24, 10
+    CONTROL "&132", 32, "BUTTON", T_RAD, 42, 68, 28, 10
+    CONTROL "Cursor", -1, "BUTTON", T_BOXG, 80, 48, 96, 36
+    CONTROL "&Block", 41, "BUTTON", T_RADG, 86, 60, 34, 10
+    CONTROL "&Underline", 42, "BUTTON", T_RAD, 122, 60, 50, 10
+    CONTROL "Blin&k", 48, "BUTTON", T_CHKG, 86, 72, 34, 10
+    CONTROL "Terminal &Font", -1, "BUTTON", T_BOXG, 6, 88, 90, 50
+    CONTROL "", 51, "LISTBOX", T_SLIST, 12, 100, 48, 34
+    CONTROL "", 52, "LISTBOX", T_LIST, 64, 100, 26, 34
+    CONTROL "&Translations", -1, "BUTTON", T_BOX, 100, 88, 76, 54
+    CONTROL "", 91, "LISTBOX", T_LIST, 104, 100, 68, 26
+    CONTROL "IBM to &ANSI", 94, "BUTTON", T_CHKG, 108, 128, 62, 10
+    CONTROL "S&how Scroll Bars", 93, "BUTTON", T_CHKG, 6, 146, 80, 10
+    CONTROL "Buffer &Lines:", -1, "STATIC", T_LBLG, 100, 148, 50, 8
+    CONTROL "", 92, "EDIT", T_EDIT, 152, 146, 24, 12
+    CONTROL "Use Function,Arrow,and &Ctrl Keys for Mullion", 95, "BUTTON", T_CHKG, 6, 162, 170, 10
+    CONTROL "OK", 1, "BUTTON", T_OK, 140, 6, 36, 14
+    CONTROL "Cancel", 2, "BUTTON", T_BTN, 140, 24, 36, 14
+END
+
+4 DIALOG 10, 10, 260, 132
+STYLE T_DLG
+CAPTION "Function Keys"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "Key Name:", -1, "STATIC", T_LBLG, 26, 4, 50, 8
+    CONTROL "Command:", -1, "STATIC", T_LBLG, 80, 4, 50, 8
+    CONTROL "F&1:", -1, "STATIC", T_LBLG, 8, 18, 14, 8
+    CONTROL "", 11, "EDIT", T_FIELD, 26, 16, 50, 12
+    CONTROL "", 21, "EDIT", T_FIELD, 80, 16, 110, 12
+    CONTROL "F&2:", -1, "STATIC", T_LBLG, 8, 32, 14, 8
+    CONTROL "", 12, "EDIT", T_FIELD, 26, 30, 50, 12
+    CONTROL "", 22, "EDIT", T_FIELD, 80, 30, 110, 12
+    CONTROL "F&3:", -1, "STATIC", T_LBLG, 8, 46, 14, 8
+    CONTROL "", 13, "EDIT", T_FIELD, 26, 44, 50, 12
+    CONTROL "", 23, "EDIT", T_FIELD, 80, 44, 110, 12
+    CONTROL "F&4:", -1, "STATIC", T_LBLG, 8, 60, 14, 8
+    CONTROL "", 14, "EDIT", T_FIELD, 26, 58, 50, 12
+    CONTROL "", 24, "EDIT", T_FIELD, 80, 58, 110, 12
+    CONTROL "F&5:", -1, "STATIC", T_LBLG, 8, 74, 14, 8
+    CONTROL "", 15, "EDIT", T_FIELD, 26, 72, 50, 12
+    CONTROL "", 25, "EDIT", T_FIELD, 80, 72, 110, 12
+    CONTROL "F&6:", -1, "STATIC", T_LBLG, 8, 88, 14, 8
+    CONTROL "", 16, "EDIT", T_FIELD, 26, 86, 50, 12
+    CONTROL "", 26, "EDIT", T_FIELD, 80, 86, 110, 12
+    CONTROL "F&7:", -1, "STATIC", T_LBLG, 8, 102, 14, 8
+    CONTROL "", 17, "EDIT", T_FIELD, 26, 100, 50, 12
+    CONTROL "", 27, "EDIT", T_FIELD, 80, 100, 110, 12
+    CONTROL "F&8:", -1, "STATIC", T_LBLG, 8, 116, 14, 8
+    CONTROL "", 18, "EDIT", T_FIELD, 26, 114, 50, 12
+    CONTROL "", 28, "EDIT", T_FIELD, 80, 114, 110, 12
+    CONTROL "Key &Level", -1, "BUTTON", T_BOX, 200, 40, 52, 38
+    CONTROL "1", 31, "BUTTON", T_RADG, 206, 52, 18, 10
+    CONTROL "2", 32, "BUTTON", T_RAD, 228, 52, 18, 10
+    CONTROL "3", 33, "BUTTON", T_RAD, 206, 64, 18, 10
+    CONTROL "4", 34, "BUTTON", T_RAD, 228, 64, 18, 10
+    CONTROL "Keys &Visible", 91, "BUTTON", T_CHKG, 200, 116, 58, 10
+    CONTROL "OK", 1, "BUTTON", T_OK, 206, 6, 40, 14
+    CONTROL "Cancel", 2, "BUTTON", T_BTN, 206, 24, 40, 14
+END
+
+/* Three boxes share one place under the flow control choice, and the
+   program shows the one that goes with the method chosen. */
+5 DIALOG 10, 10, 184, 120
+STYLE T_DLG
+CAPTION "Text Transfers"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "Flow Control", -1, "BUTTON", T_BOXG, 6, 4, 108, 48
+    CONTROL "&Standard Flow Control", 11, "BUTTON", T_RADG, 12, 16, 98, 10
+    CONTROL "&Character at a Time", 12, "BUTTON", T_RAD, 12, 28, 98, 10
+    CONTROL "&Line at a Time", 13, "BUTTON", T_RAD, 12, 40, 98, 10
+    CONTROL "Transfer Using Standard Flow Control", 16, "BUTTON", T_BOXG, 6, 56, 172, 26
+    CONTROL "Selected Flow Control Method: Xon/Xoff", 17, "STATIC", T_LBLG, 12, 68, 160, 8
+    CONTROL "Selected Flow Control Method: Hardware", 18, "STATIC", T_LBLG, 12, 68, 160, 8
+    CONTROL "Selected Flow Control Method: None", 19, "STATIC", T_LBLG, 12, 68, 160, 8
+    CONTROL "Transfer a Character at a Time", 20, "BUTTON", T_BOX, 6, 56, 172, 40
+    CONTROL "&Delay Between Characters:", 21, "BUTTON", T_RADG, 12, 66, 112, 12
+    CONTROL "Wait for Character &Echo", 22, "BUTTON", T_RAD, 12, 80, 110, 12
+    CONTROL "", 23, "EDIT", T_EDIT | WS_GROUP, 124, 66, 20, 12
+    CONTROL "/10 Sec", 24, "STATIC", T_LBLG, 146, 68, 30, 8
+    CONTROL "Transfer a Line at a Time", 30, "BUTTON", T_BOX, 6, 56, 172, 40
+    CONTROL "Delay &Between Lines:", 31, "BUTTON", T_RADG, 12, 66, 92, 12
+    CONTROL "Wait for &Prompt String:", 32, "BUTTON", T_RAD, 12, 80, 104, 12
+    CONTROL "", 33, "EDIT", T_EDIT | WS_GROUP, 106, 66, 20, 12
+    CONTROL "/10 Sec", 34, "STATIC", T_LBLG, 128, 68, 30, 8
+    CONTROL "", 35, "EDIT", T_FIELD, 118, 80, 56, 12
+    CONTROL "Word &Wrap Outgoing Text at Column:", 41, "BUTTON", T_CHKG, 6, 102, 150, 12
+    CONTROL "", 42, "EDIT", T_EDIT, 156, 102, 22, 12
+    CONTROL "OK", 1, "BUTTON", T_OK, 144, 6, 36, 14
+    CONTROL "Cancel", 2, "BUTTON", T_BTN, 144, 24, 36, 14
+END
+
+6 DIALOG 10, 10, 144, 42
+STYLE T_DLG
+CAPTION "Binary Transfers"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "&XModem/CRC", 13, "BUTTON", T_RADG, 8, 8, 84, 10
+    CONTROL "&Kermit", 12, "BUTTON", T_RAD, 8, 20, 84, 10
+    CONTROL "OK", 1, "BUTTON", T_OK, 102, 6, 36, 14
+    CONTROL "Cancel", 2, "BUTTON", T_BTN, 102, 24, 36, 14
+END
+
+7 DIALOG 10, 10, 198, 160
+STYLE T_DLG
+CAPTION "Communications"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "&Baud Rate", -1, "BUTTON", T_BOXG, 6, 4, 138, 38
+    CONTROL "110", 11, "BUTTON", T_RADG, 12, 16, 32, 10
+    CONTROL "300", 12, "BUTTON", T_RAD, 44, 16, 32, 10
+    CONTROL "600", 13, "BUTTON", T_RAD, 76, 16, 32, 10
+    CONTROL "1200", 14, "BUTTON", T_RAD, 108, 16, 32, 10
+    CONTROL "2400", 15, "BUTTON", T_RAD, 12, 28, 32, 10
+    CONTROL "4800", 16, "BUTTON", T_RAD, 44, 28, 32, 10
+    CONTROL "9600", 17, "BUTTON", T_RAD, 76, 28, 32, 10
+    CONTROL "19200", 18, "BUTTON", T_RAD, 108, 28, 32, 10
+    CONTROL "&Data Bits", -1, "BUTTON", T_BOXG, 6, 46, 96, 26
+    CONTROL "5", 22, "BUTTON", T_RAD, 12, 58, 16, 10
+    CONTROL "6", 23, "BUTTON", T_RAD, 32, 58, 16, 10
+    CONTROL "7", 24, "BUTTON", T_RAD, 52, 58, 16, 10
+    CONTROL "8", 25, "BUTTON", T_RAD, 72, 58, 16, 10
+    CONTROL "&Stop Bits", -1, "BUTTON", T_BOXG, 108, 46, 84, 26
+    CONTROL "1", 31, "BUTTON", T_RADG, 114, 58, 16, 10
+    CONTROL "1.5", 32, "BUTTON", T_RAD, 136, 58, 26, 10
+    CONTROL "2", 33, "BUTTON", T_RAD, 168, 58, 16, 10
+    CONTROL "&Parity", -1, "BUTTON", T_BOXG, 6, 76, 42, 74
+    CONTROL "None", 41, "BUTTON", T_RADG, 12, 88, 32, 10
+    CONTROL "Odd", 42, "BUTTON", T_RAD, 12, 100, 32, 10
+    CONTROL "Even", 43, "BUTTON", T_RAD, 12, 112, 32, 10
+    CONTROL "Mark", 44, "BUTTON", T_RAD, 12, 124, 32, 10
+    CONTROL "Space", 45, "BUTTON", T_RAD, 12, 136, 32, 10
+    CONTROL "&Flow Control", -1, "BUTTON", T_BOXG, 52, 76, 60, 52
+    CONTROL "Xon/Xoff", 51, "BUTTON", T_RADG, 58, 88, 48, 10
+    CONTROL "Hardware", 52, "BUTTON", T_RAD, 58, 100, 48, 10
+    CONTROL "None", 53, "BUTTON", T_RAD, 58, 112, 48, 10
+    CONTROL "&Connector", -1, "STATIC", T_LBLG, 118, 78, 70, 8
+    CONTROL "", 61, "LISTBOX", T_SLIST, 118, 88, 74, 32
+    CONTROL "Se&tup...", 3, "BUTTON", T_BTN, 132, 124, 46, 14
+    CONTROL "Parity Chec&k", 91, "BUTTON", T_CHKG, 52, 138, 60, 10
+    CONTROL "Ca&rrier Detect", 92, "BUTTON", T_CHKG, 118, 140, 74, 10
+    CONTROL "OK", 1, "BUTTON", T_OK, 152, 6, 40, 14
+    CONTROL "Cancel", 2, "BUTTON", T_BTN, 152, 24, 40, 14
+END
+
+8 DIALOG 10, 10, 234, 114
+STYLE T_DLG
+CAPTION "Modem Commands"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "Commands", -1, "BUTTON", T_BOXG, 6, 4, 150, 104
+    CONTROL "Prefix:", -1, "STATIC", T_LBLG, 60, 14, 40, 8
+    CONTROL "Suffix:", -1, "STATIC", T_LBLG, 106, 14, 40, 8
+    CONTROL "&Dial:", -1, "STATIC", T_LBLG, 12, 26, 44, 8
+    CONTROL "", 10, "EDIT", T_FIELD, 60, 24, 44, 12
+    CONTROL "", 11, "EDIT", T_FIELD, 106, 24, 44, 12
+    CONTROL "&Hangup:", -1, "STATIC", T_LBLG, 12, 40, 44, 8
+    CONTROL "", 12, "EDIT", T_FIELD, 60, 38, 44, 12
+    CONTROL "", 13, "EDIT", T_FIELD, 106, 38, 44, 12
+    CONTROL "Binary &TX:", -1, "STATIC", T_LBLG, 12, 54, 44, 8
+    CONTROL "", 14, "EDIT", T_FIELD, 60, 52, 44, 12
+    CONTROL "", 15, "EDIT", T_FIELD, 106, 52, 44, 12
+    CONTROL "Binary &RX:", -1, "STATIC", T_LBLG, 12, 68, 44, 8
+    CONTROL "", 16, "EDIT", T_FIELD, 60, 66, 44, 12
+    CONTROL "", 17, "EDIT", T_FIELD, 106, 66, 44, 12
+    CONTROL "&Originate:", -1, "STATIC", T_LBLG, 12, 82, 44, 8
+    CONTROL "", 21, "EDIT", T_FIELD, 60, 80, 90, 12
+    CONTROL "&Modem Defaults", -1, "BUTTON", T_BOX, 162, 46, 66, 62
+    CONTROL "Hayes", 41, "BUTTON", T_RADG, 168, 58, 56, 10
+    CONTROL "MultiTech", 42, "BUTTON", T_RAD, 168, 70, 56, 10
+    CONTROL "TrailBlazer", 43, "BUTTON", T_RAD, 168, 82, 56, 10
+    CONTROL "None", 44, "BUTTON", T_RAD, 168, 94, 56, 10
+    CONTROL "OK", 1, "BUTTON", T_OK, 188, 6, 40, 14
+    CONTROL "Cancel", 2, "BUTTON", T_BTN, 188, 24, 40, 14
+END
+
+94 DIALOG 10, 10, 184, 40
+STYLE T_DLG
+CAPTION "Terminal"
+FONT 8, "Helv"
+BEGIN
+    CONTROL 255, -1, "STATIC", WS_CHILD | WS_VISIBLE | WS_GROUP | SS_ICON, 8, 8, 0, 0
+    CONTROL "Dialing:", -1, "STATIC", T_LBLG, 30, 8, 26, 8
+    CONTROL "", 11, "STATIC", T_LBLG, 58, 8, 80, 8
+    CONTROL "Time Remaining:", -1, "STATIC", T_LBLG, 30, 22, 60, 8
+    CONTROL "", 12, "STATIC", T_LBLG, 92, 22, 14, 8
+    CONTROL "", 13, "STATIC", T_LBLG, 108, 22, 32, 8
+    CONTROL "Cancel", 2, "BUTTON", T_OK, 144, 6, 36, 14
+END
+
+STRINGTABLE
+BEGIN
+    1, "Terminal"
+    3, "(Untitled)"
+    6, "Terminal - Error"
+    10, "Terminal"
+    33, "3.30"
+    36, "TERMINAL.TRM"
+    37, "TERMINAL.HLP"
+    39, "TEMP.$$$"
+    40, "COM%d"
+    41, "PATH"
+    66, "ATDT"
+    68, "+++"
+    69, "ATH"
+    70, "ATQ1E0S0=1"
+    71, "ATQ0V1E1S0=0"
+    72, "^M"
+    73, "Terminal^M"
+    99, "Hide &Function Keys"
+    100, "Show &Function Keys"
+    101, "Stop"
+    102, "Break"
+    103, "Pause"
+    104, "Resume"
+    129, "Save"
+    130, "File Save As"
+    132, "Print"
+    134, "Send Text File"
+    135, "View Text File"
+    139, "Load"
+    140, "Create"
+    161, "Retries: %d"
+    162, "Bytes: %ld"
+    163, "Sending: "
+    164, "Receiving: "
+    165, "Viewing: "
+    166, "Filename:"
+    167, "Directory:"
+    168, "To:"
+    170, "Level: %d"
+    258, "A file is still being transferred. Stop it?"
+    259, "The settings have been changed. Keep the changes?"
+    260, "That port cannot be used: it is not there, or something else has it.\012\012Choose another port."
+    261, "Replace %s?"
+    263, "Are you sure?"
+    264, "[XOFF]  (Ctrl-Break resumes.)"
+    385, "Every serial port is in use.\012\012Free one, then try again."
+    386, "The serial port could not be set up. Check Communications in the Settings menu, then try again."
+    387, "You are connected already. If the other end has hung up, end this call first.\012\012Choose Hangup from the Phone menu, then dial again."
+    388, "Redial Count: %u"
+    389, "Sending %s failed.\012\012Check that both ends use the same protocol, then try again."
+    390, "Receiving %s failed.\012\012Check that both ends use the same protocol, then try again."
+    391, "That kind of terminal cannot be emulated."
+    392, "Terminal has run out of memory for that.\012\012Close another application to free some, then try again."
+    394, "The time to wait for a connection must be 30 seconds or more."
+    395, "Terminal has run out of memory for that.\012\012Close another application to free some, then try again."
+    481, "The file could not be created. Check that:\012 the disk has room,\012 the file is not read-only,\012 the name is allowed."
+    482, "There is no such file.\012\012Check the path and the filename."
+    483, "That filename is not allowed.\012\012A filename is up to 8 characters, then a period and an extension."
+    484, "The file could not be opened.\012\012Check the path and the filename."
+    485, "The file could not be read.\012\012Check the path and the filename."
+    486, "This settings file is damaged.\012\012Choose the settings again and save them as a new file."
+    487, "The file could not be closed."
+    488, "A call is still connected. Hang up?"
+    489, "There is no settings file %s.\012\012Put the disk that holds it in drive A."
+    490, "Terminal cannot get a timer.\012\012Close another application, then try again."
+    491, "The file could not be printed.\012\012Check that the printer is connected and set up correctly."
+    492, "There is no such drive or directory.\012\012Check the path."
+    545, "windows"
+    546, "device"
+    547, "extensions"
+    548, "Colors"
+    549, "Window"
+    550, "255 255 255"
+    551, "WindowText"
+    552, "0 0 0"
+    553, "intl"
+    554, "iCountry"
+    555, "iDate"
+    556, "iTime"
+    557, "i1159"
+    558, "s2359"
+    559, "sDate"
+    560, "sTime"
+    562, "devices"
+    563, " on "
+    564, "DeviceMode"
+    566, "Maximized"
+    567, "Port"
+    568, "Swap"
+    570, "Settings"
+    574, "Data"
+    575, "Buffer"
+    576, "Font"
+    577, "Fixedsys"
+    609, "  "
+    610, "  "
+    611, "  "
+    612, "  "
+    613, "  "
+    614, "  "
+    615, "  "
+    721, "The transfer failed: a packet held data Terminal did not understand.\012\012Try the transfer again."
+    722, "The transfer failed: a packet arrived out of order.\012\012Try the transfer again."
+    723, "The transfer failed: one packet had to be tried too many times.\012\012Try the transfer again."
+    724, "The other end stopped sending."
+    725, "The other end stopped receiving."
+    726, "One file at a time.\012\012Wait for this transfer to finish before starting another."
+    727, "The other end stopped the transfer, saying:\012\012\015\012 %s"
+    728, "The transfer failed: a packet was of a kind Terminal did not know.\012\012Try the transfer again."
+    750, "Terminal Files(*.TRM)#*.TRM#"
+    751, "Text files(*.TXT)#*.TXT#"
+    752, "All files(*.*)#*.*#"
+    768, " - Error"
+    769, " - Warning"
+    770, "That filename is not allowed. A filename is up to 8 characters, then a period and up to 3 more."
+    771, "There is no such file. Check the path and the filename."
+    772, "Replace the file that is already there?"
+    20480, "None"
+    20481, "United Kingdom"
+    20482, "Denmark/Norway"
+    20483, "Finland"
+    20484, "France"
+    20485, "French Canada"
+    20486, "Germany"
+    20487, "Italy"
+    20488, "Spain"
+    20489, "Sweden"
+    20490, "Switzerland"
+    20512, "#@[\134]^_`{|}~"
+    20513, "\243@[\134]^_`{|}~"
+    20514, "#\304\306\330\305\334_\344\346\370\345\374"
+    20515, "#@\304\326\305\334_\351\344\366\345\374"
+    20516, "\243\340\260\347\247^_`\351\371\350\250"
+    20517, "#\340\342\347\352\356_\364\351\371\350\373"
+    20518, "#\247\304\326\334^_`\344\366\374\337"
+    20519, "\243\247\260\347\351^_\371\340\362\350\354"
+    20520, "\243\247\241\321\277^_`\260\361\347~"
+    20521, "#\311\304\326\305\334_\351\344\366\345\374"
+    20522, "\371\340\351\347\352\356\350\364\344\366\374\373"
+    20608, "None"
+    20610, "COM%d:"
+    20736, "ATDT"
+    20738, "+++"
+    20739, "ATH"
+    20746, "ATQ1E0S0=1"
+    20747, "ATQ0V1E1S0=0"
+    20768, "ATDT"
+    20770, "+++"
+    20771, "ATH"
+    20772, "ATS58=0S68=3"
+    20773, "ATS58=3S68=255"
+    20774, "ATS58=3S68=0"
+    20775, "ATS58=3S68=255"
+    20776, "ATI2"
+    20777, "FAST"
+    20778, "ATQ1E0S0=1"
+    20779, "ATQ0E1S0=0"
+    20800, "ATDT"
+    20802, "+++"
+    20803, "ATH"
+    20808, "ATO"
+    20809, "RELIABLE"
+    20810, "ATQ1E0&E1&E3S0=1"
+    20811, "ATQ0E1&E1&E3S0=0"
+END

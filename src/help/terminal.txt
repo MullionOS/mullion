@@ -1,0 +1,76 @@
+// terminal.txt - Terminal's help, written here.
+// See tools/mkhlp.py for the markup.
+title: Terminal Help
+
+= contents | Contents for Terminal Help
+Terminal connects your computer to another one through a serial port,
+directly or through a modem.
+
+## How To...
+* [Set Up the Connection](comm)
+* [Dial a Number](dial)
+* [Send and Receive Text Files](text)
+* [Send and Receive Binary Files](binary)
+* [Use the Function Keys](fkeys)
+* [Save Your Settings](save)
+
+## Commands
+* [Settings Menu Commands](settingsmenu)
+* [Transfers Menu Commands](transfersmenu)
+
+= comm | Setting Up the Connection
+keywords: Communications; baud rate; serial port; parity
+
+From the Settings menu, choose Communications. Choose the port, and the
+speed, data bits, parity and stop bits the other computer uses. Choose
+Terminal Emulation to say what kind of terminal to behave as.
+
+= dial | Dialing a Number
+keywords: dialing; Phone Number; modem; Hangup
+
+## To dial
+1. From the Settings menu, choose Phone Number and type the number.
+2. From the Phone menu, choose Dial.
+
+   To end the call, choose Hangup from the Phone menu.
+
+= text | Sending and Receiving Text Files
+keywords: text files; sending; receiving
+
+From the Transfers menu, choose **Send Text File** to send a file as if
+you were typing it, or **Receive Text File** to keep what arrives in a
+file. **View Text File** shows a file without sending it.
+
+= binary | Sending and Receiving Binary Files
+keywords: binary files; XModem; Kermit
+
+From the Settings menu, choose Binary Transfers and the protocol the
+other computer uses: XModem/CRC or Kermit. Then choose Send Binary File
+or Receive Binary File from the Transfers menu.
+
+= fkeys | Using the Function Keys
+keywords: function keys; buttons
+
+From the Settings menu, choose Function Keys to give the keys names and
+commands. Show Function Keys puts them as buttons at the bottom of the
+window.
+
+= save | Saving Your Settings
+keywords: saving; .TRM files
+
+Choose Save from the File menu to keep your settings in a .TRM file,
+and Open to use them again.
+
+= settingsmenu | Settings Menu Commands
+**Phone Number** is the number Dial uses.
+
+**Terminal Emulation** chooses TTY, VT-100 or VT-52.
+
+**Terminal Preferences** sets the screen and the keyboard.
+
+**Communications** sets the port and its speed.
+
+**Modem Commands** sets what is sent to the modem.
+
+= transfersmenu | Transfers Menu Commands
+**Pause**, **Resume** and **Stop** control a transfer that is running.

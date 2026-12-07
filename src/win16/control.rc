@@ -1,0 +1,35 @@
+/*
+ * control.rc - Control Panel's menu, measured out of CONTROL.EXE's own
+ * MENU 1001 item for item. Milestone 17.6.
+ *
+ * Nine items, and the shape is the finding: **the Settings popup is a
+ * separator and E&xit, and nothing else.** Everything a user thinks of
+ * as Control Panel is inserted at run time from the applets a `.CPL`
+ * declares - see control.c's `build_menu`, which puts them in front of
+ * these two.
+ *
+ * The ids are the real one's: Exit 51, Search 33, Contents 40, How to
+ * Use 41, About 50. Nothing is greyed here, which is also measured -
+ * 16.46 found that the shipped desktop greys in WM_INITMENU rather than
+ * in a resource, and this one has nothing that depends on a selection.
+ */
+#include <windows.h>
+
+CONTROL ICON control.ico
+
+CONTROLMENU MENU
+BEGIN
+    POPUP "&Settings"
+    BEGIN
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit",                       51
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Contents",                   40
+        MENUITEM "&Search for Help on...",      33
+        MENUITEM "&How to Use Help",            41
+        MENUITEM SEPARATOR
+        MENUITEM "&About Control Panel...",     50
+    END
+END

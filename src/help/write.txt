@@ -1,0 +1,80 @@
+// write.txt - Write's help, written here.
+// See tools/mkhlp.py for the markup.
+title: Write Help
+
+= contents | Contents for Write Help
+Write is a word processor for letters, reports and other documents.
+
+## How To...
+* [Type and Edit Text](type)
+* [Change How Characters Look](chars)
+* [Change How Paragraphs Look](paras)
+* [Set the Page Layout](layout)
+* [Find and Replace Text](find)
+* [Save and Open Documents](files)
+
+## Commands
+* [Character Menu Commands](charmenu)
+* [Paragraph Menu Commands](paramenu)
+
+= type | Typing and Editing Text
+keywords: typing; editing; selecting text
+
+Type into the window; Write breaks lines for you. Press ENTER only to
+end a paragraph. To change text, select it by dragging over it, then
+type, or use Cut, Copy and Paste from the Edit menu.
+
+= chars | Changing How Characters Look
+keywords: bold; italic; underline; fonts; character formats
+
+Select the text, then choose from the Character menu: **Bold**,
+**Italic**, **Underline**, **Superscript** or **Subscript**. Choose
+**Fonts** for another typeface or size, and **Regular** (F5) to remove
+all of them.
+
+= paras | Changing How Paragraphs Look
+keywords: alignment; line spacing; indents; paragraph formats
+
+Put the insertion point in a paragraph, then choose from the Paragraph
+menu: **Left**, **Centered**, **Right** or **Justified** alignment, the
+spacing between lines, or **Indents** to move the paragraph in from
+the margins.
+
+= layout | Setting the Page Layout
+keywords: page layout; margins; tabs
+
+From the Document menu, choose **Page Layout** for the margins and the
+first page number, or **Tabs** to set tab stops.
+
+= find | Finding and Replacing Text
+keywords: finding; replacing; Go To Page
+
+From the Find menu, choose **Find** to search for text, **Replace** to
+change it, or **Repeat Last Find** (F3) to search again.
+
+= files | Saving and Opening Documents
+keywords: saving; opening; .WRI files
+
+Choose Save from the File menu to keep your document as a .WRI file,
+and Open to bring one back. Write can also open plain text files.
+
+= charmenu | Character Menu Commands
+**Regular** removes the character formats.
+
+**Bold**, **Italic** and **Underline** change the selected text.
+
+**Superscript** and **Subscript** raise or lower it.
+
+**Reduce Font** and **Enlarge Font** change its size.
+
+**Fonts** chooses its typeface and size.
+
+= paramenu | Paragraph Menu Commands
+**Normal** returns a paragraph to left aligned and single spaced.
+
+**Left**, **Centered**, **Right** and **Justified** align it.
+
+**Single Space**, **1 1/2 Space** and **Double Space** set its line
+spacing.
+
+**Indents** sets its left, first-line and right indents.

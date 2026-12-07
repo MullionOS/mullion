@@ -1,0 +1,71 @@
+// cardfile.txt - Cardfile's help, written here.
+// See tools/mkhlp.py for the markup.
+title: Cardfile Help
+
+= contents | Contents for Cardfile Help
+Cardfile keeps information on index cards, sorted by the line at the
+top of each card.
+
+## How To...
+* [Add a Card](add)
+* [Edit a Card](edit)
+* [Find a Card](find)
+* [View Cards as a List](view)
+* [Save and Open Card Files](files)
+
+## Commands
+* [Card Menu Commands](cardmenu)
+* [Search Menu Commands](searchmenu)
+
+= add | Adding a Card
+keywords: cards, adding; Add command
+
+## To add a card
+1. From the Card menu, choose Add, or press F7.
+2. Type the {index line}(glossindex) and choose OK.
+3. Type the card's text.
+
+= edit | Editing a Card
+keywords: cards, editing; index line, changing
+
+Click the card's text and type. To change the index line, choose Index
+from the Edit menu, or press F6. Choose Undo from the Edit menu to take
+back the last change.
+
+= find | Finding a Card
+keywords: finding cards; Go To; Find
+
+From the Search menu, choose **Go To** (F4) to bring forward the card
+whose index line contains some text, or **Find** to search the cards'
+text. **Find Next** (F3) searches again.
+
+You can also click a card's index line, or use PAGE UP and PAGE DOWN.
+
+= view | Viewing Cards as a List
+keywords: List view; Card view
+
+From the View menu, choose **List** to see only the index lines, one
+per line, or **Card** to see the cards themselves.
+
+= files | Saving and Opening Card Files
+keywords: saving; opening; files
+
+Choose Save from the File menu to keep your cards in a file, and Open
+to bring a file back. Card files end in .CRD.
+
+= cardmenu | Card Menu Commands
+**Add** makes a new card.
+
+**Delete** removes the front card.
+
+**Duplicate** makes a copy of the front card.
+
+= searchmenu | Search Menu Commands
+**Go To** brings forward a card by its index line.
+
+**Find** searches the cards' text.
+
+**Find Next** searches again.
+
+= glossindex | index line
+The line at the top of a card. The cards are kept in order by it.

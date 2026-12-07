@@ -1,0 +1,43 @@
+# wmain.lnk - the Control Panel applets, as a .CPL. Milestone 17.6.
+#
+# **`system windows_dll` RATHER THAN `format windows dll`**, and that
+# is the difference between this and 16.24's apidll.dll: the system
+# definition brings in the vendor's DLL startup and its C runtime, so
+# this library can have a DIALOG in it. apidll.dll is built `-s -zl`
+# with no runtime at all and declares each import by hand, which is
+# right for a check of the loader and useless for an applet.
+#
+# `initglobal` is what makes the startup run static constructors and
+# initialise the runtime once per LIBRARY rather than once per task,
+# which is what SINGLEDATA means.
+#
+# **AND THE EXPORTS ARE NAMES, NOT ORDINALS.** apidll.lnk exports by
+# number on purpose, because an import by ordinal is what a 1993 linker
+# emitted. A `.CPL` is different: the shell has no import table for it
+# at all and finds its entry point with `GetProcAddress(h,
+# "CPlApplet")` - measured off CONTROL.EXE, which has the string in its
+# data. So the name has to be in the resident name table, which is what
+# `_export` on the function puts there.
+# `system windows_dll` written out, for the reason clock.lnk gives for
+# `system windows`: wlink here does not find the system definition and
+# warns, then produces a module whose target byte says OS/2 - which is
+# exactly the kind of thing a loader should refuse. This is what
+# /opt/watcom/binl/wlink.lnk's own `system begin windows_dll` says,
+# with the stack dropped to nothing because a library has none.
+format windows dll
+option nocaseexact
+library windows
+libfile libentry.obj
+
+name build/wmain.cpl
+file build/wmain.obj
+
+# UPDATE, the kernel's own module for the Updates applet (24.5), by the
+# ordinals spec/update.spec gives it.
+import UPDATEGETINFO    UPDATE.1
+import UPDATERELOAD     UPDATE.2
+import UPDATECHECKNOW   UPDATE.3
+
+option quiet
+option heapsize=2048
+option description 'win311 Control Panel applets'

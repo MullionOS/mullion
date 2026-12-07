@@ -1,0 +1,22 @@
+# clipbrd.lnk - the link script for ClipBook Viewer. Milestone 17.9.
+#
+# Recorder's shape without a companion library: the vendor's import
+# libraries choose the imports, and ShellAbout is named by ordinal
+# because SHELL's import library does not carry it.
+format windows
+option nocaseexact
+name build/wclipbrd.exe
+file build/clipbrd.obj
+
+library windows
+library commdlg
+library shell
+
+import SHELLABOUT SHELL.22
+
+option quiet
+
+# The real one's: out of its own NE header, 0x1000 and 0x1f40.
+option heapsize=4096
+option stack=8000
+option description 'win311 ClipBook Viewer'

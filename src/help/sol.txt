@@ -1,0 +1,51 @@
+// sol.txt - Solitaire's help, written here.
+// See tools/mkhlp.py for the markup.
+title: Solitaire Help
+
+= contents | Contents for Solitaire Help
+Solitaire is the card game Klondike, played alone.
+
+## How To...
+* [Play the Game](rules)
+* [Move Cards](move)
+* [Choose the Options](options)
+
+## Commands
+* [Game Menu Commands](gamemenu)
+
+= rules | Playing the Game
+keywords: rules; Klondike; winning
+
+The aim is to build the four {foundations}(glossfound) up from the ace
+to the king, one suit on each.
+
+The seven piles across the table are built down, red on black and
+black on red. Only a king may go in an empty pile.
+
+Click the deck at the top left to turn cards over.
+
+= move | Moving Cards
+keywords: moving cards; dragging; double-click
+
+Drag a card, or a run of face-up cards, onto the pile it is to go on.
+Double-click a card to send it to its foundation. Click a face-down
+card at the end of a pile to turn it over.
+
+= options | Choosing the Options
+keywords: options; Draw Three; scoring; deck
+
+From the Game menu, choose **Options** to draw one card or three at a
+time and to choose the scoring, or **Deck** to choose the back of the
+cards.
+
+= gamemenu | Game Menu Commands
+**Deal** starts a new game (F2).
+
+**Undo** takes back the last move.
+
+**Deck** chooses the back of the cards.
+
+**Options** chooses how the game is played.
+
+= glossfound | foundation
+One of the four places at the top right where the suits are built up.

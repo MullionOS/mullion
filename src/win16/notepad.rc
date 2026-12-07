@@ -1,0 +1,161 @@
+/*
+ * notepad.rc - Notepad's own resources.
+ *
+ * **THE MENU IS THE MEASURED ONE**, item for item, with the ids, the
+ * letters, the separators and the accelerator column the real
+ * NOTEPAD.EXE's own MENU resource carries - read with
+ * `python3 tools/menuscan.py --dump build/notepad.exe`. Four popups,
+ * 31 items. The Edit menu's 768, 769, 770 and 771 are WM_CUT,
+ * WM_COPY, WM_PASTE and WM_CLEAR, which is not a coincidence and is
+ * why the handler forwards them.
+ *
+ * **NOTHING IS GREYED IN THE RESOURCE**, as in the real one: Print,
+ * Page Setup and Print Setup were, until printing arrived in 19.2.
+ * Undo and Find Next are greyed in WM_INITMENU, which is what the
+ * real one does for everything.
+ *
+ * The strings are at the real one's own ids, so the code looks them
+ * up by number exactly as it would with its resources. `%%` is
+ * Notepad's own placeholder for a filename - measured, not a printf
+ * conversion - and `say()` substitutes it.
+ */
+
+#include <windows.h>
+
+NOTEPAD MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New",                 9
+        MENUITEM "&Open...",             10
+        MENUITEM "&Save",                1
+        MENUITEM "Save &As...",          2
+        MENUITEM "&Print",               14
+        MENUITEM "Page Se&tup...",       32
+        MENUITEM "P&rint Setup...",      31
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit",                28
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Undo\tCtrl+Z",        25
+        MENUITEM SEPARATOR
+        MENUITEM "Cu&t\tCtrl+X",         768
+        MENUITEM "&Copy\tCtrl+C",        769
+        MENUITEM "&Paste\tCtrl+V",       770
+        MENUITEM "De&lete\tDel",         771
+        MENUITEM SEPARATOR
+        MENUITEM "Select &All",          7
+        MENUITEM "Time/&Date\tF5",       12
+        MENUITEM SEPARATOR
+        MENUITEM "&Word Wrap",           27
+    END
+    POPUP "&Search"
+    BEGIN
+        MENUITEM "&Find...",             3
+        MENUITEM "Find &Next\tF3",       8
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Contents",            5
+        MENUITEM "&Search for Help on...", 41
+        MENUITEM "&How to Use Help",     40
+        MENUITEM SEPARATOR
+        MENUITEM "&About Notepad...",    11
+    END
+END
+
+/*
+ * The accelerators the menu's own column promises. 16.44 made the
+ * column draw and the letters work; these are the keys beside them,
+ * and a column that promised a key nothing pressed would be the
+ * `Undo?Ctrl+Z` of that milestone one level along.
+ */
+NOTEPAD ACCELERATORS
+BEGIN
+    "^Z",   25
+    "^X",   768
+    "^C",   769
+    "^V",   770
+    VK_DELETE, 771, VIRTKEY
+    VK_F5,  12,  VIRTKEY
+    VK_F3,  8,   VIRTKEY
+END
+
+/*
+ * **OURS, BECAUSE COMMDLG'S FindText IS A REFUSAL HERE** - it is a
+ * MODELESS dialog that posts back to its owner, and that machinery
+ * does not exist. Same three controls, modal, so Find Next carries
+ * the repeat rather than a dialog left standing.
+ */
+FINDDLG DIALOG 20, 20, 200, 68
+CAPTION "Find"
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+BEGIN
+    LTEXT        "Fi&nd What:",  99,   6,  8,  44, 10
+    EDITTEXT                     200, 54,  6, 140, 12, ES_AUTOHSCROLL
+    CHECKBOX     "Match &Case",  201,  6, 26,  80, 12, BS_AUTOCHECKBOX
+    DEFPUSHBUTTON "Find Next",     1, 100, 46,  44, 14
+    PUSHBUTTON   "Cancel",         2, 150, 46,  44, 14
+END
+
+/*
+ * **THE REAL ONE'S TWO PRINTING TEMPLATES**, control for control out
+ * of NOTEPAD.EXE (`dlgscan.py --dump`): the box with Cancel that
+ * stands while a document prints, and Page Setup, whose ids 30 to 35
+ * are header, footer and the left, right, top and bottom margins.
+ */
+PRINTING DIALOG 20, 20, 90, 64
+CAPTION "Notepad"
+STYLE WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+BEGIN
+    DEFPUSHBUTTON "Cancel",          2, 29, 44, 32, 14
+    CTEXT        "Now Printing",    -1,  0,  8, 90,  8
+    CTEXT        "",                20,  0, 18, 90,  8, SS_NOPREFIX
+END
+
+PAGESETUP DIALOG 10, 10, 162, 95
+CAPTION "Page Setup"
+STYLE WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+BEGIN
+    LTEXT        "&Header:",  -1,   7,  6,  37, 10
+    EDITTEXT                  30,  45,  6,  60, 12, ES_AUTOHSCROLL
+    LTEXT        "&Footer:",  -1,   7, 25,  33, 10
+    EDITTEXT                  31,  45, 25,  60, 12, ES_AUTOHSCROLL
+    GROUPBOX     "Margins",   -1,   5, 42, 150, 49
+    LTEXT        "&Left:",    -1,  12, 56,  25, 10
+    EDITTEXT                  32,  36, 54,  35, 12, ES_AUTOHSCROLL
+    LTEXT        "&Right:",   -1,  80, 56,  25, 10
+    EDITTEXT                  33, 110, 55,  35, 12, ES_AUTOHSCROLL
+    LTEXT        "&Top:",     -1,  12, 73,  25, 10
+    EDITTEXT                  34,  35, 73,  35, 12, ES_AUTOHSCROLL
+    LTEXT        "&Bottom:",  -1,  80, 74,  30, 10
+    EDITTEXT                  35, 110, 73,  35, 12, ES_AUTOHSCROLL
+    DEFPUSHBUTTON "OK",        1, 115,  3,  40, 16
+    PUSHBUTTON   "Cancel",     2, 115, 22,  40, 16
+END
+
+STRINGTABLE
+BEGIN
+    1,  "%% could not be opened.\n\nCheck that there is a disk in the drive."
+    10, "The text in %% has been edited.\n\nDo you want to keep the edits?"
+    11, "(Untitled)"
+    12, "Notepad - "
+    18, "%% is too big for Notepad.\n\nOpen it in another editor, such as Write."
+    19, "Notepad"
+    30, "%% could not be created.\n\nCheck the path and the filename."
+    34, "notepad.hlp"
+    44, "Text Files (*.TXT)"
+    45, "All Files (*.*)"
+    46, "Open"
+    47, "Save As"
+    25, "Cannot print %%. Check that the printer is connected and switched on, and that it is set up correctly in Control Panel."
+    29, "There is not enough memory to print.\n\nClose another application to free some, then try again."
+    35, "The margins are not usable. Each must be a number, and together they must leave room on the page. Type numbers, or make the margins smaller."
+    36, "&f"
+    37, "Page &p"
+    38, ".75"
+    39, ".75"
+END
+
+NOTEPAD ICON notepad.ico

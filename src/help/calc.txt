@@ -1,0 +1,64 @@
+// calc.txt - the Calculator's help, written here.
+// See tools/mkhlp.py for the markup.
+title: Calculator Help
+
+= contents | Contents for Calculator Help
+Calculator works out sums the way a pocket calculator does.
+
+## How To...
+* [Do a Calculation](calc)
+* [Use the Keyboard](keys)
+* [Use the Memory](memory)
+* [Copy and Paste Numbers](clip)
+
+## Commands
+* [Edit Menu Commands](editmenu)
+* [The Keys](keylist)
+
+= calc | Doing a Calculation
+keywords: calculating; arithmetic
+
+## To work out a sum
+1. Enter the first number by clicking the digit keys.
+2. Click the operator: + - * or /.
+3. Enter the next number.
+4. Click = to see the result.
+
+   To start again, click C. To clear only the number you are entering,
+   click CE.
+
+= keys | Using the Keyboard
+keywords: keyboard; keys, typing
+
+Type the digits and the operators on the keyboard. Press ENTER or = for
+the result, ESC for C, DEL for CE and BACKSPACE to remove the last
+digit.
+
+= memory | Using the Memory
+keywords: memory; MC; MR; MS; M+
+
+The memory keeps one number while you work.
+
+**MS** stores the displayed number. **MR** recalls it. **M+** adds the
+displayed number to it. **MC** clears it.
+
+= clip | Copying and Pasting Numbers
+keywords: copying; pasting; Clipboard
+
+From the Edit menu, choose Copy to put the displayed number on the
+Clipboard, or Paste to enter the Clipboard's number as if you had
+typed it.
+
+= editmenu | Edit Menu Commands
+**Copy** copies the displayed number.
+
+**Paste** enters the number on the Clipboard.
+
+= keylist | The Keys
+**C** clears the calculation. **CE** clears the displayed number.
+**Back** removes its last digit.
+
+**sqrt** is the square root, **%** works out a percentage and **1/x**
+divides one by the displayed number.
+
+**+/-** changes the sign of the displayed number.

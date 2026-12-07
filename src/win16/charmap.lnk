@@ -1,0 +1,20 @@
+# charmap.lnk - the link script for Character Map.
+#
+# The Clock's shape, for its reason: written against <windows.h> and
+# linked against the vendor's import library, so what the finished
+# binary asks this kernel for is chosen by the compiler, the runtime
+# and the linker rather than by us.
+format windows
+option nocaseexact
+name build/wcharmap.exe
+file build/charmap.obj
+
+library windows
+
+option quiet
+
+# The real one's: a 1K local heap and a 5K stack, out of its own NE
+# header.
+option heapsize=1024
+option stack=5120
+option description 'win311 Character Map'

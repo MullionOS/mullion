@@ -1,0 +1,16 @@
+# winmine.lnk - the link script for Minesweeper.
+#
+# The Clock's, Notepad's and the Calculator's. Integer arithmetic only,
+# so no -fpi87 and nothing imported from WIN87EM: the only thing this
+# program computes is how many mines are next to a square.
+format windows
+option nocaseexact
+name build/wwinmine.exe
+file build/winmine.obj
+
+library windows
+
+option quiet
+option heapsize=4096
+option stack=8192
+option description 'win311 Minesweeper'

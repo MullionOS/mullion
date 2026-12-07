@@ -1,0 +1,41 @@
+# recdll.lnk - Recorder's companion library. Milestone 17.9.
+#
+# `system windows_dll` written out, for the reason wmain.lnk gives: the
+# vendor's DLL startup and runtime, with LibMain called from libentry.
+#
+# **THE EXPORTS ARE ORDINALS**, and recorder.lnk imports them by number,
+# which is what RECORDER.EXE does of RECORDER.DLL: fourteen imports of
+# RECORDER.@N and not one by name (16.24).
+format windows dll
+option nocaseexact
+library windows
+libfile libentry.obj
+
+name build/wrecdll.dll
+file build/recdll.obj
+
+option quiet
+
+# The entry points are _export in the source as well, which is what
+# gives each the prologue that loads this library's own data segment
+# (16.33); naming them here too is what fixes their ordinals, and wlink
+# says the name was exported twice. It was, on purpose.
+disable 1121
+option heapsize=512
+option description 'win311 Recorder Library'
+
+export RECWINDOWNAME.1
+export RECSTART.2
+export RECRESUME.3
+export RECSTOP.4
+export RECRECORDING.5
+export PLAYSTART.6
+export PLAYSTOP.7
+export PLAYPLAYING.8
+export PLAYBREAKCHECK.9
+export HOTSET.10
+export HOTENABLE.11
+export JRHOOK.12
+export JPHOOK.13
+export KHOOK.14
+export WEP.15

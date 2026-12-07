@@ -1,0 +1,335 @@
+/*
+ * pifedit.rc - PIF Editor's own resources.
+ *
+ * **EVERYTHING HERE IS THE REAL ONE'S, MEASURED OUT OF PIFEDIT.EXE**:
+ * the menu item for item with its ids (`menuscan.py --dump`), the one
+ * accelerator, the three DIALOG templates control for control with
+ * their positions, ids and style words in hexadecimal so that the two
+ * can be laid side by side (`dlgscan.py --dump`), the string table at
+ * its own ids, and the status line's table, which the real one keeps as
+ * a resource of type 259 holding ninety-two-byte records of an id and a
+ * line. It is RCDATA here, the same id and the same text a record at a
+ * time, because a type number of our own buys nothing a reader can see.
+ *
+ * Template 1 is standard mode and template 2 the 386 enhanced form,
+ * both WS_CHILD dialogs the main window wears as its client area;
+ * template 3 is Advanced Options, a captioned popup. The `PifHKy` class
+ * in template 3 is the real one's own name for its shortcut-key field,
+ * which this program registers.
+ *
+ * **THE CHECK BOXES AND RADIO BUTTONS ARE NOT AUTOMATIC**, style 2 and
+ * 4 rather than 3 and 9: the real one toggles them itself, and so does
+ * pifedit.c. Copying the style word is what keeps that a fact about the
+ * program rather than about this file.
+ *
+ * The resource NAMES are PIF_ rather than PIFEDIT, on 17.8's rule that
+ * a resource name must not be anything windows.h might define.
+ */
+
+#include <windows.h>
+
+PIF_ICON ICON pifedit.ico
+
+PIF_MENU MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New",                     12
+        MENUITEM "&Open...",                 10
+        MENUITEM "&Save",                    11
+        MENUITEM "Save &As...",              13
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit",                    15
+    END
+    POPUP "&Mode"
+    BEGIN
+        MENUITEM "&Standard",                17
+        MENUITEM "&386 Enhanced",            18
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Contents",                65535
+        MENUITEM "&Search for Help on...",   37
+        MENUITEM SEPARATOR
+        MENUITEM "&Standard Options",        34
+        MENUITEM "&386 Enhanced Options",    35
+        MENUITEM "A&dvanced Options",        36
+        MENUITEM SEPARATOR
+        MENUITEM "&How to Use Help",         65532
+        MENUITEM SEPARATOR
+        MENUITEM "&About PIF Editor...",     14
+    END
+END
+
+/* PIFACCELS: one entry, F1 to command 16, which is help on whatever
+   has the focus. */
+PIF_ACCEL ACCELERATORS
+BEGIN
+    VK_F1, 16, VIRTKEY, NOINVERT
+END
+
+/* The three templates, out of dlgscan.py --dump PIFEDIT.EXE. */
+
+PIF_386 DIALOG 0, 0, 252, 158
+STYLE 0x40000060L
+FONT 8, "Helv"
+BEGIN
+    CONTROL "&Program Filename:", 900, "STATIC", 0x50020000L, 6, 4, 80, 10
+    CONTROL "", 100, "EDIT", 0x50830480L, 88, 2, 152, 12
+    CONTROL "Window &Title:", 901, "STATIC", 0x50020000L, 6, 19, 80, 10
+    CONTROL "", 101, "EDIT", 0x50830080L, 88, 17, 120, 12
+    CONTROL "&Optional Parameters:", 902, "STATIC", 0x50020000L, 6, 34, 80, 10
+    CONTROL "", 102, "EDIT", 0x50830480L, 88, 32, 152, 12
+    CONTROL "&Start-up Directory:", 903, "STATIC", 0x50020000L, 6, 49, 80, 10
+    CONTROL "", 103, "EDIT", 0x50830480L, 88, 47, 152, 12
+    CONTROL "&Video Memory:", 921, "STATIC", 0x50020000L, 6, 65, 56, 10
+    CONTROL "Text", 705, "BUTTON", 0x50030004L, 69, 63, 28, 12
+    CONTROL "Low Graphics", 706, "BUTTON", 0x50000004L, 109, 63, 60, 12
+    CONTROL "High Graphics", 707, "BUTTON", 0x50000004L, 177, 63, 64, 12
+    CONTROL "Memory Requirements:", 904, "STATIC", 0x50020000L, 6, 78, 82, 10
+    CONTROL "KB &Required", 905, "STATIC", 0x50020000L, 89, 78, 50, 10
+    CONTROL "", 104, "EDIT", 0x50830000L, 144, 76, 18, 12
+    CONTROL "KB &Desired", 906, "STATIC", 0x50020000L, 170, 78, 41, 10
+    CONTROL "", 105, "EDIT", 0x50830000L, 222, 76, 18, 12
+    CONTROL "EMS Memory:", 909, "STATIC", 0x50020000L, 6, 92, 56, 10
+    CONTROL "&KB Required", 910, "STATIC", 0x50020000L, 89, 92, 46, 10
+    CONTROL "", 604, "EDIT", 0x50830000L, 136, 91, 28, 12
+    CONTROL "KB &Limit", 911, "STATIC", 0x50020000L, 170, 92, 30, 10
+    CONTROL "", 605, "EDIT", 0x50830000L, 212, 91, 28, 12
+    CONTROL "XMS Memory:", 912, "STATIC", 0x50020000L, 6, 107, 56, 10
+    CONTROL "KB Re&quired", 913, "STATIC", 0x50020000L, 89, 107, 46, 10
+    CONTROL "", 607, "EDIT", 0x50830000L, 136, 106, 28, 12
+    CONTROL "KB L&imit", 914, "STATIC", 0x50020000L, 170, 107, 30, 10
+    CONTROL "", 608, "EDIT", 0x50830000L, 212, 106, 28, 12
+    CONTROL "Display Usage:", 907, "STATIC", 0x50020000L, 6, 121, 56, 10
+    CONTROL "F&ull Screen", 612, "BUTTON", 0x50030004L, 63, 120, 55, 12
+    CONTROL "&Windowed", 611, "BUTTON", 0x50000004L, 63, 132, 48, 12
+    CONTROL "Execution:", 915, "STATIC", 0x50020000L, 149, 121, 38, 10
+    CONTROL "&Background", 610, "BUTTON", 0x50030002L, 190, 120, 51, 12
+    CONTROL "&Exclusive", 613, "BUTTON", 0x50010002L, 190, 132, 50, 12
+    CONTROL "&Close Window on Exit", 500, "BUTTON", 0x50030002L, 6, 144, 97, 12
+    CONTROL "&Advanced...", 90, "BUTTON", 0x50030000L, 125, 143, 52, 14
+END
+
+PIF_ADV DIALOG 5, 20, 290, 201
+STYLE 0x00C80060L
+FONT 8, "Helv"
+BEGIN
+    CONTROL "Multitasking Options", 143, "BUTTON", 0x50020007L, 3, 3, 219, 39
+    CONTROL "&Background Priority:", 908, "STATIC", 0x50020000L, 6, 15, 73, 10
+    CONTROL "", 602, "EDIT", 0x50830000L, 80, 14, 28, 12
+    CONTROL "&Foreground Priority:", 916, "STATIC", 0x50020000L, 113, 15, 73, 10
+    CONTROL "", 601, "EDIT", 0x50830000L, 187, 14, 28, 12
+    CONTROL "&Detect Idle Time", 603, "BUTTON", 0x50030002L, 76, 28, 76, 12
+    CONTROL "Memory Options", 144, "BUTTON", 0x50020007L, 3, 43, 256, 38
+    CONTROL "EMS Memory Loc&ked", 606, "BUTTON", 0x50030002L, 22, 54, 100, 12
+    CONTROL "XMS Memory L&ocked", 609, "BUTTON", 0x50010002L, 147, 54, 100, 12
+    CONTROL "Uses &High Memory Area", 623, "BUTTON", 0x50010002L, 22, 66, 107, 12
+    CONTROL "&Lock Application Memory", 625, "BUTTON", 0x50010002L, 147, 66, 108, 12
+    CONTROL "Display Options", 145, "BUTTON", 0x50020007L, 3, 82, 256, 38
+    CONTROL "Monitor Por&ts:", 924, "STATIC", 0x50020000L, 6, 94, 56, 10
+    CONTROL "Text", 701, "BUTTON", 0x50030002L, 76, 92, 28, 12
+    CONTROL "Low Graphics", 702, "BUTTON", 0x50010002L, 116, 92, 60, 12
+    CONTROL "High Graphics", 703, "BUTTON", 0x50010002L, 184, 92, 64, 12
+    CONTROL "&Emulate Text Mode", 700, "BUTTON", 0x50010002L, 47, 105, 85, 12
+    CONTROL "Retain Video &Memory", 704, "BUTTON", 0x50010002L, 136, 105, 92, 12
+    CONTROL "Other Options", 600, "BUTTON", 0x50020007L, 3, 121, 256, 81
+    CONTROL "Allow Fast &Paste", 624, "BUTTON", 0x50030002L, 6, 131, 74, 12
+    CONTROL "Allow &Close When Active", 614, "BUTTON", 0x50010002L, 146, 131, 103, 12
+    CONTROL "Reserve &Shortcut Keys:", 918, "STATIC", 0x50020000L, 6, 146, 88, 10
+    CONTROL "Alt+Tab", 616, "BUTTON", 0x50030002L, 95, 145, 40, 12
+    CONTROL "PrtSc", 621, "BUTTON", 0x50010002L, 95, 157, 33, 12
+    CONTROL "Alt+Enter", 618, "BUTTON", 0x50010002L, 95, 169, 47, 12
+    CONTROL "Alt+Esc", 617, "BUTTON", 0x50010002L, 139, 145, 39, 12
+    CONTROL "Alt+PrtSc", 620, "BUTTON", 0x50010002L, 139, 157, 45, 12
+    CONTROL "Ctrl+Esc", 622, "BUTTON", 0x50010002L, 188, 145, 43, 12
+    CONTROL "Alt+Space", 619, "BUTTON", 0x50010002L, 188, 157, 49, 12
+    CONTROL "&Application Shortcut Key:", 917, "STATIC", 0x50020000L, 6, 185, 96, 10
+    CONTROL "", 615, "PifHKy", 0x50830000L, 103, 184, 116, 12
+    CONTROL "OK", 1, "BUTTON", 0x50030001L, 227, 8, 32, 14
+    CONTROL "Close", 2, "BUTTON", 0x50010000L, 227, 27, 32, 14
+END
+
+PIF_STD DIALOG 0, 0, 261, 180
+STYLE 0x40000060L
+FONT 8, "Helv"
+BEGIN
+    CONTROL "&Program Filename:", 900, "STATIC", 0x50020000L, 6, 4, 80, 10
+    CONTROL "", 100, "EDIT", 0x50830480L, 90, 2, 152, 12
+    CONTROL "Window &Title:", 901, "STATIC", 0x50020000L, 6, 19, 80, 10
+    CONTROL "", 101, "EDIT", 0x50830080L, 90, 17, 120, 12
+    CONTROL "&Optional Parameters:", 902, "STATIC", 0x50020000L, 6, 34, 80, 10
+    CONTROL "", 102, "EDIT", 0x50830480L, 90, 32, 152, 12
+    CONTROL "&Start-up Directory:", 903, "STATIC", 0x50020000L, 6, 49, 80, 10
+    CONTROL "", 103, "EDIT", 0x50830480L, 90, 47, 152, 12
+    CONTROL "&Video Mode:", 930, "STATIC", 0x50020000L, 6, 63, 53, 10
+    CONTROL "Text", 301, "BUTTON", 0x50030004L, 90, 62, 37, 12
+    CONTROL "Graphics/Multiple Text", 302, "BUTTON", 0x50000004L, 128, 62, 108, 12
+    CONTROL "Memory Requirements:", 904, "STATIC", 0x50020000L, 6, 77, 83, 10
+    CONTROL "KB &Required", 905, "STATIC", 0x50020000L, 90, 77, 45, 10
+    CONTROL "", 104, "EDIT", 0x50830000L, 136, 76, 18, 12
+    CONTROL "XMS Memory:", 912, "STATIC", 0x50020000L, 6, 92, 56, 10
+    CONTROL "KB Re&quired", 913, "STATIC", 0x50020000L, 90, 92, 45, 10
+    CONTROL "", 607, "EDIT", 0x50830000L, 136, 91, 28, 12
+    CONTROL "KB L&imit", 914, "STATIC", 0x50020000L, 176, 92, 29, 10
+    CONTROL "", 608, "EDIT", 0x50830000L, 206, 91, 28, 12
+    CONTROL "Directly Modifies:", 907, "STATIC", 0x50020000L, 6, 107, 70, 10
+    CONTROL "COM&1", 201, "BUTTON", 0x50030002L, 90, 106, 46, 12
+    CONTROL "COM&2", 204, "BUTTON", 0x50010002L, 90, 118, 46, 12
+    CONTROL "COM&3", 206, "BUTTON", 0x50010002L, 139, 106, 41, 12
+    CONTROL "COM&4", 207, "BUTTON", 0x50010002L, 139, 118, 43, 12
+    CONTROL "&Keyboard", 203, "BUTTON", 0x50010002L, 188, 106, 46, 12
+    CONTROL "No Screen &Exchange", 400, "BUTTON", 0x50030002L, 6, 130, 92, 12
+    CONTROL "Prevent Program S&witch", 300, "BUTTON", 0x50010002L, 122, 130, 105, 12
+    CONTROL "&Close Window on Exit", 500, "BUTTON", 0x50010002L, 6, 142, 97, 12
+    CONTROL "&No Save Screen", 308, "BUTTON", 0x50010002L, 122, 142, 97, 12
+    CONTROL "Reserve Shortc&ut Keys:", 918, "STATIC", 0x50020000L, 6, 156, 83, 10
+    CONTROL "Alt+Tab", 616, "BUTTON", 0x50030002L, 90, 155, 40, 12
+    CONTROL "PrtSc", 621, "BUTTON", 0x50010002L, 90, 167, 33, 12
+    CONTROL "Alt+Esc", 617, "BUTTON", 0x50010002L, 139, 155, 39, 12
+    CONTROL "Alt+PrtSc", 620, "BUTTON", 0x50010002L, 139, 167, 45, 12
+    CONTROL "Ctrl+Esc", 622, "BUTTON", 0x50010002L, 188, 155, 43, 12
+END
+/* The strings at their own ids, and the status line table. */
+
+STRINGTABLE
+BEGIN
+    0, "PIF Editor"
+    1, "There is no such file. \012\015\015Check the path and the filename."
+    2, "There is no such directory. \012\015\015Check the path, and that the file is where it should be."
+    3, "The PIF could not be created. \012\015\015Check that the disk has room and that the directory exists."
+    4, "KB Desired is smaller than KB Required. \012\015\015Make KB Desired larger or KB Required smaller."
+    5, "This PIF is damaged. \012\015\015Make it again from the start, and save it."
+    6, "No file handles are left. \012\015\015Raise the FILES= line in CONFIG.SYS."
+    7, "Save current changes?"
+    8, "The PIF is in use. \012\015\015It cannot be opened just now. Try again in a moment."
+    9, "PIF Editor has run out of memory for that. \012\015\015Close another application to free some."
+    10, "PIF Editor \012\015\015PIF Editor cannot close just now."
+    11, "That filename is not allowed. \012\015\015A filename is up to 8 characters, then a period and up to 3 more."
+    12, "The disk is full. \012\015\015Delete some files you no longer need, then try again."
+    13, "About..."
+    14, "The program name has the wrong ending. \012\015\015A program ends in .EXE, .COM or .BAT. Choose OK to keep it anyway."
+    15, "That program name is not allowed. \012\015\015A name is up to 8 characters long. Choose OK to keep it anyway."
+    16, "Mullion is not running in 386 enhanced mode, so these settings may not suit it. Show them anyway?"
+    17, "Mullion is not running in standard mode, so these settings may not suit it. Show them anyway?"
+    18, "Advanced Options"
+    19, "PIF Editor - "
+    20, "This file is too big to be a PIF. \012\015\015Check that it really is one."
+    21, "PIF Editor does not know this form of PIF. Saving it converts it, and drops any settings Mullion has no use for."
+    22, "This PIF was made by an older PIF Editor. Saving it converts it to the current form."
+    23, "Closing a program while it is still running can lose its work and damage the disk. Allow it anyway?"
+    24, "None"
+    25, "That shortcut key cannot be used. \012\015\015Press F1 to see which keys can."
+    26, "PIFEDIT"
+    27, "advanced"
+    28, "yes"
+    29, "F"
+    30, "M"
+    31, "H"
+    32, "+"
+    33, "A number is out of range. \012\015\015A priority is from 1 to 10000."
+    34, "A number is out of range. \012\015\015KB Required is -1, or from 0 to 640."
+    35, "A number is out of range. \012\015\015KB Desired is -1, or from 0 to 640."
+    36, "A number is out of range. \012\015\015KB Required is from 0 to 16384."
+    37, "A number is out of range. \012\015\015KB Limit is -1, or from 0 to 16384."
+    38, "The 386 enhanced settings cannot be shown."
+    39, "The standard mode settings cannot be shown."
+    40, "(Untitled)"
+    41, "Cancel"
+    42, "Close"
+    44, "The XMS KB Limit is smaller than KB Required. \012\015\015Make the limit larger or KB Required smaller."
+    45, "The XMS KB Limit is smaller than KB Required. \012\015\015Make the limit larger or KB Required smaller."
+    46, "The EMS KB Limit is smaller than KB Required. \012\015\015Make the limit larger or KB Required smaller."
+    49, "This file's name does not end in .PIF. Open it anyway?"
+    50, "The PIF is in use. \012\015\015Another program has it open. Try again in a moment."
+    51, "This PIF is read-only. \012\015\015Clear its read-only attribute, or save it under another name."
+    52, "PIF Files (*.PIF)"
+    53, "All Files (*.*)"
+END
+
+PIF_HELP RCDATA
+BEGIN
+    100, "Press F1 to read about Program Filename.\000",
+    101, "Press F1 to read about Window Title.\000",
+    102, "Press F1 to read about Optional Parameters.\000",
+    103, "Press F1 to read about Start-up Directory.\000",
+    705, "Press F1 to read about Video Memory.\000",
+    706, "Press F1 to read about Video Memory.\000",
+    707, "Press F1 to read about Video Memory.\000",
+    104, "Press F1 to read about Memory Requirements.\000",
+    105, "Press F1 to read about Memory Requirements.\000",
+    604, "Press F1 to read about EMS Memory.\000",
+    605, "Press F1 to read about EMS Memory.\000",
+    607, "Press F1 to read about XMS Memory.\000",
+    608, "Press F1 to read about XMS Memory.\000",
+    612, "Press F1 to read about Display Usage.\000",
+    611, "Press F1 to read about Display Usage.\000",
+    610, "Press F1 to read about Execution.\000",
+    613, "Press F1 to read about Execution.\000",
+    500, "Press F1 to read about Close Window on Exit.\000",
+    90, "Advanced... has more settings for this program.\000",
+    301, "Press F1 to read about Video Mode.\000",
+    302, "Press F1 to read about Video Mode.\000",
+    201, "Press F1 to read about Directly Modifies.\000",
+    204, "Press F1 to read about Directly Modifies.\000",
+    206, "Press F1 to read about Directly Modifies.\000",
+    207, "Press F1 to read about Directly Modifies.\000",
+    203, "Press F1 to read about Directly Modifies.\000",
+    400, "Press F1 to read about No Screen Exchange.\000",
+    300, "Press F1 to read about Prevent Program Switch.\000",
+    308, "Press F1 to read about No Save Screen.\000",
+    19, "Moves, sizes or closes the window.\000",
+    20, "Open or save PIF.\000",
+    21, "Chooses which mode's settings to show.\000",
+    22, "Get Help.\000",
+    23, "Move or close window.\000",
+    34, "Opens Help on the standard mode settings.\000",
+    35, "Opens Help on the 386 enhanced settings.\000",
+    36, "Opens Help on the advanced settings.\000",
+    65535, "Opens Help on the settings shown now.\000",
+    37, "Looks up a Help topic by keyword.\000",
+    65532, "Explains how Help works.\000",
+    10, "Open a saved PIF.\000",
+    11, "Save PIF.\000",
+    12, "Create new PIF.\000",
+    13, "Saves the PIF under another name.\000",
+    14, "Shows information about PIF Editor.\000",
+    15, "Quit PIF Editor.\000",
+    17, "Switches to the standard mode settings.\000",
+    18, "Switches to the 386 enhanced settings.\000",
+    61440, "Change window size.\000",
+    61456, "Change window position.\000",
+    61472, "Shrinks the window to an icon.\000",
+    61488, "Makes the window fill the screen.\000",
+    61536, "Closes the window and ends PIF Editor.\000",
+    24, "Closes Advanced Options, forgetting the changes.\000",
+    61728, "Puts the window back to its earlier size.\000",
+    61744, "Activate Task List.\000",
+    602, "Press F1 to read about Priority.\000",
+    601, "Press F1 to read about Priority.\000",
+    603, "Press F1 to read about Detect Idle Time.\000",
+    606, "Press F1 to read about EMS Memory Locked.\000",
+    609, "Press F1 to read about XMS Memory Locked.\000",
+    623, "Press F1 to read about Uses High Memory Area.\000",
+    625, "Press F1 to read about Lock Application Memory.\000",
+    701, "Press F1 to read about Monitor Ports.\000",
+    702, "Press F1 to read about Monitor Ports.\000",
+    703, "Press F1 to read about Monitor Ports.\000",
+    700, "Press F1 to read about Emulate Text Mode.\000",
+    704, "Press F1 to read about Retain Video Memory.\000",
+    624, "Press F1 to read about Allow Fast Paste.\000",
+    614, "Press F1 to read about Allow Close When Active.\000",
+    616, "Press F1 to read about Reserve Shortcut Keys.\000",
+    621, "Press F1 to read about Reserve Shortcut Keys.\000",
+    618, "Press F1 to read about Reserve Shortcut Keys.\000",
+    617, "Press F1 to read about Reserve Shortcut Keys.\000",
+    620, "Press F1 to read about Reserve Shortcut Keys.\000",
+    622, "Press F1 to read about Reserve Shortcut Keys.\000",
+    619, "Press F1 to read about Reserve Shortcut Keys.\000",
+    615, "Press F1 to read about Application Shortcut Key.\000",
+    2, "Cancel closes Advanced Options and forgets the changes.\000",
+    1002, "Close leaves Advanced Options.\000",
+    1, "OK keeps the changes and closes Advanced Options.\000",
+    1001, "F1 opens the Help for PIF Editor.\000",
+    0
+END

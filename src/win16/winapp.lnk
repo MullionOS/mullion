@@ -1,0 +1,41 @@
+# winapp.lnk - the link script for an ordinary Windows 3.x application.
+#
+# "system windows" rather than "format windows", which is the whole
+# difference between this and hello.lnk beside it. `format` produces a
+# module with no runtime, importing only what we named ourselves.
+# `system` brings in Open Watcom's Windows startup object and its C
+# runtime, and the linker then pulls whatever those need out of the
+# import libraries.
+#
+# NOBODY HERE CHOOSES THE IMPORTS, which is the point: the list in the
+# finished binary was decided by the compiler, the runtime and the
+# vendor's own libraries. That is what makes counting them a
+# measurement rather than a restatement of what we already built.
+
+# The library paths are passed on the command line by the Makefile
+# rather than written here: the system definition inside wlink spells
+# them '%WATCOM%/lib286', which is not expanded on this host, and
+# WATCOM is already a configurable variable one level up.
+
+# The two directives `system windows` expands to, written out rather
+# than named. wlink here does not find the system definition that
+# would supply them - it warns "undefined system name: windows" and
+# carries on, and what it produces then carries OS/2 in its target
+# byte. A module that says it is for the wrong operating system is
+# exactly the kind of thing a loader should refuse, so it is spelled
+# out here instead of left to a file this build cannot see.
+format windows
+option nocaseexact
+name build/winapp.exe
+file build/winapp.obj
+
+# windows.lib names explicitly, because the one the system definition
+# asks for is reached through that unexpanded %WATCOM%. It is the
+# import library for KERNEL, USER, GDI and their neighbours - which
+# is to say, the list this whole exercise is trying to count.
+library windows
+
+option quiet
+option heapsize=4096
+option stack=8192
+option description 'win311 skeleton application'

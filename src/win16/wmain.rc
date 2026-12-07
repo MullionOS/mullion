@@ -1,0 +1,295 @@
+/*
+ * wmain.rc - the Control Panel applets' resources. Milestone 17.6.
+ *
+ * Three icons, six strings and three dialogs. The strings are what
+ * CPL_INQUIRE hands back as ids rather than as text, which is what
+ * makes an applet self-describing: the shell loads all three against
+ * the LIBRARY's instance - see control.c.
+ *
+ * **DATE & TIME IS THE REAL ONE'S DIALOG, CONTROL FOR CONTROL**,
+ * measured out of MAIN.CPL: 141 by 66 dialog units, two group boxes at
+ * 714 and 715, three edits each with its separator as a static between
+ * them, a spin arrow beside each group, and OK, Cancel and Help down
+ * the right at 1, 2 and 119. Its ids are 701 to 715.
+ *
+ * The other two are not. International's real template has 34 controls
+ * and four Change buttons onto sub-dialogs for forty-odd keys, and
+ * Mouse's has a tracking-speed bar and Mouse Trails - both of which
+ * this system has nothing behind. See wmain.c, where each deviation is
+ * named beside the applet that makes it.
+ *
+ * **AND THE UNITS ARE OURS.** 16.16 settled that this project's dialog
+ * base units are 5 by 13 where 3.11's font gave 8 by 16, so a template
+ * copied as numbers comes out smaller here - which is a recorded
+ * deviation for a 1993 template and a DEFECT for one written here. So
+ * Date & Time keeps the real one's STRUCTURE and its ids, and its
+ * numbers are scaled to look right against this font; the two the real
+ * one does not constrain are laid out for this font from the start.
+ */
+#include <windows.h>
+
+#define ICO_INTL        10
+#define ICO_TIME        11
+#define ICO_MOUSE       12
+
+#define STR_INTL_NAME   100
+#define STR_INTL_INFO   101
+#define STR_TIME_NAME   102
+#define STR_TIME_INFO   103
+#define STR_MOUSE_NAME  104
+#define STR_MOUSE_INFO  105
+
+#define DLG_INTL        200
+#define DLG_TIME        201
+#define DLG_MOUSE       202
+
+#define ID_SHORTDATE    300
+#define ID_TIMESEP      301
+#define ID_12HOUR       302
+#define ID_24HOUR       303
+#define ID_TLZERO       304
+#define ID_AM           305
+#define ID_PM           306
+#define ID_DECIMAL      307
+#define ID_SAMPLEDATE   308
+#define ID_SAMPLETIME   309
+#define ID_SAMPLENUM    310
+
+#define ID_MONTH        704
+#define ID_DAY          705
+#define ID_YEAR         706
+#define ID_HOUR         701
+#define ID_MINUTE       702
+#define ID_SECOND       703
+
+#define ID_DBLSPEED     531
+#define ID_TRACKSPEED   532
+#define ID_SWAP         500
+#define ID_TRAILS       509
+
+#define IDHELP          119
+
+/* Updates, 24.5: this project's own applet, as Wireless Networks is its
+   own program - 1993 had no updater to measure. */
+#define ICO_UPDATE      13
+#define STR_UPD_NAME    106
+#define STR_UPD_INFO    107
+#define DLG_UPDATE      203
+#define ID_U_VERSION    800
+#define ID_U_STATUS     801
+#define ID_U_AUTO       802
+#define ID_U_NOTIFY     803
+#define ID_U_OFF        804
+#define ID_U_INTERVAL   805
+#define ID_U_NOW        806
+
+ICO_INTL  ICON cpintl.ico
+ICO_TIME  ICON cptime.ico
+ICO_MOUSE ICON cpmouse.ico
+ICO_UPDATE ICON cpupdate.ico
+
+/*
+ * The names carry their ampersands because the shell puts them on its
+ * Settings menu, which is where the real one's string table has them
+ * too - ids 48 to 56, "&Color" through "&Desktop".
+ */
+STRINGTABLE
+BEGIN
+    STR_INTL_NAME,  "&International"
+    STR_INTL_INFO,  "Sets how dates, times, numbers and money are shown."
+    STR_TIME_NAME,  "Date/&Time"
+    STR_TIME_INFO,  "Sets the date and time this computer keeps."
+    STR_MOUSE_NAME, "&Mouse"
+    STR_MOUSE_INFO, "Sets how the mouse behaves."
+    STR_UPD_NAME,   "&Updates"
+    STR_UPD_INFO,   "Checks for new releases of Mullion and installs them."
+END
+
+/* ------------------------------------------------------------------ */
+
+DLG_INTL DIALOG 10, 10, 232, 150
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+CAPTION "International"
+BEGIN
+    LTEXT        "Short &date format:",   -1,    6,   8,  74,  10
+    EDITTEXT                              ID_SHORTDATE,
+                                                84,   6,  64,  14, WS_BORDER | WS_TABSTOP
+    LTEXT        "Sample:",               -1,  152,   8,  30,  10
+    LTEXT        "",                      ID_SAMPLEDATE,
+                                               182,   8,  44,  10
+
+    GROUPBOX     "&Time",                 -1,    6,  28, 220,  52
+    LTEXT        "Separator:",            -1,   12,  42,  44,  10
+    EDITTEXT                              ID_TIMESEP,
+                                                58,  40,  22,  14, WS_BORDER | WS_TABSTOP
+    CONTROL      "&12-hour",              ID_12HOUR, "BUTTON",
+                 BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP | WS_CHILD | WS_VISIBLE,
+                                                88,  42,  52,  12
+    CONTROL      "2&4-hour",              ID_24HOUR, "BUTTON",
+                 BS_AUTORADIOBUTTON | WS_CHILD | WS_VISIBLE,
+                                               144,  42,  52,  12
+    CONTROL      "&Leading zero",         ID_TLZERO, "BUTTON",
+                 BS_AUTOCHECKBOX | WS_TABSTOP | WS_CHILD | WS_VISIBLE,
+                                                12,  60,  70,  12
+    LTEXT        "&AM:",                  -1,   88,  62,  18,  10
+    EDITTEXT                              ID_AM,
+                                               106,  60,  30,  14, WS_BORDER | WS_TABSTOP
+    LTEXT        "&PM:",                  -1,  142,  62,  18,  10
+    EDITTEXT                              ID_PM,
+                                               160,  60,  30,  14, WS_BORDER | WS_TABSTOP
+    LTEXT        "",                      ID_SAMPLETIME,
+                                                12,  80, 180,  10
+
+    GROUPBOX     "&Number",               -1,    6,  94, 220,  34
+    LTEXT        "Decimal &separator:",   -1,   12, 108,  76,  10
+    EDITTEXT                              ID_DECIMAL,
+                                                90, 106,  22,  14, WS_BORDER | WS_TABSTOP
+    LTEXT        "",                      ID_SAMPLENUM,
+                                               120, 108,  72,  10
+
+    DEFPUSHBUTTON "OK",                   IDOK,   30, 132,  48,  14
+    PUSHBUTTON    "Cancel",               IDCANCEL, 92, 132,  48,  14
+    PUSHBUTTON    "&Help",                IDHELP, 154, 132,  48,  14
+END
+
+/* ------------------------------------------------------------------ */
+
+/*
+ * The real one, scaled for this font. Its own numbers are 141 by 66
+ * dialog units with the date edits 8 wide at x 8, 24 and 40 - which
+ * against our 5-pixel unit would be a 705 by 858 pixel... no: 141 du
+ * at 5 px is 705 pixels wide, where 3.11's 8-px unit made it 1128. The
+ * STRUCTURE is what transfers, and this is it at a size that reads.
+ */
+DLG_TIME DIALOG 10, 10, 176, 86
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+/*
+ * **ONE AMPERSAND, BECAUSE A CAPTION IS NOT A MENU ITEM.** `&&` is the
+ * escape a MENU uses to draw one, and a dialog's caption is drawn by
+ * `wm.c` through `TextOut` with no mnemonic handling at all - so the
+ * doubled form came out doubled on the title bar. The real one's
+ * applet name, at MAIN.CPL's string 55, is `Date/&Time` and its
+ * ampersand is a mnemonic for the Settings menu; this is the window's
+ * own title and is a different string.
+ */
+CAPTION "Date & Time"
+BEGIN
+    GROUPBOX     "&Date",                 714,    6,   6, 108,  34
+    EDITTEXT                              ID_MONTH,
+                                                12,  20,  22,  14, WS_BORDER | WS_TABSTOP
+    CTEXT        "/",                     707,   36,  22,   6,  10
+    EDITTEXT                              ID_DAY,
+                                                44,  20,  22,  14, WS_BORDER | WS_TABSTOP
+    CTEXT        "/",                     708,   68,  22,   6,  10
+    EDITTEXT                              ID_YEAR,
+                                                76,  20,  30,  14, WS_BORDER | WS_TABSTOP
+    /* The real one's 711 is a `cpArrow`, a class MAIN.CPL registers
+       itself - 16 uses across two .CPL files and nothing else in the
+       distribution. A push button spelled with the font's own arrows
+       is the deviation, named here rather than discovered. */
+    PUSHBUTTON   "+",                     711,  108,  20,  12,  14
+
+    GROUPBOX     "&Time",                 715,    6,  44, 108,  34
+    EDITTEXT                              ID_HOUR,
+                                                12,  58,  22,  14, WS_BORDER | WS_TABSTOP
+    CTEXT        ":",                     709,   36,  60,   6,  10
+    EDITTEXT                              ID_MINUTE,
+                                                44,  58,  22,  14, WS_BORDER | WS_TABSTOP
+    CTEXT        ":",                     710,   68,  60,   6,  10
+    EDITTEXT                              ID_SECOND,
+                                                76,  58,  30,  14, WS_BORDER | WS_TABSTOP
+    PUSHBUTTON   "+",                     712,  108,  58,  12,  14
+
+    DEFPUSHBUTTON "OK",                   IDOK,   126,   8,  44,  14
+    PUSHBUTTON    "Cancel",               IDCANCEL, 126,  26,  44,  14
+    PUSHBUTTON    "&Help",                IDHELP, 126,  48,  44,  14
+END
+
+/* ------------------------------------------------------------------ */
+
+/*
+ * The real one's shape: a tracking-speed group, a double-click group
+ * with a TEST box under it, and two check boxes down the right.
+ *
+ * **TRACKING SPEED AND MOUSE TRAILS ARE GREYED HERE, IN THE
+ * RESOURCE**, which is 16.45's split used by an applet for the first
+ * time: greyed where the dialog is BUILT means "this system cannot do
+ * it at all", and greyed in WM_INITDIALOG means "not just now". There
+ * is no pointer acceleration in `ps2.c` and no trail anywhere, so both
+ * are the first kind and say so by being visible and dead rather than
+ * absent - which is what tells somebody the setting exists and this
+ * machine does not have it.
+ *
+ * The TEST box is not a control: see wmain.c. Its rectangle is at
+ * 62,128 and is 72 by 32, in PIXELS, because the dialog hit-tests and
+ * paints it in client coordinates.
+ */
+DLG_MOUSE DIALOG 10, 10, 200, 124
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+CAPTION "Mouse"
+BEGIN
+    GROUPBOX     "Mouse &Tracking Speed", -1,    6,   6, 110,  40, WS_DISABLED
+    LTEXT        "Slow",                  -1,   12,  20,  24,  10, WS_DISABLED
+    RTEXT        "Fast",                  -1,   84,  20,  24,  10, WS_DISABLED
+    CONTROL      "",                      ID_TRACKSPEED, "SCROLLBAR",
+                 SBS_HORZ | WS_CHILD | WS_VISIBLE | WS_DISABLED,
+                                                12,  30,  96,  12
+
+    GROUPBOX     "&Double Click Speed",   -1,    6,  50, 110,  64
+    LTEXT        "Slow",                  -1,   12,  64,  24,  10
+    RTEXT        "Fast",                  -1,   84,  64,  24,  10
+    CONTROL      "",                      ID_DBLSPEED, "SCROLLBAR",
+                 SBS_HORZ | WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                                                12,  74,  96,  12
+
+    CONTROL      "&Swap Left/Right Buttons", ID_SWAP, "BUTTON",
+                 BS_AUTOCHECKBOX | WS_TABSTOP | WS_CHILD | WS_VISIBLE,
+                                               122,  56,  74,  12
+    CONTROL      "Mouse T&rails",         ID_TRAILS, "BUTTON",
+                 BS_AUTOCHECKBOX | WS_CHILD | WS_VISIBLE | WS_DISABLED,
+                                               122,  72,  74,  12
+
+    DEFPUSHBUTTON "OK",                   IDOK,   122,   6,  44,  14
+    PUSHBUTTON    "Cancel",               IDCANCEL, 122,  24,  44,  14
+    PUSHBUTTON    "&Help",                IDHELP, 122,  42,  44,  14
+END
+
+/* ------------------------------------------------------------------ */
+
+/*
+ * Updates, 24.5. Ours from top to bottom - see wmain.c - in the shape the
+ * three above have: what it is, what it is doing, the setting, and the
+ * buttons down the right. The last line is the promise update.h makes,
+ * said where the setting is.
+ */
+DLG_UPDATE DIALOG 10, 10, 232, 140
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+CAPTION "Updates"
+BEGIN
+    LTEXT        "",                      ID_U_VERSION,  6,   8, 164,  10
+    LTEXT        "",                      ID_U_STATUS,   6,  22, 164,  20
+
+    GROUPBOX     "When a new release is found", -1,      6,  46, 164,  52
+    CONTROL      "&Install it automatically", ID_U_AUTO, "BUTTON",
+                 BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP | WS_CHILD | WS_VISIBLE,
+                                                12,  58, 150,  12
+    CONTROL      "&Tell me, and wait",    ID_U_NOTIFY, "BUTTON",
+                 BS_AUTORADIOBUTTON | WS_CHILD | WS_VISIBLE,
+                                                12,  70, 150,  12
+    CONTROL      "&Do not check",         ID_U_OFF, "BUTTON",
+                 BS_AUTORADIOBUTTON | WS_CHILD | WS_VISIBLE,
+                                                12,  82, 150,  12
+
+    LTEXT        "&Check every",          -1,    6, 106,  48,  10
+    EDITTEXT                              ID_U_INTERVAL,
+                                                56, 104,  24,  14, WS_BORDER | WS_TABSTOP | WS_GROUP
+    LTEXT        "hours",                 -1,   84, 106,  30,  10
+
+    LTEXT        "Checking sends nothing about this computer.",
+                                          -1,    6, 122, 220,  10
+
+    DEFPUSHBUTTON "OK",                   IDOK,      176,   6,  50,  14
+    PUSHBUTTON    "Cancel",               IDCANCEL,  176,  24,  50,  14
+    PUSHBUTTON    "&Update Now",          ID_U_NOW,  176,  48,  50,  14
+    PUSHBUTTON    "&Help",                IDHELP,    176,  66,  50,  14
+END

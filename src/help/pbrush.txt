@@ -1,0 +1,100 @@
+// pbrush.txt - Paintbrush's help, written here.
+// See tools/mkhlp.py for the markup.
+title: Paintbrush Help
+
+= contents | Contents for Paintbrush Help
+Paintbrush draws pictures. Choose a tool from the toolbox on the left,
+a colour from the palette at the bottom, and draw on the canvas.
+
+## How To...
+* [Draw](draw)
+* [Choose Colours](colours)
+* [Choose the Line Width](linesize)
+* [Cut Out Part of a Picture](cutout)
+* [Add Text](text)
+* [Look Closer](zoom)
+* [Save and Open Pictures](files)
+
+## Commands
+* [The Tools](tools)
+* [Pick Menu Commands](pickmenu)
+
+= draw | Drawing
+keywords: drawing; tools
+
+Click a tool, then drag on the canvas. Shapes are drawn from where you
+press to where you release. Choose Undo from the Edit menu to take back
+what you drew since you last chose a tool.
+
+= colours | Choosing Colours
+keywords: colours; foreground; background; palette
+
+Click a colour in the palette with the left button for the
+{foreground colour}(glossfg), or with the right button for the
+{background colour}(glossbg). The box at the left of the palette shows
+both.
+
+= linesize | Choosing the Line Width
+keywords: line width; linesize
+
+Click a width in the box under the toolbox. Lines, brushes and shape
+borders use it.
+
+= cutout | Cutting Out Part of a Picture
+keywords: cutout; selecting; Scissors; Pick
+
+## To move part of a picture
+1. Choose the Pick tool, or the Scissors to cut any shape.
+2. Drag around the part you want.
+3. Drag the cutout to where it is to go.
+
+   With a cutout, the Pick menu can flip, invert or stretch it, and the
+   Edit menu can cut, copy or paste it.
+
+= text | Adding Text
+keywords: text; fonts
+
+Choose the Text tool, click where the text is to go and type. The Text
+menu chooses its style and font. The text can be changed until you
+click somewhere else.
+
+= zoom | Looking Closer
+keywords: Zoom In; Zoom Out; View Picture
+
+From the View menu, choose **Zoom In** to edit one pixel at a time,
+**Zoom Out** to see the whole picture, or **View Picture** to see the
+picture alone on the screen.
+
+= files | Saving and Opening Pictures
+keywords: saving; opening; .BMP files
+
+Choose Save from the File menu to keep your picture as a .BMP file, and
+Open to bring one back.
+
+= tools | The Tools
+The **Scissors** and **Pick** cut out part of a picture.
+
+The **Airbrush** sprays dots. The **Text** tool adds words.
+
+The **Colour Eraser** changes one colour to another, and the
+**Eraser** changes everything under it to the background colour.
+
+The **Paint Roller** fills an area. The **Brush** draws freehand.
+
+The **Curve** and **Line** tools draw lines; the boxes, circles and the
+polygon draw shapes, hollow or filled.
+
+= pickmenu | Pick Menu Commands
+**Flip Horizontal** and **Flip Vertical** turn the cutout over.
+
+**Inverse** changes its colours to their opposites.
+
+**Shrink + Grow** stretches it to a new box you drag.
+
+**Clear** leaves the background where the cutout was taken from.
+
+= glossfg | foreground colour
+The colour lines, text and brushes draw in.
+
+= glossbg | background colour
+The colour the eraser leaves, and the border of a filled shape.

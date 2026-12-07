@@ -1,0 +1,19 @@
+# calc.lnk - the link script for the Calculator.
+#
+# The Clock's and Notepad's, with one addition that is the whole
+# difference: this is the first application written here that does
+# FLOATING POINT, so the module imports __FPMATH from WIN87EM the way
+# every shipped application of the era does. 16.11 answers that entry
+# point and turned the x87 on; nothing written here had exercised it
+# through an application until now.
+format windows
+option nocaseexact
+name build/wcalc.exe
+file build/calc.obj
+
+library windows
+
+option quiet
+option heapsize=4096
+option stack=8192
+option description 'win311 Calculator'

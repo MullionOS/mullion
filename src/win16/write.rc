@@ -1,0 +1,346 @@
+/*
+ * write.rc - Write's own resources.
+ *
+ * **THE MENU IS THE MEASURED ONE**, item for item, with the ids, the
+ * letters, the separators and the accelerator column the real
+ * WRITE.EXE's own MENU resource carries - `menuscan.py --dump
+ * build/write.exe`. Seven popups, 72 items, and the ids are ITS
+ * numbers rather than ours.
+ *
+ * **THE DEVIATIONS, AND EACH IS A STATEMENT**, greyed where the menu
+ * is BUILT because 16.45 settled that this means "cannot be done here
+ * at all": Paste Special, Paste Link, Links,
+ * Object, Insert Object and the two picture commands are OLE and
+ * pictures, which this Write does not carry; Header, Footer and the
+ * Ruler are recorded in write.c as gaps rather than refusals. What
+ * cannot be done JUST NOW - Undo with nothing to undo, Cut with no
+ * selection - is greyed in WM_INITMENU, which is the other half of
+ * the split.
+ *
+ * **THE DIALOGS ARE THE MEASURED ONES TOO** - `dlgscan.py --dump
+ * build/write.exe` - at the template's own positions, sizes and ids.
+ * Two differences: the real Find and Replace are MODELESS and these
+ * are modal, on the terms Notepad set in 17.2, and the check boxes are
+ * the AUTO forms, which draw identically and spare the code a toggle.
+ */
+
+#include <windows.h>
+
+#define DLGSTYLE  WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+#define LBL       WS_CHILD | WS_VISIBLE | WS_GROUP | SS_LEFT
+#define FIELD     WS_CHILD | WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL
+#define FIELDG    FIELD | WS_GROUP
+#define DEFBTN    WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_GROUP | BS_DEFPUSHBUTTON
+#define BTN       WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_GROUP | BS_PUSHBUTTON
+#define CHECK     WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_GROUP | BS_AUTOCHECKBOX
+
+/*
+ * **THE NAMES ARE THE REAL ONE'S, AND NOT FOR FIDELITY.** `windows.h`
+ * defines WRITE as 1 - it is an `_lopen` mode, beside READ and
+ * READ_WRITE - so a resource called WRITE is compiled as number 1 and
+ * nothing that asks for it by name finds it: the first build had no
+ * menu bar and no accelerators, and said so only as a missing icon.
+ * MW_MENU, MW_ACCTB and MW_ICON are what WRITE.EXE's own table calls
+ * them, and none of them is a macro.
+ */
+MW_MENU MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New",                    4097
+        MENUITEM "&Open...",                4098
+        MENUITEM "&Save",                   4099
+        MENUITEM "Save &As...",             4100
+        MENUITEM SEPARATOR
+        MENUITEM "&Print...",               4101
+        MENUITEM "P&rint Setup...",         4102
+        MENUITEM "R&epaginate...",          4103
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit",                   4104
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Undo\tCtrl+Z",           4112
+        MENUITEM SEPARATOR
+        MENUITEM "Cu&t\tCtrl+X",            4113
+        MENUITEM "&Copy\tCtrl+C",           4114
+        MENUITEM "&Paste\tCtrl+V",          4115
+        MENUITEM "Paste Sp&ecial...",       4121, GRAYED
+        MENUITEM "Paste &Link",             4118, GRAYED
+        MENUITEM SEPARATOR
+        MENUITEM "Lin&ks...",               4119, GRAYED
+        MENUITEM "&Object...",              5120, GRAYED
+        MENUITEM "&Insert Object...",       4120, GRAYED
+        MENUITEM SEPARATOR
+        MENUITEM "&Move Picture",           4116, GRAYED
+        MENUITEM "&Size Picture",           4117, GRAYED
+    END
+    POPUP "Fi&nd"
+    BEGIN
+        MENUITEM "&Find...",                4128
+        MENUITEM "Repeat &Last Find\tF3",   4129
+        MENUITEM "R&eplace...",             4130
+        MENUITEM SEPARATOR
+        MENUITEM "&Go To Page...\tF4",      4131
+    END
+    POPUP "&Character"
+    BEGIN
+        MENUITEM "Re&gular\tF5",            4160
+        MENUITEM SEPARATOR
+        MENUITEM "&Bold\tCtrl+B",           4161
+        MENUITEM "&Italic\tCtrl+I",         4162
+        MENUITEM "&Underline\tCtrl+U",      4163
+        MENUITEM "Su&perscript",            4164
+        MENUITEM "Subs&cript",              4165
+        MENUITEM SEPARATOR
+        MENUITEM "&Reduce Font",            4166
+        MENUITEM "&Enlarge Font",           4167
+        MENUITEM SEPARATOR
+        MENUITEM "&Fonts...",               4168
+    END
+    POPUP "&Paragraph"
+    BEGIN
+        MENUITEM "&Normal",                 4224
+        MENUITEM SEPARATOR
+        MENUITEM "&Left",                   4225
+        MENUITEM "&Centered",               4226
+        MENUITEM "&Right",                  4227
+        MENUITEM "&Justified",              4228
+        MENUITEM SEPARATOR
+        MENUITEM "&Single Space",           4229
+        MENUITEM "&1 1/2 Space",            4230
+        MENUITEM "&Double Space",           4231
+        MENUITEM SEPARATOR
+        MENUITEM "&Indents...",             4232
+    END
+    POPUP "&Document"
+    BEGIN
+        MENUITEM "&Header...",              4352, GRAYED
+        MENUITEM "&Footer...",              4353, GRAYED
+        MENUITEM SEPARATOR
+        MENUITEM "&Ruler On",               4354, GRAYED
+        MENUITEM "&Tabs...",                4355
+        MENUITEM SEPARATOR
+        MENUITEM "&Page Layout...",         4356
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Contents",               4608
+        MENUITEM "&Search for Help on...",  4609
+        MENUITEM "&How to Use Help",        4610
+        MENUITEM SEPARATOR
+        MENUITEM "&About Write...",         4611
+    END
+END
+
+/*
+ * The real table, read out of WRITE.EXE's own ACCELERATORS resource:
+ * F3 to F8 as virtual keys, and the CONTROL letters as characters.
+ * **THE LETTERS ARE VIRTUAL KEYS HERE**, because Ctrl+I as a character
+ * is 0x09, which is also what the Tab key types - so a character
+ * accelerator for it turns every tab into a request for italic.
+ */
+MW_ACCTB ACCELERATORS
+BEGIN
+    VK_F3,  4129, VIRTKEY
+    VK_F4,  4131, VIRTKEY
+    VK_F5,  4160, VIRTKEY
+    VK_F6,  4161, VIRTKEY
+    VK_F7,  4162, VIRTKEY
+    VK_F8,  4163, VIRTKEY
+    "B",    4161, VIRTKEY, CONTROL
+    "I",    4162, VIRTKEY, CONTROL
+    "U",    4163, VIRTKEY, CONTROL
+    "Z",    4112, VIRTKEY, CONTROL
+    "X",    4113, VIRTKEY, CONTROL
+    "C",    4114, VIRTKEY, CONTROL
+    "V",    4115, VIRTKEY, CONTROL
+END
+
+/* The real one's first template, without its exclamation icon - the
+   four message icons are the display driver's and are not drawn here.
+   Static 99 carries the message, as it does there. */
+CONVERT DIALOG 22, 22, 220, 60
+CAPTION "Write"
+STYLE DLGSTYLE
+BEGIN
+    CONTROL "", 99, "STATIC", WS_CHILD | WS_VISIBLE | WS_GROUP | SS_CENTER, 35, 14, 180, 20
+    CONTROL "&Convert", 1, "BUTTON", DEFBTN, 25, 39, 48, 14
+    CONTROL "&No Conversion", 7, "BUTTON", BTN, 81, 39, 65, 14
+    CONTROL "Cancel", 2, "BUTTON", BTN, 155, 39, 40, 14
+END
+
+/*
+ * The real one's box that stands while a document prints, out of
+ * WRITE.EXE: Print and Print Setup are the common dialog's, and
+ * this is all Write carries of its own for them.
+ */
+PRINTING DIALOG 20, 20, 90, 64
+CAPTION "Write"
+STYLE WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+BEGIN
+    CTEXT        "Now Printing",    -1,  0,  8, 90,  8
+    CTEXT        "",               100,  0, 18, 90,  8, SS_NOPREFIX
+    DEFPUSHBUTTON "Cancel",          2, 29, 44, 32, 14
+END
+
+REPAGINATE DIALOG 90, 100, 155, 45
+CAPTION "Repaginate Document"
+STYLE DLGSTYLE
+BEGIN
+    CONTROL "Confirm Page &Breaks", 3, "BUTTON", CHECK, 5, 15, 100, 12
+    CONTROL "OK", 1, "BUTTON", DEFBTN, 110, 5, 40, 14
+    CONTROL "Cancel", 2, "BUTTON", BTN, 110, 25, 40, 14
+END
+
+FIND DIALOG 30, 73, 236, 62
+CAPTION "Find"
+STYLE DLGSTYLE
+BEGIN
+    CONTROL "Fi&nd What:", -1, "STATIC", WS_CHILD | WS_VISIBLE | SS_LEFT, 4, 8, 42, 8
+    CONTROL "", 7, "EDIT", FIELDG, 47, 7, 128, 12
+    CONTROL "Match &Whole Word Only", 5, "BUTTON", CHECK, 4, 26, 100, 12
+    CONTROL "Match &Case", 6, "BUTTON", CHECK, 4, 42, 64, 12
+    CONTROL "&Find Next", 1, "BUTTON", DEFBTN, 182, 5, 50, 14
+    CONTROL "Cancel", 2, "BUTTON", BTN, 182, 23, 50, 14
+END
+
+REPLACE DIALOG 36, 44, 257, 80
+CAPTION "Replace"
+STYLE DLGSTYLE
+BEGIN
+    CONTROL "Fi&nd What:", -1, "STATIC", WS_CHILD | WS_VISIBLE | SS_LEFT, 4, 9, 48, 8
+    CONTROL "", 7, "EDIT", FIELDG, 54, 7, 114, 12
+    CONTROL "Re&place With:", -1, "STATIC", WS_CHILD | WS_VISIBLE | SS_LEFT, 4, 26, 48, 8
+    CONTROL "", 8, "EDIT", FIELDG, 54, 24, 114, 12
+    CONTROL "Match &Whole Word Only", 5, "BUTTON", CHECK, 5, 46, 104, 12
+    CONTROL "Match &Case", 6, "BUTTON", CHECK, 5, 62, 59, 12
+    CONTROL "&Find Next", 1, "BUTTON", DEFBTN, 174, 4, 77, 14
+    CONTROL "&Replace", 9, "BUTTON", BTN, 174, 21, 77, 14
+    CONTROL "Replace &All", 4, "BUTTON", BTN, 174, 38, 77, 14
+    CONTROL "C&lose", 2, "BUTTON", BTN, 174, 55, 77, 14
+END
+
+GOTO DIALOG 87, 63, 95, 40
+CAPTION "Go To"
+STYLE DLGSTYLE
+BEGIN
+    CONTROL "&Page Number:", -1, "STATIC", LBL, 5, 7, 55, 12
+    CONTROL "", 3, "EDIT", FIELD, 69, 5, 21, 12
+    CONTROL "OK", 1, "BUTTON", DEFBTN, 5, 22, 40, 14
+    CONTROL "Cancel", 2, "BUTTON", BTN, 50, 22, 40, 14
+END
+
+INDENTS DIALOG 28, 36, 150, 52
+CAPTION "Indents"
+STYLE DLGSTYLE
+BEGIN
+    CONTROL "&Left Indent:", -1, "STATIC", LBL, 3, 7, 48, 12
+    CONTROL "", 3, "EDIT", FIELD, 56, 5, 40, 12
+    CONTROL "&First Line:", -1, "STATIC", LBL, 3, 22, 44, 12
+    CONTROL "", 4, "EDIT", FIELD, 56, 20, 40, 12
+    CONTROL "&Right Indent:", -1, "STATIC", LBL, 3, 37, 52, 12
+    CONTROL "", 5, "EDIT", FIELD, 56, 35, 40, 12
+    CONTROL "OK", 1, "BUTTON", DEFBTN, 105, 8, 40, 14
+    CONTROL "Cancel", 2, "BUTTON", BTN, 105, 27, 40, 14
+END
+
+/* Thirty-one controls, laid out as the real one's are: two rows of six
+   positions, each with its decimal box under it. */
+TABS DIALOG 26, 41, 278, 97
+CAPTION "Tabs"
+STYLE DLGSTYLE
+BEGIN
+    CONTROL "&Positions:", -1, "STATIC", LBL, 3, 7, 40, 12
+    CONTROL "", 4, "EDIT", FIELDG, 45, 5, 38, 12
+    CONTROL "&Decimal:", -1, "STATIC", LBL, 3, 22, 40, 12
+    CONTROL ".", 16, "BUTTON", CHECK, 51, 20, 18, 12
+    CONTROL "", 5, "EDIT", FIELDG, 83, 5, 38, 12
+    CONTROL ".", 17, "BUTTON", CHECK, 89, 20, 18, 12
+    CONTROL "", 6, "EDIT", FIELDG, 121, 5, 38, 12
+    CONTROL ".", 18, "BUTTON", CHECK, 127, 20, 18, 12
+    CONTROL "", 7, "EDIT", FIELDG, 159, 5, 38, 12
+    CONTROL ".", 19, "BUTTON", CHECK, 165, 20, 18, 12
+    CONTROL "", 8, "EDIT", FIELDG, 197, 5, 38, 12
+    CONTROL ".", 20, "BUTTON", CHECK, 203, 20, 18, 12
+    CONTROL "", 9, "EDIT", FIELDG, 235, 5, 38, 12
+    CONTROL ".", 21, "BUTTON", CHECK, 241, 20, 18, 12
+    CONTROL "&Positions:", -1, "STATIC", LBL, 3, 42, 40, 12
+    CONTROL "", 10, "EDIT", FIELDG, 45, 40, 38, 12
+    CONTROL "&Decimal:", -1, "STATIC", LBL, 3, 57, 40, 12
+    CONTROL ".", 22, "BUTTON", CHECK, 51, 55, 18, 12
+    CONTROL "", 11, "EDIT", FIELDG, 83, 40, 38, 12
+    CONTROL ".", 23, "BUTTON", CHECK, 89, 55, 18, 12
+    CONTROL "", 12, "EDIT", FIELDG, 121, 40, 38, 12
+    CONTROL ".", 24, "BUTTON", CHECK, 127, 55, 18, 12
+    CONTROL "", 13, "EDIT", FIELDG, 159, 40, 38, 12
+    CONTROL ".", 25, "BUTTON", CHECK, 165, 55, 18, 12
+    CONTROL "", 14, "EDIT", FIELDG, 197, 40, 38, 12
+    CONTROL ".", 26, "BUTTON", CHECK, 203, 55, 18, 12
+    CONTROL "", 15, "EDIT", FIELDG, 235, 40, 38, 12
+    CONTROL ".", 27, "BUTTON", CHECK, 241, 55, 18, 12
+    CONTROL "OK", 1, "BUTTON", DEFBTN, 20, 75, 50, 14
+    CONTROL "Cancel", 2, "BUTTON", BTN, 90, 75, 50, 14
+    CONTROL "Clear &All", 3, "BUTTON", BTN, 160, 75, 50, 14
+END
+
+PAGELAYOUT DIALOG 26, 30, 180, 110
+CAPTION "Page Layout"
+STYLE DLGSTYLE
+BEGIN
+    CONTROL "&Start Page Numbers At:", -1, "STATIC", LBL, 5, 7, 88, 12
+    CONTROL "", 3, "EDIT", FIELD, 95, 5, 30, 12
+    CONTROL "Margins:", -1, "STATIC", LBL, 5, 33, 40, 12
+    CONTROL "&Left:", -1, "STATIC", LBL, 12, 48, 20, 12
+    CONTROL "", 4, "EDIT", FIELD, 35, 46, 40, 12
+    CONTROL "&Right:", -1, "STATIC", LBL, 85, 48, 30, 12
+    CONTROL "", 5, "EDIT", FIELD, 117, 46, 40, 12
+    CONTROL "&Top:", -1, "STATIC", LBL, 12, 65, 20, 12
+    CONTROL "", 6, "EDIT", FIELD, 35, 63, 40, 12
+    CONTROL "&Bottom:", -1, "STATIC", LBL, 85, 65, 30, 12
+    CONTROL "", 7, "EDIT", FIELD, 117, 63, 40, 12
+    CONTROL "Measurements:", -1, "STATIC", LBL, 5, 84, 63, 12
+    CONTROL "&inch", 8, "BUTTON", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_GROUP | BS_AUTORADIOBUTTON, 12, 94, 27, 12
+    CONTROL "&cm", 9, "BUTTON", WS_CHILD | WS_VISIBLE | BS_AUTORADIOBUTTON, 44, 94, 26, 12
+    CONTROL "OK", 1, "BUTTON", DEFBTN, 135, 5, 40, 14
+    CONTROL "Cancel", 2, "BUTTON", BTN, 135, 23, 40, 14
+END
+
+/*
+ * The strings, at the real one's own ids, so the code looks them up by
+ * number as it would with its resources. `%s` IS Write's own
+ * placeholder - it formats with wsprintf, unlike Notepad's `%%`.
+ */
+STRINGTABLE
+BEGIN
+    1,     "&Undo "
+    2,     "Editing"
+    3,     "Formatting"
+    4,     "Typing"
+    11,    "WRITE.HLP"
+    96,    "Open"
+    97,    "Save As"
+    101,   "Text Files (*.TXT)"
+    102,   "Write Files (*.WRI)"
+    106,   "All Files (*.*)"
+    4097,  "Text not found."
+    4098,  "Nothing was replaced."
+    8199,  "No such page."
+    8226,  "Cannot print.\n\nCheck that the printer is switched on and connected, and that it is set up correctly under Printers in Control Panel."
+    8229,  "The disk is too full to print this document.\n\nDelete some files you no longer need, then print again."
+    8200,  "That is not a number."
+    8201,  "A font size must be from 4 to 127 points."
+    8203,  "That measurement is out of range.\n\nType a number greater than zero."
+    8205,  "The margins are too wide to leave any room on the page.\n\nType smaller margins."
+    8217,  "%s\nThere is no such file.\n\nCheck the path and the filename, and try again."
+    8218,  "%s\nThis document has been edited.\n\nDo you want to keep the edits?"
+    8235,  "This document is damaged and Write cannot read it."
+    12290, "%s\nThis is not a Write document. Convert it?"
+    16390, "The file could not be saved.\n\nThe file or the disk may be damaged."
+    28676, "Write"
+    28677, "(Untitled)"
+    28686, """"
+    28687, " cm"
+END
+
+MW_ICON ICON write.ico

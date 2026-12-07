@@ -1,0 +1,22 @@
+# control.lnk - the link script for Control Panel. Milestone 17.6.
+#
+# Modelled on clock.lnk: `format windows` plus `option nocaseexact` is
+# what `system windows` expands to, written out because wlink here does
+# not find the system definition and would otherwise produce a module
+# whose target byte says OS/2.
+#
+# The imports are the compiler's, the runtime's and the linker's, which
+# is the argument for the Win16 form - and this binary is the first here
+# to drag in the vendor's `_dos_findfirst`, so what it asks INT 21h for
+# was chosen by Open Watcom rather than by anything in this repository.
+format windows
+option nocaseexact
+name build/wcontrol.exe
+file build/control.obj
+
+library windows
+
+option quiet
+option heapsize=4096
+option stack=8192
+option description 'win311 Control Panel'

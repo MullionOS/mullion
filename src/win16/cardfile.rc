@@ -1,0 +1,254 @@
+/*
+ * cardfile.rc - Cardfile's own resources.
+ *
+ * **THE MENU IS THE MEASURED ONE**, item for item, with the ids, the
+ * letters, the separators and the accelerator column the real
+ * CARDFILE.EXE's MENU 1 carries - `python3 tools/menuscan.py --dump`.
+ * Six popups and 47 items, and Text ships CHECKED, which is the one
+ * default the resource states.
+ *
+ * Print, Print All, Page Setup and Print Setup were greyed here too,
+ * until printing arrived in 19.2.
+ *
+ * **THE DEVIATIONS, AND EACH IS A STATEMENT.** The real resource greys
+ * nothing; this one greys, where the menu is BUILT, what this system
+ * cannot do at all - which 16.45 settled is what greying there means:
+ *
+ *   - Paste Link, Paste Special, Link, Object and Insert Object,
+ *     because they are OLE activation, and 16.35 recorded that OLE 1.0
+ *     is DDE between two live programs, which WinExec here never has;
+ *   - Picture, because a card's picture is not drawn here - see
+ *     cardfile.c for what a file that has one loses;
+ *   - and Autodial, which drives a modem through the COMM port. That
+ *     one is a gap rather than a refusal: 16.26 put a real 16550 here,
+ *     and what is missing is the dialling.
+ *
+ * Everything else greys in WM_INITMENU, which is the other half of the
+ * split and is what the real one does for everything.
+ *
+ * The resource NAMES are CF_ and not CARDFILE, on 17.8's rule that a
+ * resource name must not be anything windows.h might define.
+ */
+
+#include <windows.h>
+
+CF_MENU MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New",                    101
+        MENUITEM "&Open...",                102
+        MENUITEM "&Save",                   103
+        MENUITEM "Save &As...",             104
+        MENUITEM "&Print",                  105
+        MENUITEM "Print A&ll",              106
+        MENUITEM "Page Se&tup...",          109
+        MENUITEM "P&rint Setup...",         110
+        MENUITEM "&Merge...",               107
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit",                   108
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Undo\tCtrl+Z",           118
+        MENUITEM SEPARATOR
+        MENUITEM "Cu&t\tCtrl+X",            113
+        MENUITEM "&Copy\tCtrl+C",           114
+        MENUITEM "&Paste\tCtrl+V",          115
+        MENUITEM "Paste &Link",             119, GRAYED
+        MENUITEM "Paste &Special...",       134, GRAYED
+        MENUITEM "&Index...\tF6",           111
+        MENUITEM "&Restore",                112
+        MENUITEM SEPARATOR
+        MENUITEM "Te&xt",                   116, CHECKED
+        MENUITEM "Pictur&e",                117, GRAYED
+        MENUITEM SEPARATOR
+        MENUITEM "Lin&k...",                136, GRAYED
+        MENUITEM "&Object",                 137, GRAYED
+        MENUITEM "I&nsert Object...",       135, GRAYED
+    END
+    POPUP "&View"
+    BEGIN
+        MENUITEM "&Card",                   141
+        MENUITEM "&List",                   142
+    END
+    POPUP "&Card"
+    BEGIN
+        MENUITEM "&Add...\tF7",             121
+        MENUITEM "&Delete",                 122
+        MENUITEM "Du&plicate",              123
+        MENUITEM "Au&todial...\tF5",        124, GRAYED
+    END
+    POPUP "&Search"
+    BEGIN
+        MENUITEM "&Go To...\tF4",           131
+        MENUITEM "&Find...",                132
+        MENUITEM "Find &Next\tF3",          133
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Contents",               301
+        MENUITEM "&Search for Help On...",  302
+        MENUITEM "&How to Use Help",        303
+        MENUITEM SEPARATOR
+        MENUITEM "&About Cardfile...",      100
+    END
+END
+
+/*
+ * The real one's twelve, measured off its ACCELERATOR resource: six
+ * function keys, Ctrl+Insert and Alt+Backspace beside the four
+ * Ctrl+letters - and every one VIRTKEY, which is 17.8's rule: as a
+ * character Ctrl+X would be a control code the card's own edit control
+ * reads first.
+ */
+CF_ACCEL ACCELERATORS
+BEGIN
+    VK_F1,     301, VIRTKEY
+    VK_F3,     133, VIRTKEY
+    VK_F4,     131, VIRTKEY
+    VK_F5,     124, VIRTKEY
+    VK_F6,     111, VIRTKEY
+    VK_F7,     121, VIRTKEY
+    VK_INSERT, 114, VIRTKEY, CONTROL
+    VK_BACK,   118, VIRTKEY, ALT
+    "Z",       118, VIRTKEY, CONTROL
+    "X",       113, VIRTKEY, CONTROL
+    "C",       114, VIRTKEY, CONTROL
+    "V",       115, VIRTKEY, CONTROL
+END
+
+/*
+ * **THE DIALOGS ARE THE REAL ONE'S TEMPLATES**, control for control,
+ * position for position, style for style, out of `dlgscan.py --dump`.
+ * Four of its eleven can open here; the other seven are printing,
+ * dialling and OLE.
+ */
+GOTODLG DIALOG 21, 24, 105, 48
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Go To"
+BEGIN
+    LTEXT        "&Go To:",   -1,   4,  8,  24,  8
+    EDITTEXT                 301,  32,  6,  68, 12, ES_AUTOHSCROLL
+    DEFPUSHBUTTON "OK",        1,   7, 24,  40, 14
+    PUSHBUTTON   "Cancel",     2,  57, 24,  40, 14
+END
+
+ADDDLG DIALOG 21, 24, 193, 47
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Add"
+BEGIN
+    LTEXT        "&Add:",     -1,   4,  8,  16,  8
+    EDITTEXT                 301,  24,  6, 164, 12, ES_AUTOHSCROLL
+    DEFPUSHBUTTON "OK",        1,  46, 24,  40, 14
+    PUSHBUTTON   "Cancel",     2, 106, 24,  40, 14
+END
+
+INDEXDLG DIALOG 24, 22, 223, 47
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Index"
+BEGIN
+    LTEXT        "&Index Line:", -1,  4,  8,  44,  8
+    EDITTEXT                 301,  52,  6, 164, 12, ES_AUTOHSCROLL
+    DEFPUSHBUTTON "OK",        1,  60, 24,  40, 14
+    PUSHBUTTON   "Cancel",     2, 120, 24,  40, 14
+END
+
+/*
+ * The real one's own FindText template, which is COMMDLG's dialog
+ * re-laid out by Cardfile. **It is MODAL here**, which is the one
+ * deviation: COMMDLG's FindText is modeless and posts back to its
+ * owner, and that machinery is refused here - Notepad's 17.2 reason.
+ * So Find Next closes it and searches, and F3 carries the repeat. Match
+ * Whole Word Only sits at y 99, below the bottom of a 62-high dialog,
+ * which is where the real one puts it: hidden.
+ */
+FINDDLG DIALOG 30, 73, 236, 62
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Find"
+BEGIN
+    LTEXT        "Fi&nd What:", -1,   4,  8,  42,  8
+    EDITTEXT                  1152,  47,  7, 128, 12, ES_AUTOHSCROLL
+    CHECKBOX     "Match &Whole Word Only", 1040, 4, 99, 100, 12,
+                 BS_AUTOCHECKBOX | WS_TABSTOP | WS_GROUP
+    CHECKBOX     "Match &Case", 1041,   4, 38,  64, 12, BS_AUTOCHECKBOX
+    GROUPBOX     "Direction",     -1, 107, 26,  68, 28
+    CONTROL      "&Up",   1056, "BUTTON", BS_AUTORADIOBUTTON | WS_GROUP |
+                 WS_TABSTOP, 111, 38, 20, 12
+    CONTROL      "&Down", 1057, "BUTTON", BS_AUTORADIOBUTTON,
+                 138, 38, 30, 12
+    DEFPUSHBUTTON "&Find Next",    1, 182,  5,  50, 14, WS_GROUP
+    PUSHBUTTON   "Cancel",         2, 182, 23,  50, 14
+    PUSHBUTTON   "&Help",       1038, 182, 45,  50, 14
+END
+
+/*
+ * The strings, at the real one's ids. `%%` is its own placeholder for a
+ * name, measured, which `say()` substitutes.
+ */
+/*
+ * **THE REAL ONE'S TWO PRINTING TEMPLATES**, out of CARDFILE.EXE: the
+ * box that stands while cards print, and Page Setup, whose ids 310
+ * to 315 are header, footer and the four margins.
+ */
+CF_PRINTING DIALOG 20, 20, 90, 64
+CAPTION "Cardfile"
+STYLE WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+BEGIN
+    DEFPUSHBUTTON "Cancel",          2, 29, 44, 32, 14
+    CTEXT        "Now Printing",    -1,  0,  8, 90,  8
+    CTEXT        "",               110,  0, 18, 90,  8, SS_NOPREFIX
+END
+
+CF_PAGESETUP DIALOG 10, 10, 162, 95
+CAPTION "Page Setup"
+STYLE WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+BEGIN
+    LTEXT        "&Header:",  -1,   7,  6,  37, 10
+    EDITTEXT                 310,  43,  6,  60, 12, ES_AUTOHSCROLL
+    LTEXT        "&Footer:",  -1,   7, 25,  33, 10
+    EDITTEXT                 311,  43, 25,  60, 12, ES_AUTOHSCROLL
+    GROUPBOX     "Margins",   -1,   5, 42, 150, 49
+    LTEXT        "&Left:",    -1,  12, 56,  25, 10
+    EDITTEXT                 312,  36, 54,  35, 12, ES_AUTOHSCROLL
+    LTEXT        "&Right:",   -1,  80, 56,  25, 10
+    EDITTEXT                 313, 110, 55,  35, 12, ES_AUTOHSCROLL
+    LTEXT        "&Top:",     -1,  12, 73,  25, 10
+    EDITTEXT                 314,  35, 73,  35, 12, ES_AUTOHSCROLL
+    LTEXT        "&Bottom:",  -1,  80, 74,  30, 10
+    EDITTEXT                 315, 110, 73,  35, 12, ES_AUTOHSCROLL
+    DEFPUSHBUTTON "OK",        1, 115,  3,  40, 16
+    PUSHBUTTON   "Cancel",     2, 115, 22,  40, 16
+END
+
+STRINGTABLE
+BEGIN
+    0,   "Delete ""%%""?"
+    2,   "%%\nThis file has been edited.\n\nDo you want to keep the edits?"
+    3,   " Cards"
+    5,   " 1 Card"
+    6,   "(Untitled)"
+    9,   "Cardfile"
+    12,  "The margins are out of range.\n\nEach margin must be a number greater than zero."
+    15,  "Card View"
+    16,  "List View"
+    18,  "cardfile.hlp"
+    21,  "Cardfile has run out of memory for that.\nClose another application to free some, then try again."
+    33,  "This is not a card file. Start a new one, or open a file whose name ends in .CRD."
+    34,  "Cannot find %%."
+    36,  "Cannot print.\nCheck that the printer is connected and set up correctly."
+    45,  "&f"
+    46,  "Page &p"
+    47,  ".75"
+    48,  ".75"
+    40,  "%%\nCardfile could not save it."
+    44,  "CRD"
+    56,  "%%\nThe file cannot be opened for editing.\nIt is read-only, or another application has it open."
+    768, "Card File (*.CRD)"
+    769, "Open"
+    770, "Save As"
+    772, "File Merge"
+    774, "All Files (*.*)"
+END
+
+CF_ICON ICON cardfile.ico

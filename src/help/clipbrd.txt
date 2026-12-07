@@ -1,0 +1,67 @@
+// clipbrd.txt - ClipBook Viewer's help, written here.
+// See tools/mkhlp.py for the markup.
+title: ClipBook Viewer Help
+
+= contents | Contents for ClipBook Viewer Help
+ClipBook Viewer shows what is on the Clipboard, and keeps pages you
+want to use again in your Local ClipBook.
+
+## How To...
+* [See What Is on the Clipboard](clipboard)
+* [Keep a Page in the ClipBook](paste)
+* [Use a Page Again](copy)
+* [Choose How Pages Are Shown](view)
+* [Save the Clipboard to a File](save)
+
+## Commands
+* [Edit Menu Commands](editmenu)
+* [View Menu Commands](viewmenu)
+
+= clipboard | Seeing What Is on the Clipboard
+keywords: Clipboard; viewing the Clipboard
+
+The Clipboard window shows what you last cut or copied in any program.
+It changes as soon as something new is copied.
+
+= paste | Keeping a Page in the ClipBook
+keywords: pages, adding; Local ClipBook; Paste
+
+## To keep what is on the Clipboard
+1. Select the Local ClipBook window.
+2. From the Edit menu, choose Paste.
+3. Type a name for the page and choose OK.
+
+= copy | Using a Page Again
+keywords: pages, copying; Copy
+
+## To put a page back on the Clipboard
+1. Select the page in the Local ClipBook window.
+2. From the Edit menu, choose Copy.
+3. Paste it in any program.
+
+= view | Choosing How Pages Are Shown
+keywords: Table of Contents; Thumbnails; Full Page
+
+From the View menu, choose **Table of Contents** for a list of page
+names, **Thumbnails** for small pictures of the pages, or **Full Page**
+to see one page.
+
+= save | Saving the Clipboard to a File
+keywords: saving; .CLP files; opening
+
+With the Clipboard window selected, choose Save As from the File menu
+to keep its contents in a .CLP file, and Open to put a file's contents
+back on the Clipboard.
+
+= editmenu | Edit Menu Commands
+**Copy** puts the selected page on the Clipboard.
+
+**Paste** keeps the Clipboard's contents as a page.
+
+**Delete** removes the selected page, or clears the Clipboard.
+
+= viewmenu | View Menu Commands
+**Toolbar** and **Status Bar** show or hide them.
+
+**Table of Contents**, **Thumbnails** and **Full Page** choose how
+pages are shown.

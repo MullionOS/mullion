@@ -1,0 +1,275 @@
+/*
+ * recorder.rc - Recorder's own resources.
+ *
+ * **EVERYTHING HERE IS THE REAL ONE'S, MEASURED OUT OF RECORDER.EXE**:
+ * the menu item for item with its ids and its startup checks
+ * (`menuscan.py --dump`), the one accelerator, the seven DIALOG
+ * templates control for control with their positions, ids and style
+ * words (`dlgscan.py --dump`), the strings at their own ids, and the
+ * shortcut key table, which the real one keeps as RCDATA 4: a key's
+ * name, its virtual key in one byte, and a NUL.
+ *
+ * Template 101 is not one of the real one's. The real Recorder hooks
+ * COMMDLG's own File Open template; this kernel's file dialog is drawn
+ * from code, so the hook is what is reproduced rather than a template.
+ */
+
+#include <windows.h>
+
+REC_ICON ICON recorder.ico
+
+REC_MENU MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New",                         10
+        MENUITEM "&Open...",                     11
+        MENUITEM "&Save",                        12
+        MENUITEM "Save &As...",                  13
+        MENUITEM "&Merge...",                    9
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit",                        14
+    END
+    POPUP "&Macro"
+    BEGIN
+        MENUITEM "&Run",                         17
+        MENUITEM "Re&cord...",                   16
+        MENUITEM "&Delete",                      18
+        MENUITEM "&Properties...",               20
+    END
+    POPUP "&Options"
+    BEGIN
+        MENUITEM "&Control+Break Checking",      23, CHECKED
+        MENUITEM "&Shortcut Keys",               21, CHECKED
+        MENUITEM "&Minimize On Use",             24, CHECKED
+        MENUITEM "&Preferences...",              22
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Contents",                    65535
+        MENUITEM "&Search for Help On...",       33
+        MENUITEM "&How to Use Help",             65532
+        MENUITEM SEPARATOR
+        MENUITEM "&About Recorder...",           15
+    END
+END
+
+/* One entry, F1 to Contents. */
+REC_ACCEL ACCELERATORS
+BEGIN
+    VK_F1, 65535, VIRTKEY
+END
+
+/* The shortcut keys the Record dialog's combo offers, RCDATA 4 in the
+   real one: a name, the virtual key as one byte, a NUL. */
+4 RCDATA
+BEGIN
+    "Backspace\010\0Caps Lock\024\0Delete\056\0Down\050\0End\043\0"
+    "Enter\015\0Esc\033\0Home\044\0Insert\055\0Left\045\0"
+    "Num Lock\220\0Page Down\042\0Page Up\041\0Right\047\0"
+    "Scroll Lock\221\0Space\040\0Tab\011\0Up\046\0"
+    "F1\160\0F2\161\0F3\162\0F4\163\0F5\164\0F6\165\0F7\166\0F8\167\0"
+    "F9\170\0F10\171\0F11\172\0F12\173\0F13\174\0F14\175\0F15\176\0"
+    "F16\177\0Alt\022\0Break\003\0Comma\054\0Ctrl\021\0Shift\020\0\0"
+END
+
+102 DIALOG 19, 6, 291, 181
+STYLE 0x80C80080L
+CAPTION "Record Macro"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "Record Macro &Name:", -1, "STATIC", 0x50020000L, 7, 3, 72, 9
+    CONTROL "", 12, "EDIT", 0x50830000L, 7, 13, 164, 12
+    CONTROL "Shortcut &Key", -1, "BUTTON", 0x50020007L, 8, 26, 80, 68
+    CONTROL "", 19, "COMBOBOX", 0x50230002L, 13, 40, 63, 62
+    CONTROL "Ctrl", 21, "BUTTON", 0x50030003L, 22, 54, 32, 12
+    CONTROL "Shift", 20, "BUTTON", 0x50030003L, 22, 65, 36, 12
+    CONTROL "Alt", 22, "BUTTON", 0x50030003L, 22, 76, 28, 12
+    CONTROL "&Playback", -1, "BUTTON", 0x50020007L, 92, 26, 138, 68
+    CONTROL "To:", -1, "STATIC", 0x50020000L, 103, 43, 12, 8
+    CONTROL "", 40, "COMBOBOX", 0x50030003L, 145, 40, 76, 31
+    CONTROL "Speed:", -1, "STATIC", 0x50020000L, 103, 56, 24, 8
+    CONTROL "", 36, "COMBOBOX", 0x50030003L, 145, 53, 76, 31
+    CONTROL "Continuous Loop", 37, "BUTTON", 0x50030003L, 103, 67, 76, 12
+    CONTROL "Enable Shortcut Keys", 11, "BUTTON", 0x50030003L, 103, 80, 96, 12
+    CONTROL "Record &Mouse:", -1, "STATIC", 0x50020000L, 6, 101, 52, 9
+    CONTROL "", 42, "COMBOBOX", 0x50030003L, 60, 99, 68, 39
+    CONTROL "&Relative to:", 17, "STATIC", 0x50020000L, 132, 101, 48, 9
+    CONTROL "", 41, "COMBOBOX", 0x50030003L, 185, 99, 44, 31
+    CONTROL "&Description", -1, "STATIC", 0x50020000L, 6, 113, 44, 9
+    CONTROL "", 18, "EDIT", 0x50A30044L, 6, 123, 224, 53
+    CONTROL "&Start", 1, "BUTTON", 0x50030000L, 238, 1, 48, 14
+    CONTROL "Cancel", 2, "BUTTON", 0x50030000L, 238, 17, 48, 14
+END
+
+112 DIALOG 20, 20, 202, 102
+STYLE 0x80C80080L
+CAPTION "Default Preferences"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "To:", -1, "STATIC", 0x50020000L, 10, 15, 12, 8
+    CONTROL "", 40, "COMBOBOX", 0x50030003L, 50, 12, 76, 31
+    CONTROL "Speed:", -1, "STATIC", 0x50020000L, 10, 29, 24, 8
+    CONTROL "", 36, "COMBOBOX", 0x50030003L, 50, 27, 76, 31
+    CONTROL "Record &Mouse:", -1, "STATIC", 0x50020000L, 10, 53, 62, 9
+    CONTROL "", 42, "COMBOBOX", 0x50030003L, 75, 50, 76, 39
+    CONTROL "&Relative to:", -1, "STATIC", 0x50020000L, 10, 69, 62, 9
+    CONTROL "", 41, "COMBOBOX", 0x50030003L, 75, 67, 76, 31
+    CONTROL "OK", 1, "BUTTON", 0x50030000L, 156, 6, 44, 14
+    CONTROL "Cancel", 2, "BUTTON", 0x50030000L, 156, 27, 44, 14
+    CONTROL "&Playback", -1, "BUTTON", 0x50020007L, 5, 1, 146, 47
+END
+
+109 DIALOG 19, 6, 284, 182
+STYLE 0x80C80080L
+CAPTION "Macro Properties"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "Macro &Name:", -1, "STATIC", 0x50020000L, 7, 3, 60, 9
+    CONTROL "", 12, "EDIT", 0x50830000L, 7, 13, 164, 12
+    CONTROL "Shortcut &Key", -1, "BUTTON", 0x50020007L, 8, 26, 80, 68
+    CONTROL "", 19, "COMBOBOX", 0x50230002L, 13, 40, 63, 62
+    CONTROL "Ctrl", 21, "BUTTON", 0x50030003L, 22, 54, 32, 12
+    CONTROL "Shift", 20, "BUTTON", 0x50030003L, 22, 65, 36, 12
+    CONTROL "Alt", 22, "BUTTON", 0x50030003L, 22, 76, 28, 12
+    CONTROL "&Playback", -1, "BUTTON", 0x50020007L, 92, 26, 138, 68
+    CONTROL "To:", -1, "STATIC", 0x50020000L, 103, 43, 12, 8
+    CONTROL "", 40, "COMBOBOX", 0x50030003L, 145, 40, 76, 32
+    CONTROL "Speed:", -1, "STATIC", 0x50020000L, 103, 56, 24, 8
+    CONTROL "", 36, "COMBOBOX", 0x50030003L, 145, 53, 76, 32
+    CONTROL "Continuous Loop", 37, "BUTTON", 0x50030003L, 103, 68, 76, 12
+    CONTROL "Enable Shortcut Keys", 11, "BUTTON", 0x50030003L, 103, 79, 96, 12
+    CONTROL "Mouse Coordinates Relative To:", -1, "STATIC", 0x50020000L, 6, 97, 120, 8
+    CONTROL "", 41, "STATIC", 0x50020000L, 134, 97, 48, 8
+    CONTROL "", 17, "STATIC", 0x50020000L, 6, 107, 250, 8
+    CONTROL "&Description", -1, "STATIC", 0x50020000L, 6, 116, 44, 9
+    CONTROL "", 18, "EDIT", 0x50A30044L, 6, 127, 224, 53
+    CONTROL "OK", 1, "BUTTON", 0x50030000L, 238, 1, 40, 14
+    CONTROL "Cancel", 2, "BUTTON", 0x50030000L, 238, 17, 40, 14
+END
+
+117 DIALOG 20, 20, 228, 137
+STYLE 0x80C80080L
+CAPTION "Macro Events"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "", 15, "LISTBOX", 0x50A30001L, 5, 30, 215, 99
+    CONTROL "OK", 1, "BUTTON", 0x50030001L, 184, 7, 36, 14
+    CONTROL "", 17, "STATIC", 0x50020000L, 5, 10, 120, 8
+END
+
+114 DIALOG 20, 20, 216, 124
+STYLE 0x80C80080L
+CAPTION "Recorder Playback Aborted!"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "Error", -1, "STATIC", 0x50020000L, 4, 2, 20, 8
+    CONTROL "", -1, "STATIC", 0x50020007L, 4, 12, 204, 12
+    CONTROL "", 12, "STATIC", 0x5002000CL, 8, 14, 196, 8
+    CONTROL "at instruction", -1, "STATIC", 0x50020000L, 4, 26, 56, 8
+    CONTROL "", -1, "STATIC", 0x50020007L, 4, 35, 204, 12
+    CONTROL "", 13, "STATIC", 0x5002000CL, 8, 37, 196, 8
+    CONTROL "in Macro", -1, "STATIC", 0x50020000L, 4, 50, 32, 8
+    CONTROL "", -1, "STATIC", 0x50020007L, 4, 60, 204, 12
+    CONTROL "", 14, "STATIC", 0x5002000CL, 8, 62, 196, 8
+    CONTROL "", 17, "STATIC", 0x50020000L, 4, 79, 200, 16
+    CONTROL "OK", 1, "BUTTON", 0x50030001L, 84, 101, 36, 14
+END
+
+115 DIALOG 20, 20, 114, 43
+STYLE 0x80C80080L
+CAPTION "Recorder"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "Macro Playback Aborted", 17, "STATIC", 0x50020001L, 14, 7, 88, 8
+    CONTROL "OK", 1, "BUTTON", 0x50030001L, 40, 20, 32, 14
+END
+
+116 DIALOG 20, 15, 118, 95
+STYLE 0x80C80080L
+CAPTION "Recorder"
+FONT 8, "Helv"
+BEGIN
+    CONTROL "Macro Recording Suspended!", -1, "STATIC", 0x50020001L, 6, 11, 104, 8
+    CONTROL "&Save Macro", 45, "BUTTON", 0x50030004L, 22, 24, 56, 12
+    CONTROL "&Resume Recording", 46, "BUTTON", 0x50000004L, 22, 38, 80, 12
+    CONTROL "&Cancel Recording", 47, "BUTTON", 0x50000004L, 22, 52, 80, 12
+    CONTROL "OK", 1, "BUTTON", 0x50030001L, 40, 71, 36, 14
+    CONTROL "", 17, "STATIC", 0x50020001L, 6, 2, 104, 8
+END
+
+STRINGTABLE
+BEGIN
+    500,  "Left Down"
+    501,  "Middle Down"
+    502,  "Right Down"
+    503,  "Left Up"
+    504,  "Middle Up"
+    505,  "Right Up"
+    506,  "Move"
+    507,  "Key Down"
+    508,  "Key Up"
+    509,  "Syskey Down"
+    510,  "Syskey Up"
+    511,  "Recorder files(*.REC)#*.REC#All files(*.*)#*.*#"
+    512,  "Save As"
+    513,  "Merge"
+    514,  "Open"
+    1000, "Recorder Error"
+    1001, "Recording was paused.\n\nGo on recording?"
+    1003, "Recorder"
+    1004, "Recorder Warning"
+    1005, "Delete %s?"
+    1006, "Nothing you did was recorded, because Record Mouse is set to ignore it. Change it with Preferences, then record again."
+    1008, "This file now holds no macros. OK deletes the file; Cancel keeps it as it was."
+    1009, "Some macros now share a name.\n\nOnce the merge is done, give each its own name or shortcut key."
+    1011, "%s has been edited.\n\nKeep the edits?"
+    1012, "Same Application"
+    1013, "Any Application"
+    1014, "Fast"
+    1015, "Recorded Speed"
+    1016, "Everything"
+    1017, "Clicks + Drags"
+    1019, "Window"
+    1020, "Screen"
+    1021, "(Untitled)"
+    1022, "ctrl"
+    1023, "shift"
+    1024, "alt"
+    1025, "The macro stopped before it finished."
+    1026, "Ignore Mouse"
+    1033, "Shortcut keys that appeared twice after the merge were cleared.\n\nGive those macros keys of their own."
+    1034, "Shortcut key cleared by a merge"
+    1035, "%4.4d %s (%u,%u) %s, %ld msec"
+    1036, "%4.4d %s, %s, %s, %ld msec"
+    1038, "*.REC"
+    1039, "Delete Macro"
+    1050, "Mouse actions were recorded on a %d by %d screen and may miss here."
+    1051, "Recorded on a %d by %d screen, which suits this one."
+    1052, "No mouse actions in it."
+    1056, "%s is already there.\n\nReplace it?"
+    1057, "Start Recorder like this:\n\nRECORDER [-h shortcutkey] [file]."
+    1060, "The macro playing is too long"
+    2000, "Recorder has run out of memory for that.\n\nClose another application to free some, then try again."
+    2006, "This file was made by a version of Recorder this one cannot read. Record the macros again."
+    2009, "The window the macro plays into has gone."
+    2011, "Macros can start other macros only five deep."
+    2012, "This macro looks damaged.\n\nRecord it again."
+    2014, "That shortcut key is not one Recorder knows.\n\nCheck the spelling."
+    2015, "Another macro already has that shortcut key.\n\nChoose a different one."
+    2016, "The pointer would leave the screen."
+    2017, "Give the macro a name or a shortcut key first."
+    2020, "The window the macro needs is not there."
+    3000, "The shortcut key '%s' holds a %, * or ^, which cannot be used."
+    3001, "%s could not be created.\n\nCheck the path and the filename, and that you may write there."
+    3002, "%s could not be written.\n\nThe disk may be full: delete some files, or save to another disk."
+    3003, "%s could not be opened.\n\nCheck the path and the filename."
+    3004, "%s could not be read, and may be damaged. Record its macros again."
+    3005, "No macro in this file has the shortcut key '%s'."
+    3006, "Recorder does not know the option '%s'."
+    3007, "%s is damaged.\n\nRecord its macros again."
+    3008, "No file was named, so the shortcut key '%s' was not used. Open a macro file first."
+    3009, "There is no file %s.\n\nCheck the path and the filename."
+    3010, "%s is not a Recorder file.\n\nStart a new one, or open a file whose name ends in .REC."
+    3011, "Another macro has that name.\n\nChoose a different name, or a different shortcut key."
+END

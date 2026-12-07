@@ -1,0 +1,130 @@
+// progman.txt - Program Manager's help, written here.
+// See tools/mkhlp.py for the markup.
+title: Program Manager Help
+
+= contents | Contents for Program Manager Help
+Program Manager starts your programs. They are kept as icons, called
+program items, in windows called groups.
+
+## How To...
+* [Start a Program](start)
+* [Run a Program by Name](run)
+* [Create a Program Item](newitem)
+* [Change a Program Item](props)
+* [Move or Copy a Program Item](move)
+* [Create a Group](newgroup)
+* [Arrange Windows and Icons](arrange)
+* [Save Your Arrangement](save)
+* [End Your Session](exit)
+
+## Commands
+* [File Menu Commands](filemenu)
+* [Options Menu Commands](optmenu)
+* [Window Menu Commands](winmenu)
+
+= start | Starting a Program
+keywords: starting programs; programs, starting; program items
+
+## To start a program
+1. Open the group that holds it, by double-clicking the group's icon.
+2. Double-click the program item.
+
+   You can also select the item with the arrow keys and press ENTER.
+
+= run | Running a Program by Name
+keywords: Run command; programs, running by name
+
+## To run a program by name
+1. From the File menu, choose Run.
+2. Type the program's name, and any file it should open after it.
+3. Choose OK.
+
+= newitem | Creating a Program Item
+keywords: program items, creating; New command
+
+## To add a program to a group
+1. Select the group the program is to go in.
+2. From the File menu, choose New.
+3. Select Program Item and choose OK.
+4. Type a description, which is shown under the icon, and the command
+line that starts the program.
+5. Choose OK.
+
+= props | Changing a Program Item
+keywords: program items, changing; Properties command; icons, changing
+
+## To change a program item
+1. Select the item.
+2. From the File menu, choose Properties, or press ALT+ENTER.
+3. Change the description, the command line or the working directory.
+4. To choose a different picture, choose Change Icon.
+5. Choose OK.
+
+= move | Moving or Copying a Program Item
+keywords: program items, moving; program items, copying; Move command
+keywords: Copy command
+
+## To move or copy an item to another group
+1. Select the item.
+2. From the File menu, choose Move (F7) or Copy (F8).
+3. Select the group it is to go to, and choose OK.
+
+= newgroup | Creating a Group
+keywords: groups, creating
+
+## To create a group
+1. From the File menu, choose New.
+2. Select Program Group and choose OK.
+3. Type the group's name and choose OK.
+
+= arrange | Arranging Windows and Icons
+keywords: Cascade; Tile; arranging windows; Arrange Icons
+
+From the Window menu, choose **Cascade** (SHIFT+F5) to overlap the
+group windows, or **Tile** (SHIFT+F4) to put them side by side. Choose
+**Arrange Icons** to line up the icons in the active group.
+
+To open a group, choose its name at the bottom of the Window menu.
+
+= save | Saving Your Arrangement
+keywords: Save Settings on Exit; settings, saving
+
+When **Save Settings on Exit** is checked on the Options menu, the
+groups and the items in them are kept for the next time you start.
+
+= exit | Ending Your Session
+keywords: Exit Mullion; ending a session; quitting
+
+## To end your session
+1. From the File menu, choose Exit Mullion.
+2. Choose OK. Each program is asked whether it has work to save.
+
+= filemenu | File Menu Commands
+**New** creates a program item or a group.
+
+**Open** starts the selected program.
+
+**Move** and **Copy** put the selected item in another group.
+
+**Delete** removes the selected item or group.
+
+**Properties** changes the selected item.
+
+**Run** starts a program by name.
+
+**Exit Mullion** ends your session.
+
+= optmenu | Options Menu Commands
+**Auto Arrange** lines up icons whenever a group changes.
+
+**Minimize on Use** shrinks Program Manager to an icon when you start
+a program.
+
+**Save Settings on Exit** keeps your arrangement.
+
+= winmenu | Window Menu Commands
+**Cascade** overlaps the group windows.
+
+**Tile** puts them side by side.
+
+**Arrange Icons** lines up the icons.

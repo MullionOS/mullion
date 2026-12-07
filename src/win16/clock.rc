@@ -1,0 +1,52 @@
+/*
+ * clock.rc - the Clock's own resources.
+ *
+ * **THE MENU IS THE MEASURED ONE**, item for item, in the order and
+ * with the letters the real CLOCK.EXE's own MENU resource carries -
+ * read with `python3 tools/menuscan.py --dump build/clock.exe` rather
+ * than remembered. Eight items, four separators, one popup, and no
+ * two items in it sharing a letter.
+ *
+ * **ONE DEVIATION, AND IT IS A STATEMENT RATHER THAN AN OMISSION.**
+ * The real resource greys nothing; `Set &Font...` is greyed here
+ * because there is no font chooser in this system - COMMDLG has the
+ * file dialogs and not ChooseFont - and 16.45 settled what greying
+ * where the menu is BUILT means: "this cannot be done at all", as
+ * against WM_INITMENU's "not just now". Offering it and doing nothing
+ * would be the worse answer. It is in "Fidelity: still unverified"
+ * with the rest.
+ *
+ * The two strings are the two the code looks up by NUMBER, at the ids
+ * the real one uses: 9 is what it appends to the system menu and 6 is
+ * what it says when it cannot have a timer. Both have a fallback in
+ * the code, because a LoadString that fails should not leave a menu
+ * item with no text.
+ */
+
+#include <windows.h>
+
+CLOCK MENU
+BEGIN
+    POPUP "&Settings"
+    BEGIN
+        MENUITEM "&Analog",          1
+        MENUITEM "&Digital",         2
+        MENUITEM SEPARATOR
+        MENUITEM "Set &Font...",     3, GRAYED
+        MENUITEM SEPARATOR
+        MENUITEM "&No Title",        6
+        MENUITEM SEPARATOR
+        MENUITEM "&Seconds",         7
+        MENUITEM "Da&te",            8
+        MENUITEM SEPARATOR
+        MENUITEM "A&bout Clock...",  4
+    END
+END
+
+STRINGTABLE
+BEGIN
+    6,  "Clock cannot get a timer. Close another application and try again."
+    9,  "Always on &Top"
+END
+
+CLOCK ICON clock.ico

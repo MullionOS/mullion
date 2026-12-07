@@ -1,0 +1,40 @@
+// charmap.txt - Character Map's help, written here.
+// See tools/mkhlp.py for the markup.
+title: Character Map Help
+
+= contents | Contents for Character Map Help
+Character Map shows every character in a font, and copies the ones you
+choose so that you can paste them into a document.
+
+## How To...
+* [Choose a Font](font)
+* [Copy Characters](copy)
+* [See a Character Larger](zoom)
+* [Type a Character from the Keyboard](keys)
+
+= font | Choosing a Font
+keywords: fonts; choosing a font
+
+Select a font in the Font box. The grid shows its characters.
+
+= copy | Copying Characters
+keywords: copying characters; Clipboard; Characters to Copy
+
+## To copy characters
+1. Double-click each character you want, or select it and choose
+Select. It is added to the Characters to Copy box.
+2. Choose Copy. The characters are put on the Clipboard.
+3. In your document, choose Paste.
+
+= zoom | Seeing a Character Larger
+keywords: zoom; enlarged character
+
+Hold down the mouse button on a character to see it enlarged. Move the
+pointer with the button held to see the others.
+
+= keys | Typing a Character from the Keyboard
+keywords: keystroke; ALT key; status bar
+
+When a character is selected, the bar at the bottom of the window shows
+the keystroke that types it. Some characters are typed by holding down
+ALT and typing a number on the numeric keypad.

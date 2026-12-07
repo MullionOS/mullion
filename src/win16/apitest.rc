@@ -1,0 +1,148 @@
+/*
+ * apitest.rc - resources for the milestone 16.4 check.
+ *
+ * Compiled by Open Watcom's own resource compiler and bound into the NE
+ * by its linker, so the bytes the kernel reads were laid out by the
+ * vendor rather than by anything in this repository. That is the same
+ * reason winapp.exe is built with the vendor's runtime: a format we
+ * generate ourselves is a format we can be consistently wrong about.
+ *
+ * Three kinds, chosen because each one has a different thing to get
+ * wrong:
+ *
+ *  - STRINGTABLE, which is stored SIXTEEN AT A TIME. The ids here
+ *    straddle a block boundary on purpose - 1 and 2 live in the first
+ *    block, 20 in the second - so a reader that ignores the blocking
+ *    finds the first two and misses the third.
+ *  - MENU, which is a tree written depth first, where a popup carries no
+ *    id and an ordinary item does. Getting that wrong still parses and
+ *    produces plausible nonsense.
+ *  - ACCELERATORS, where a virtual key and a character are told apart by
+ *    a flag rather than by the value.
+ *  - DIALOG, which is a header of six fields followed by three
+ *    variable-length ones and then a record per control - and which
+ *    carries a FONT statement on purpose, because DS_SETFONT changes how
+ *    much there is to READ. A parser that ignores it starts reading the
+ *    first control where the typeface name is, and every id after that
+ *    is nonsense.
+ */
+
+#include <windows.h>
+
+STRINGTABLE
+BEGIN
+    1,  "first"
+    2,  "second"
+    20, "across a block boundary"
+END
+
+APITESTMENU MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&Open\tCtrl+O",  100
+        MENUITEM "&Save",  101
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit",  102
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&About", 200
+    END
+END
+
+APITESTACCEL ACCELERATORS
+BEGIN
+    "^O",       100
+    "^S",       101
+    VK_F1, 200, VIRTKEY
+END
+
+/*
+ * **A SECOND TEMPLATE, WHICH NAMES A CLASS OF ITS OWN.** 16.12 found that
+ * the header's class field is not decoration - a template saying
+ * CLASS "x" describes a window of the APPLICATION'S class, with the
+ * application's window procedure - and 16.16 found the other half of it:
+ * the application's window procedure is then what has to pass declined
+ * messages to DefDlgProc, because DefDlgProc is what calls the DIALOG
+ * procedure. Get either half wrong and the dialog is perfect and inert.
+ *
+ * CHARMAP.EXE is built this way. So is this.
+ *
+ * **AND IT NAMES A MENU, WHICH IS THE FIELD IMMEDIATELY BEFORE THE
+ * CLASS**, for milestone 16.30. That pairing is measured rather than
+ * decorative: of the 588 DIALOG templates in the shipped distribution
+ * exactly four name a menu, and the two that are applications which run
+ * here - MPLAYER.EXE and SOUNDREC.EXE - are also two of the ones that
+ * name a class. A template that names a class is an application's MAIN
+ * WINDOW rather than a dialog, and a main window has a menu bar.
+ */
+APITESTCLSDLG DIALOG 20, 20, 120, 60
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "API class dialog"
+MENU APITESTMENU
+CLASS "ApiTestCls"
+BEGIN
+    LTEXT           "Label",    100,   8,  8, 100, 10
+    DEFPUSHBUTTON   "OK",         1,  40, 34,  40, 14, WS_TABSTOP
+END
+
+/*
+ * Laid out in DIALOG UNITS, which is the other thing this resource is
+ * for: quarters of the average character width across and eighths of its
+ * height down. A parser that takes them for pixels produces a dialog
+ * about a quarter of the size it should be, with everything still in
+ * plausible-looking positions.
+ */
+APITESTDLG DIALOG 20, 20, 160, 80
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "API test dialog"
+FONT 8, "Helv"
+BEGIN
+    LTEXT           "Label",    100,   8,  8, 100, 10
+    /* CONTROL rather than AUTOCHECKBOX, which the 16-bit resource
+       compiler does not know: the auto kinds got their own statements in
+       Win32. This is the same control, spelled the way 1993 spelled it -
+       a class, a style and a rectangle. */
+    CONTROL         "Check",    101, "BUTTON",
+                    BS_AUTOCHECKBOX | WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                    8, 24, 100, 12
+    EDITTEXT                    102,   8, 40, 100, 12, ES_AUTOHSCROLL
+    /* A LISTBOX, for milestone 16.16. LBS_NOTIFY and LBS_SORT are what
+       59 and 47 of the shipped desktop's 59 list boxes ask for, so they
+       are what the check asks for too - a control exercised in a shape
+       nothing actually uses proves the wrong thing. */
+    CONTROL         "",         103, "LISTBOX",
+                    LBS_NOTIFY | LBS_SORT | WS_CHILD | WS_VISIBLE |
+                    WS_BORDER | WS_VSCROLL | WS_TABSTOP,
+                    112,  8,  40, 60
+    /* And a COMBOBOX, also for 16.16, in the shape 41 of the shipped
+       desktop's 52 use: CBS_DROPDOWNLIST, which has no edit control in
+       it at all. WS_VSCROLL is there because every one of the 52 sets
+       it, and because on a combo box it means the DROP-DOWN's scroll
+       bar rather than the combo's own - which is the thing that makes it
+       worth having in the check.
+
+       The height is the DROPPED height. A combo declared 48 units tall
+       is a one-line field with room for a list under it, which is the
+       one thing about a combo box's geometry that surprises everybody. */
+    CONTROL         "",         104, "COMBOBOX",
+                    CBS_DROPDOWNLIST | CBS_SORT | WS_CHILD | WS_VISIBLE |
+                    WS_VSCROLL | WS_TABSTOP,
+                    112, 40,  40, 48
+    DEFPUSHBUTTON   "OK",         1,  58, 56,  40, 14, WS_TABSTOP
+END
+
+/*
+ * An ICON, for milestone 16.27. `wrc` reads the .ICO and splits it into
+ * an RT_GROUP_ICON directory and one RT_ICON per image, which is
+ * exactly the two-level lookup `icon_from_res` walks - so the
+ * directory the kernel parses was built by the vendor rather than here.
+ *
+ * The file holds TWO images of the same picture, monochrome first and
+ * sixteen-colour second, because choosing between them is what the
+ * reader has to do and the monochrome one is deliberately the one a
+ * chooser that takes the first entry would pick.
+ */
+APITESTICON ICON "src/win16/apitest.ico"
+APITESTCUR  CURSOR "src/win16/apitest.cur"

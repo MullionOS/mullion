@@ -1,0 +1,1131 @@
+/*
+ * update.c - the background update check, and a release written into
+ * the slot that is not running. Milestone 24.4; the scheme is in update.h.
+ */
+
+#include "update.h"
+#include "ab.h"
+#include "vfs.h"
+#include "serial.h"
+#include "net.h"
+#include "tls.h"
+#include "crypto.h"
+#include "rtc.h"
+#include "profile.h"
+#include "thread.h"
+#include "timer.h"
+#include "kalloc.h"
+#include "win16seg.h"
+#include "ldt.h"
+
+#include "../../build/relkey_gen.h"
+
+#define MAN_MAX     65536           /* a manifest is a page of text */
+#define FILES_MAX   128
+#define NAME_MAX    64
+#define UFILE_MAX    (32u << 20)
+#define TOTAL_MAX   (48u << 20)     /* the main heap is 64 MB */
+#define URL_MAX     2048            /* GitHub's asset redirects are long */
+#define HOPS_MAX    6
+
+enum { MODE_INSTALL, MODE_NOTIFY, MODE_OFF };
+
+enum {
+    S_IDLE,         /* nothing under way */
+    S_READY,        /* downloaded and verified: the message loop writes */
+    S_WRITING,
+    S_DONE,         /* in the spare slot, next set */
+    S_FAILED        /* writing failed; the thread will try again later */
+};
+
+struct mfile {
+    char     name[NAME_MAX];
+    uint32_t size;
+    uint8_t  sha[SHA256_LEN];
+    uint8_t *data;
+};
+
+struct manifest {
+    char     version[24];
+    int64_t  expires;
+    char     base[URL_MAX];
+    int      n;
+    struct mfile f[FILES_MAX];
+};
+
+static int   g_mode;
+static char  g_source[URL_MAX];
+static int   g_delay_s, g_interval_h;
+static char  g_installed[24];       /* the running slot's VERSION */
+static char  g_spare;               /* the slot an update goes into */
+static char  g_sys;                 /* MULLIONSYS's letter */
+static char  g_status[96] = "The updater has not run.";
+
+static struct manifest g_man;       /* the thread's; the message loop's
+                                       once g_state is S_READY */
+static volatile int g_state;
+
+/*
+ * The settings applet's side (24.5): `g_wake` cuts a wait short, `g_force`
+ * makes the next check install whatever the mode says, `g_busy` is set
+ * while a check is under way, and `g_thread` once there is a thread at
+ * all. `g_alert` is one sentence for Program Manager to say, taken once.
+ */
+static volatile int g_wake, g_force, g_busy, g_thread;
+static char g_alert[192];
+static volatile int g_alert_ready;
+static char g_alerted[24];          /* the version last announced */
+
+const char *update_status(void) { return g_status; }
+
+static void alert(const char *a, const char *b, const char *c)
+{
+    int n = 0;
+
+    if (g_alert_ready) return;
+    while (*a && n < (int)sizeof g_alert - 1) g_alert[n++] = *a++;
+    while (b && *b && n < (int)sizeof g_alert - 1) g_alert[n++] = *b++;
+    while (c && *c && n < (int)sizeof g_alert - 1) g_alert[n++] = *c++;
+    g_alert[n] = 0;
+    g_alert_ready = 1;
+}
+
+int update_take_alert(char *out, int max)
+{
+    int n;
+
+    if (!g_alert_ready) return 0;
+    for (n = 0; g_alert[n] && n < max - 1; n++) out[n] = g_alert[n];
+    out[n] = 0;
+    g_alert_ready = 0;
+    return 1;
+}
+
+static void set_status(const char *a, const char *b)
+{
+    int n = 0;
+
+    while (*a && n < (int)sizeof g_status - 1) g_status[n++] = *a++;
+    while (b && *b && n < (int)sizeof g_status - 1) g_status[n++] = *b++;
+    g_status[n] = 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Text                                                                */
+/* ------------------------------------------------------------------ */
+
+static int slen(const char *s) { int n = 0; while (s[n]) n++; return n; }
+
+static void scopy(char *d, const char *s, int max)
+{
+    int n = 0;
+
+    while (s[n] && n < max - 1) { d[n] = s[n]; n++; }
+    d[n] = 0;
+}
+
+static int starts(const char *s, const char *p)
+{
+    while (*p) if (*s++ != *p++) return 0;
+    return 1;
+}
+
+static int lower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+
+/* Case-insensitive, for a header name. */
+static int find_ci(const uint8_t *h, uint32_t n, const char *needle)
+{
+    uint32_t i, j;
+
+    for (i = 0; i < n; i++) {
+        for (j = 0; needle[j]; j++)
+            if (i + j >= n || lower(h[i + j]) != lower(needle[j])) break;
+        if (!needle[j]) return (int)i;
+    }
+    return -1;
+}
+
+static int hexval(int c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+static int unhex(const char *s, int len, uint8_t *out)
+{
+    int i;
+
+    for (i = 0; i < len; i++) {
+        int a = hexval(s[2 * i]), b = hexval(s[2 * i + 1]);
+
+        if (a < 0 || b < 0) return -1;
+        out[i] = (uint8_t)(a * 16 + b);
+    }
+    return 0;
+}
+
+/*
+ * A release's number: up to four parts of digits between dots, compared
+ * part by part, so 2026.12.10 comes after 2026.12.9. -2 for a string
+ * that is not one, which nothing is newer or older than.
+ */
+static int vparse(const char *s, uint32_t v[4])
+{
+    int part = 0, digits = 0;
+
+    v[0] = v[1] = v[2] = v[3] = 0;
+    for (; *s; s++) {
+        if (*s == '.') {
+            if (!digits || ++part > 3) return -1;
+            digits = 0;
+        } else if (*s >= '0' && *s <= '9') {
+            if (++digits > 9) return -1;
+            v[part] = v[part] * 10 + (uint32_t)(*s - '0');
+        } else
+            return -1;
+    }
+    return digits ? 0 : -1;
+}
+
+static int vcompare(const char *a, const char *b)
+{
+    uint32_t x[4], y[4];
+    int i;
+
+    if (vparse(a, x) != 0 || vparse(b, y) != 0) return -2;
+    for (i = 0; i < 4; i++)
+        if (x[i] != y[i]) return x[i] < y[i] ? -1 : 1;
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* The manifest                                                        */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A name the file system and GRUB will both take as it is, and that
+ * names nothing outside the slot: letters, digits, dot, dash, plus and
+ * underscore, not beginning with a dot. VERSION is the updater's own.
+ */
+static int name_ok(const char *s, int n)
+{
+    int i;
+
+    if (n < 1 || n >= NAME_MAX || s[0] == '.') return 0;
+    for (i = 0; i < n; i++) {
+        char c = s[i];
+
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+              || (c >= '0' && c <= '9') || c == '.' || c == '-'
+              || c == '+' || c == '_'))
+            return 0;
+    }
+    return !(n == 7 && starts(s, "VERSION"));
+}
+
+static int date_of(const char *s, int n, int64_t *out)
+{
+    int y, m, d;
+
+    if (n != 10 || s[4] != '-' || s[7] != '-') return -1;
+    y = (s[0] - '0') * 1000 + (s[1] - '0') * 100 + (s[2] - '0') * 10 + (s[3] - '0');
+    m = (s[5] - '0') * 10 + (s[6] - '0');
+    d = (s[8] - '0') * 10 + (s[9] - '0');
+    if (y < 2026 || m < 1 || m > 12 || d < 1 || d > 31) return -1;
+    *out = rtc_time_from_civil(y, m, d, 0, 0, 0);
+    return 0;
+}
+
+static int dec_of(const char *s, int n, uint32_t *out)
+{
+    uint64_t v = 0;
+    int i;
+
+    if (n < 1 || n > 10) return -1;
+    for (i = 0; i < n; i++) {
+        if (s[i] < '0' || s[i] > '9') return -1;
+        v = v * 10 + (uint64_t)(s[i] - '0');
+    }
+    if (v > UFILE_MAX) return -1;
+    *out = (uint32_t)v;
+    return 0;
+}
+
+/*
+ * The manifest, believed or refused: NULL and *m filled in, or the
+ * reason. The signature is checked FIRST, over the raw bytes, and
+ * nothing in the text is looked at until it has verified - a parser
+ * that ran first would be a parser any stranger on the network could
+ * aim at. `now` is the clock, a parameter so the self-check can choose.
+ */
+static const char *man_parse_key(const uint8_t key[32], const char *t,
+                                 uint32_t len, int64_t now, struct manifest *m)
+{
+    static const uint8_t none[32];
+    uint8_t sig[64];
+    uint32_t sigat, i, total = 0;
+    int k, have_ver = 0, have_exp = 0, kern = 0, cfg = 0;
+
+    for (k = 0; k < 32 && key[k] == none[k]; k++) { }
+    if (k == 32) return "no release key was built into this kernel";
+
+    /* the signature line: the last line, and the only one of its kind */
+    if (len < 12 || t[len - 1] != '\n') return "the manifest is cut short";
+    sigat = len - 1;
+    while (sigat > 0 && t[sigat - 1] != '\n') sigat--;
+    if (len - sigat != 10 + 128 + 1 || !starts(t + sigat, "signature "))
+        return "the manifest's last line is not a signature";
+    if (unhex(t + sigat + 10, 64, sig) != 0)
+        return "the signature is not hexadecimal";
+    if (ed25519_verify(sig, (const uint8_t *)t, sigat, key) != 0)  /* 0 is good */
+        return "the signature does not verify";
+
+    /* believed from here */
+    m->n = 0;
+    m->base[0] = 0;
+    m->version[0] = 0;
+    if (!starts(t, "mullion-release 1\n"))
+        return "not a release manifest this kernel can read";
+    for (i = 0; i < sigat; ) {
+        const char *l = t + i;
+        uint32_t n = 0, e;
+
+        while (i + n < sigat && t[i + n] != '\n') n++;
+        e = n;
+        if (e && l[e - 1] == '\r') e--;
+        i += n + 1;
+
+        if (e > 8 && starts(l, "version ")) {
+            if (e - 8 >= sizeof m->version) return "the version is too long";
+            for (k = 0; k < (int)(e - 8); k++) m->version[k] = l[8 + k];
+            m->version[k] = 0;
+            if (vcompare(m->version, m->version) != 0)
+                return "the version is not a release number";
+            have_ver = 1;
+        } else if (e > 8 && starts(l, "expires ")) {
+            if (date_of(l + 8, (int)e - 8, &m->expires) != 0)
+                return "the expiry is not a date";
+            have_exp = 1;
+        } else if (e > 5 && starts(l, "base ")) {
+            if (e - 5 >= URL_MAX) return "the base URL is too long";
+            for (k = 0; k < (int)(e - 5); k++) m->base[k] = l[5 + k];
+            m->base[k] = 0;
+            if (!starts(m->base, "https://") && !starts(m->base, "http://"))
+                return "the base is not a URL";
+        } else if (e > 5 && starts(l, "file ")) {
+            struct mfile *f;
+            uint32_t a = 5, b, c;
+
+            if (m->n >= FILES_MAX) return "too many files";
+            f = &m->f[m->n];
+            b = a;
+            while (b < e && l[b] != ' ') b++;
+            c = b + 1;
+            while (c < e && l[c] != ' ') c++;
+            if (!name_ok(l + a, (int)(b - a))) return "a file name names outside the slot";
+            if (c >= e || dec_of(l + b + 1, (int)(c - b - 1), &f->size) != 0)
+                return "a file's size is not a number this kernel takes";
+            if (e - c - 1 != 64 || unhex(l + c + 1, 32, f->sha) != 0)
+                return "a file's SHA-256 is not 64 hexadecimal digits";
+            for (k = 0; k < (int)(b - a); k++) f->name[k] = l[a + k];
+            f->name[k] = 0;
+            for (k = 0; k < m->n; k++) {
+                const char *x = m->f[k].name, *y = f->name;
+                while (*x && lower(*x) == lower(*y)) { x++; y++; }
+                if (!*x && !*y) return "a file is named twice";
+            }
+            f->data = 0;
+            total += f->size;
+            if (total > TOTAL_MAX) return "the release is larger than this kernel will hold";
+            if (slen(f->name) == 10 && starts(f->name, "kernel.elf")) kern = 1;
+            if (slen(f->name) == 11 && starts(f->name, "modules.cfg")) cfg = 1;
+            m->n++;
+        }
+        /* anything else is a line a later format added, and it is signed */
+    }
+    if (!have_ver || !have_exp) return "the manifest names no version or no expiry";
+    if (!kern || !cfg) return "the release has no kernel.elf or no modules.cfg";
+    if (now <= 0) return "the clock is unreadable, so the expiry cannot be checked";
+    if (now >= m->expires) return "the manifest has expired";
+    return 0;
+}
+
+static const char *man_parse(const char *t, uint32_t len, int64_t now,
+                             struct manifest *m)
+{
+    return man_parse_key(g_release_key, t, len, now, m);
+}
+
+/* ------------------------------------------------------------------ */
+/* HTTP                                                                */
+/* ------------------------------------------------------------------ */
+
+struct url {
+    int      tls;
+    uint16_t port;
+    char     host[128];
+    char     path[URL_MAX];
+};
+
+static int url_parse(const char *s, struct url *u)
+{
+    int n = 0, port = 0;
+
+    if (starts(s, "https://")) { u->tls = 1; u->port = 443; s += 8; }
+    else if (starts(s, "http://")) { u->tls = 0; u->port = 80; s += 7; }
+    else return -1;
+    while (*s && *s != '/' && *s != ':' && n < (int)sizeof u->host - 1)
+        u->host[n++] = *s++;
+    u->host[n] = 0;
+    if (!n) return -1;
+    if (*s == ':') {
+        for (s++; *s >= '0' && *s <= '9'; s++) port = port * 10 + (*s - '0');
+        if (port < 1 || port > 65535) return -1;
+        u->port = (uint16_t)port;
+    }
+    if (*s && *s != '/') return -1;
+    scopy(u->path, *s ? s : "/", URL_MAX);
+    return 0;
+}
+
+static int ip_literal(const char *s, uint32_t *out)
+{
+    uint32_t v = 0, part = 0;
+    int dots = 0, digits = 0;
+
+    for (; *s; s++) {
+        if (*s == '.') {
+            if (!digits || part > 255 || ++dots > 3) return -1;
+            v = (v << 8) | part;
+            part = 0;
+            digits = 0;
+        } else if (*s >= '0' && *s <= '9') {
+            part = part * 10 + (uint32_t)(*s - '0');
+            if (++digits > 3) return -1;
+        } else
+            return -1;
+    }
+    if (dots != 3 || !digits || part > 255) return -1;
+    *out = (v << 8) | part;
+    return 0;
+}
+
+static int x_tls;
+static int xsend(int h, const void *d, uint32_t n)
+{
+    return x_tls ? tls_send(h, d, n, 10000) : tcp_send(h, d, n, 10000);
+}
+static int xrecv(int h, void *d, uint32_t n)
+{
+    return x_tls ? tls_recv(h, d, n, 20000) : tcp_recv(h, d, n, 20000);
+}
+static void xclose(int h) { if (x_tls) tls_close(h); else tcp_close(h); }
+
+/*
+ * One GET, following redirects, into dst: 0 and *got, -1 for could not
+ * reach, -2 for reached and the answer was not one to take. A redirect
+ * from HTTPS to plain HTTP is refused, and a body longer than `max`
+ * stops the transfer rather than being cut. What is sent is the path,
+ * the host, and "Mullion" - see update.h.
+ */
+static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
+{
+    static struct url u;
+    static char req[URL_MAX + 256], next[URL_MAX];
+    static uint8_t head[16384];
+    int hop, was_tls = -1;
+
+    scopy(next, url, URL_MAX);
+    for (hop = 0; hop < HOPS_MAX; hop++) {
+        uint32_t ip, kept = 0, body = 0, claimed = 0;
+        int h, n, at, status, has_len = 0, r;
+
+        if (url_parse(next, &u) != 0) {
+            kprintf("update: %s is not a URL this updater follows\n", next);
+            return -2;
+        }
+        if (was_tls == 1 && !u.tls) {
+            kprintf("update: refused a redirect from HTTPS to plain HTTP\n");
+            return -2;
+        }
+        was_tls = u.tls;
+        if (ip_literal(u.host, &ip) != 0 && dns_resolve(u.host, &ip, 5000) != 0) {
+            kprintf("update: no address for %s\n", u.host);
+            return -1;
+        }
+        x_tls = u.tls;
+        h = u.tls ? tls_connect(ip, u.port, u.host, 20000)
+                  : tcp_connect(ip, u.port, 20000);
+        if (h < 0) {
+            if (u.tls && tls_reached()) {
+                kprintf("update: %s did not verify: %s\n", u.host, tls_error());
+                return -2;
+            }
+            kprintf("update: could not reach %s\n", u.host);
+            return -1;
+        }
+
+        n = 0;
+        {
+            const char *parts[] = { "GET ", u.path, " HTTP/1.0\r\nHost: ", u.host,
+                                    "\r\nUser-Agent: Mullion\r\n"
+                                    "Connection: close\r\n\r\n" };
+            int p;
+
+            for (p = 0; p < 5; p++) {
+                const char *s = parts[p];
+                while (*s && n < (int)sizeof req) req[n++] = *s++;
+            }
+        }
+        if (xsend(h, req, (uint32_t)n) != n) {
+            xclose(h);
+            kprintf("update: the request to %s was not sent\n", u.host);
+            return -1;
+        }
+
+        /* the headers, then whatever of the body came with them */
+        at = -1;
+        while (at < 0) {
+            if (kept >= sizeof head) { xclose(h); kprintf("update: headers too long\n"); return -2; }
+            r = xrecv(h, head + kept, (uint32_t)(sizeof head - kept));
+            if (r <= 0) { xclose(h); kprintf("update: %s closed before answering\n", u.host); return -1; }
+            kept += (uint32_t)r;
+            at = find_ci(head, kept, "\r\n\r\n");
+        }
+        if (kept < 12 || !starts((const char *)head, "HTTP/1.")) {
+            xclose(h);
+            kprintf("update: %s did not answer in HTTP\n", u.host);
+            return -2;
+        }
+        status = (head[9] - '0') * 100 + (head[10] - '0') * 10 + (head[11] - '0');
+
+        if (status == 301 || status == 302 || status == 303
+            || status == 307 || status == 308) {
+            int l = find_ci(head, (uint32_t)at, "\r\nlocation:"), k = 0;
+            const uint8_t *v;
+
+            xclose(h);
+            if (l < 0) { kprintf("update: a redirect with nowhere to go\n"); return -2; }
+            v = head + l + 11;
+            while (*v == ' ') v++;
+            if (*v == '/') {            /* the same host */
+                const char *pfx = u.tls ? "https://" : "http://";
+                while (*pfx) next[k++] = *pfx++;
+                for (n = 0; u.host[n]; n++) next[k++] = u.host[n];
+                if ((u.tls && u.port != 443) || (!u.tls && u.port != 80)) {
+                    char d[6]; int q = 5; uint16_t pt = u.port;
+                    d[5] = 0;
+                    do { d[--q] = (char)('0' + pt % 10); pt /= 10; } while (pt);
+                    next[k++] = ':';
+                    while (d[q]) next[k++] = d[q++];
+                }
+            }
+            while (v < head + at && *v != '\r' && k < URL_MAX - 1) next[k++] = (char)*v++;
+            next[k] = 0;
+            continue;
+        }
+        if (status != 200) {
+            xclose(h);
+            kprintf("update: %s answered %d\n", u.host, status);
+            return status == 404 ? -1 : -2;
+        }
+
+        n = find_ci(head, (uint32_t)at, "\r\ncontent-length:");
+        if (n >= 0) {
+            const uint8_t *v = head + n + 17;
+            while (*v == ' ') v++;
+            while (*v >= '0' && *v <= '9') claimed = claimed * 10 + (uint32_t)(*v++ - '0');
+            has_len = 1;
+            if (claimed > max) {
+                xclose(h);
+                kprintf("update: %u bytes offered where %u were expected\n", claimed, max);
+                return -2;
+            }
+        }
+        for (n = at + 4; n < (int)kept; n++) {
+            if (body >= max) { xclose(h); kprintf("update: the body is too long\n"); return -2; }
+            dst[body++] = head[n];
+        }
+        for (;;) {
+            if (body > max) { xclose(h); return -2; }
+            r = xrecv(h, dst + body, max - body);
+            if (r == 0) {
+                if (body == max) {
+                    /* a full buffer reads 0 as well: one more byte says
+                       whether that was the end */
+                    uint8_t extra;
+                    r = xrecv(h, &extra, 1);
+                    if (r > 0) { xclose(h); kprintf("update: the body is too long\n"); return -2; }
+                }
+                break;
+            }
+            if (r < 0) { xclose(h); kprintf("update: the transfer from %s broke off\n", u.host); return -1; }
+            body += (uint32_t)r;
+        }
+        xclose(h);
+        if (has_len && body != claimed) {
+            kprintf("update: %u of %u bytes arrived\n", body, claimed);
+            return -1;
+        }
+        *got = body;
+        return 0;
+    }
+    kprintf("update: more than %d redirects\n", HOPS_MAX);
+    return -2;
+}
+
+/* ------------------------------------------------------------------ */
+/* The thread                                                          */
+/* ------------------------------------------------------------------ */
+
+static void free_files(struct manifest *m)
+{
+    int i;
+
+    for (i = 0; i < m->n; i++)
+        if (m->f[i].data) { kfree(m->f[i].data); m->f[i].data = 0; }
+}
+
+/* The file's URL: the manifest's base, else the manifest's own directory. */
+static void file_url(const struct manifest *m, const char *name, char *out)
+{
+    int n = 0, cut = 0, i;
+    const char *b = m->base[0] ? m->base : g_source;
+
+    for (i = 0; b[i] && n < URL_MAX - 1; i++) {
+        if (!m->base[0] && b[i] == '?') break;
+        out[n++] = b[i];
+        if (b[i] == '/') cut = n;
+    }
+    if (!m->base[0]) n = cut;
+    else if (n && out[n - 1] != '/' && n < URL_MAX - 1) out[n++] = '/';
+    for (i = 0; name[i] && n < URL_MAX - 1; i++) out[n++] = name[i];
+    out[n] = 0;
+}
+
+enum { C_NOTHING, C_RETRY, C_INSTALLED };
+
+static int check(void)
+{
+    static uint8_t text[MAN_MAX];
+    static char url[URL_MAX];
+    uint32_t len = 0;
+    const char *why;
+    int i, r, cmp;
+
+    kprintf("update: asking %s\n", g_source);
+    r = http_get(g_source, text, MAN_MAX, &len);
+    if (r != 0) {
+        set_status("The last check could not reach the release server.", 0);
+        return C_RETRY;
+    }
+    why = man_parse((const char *)text, len, rtc_unix_time(), &g_man);
+    if (why) {
+        kprintf("update: manifest REFUSED - %s\n", why);
+        set_status("The last check found a release that could not be trusted.", 0);
+        return C_RETRY;
+    }
+
+    cmp = vcompare(g_man.version, g_installed);
+    if (cmp != -2 && cmp <= 0) {
+        kprintf("update: %s is the latest release, and this is %s\n",
+                g_man.version, g_installed);
+        set_status("Mullion is up to date: ", g_installed);
+        return C_NOTHING;
+    }
+    if (cmp == -2) {
+        kprintf("update: %s is available; this is a developer system (%s), "
+                "so it is not installed\n", g_man.version, g_installed);
+        set_status("A developer system; the latest release is ", g_man.version);
+        return C_NOTHING;
+    }
+    if (g_mode == MODE_NOTIFY && !g_force) {
+        int k;
+
+        kprintf("update: %s is available, and the settings say to ask\n",
+                g_man.version);
+        set_status("An update is available: ", g_man.version);
+        /* said once a version, not once a check */
+        for (k = 0; g_alerted[k] && g_alerted[k] == g_man.version[k]; k++) { }
+        if (g_alerted[k] || g_man.version[k]) {
+            scopy(g_alerted, g_man.version, sizeof g_alerted);
+            alert("Mullion ", g_man.version, " is available. To install it, "
+                  "open Control Panel, choose Updates and then Update Now.");
+        }
+        return C_NOTHING;
+    }
+
+    kprintf("update: %s is newer than %s - %d files into slot %c\n",
+            g_man.version, g_installed, g_man.n, g_spare);
+    set_status("Downloading ", g_man.version);
+    for (i = 0; i < g_man.n; i++) {
+        struct mfile *f = &g_man.f[i];
+        uint8_t h[SHA256_LEN];
+        uint32_t got = 0;
+        int k;
+
+        f->data = kalloc(f->size ? f->size : 1);
+        if (!f->data) {
+            kprintf("update: no memory for %s (%u bytes)\n", f->name, f->size);
+            free_files(&g_man);
+            return C_RETRY;
+        }
+        file_url(&g_man, f->name, url);
+        r = http_get(url, f->data, f->size, &got);
+        if (r != 0 || got != f->size) {
+            kprintf("update: %s did not download (%u of %u bytes)\n",
+                    f->name, got, f->size);
+            free_files(&g_man);
+            set_status("The last download did not finish.", 0);
+            return C_RETRY;
+        }
+        sha256_hash(f->data, f->size, h);
+        for (k = 0; k < SHA256_LEN && h[k] == f->sha[k]; k++) { }
+        if (k < SHA256_LEN) {
+            kprintf("update: %s REFUSED - its SHA-256 is not the manifest's\n",
+                    f->name);
+            free_files(&g_man);
+            set_status("The last download did not match its release.", 0);
+            return C_RETRY;
+        }
+    }
+    kprintf("update: all %d files downloaded and verified\n", g_man.n);
+
+    g_state = S_READY;
+    while (g_state == S_READY || g_state == S_WRITING) thread_sleep(500);
+    free_files(&g_man);
+    if (g_state == S_DONE) return C_INSTALLED;
+    g_state = S_IDLE;
+    return C_RETRY;
+}
+
+/* A wait the settings applet can cut short. */
+static void nap(DWORD ms)
+{
+    DWORD start = timer_ms();
+
+    while (!g_wake && timer_ms() - start < ms) thread_sleep(1000);
+}
+
+static void thread_main(void *arg)
+{
+    (void)arg;
+    while (!net_ip()) thread_sleep(2000);
+    if (!g_force) {
+        kprintf("update: the network is up; the first check in %d s\n",
+                g_delay_s);
+        nap((DWORD)g_delay_s * 1000);
+    }
+    for (;;) {
+        int r = C_NOTHING;
+
+        if (g_mode != MODE_OFF || g_force) {
+            g_wake = 0;
+            g_busy = 1;
+            r = check();
+            g_busy = 0;
+            g_force = 0;
+        }
+        if (r == C_INSTALLED) return;       /* until the machine restarts */
+        /* a failure is tried again in an hour, an answer in the interval */
+        g_wake = 0;
+        nap(r == C_RETRY && g_interval_h > 1
+            ? 3600000u : (DWORD)g_interval_h * 3600000u);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* The disk, from the message loop                                     */
+/* ------------------------------------------------------------------ */
+
+static char *slot_path(char *out, const char *name)
+{
+    int n = 0;
+
+    out[n++] = g_sys;
+    scopy(out + n, ":\\SLOTS\\", 16);
+    n = slen(out);
+    out[n++] = g_spare;
+    out[n++] = '\\';
+    scopy(out + n, name, NAME_MAX);
+    return out;
+}
+
+static int empty_spare(void)
+{
+    static char names[FILES_MAX + 32][NAME_MAX];
+    struct vfs_dirent e;
+    char dir[24], path[96];
+    int i, n = 0;
+
+    slot_path(dir, "");
+    dir[slen(dir) - 1] = 0;             /* no trailing backslash */
+    for (i = 0; vfs_readdir(dir, i, &e) == 0; i++) {
+        const char *nm = e.long_name[0] ? e.long_name : e.name;
+
+        if (e.attr & VFS_ATTR_DIRECTORY) continue;
+        if (n >= FILES_MAX + 32) return -1;
+        scopy(names[n++], nm, NAME_MAX);
+    }
+    for (i = 0; i < n; i++)
+        if (vfs_unlink(slot_path(path, names[i])) != 0) {
+            kprintf("update: %s would not go\n", path);
+            return -1;
+        }
+    return 0;
+}
+
+static void fail_write(const char *what)
+{
+    kprintf("update: writing slot %c FAILED - %s; nothing is asked of the "
+            "next boot\n", g_spare, what);
+    set_status("The last update could not be written.", 0);
+    g_state = S_FAILED;
+}
+
+/*
+ * A step at a time, from the message loop, so that a release of a dozen
+ * megabytes on a slow stick does not stop the desktop: the old contents
+ * go first, then each file in pieces of 128K, then VERSION, then `next`.
+ */
+void update_tick(void)
+{
+    static struct vfs_file *f;
+    static int file, step;
+    static uint32_t done;
+    static char path[96];
+    uint32_t budget = 128u << 10;
+
+    if (g_state == S_READY) {
+        g_state = S_WRITING;
+        file = 0;
+        done = 0;
+        f = 0;
+        step = 0;
+        return;
+    }
+    if (g_state != S_WRITING) return;
+
+    if (step == 0) {
+        /* a request left from before names the slot being rewritten */
+        if (ab_set_next(0) != 0) { fail_write("GRUB's block"); return; }
+        if (empty_spare() != 0) { fail_write("emptying the slot"); return; }
+        step = 1;
+        return;
+    }
+
+    while (budget && file < g_man.n) {
+        struct mfile *m = &g_man.f[file];
+        uint32_t chunk;
+
+        if (!f && vfs_create(slot_path(path, m->name), &f) != 0) {
+            f = 0;
+            fail_write(m->name);
+            return;
+        }
+        chunk = m->size - done;
+        if (chunk > budget) chunk = budget;
+        if (chunk && vfs_write(f, m->data + done, chunk) != (int)chunk) {
+            vfs_close(f);
+            f = 0;
+            fail_write(m->name);
+            return;
+        }
+        done += chunk;
+        budget -= chunk;
+        if (done == m->size) {
+            vfs_close(f);
+            f = 0;
+            done = 0;
+            file++;
+        }
+        if (!chunk) budget = budget > 4096 ? budget - 4096 : 0;
+    }
+    if (file < g_man.n) return;
+
+    {
+        char v[32];
+        int n = slen(g_man.version);
+
+        scopy(v, g_man.version, sizeof v - 1);
+        v[n++] = '\n';
+        if (vfs_create(slot_path(path, "VERSION"), &f) != 0
+            || vfs_write(f, v, (uint32_t)n) != n) {
+            if (f) vfs_close(f);
+            f = 0;
+            fail_write("VERSION");
+            return;
+        }
+        vfs_close(f);
+        f = 0;
+    }
+    if (ab_set_next(g_spare) != 0) { fail_write("GRUB's block"); return; }
+
+    kprintf("update: %s is in slot %c and will be tried at the next start\n",
+            g_man.version, g_spare);
+    set_status("Restart to finish installing ", g_man.version);
+    alert("Mullion ", g_man.version, " has been installed. It will be used "
+          "the next time you start Mullion.");
+    g_state = S_DONE;
+}
+
+/* ------------------------------------------------------------------ */
+/* At boot                                                             */
+/* ------------------------------------------------------------------ */
+
+static void read_version(void)
+{
+    static char path[32] = "?:\\SLOTS\\?\\VERSION";
+    uint32_t size = 0;
+    uint8_t *b;
+    int n = 0;
+
+    path[0] = g_sys;
+    path[9] = ab_booted();
+    scopy(g_installed, "dev", sizeof g_installed);
+    b = vfs_read_all(path, 64, &size, 0);
+    if (!b) return;
+    while (n < (int)size && n < (int)sizeof g_installed - 1
+           && b[n] != '\n' && b[n] != '\r')
+        { g_installed[n] = (char)b[n]; n++; }
+    g_installed[n] = 0;
+    kfree(b);
+    if (!n) scopy(g_installed, "dev", sizeof g_installed);
+}
+
+/* UPDATE.INI, read on the thread that owns the disk - at boot, and again
+   whenever the settings applet says it changed them. */
+static void read_settings(void)
+{
+    char ini[VFS_MAX_PATH], mode[16];
+    const char *d = vfs_system_dir();
+    int n;
+
+    scopy(ini, d, VFS_MAX_PATH - 16);
+    n = slen(ini);
+    scopy(ini + n, "\\UPDATE.INI", 16);
+    profile_get(ini, "Update", "Mode", "Install", mode, sizeof mode);
+    profile_get(ini, "Update", "Source", UPDATE_SOURCE, g_source, sizeof g_source);
+    g_delay_s = profile_get_int(ini, "Update", "Delay", 300);
+    g_interval_h = profile_get_int(ini, "Update", "Interval", 24);
+    if (g_delay_s < 0) g_delay_s = 0;
+    if (g_interval_h < 1) g_interval_h = 1;
+    g_mode = lower(mode[0]) == 'o' ? MODE_OFF
+           : lower(mode[0]) == 'n' ? MODE_NOTIFY : MODE_INSTALL;
+}
+
+static void start_thread(void)
+{
+    if (g_thread) return;
+    if (thread_create("update", thread_main, 0, 32768)) g_thread = 1;
+    else kprintf("update: no thread to check with\n");
+}
+
+void update_boot(void)
+{
+    if (!ab_booted()) {
+        kprintf("update: the live image, nothing to update\n");
+        set_status("The live image is not updated.", 0);
+        return;
+    }
+    g_sys = ab_sys_letter();
+    if (!g_sys) {
+        kprintf("update: no MULLIONSYS volume, nothing to update\n");
+        set_status("There is no system partition to update.", 0);
+        return;
+    }
+    g_spare = ab_booted() == 'A' ? 'B' : 'A';
+    read_version();
+    read_settings();
+
+    if (g_mode == MODE_OFF) {
+        kprintf("update: slot %c holds %s; checking is off\n", ab_booted(),
+                g_installed);
+        set_status("Checking for updates is off.", 0);
+        return;
+    }
+    kprintf("update: slot %c holds %s; checking every %d h, %s\n",
+            ab_booted(), g_installed, g_interval_h,
+            g_mode == MODE_NOTIFY ? "reporting only" : "installing");
+    set_status("Not checked yet since Mullion started.", 0);
+    start_thread();
+}
+
+/* ------------------------------------------------------------------ */
+/* UPDATE, the settings applet's module                                */
+/* ------------------------------------------------------------------ */
+
+/* How many bytes a far pointer may be written through. */
+static uint32_t room(DWORD fp)
+{
+    uint16_t sel = (uint16_t)(fp >> 16), off = (uint16_t)fp;
+    uint32_t lim = ldt_limit(sel);
+
+    return off > lim ? 0 : lim - off + 1;
+}
+
+/*
+ * One of four strings into BUF - 0 the status line, 1 the release this
+ * slot holds, 2 the slot, 3 the release last seen on the server - and
+ * the state: 0 nothing to update (the live image), 1 idle, 2 a check or
+ * a download under way, 3 installed and waiting for a restart.
+ */
+WORD W16UpdateGetInfo(DWORD buf, WORD which, WORD max)
+{
+    char *d = (char *)w16_ptr(buf);
+    const char *s = "";
+    char slot[2] = { ab_booted(), 0 };
+    uint32_t lim = room(buf);
+    WORD state;
+    int i;
+
+    state = !ab_booted() || !g_sys ? 0
+          : g_state == S_DONE ? 3
+          : g_busy || g_state == S_READY || g_state == S_WRITING ? 2 : 1;
+    switch (which) {
+    case 0: s = g_status; break;
+    case 1: s = ab_booted() ? g_installed : ""; break;
+    case 2: s = slot; break;
+    case 3: s = g_man.version; break;
+    }
+    if (d && max) {
+        if (lim < max) max = (WORD)lim;
+        for (i = 0; i < max - 1 && s[i]; i++) d[i] = s[i];
+        d[i] = 0;
+    }
+    return state;
+}
+
+/* The applet wrote UPDATE.INI: read it again, and start checking if it
+   had been off since boot. */
+void W16UpdateReload(void)
+{
+    if (!ab_booted() || !g_sys) return;
+    read_settings();
+    kprintf("update: settings read again - %s, every %d h\n",
+            g_mode == MODE_OFF ? "off" : g_mode == MODE_NOTIFY
+            ? "reporting only" : "installing", g_interval_h);
+    if (g_mode == MODE_OFF) set_status("Checking for updates is off.", 0);
+    else start_thread();
+}
+
+/* Update Now: a check at once, installing whatever the mode says. FALSE
+   when there is nothing to update or one is already under way. */
+BOOL W16UpdateCheckNow(void)
+{
+    if (!ab_booted() || !g_sys || g_busy || g_state != S_IDLE) return 0;
+    read_settings();
+    g_force = 1;
+    set_status("Checking for updates...", 0);
+    if (g_thread) g_wake = 1;
+    else start_thread();
+    kprintf("update: a check asked for now\n");
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* The self-check                                                      */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Manifests signed with RFC 8032's first test key by `relsign.py
+ * vectors`, judged against that key: the good one believed, the same
+ * with one byte changed refused, an expired one, one naming a file
+ * outside the slot and one with no modules.cfg refused - all three of
+ * those validly signed, so that what refuses them is the reading and not
+ * the signature. And release numbers compared.
+ */
+static const char T_GOOD[] =
+    "mullion-release 1\n"
+    "version 2026.12.2\n"
+    "expires 2027-01-15\n"
+    "file kernel.elf 3 ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n"
+    "file modules.cfg 0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n"
+    "signature 8c56e96dc94e2e79b5618070e0b71c0412020690cd1231c5abab7da3c2d5e3a137557bb0a1ee7f393db902157f88af353d3921da9d7fa8fa51a2fc7b78deac0e\n";
+static const char T_EXPIRED[] =
+    "mullion-release 1\n"
+    "version 2026.12.2\n"
+    "expires 2026-01-01\n"
+    "file kernel.elf 3 ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n"
+    "file modules.cfg 0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n"
+    "signature 9f2c7cd88ed783d63779f74a3dc48186a8c263804462582c346afed2406fc94a32862a065f0622f40c97cc0e952aa2148db8c82063958bdd1ada750d780dce0e\n";
+static const char T_BADNAME[] =
+    "mullion-release 1\n"
+    "version 2026.12.2\n"
+    "expires 2027-01-15\n"
+    "file kernel.elf 3 ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n"
+    "file ../x 0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n"
+    "file modules.cfg 0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n"
+    "signature 96b8b2aaeee8db94f9c3d0c106ac8e6886908a53bd61f006f2e0374b2d681ef9f4561f6e5a02c9b342fc4c208e21e37c5ad42950b4d0e135db2fe9cefaafa004\n";
+static const char T_NOCFG[] =
+    "mullion-release 1\n"
+    "version 2026.12.2\n"
+    "expires 2027-01-15\n"
+    "file kernel.elf 3 ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n"
+    "signature f35d5fa31d92d5f0c957e3634a9740bb92503215b6302abd5d96de5e9ca9060309acb1008fffda3e346e7b482a20c5b5f6f408e05512abe6b04f069cb5a0050a\n";
+
+static const uint8_t TEST_KEY[32] = {
+    0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7, 0xd5, 0x4b, 0xfe, 0xd3,
+    0xc9, 0x64, 0x07, 0x3a, 0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23, 0x25,
+    0xaf, 0x02, 0x1a, 0x68, 0xf7, 0x07, 0x51, 0x1a
+};
+
+void update_selftest(void)
+{
+    static char bad[sizeof T_GOOD];
+    static struct manifest m;
+    int64_t now = rtc_time_from_civil(2026, 12, 6, 12, 0, 0);
+    int score = 0, i;
+
+    if (!man_parse_key(TEST_KEY, T_GOOD, sizeof T_GOOD - 1, now, &m)
+        && m.n == 2 && m.f[0].size == 3 && m.f[0].sha[0] == 0xba
+        && slen(m.version) == 9 && starts(m.version, "2026.12.2"))
+        score |= 1;
+    for (i = 0; i < (int)sizeof T_GOOD; i++) bad[i] = T_GOOD[i];
+    bad[27] = '3';                      /* "version 2026.12.3" */
+    if (man_parse_key(TEST_KEY, bad, sizeof T_GOOD - 1, now, &m))
+        score |= 2;
+    if (man_parse_key(TEST_KEY, T_EXPIRED, sizeof T_EXPIRED - 1, now, &m))
+        score |= 4;
+    if (man_parse_key(TEST_KEY, T_BADNAME, sizeof T_BADNAME - 1, now, &m))
+        score |= 8;
+    if (man_parse_key(TEST_KEY, T_NOCFG, sizeof T_NOCFG - 1, now, &m))
+        score |= 16;
+    /* the good one, judged with no clock, and with another key */
+    if (man_parse_key(TEST_KEY, T_GOOD, sizeof T_GOOD - 1, 0, &m))
+        score |= 32;
+    if (man_parse_key(g_release_key, T_GOOD, sizeof T_GOOD - 1, now, &m))
+        score |= 64;
+    if (vcompare("2026.12.10", "2026.12.9") == 1
+        && vcompare("2026.12.1", "2026.12.1") == 0
+        && vcompare("2026.12", "2026.12.1") == -1
+        && vcompare("2027.1.1", "2026.12.31") == 1
+        && vcompare("dev", "2026.12.1") == -2
+        && vcompare("2026..1", "2026.1") == -2)
+        score |= 128;
+    {
+        static const char *u1 = "https://github.com/a/b/releases/latest/download/MANIFEST.TXT";
+        static struct url u;
+        static char out[URL_MAX];
+        uint32_t ip = 0;
+
+        scopy(g_source, u1, URL_MAX);
+        m.base[0] = 0;
+        file_url(&m, "kernel.elf", out);
+        if (starts(out, "https://github.com/a/b/releases/latest/download/kernel.elf")
+            && slen(out) == 58
+            && url_parse("http://10.0.2.2:8000/r/M.TXT", &u) == 0 && !u.tls
+            && u.port == 8000 && starts(u.path, "/r/M.TXT")
+            && ip_literal(u.host, &ip) == 0 && ip == IPV4(10, 0, 2, 2)
+            && url_parse("ftp://x/y", &u) != 0)
+            score |= 256;
+        g_source[0] = 0;
+    }
+
+    if (score == 511)
+        kprintf("update: selftest OK, %d of 511\n", score);
+    else
+        kprintf("update: selftest WRONG, %d of 511\n", score);
+}

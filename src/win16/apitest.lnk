@@ -1,0 +1,441 @@
+# apitest.lnk - the link script for the milestone 16.1 acceptance check.
+#
+# `format windows` rather than `system windows`, on exactly the terms
+# hello.lnk explains: the latter drags in Open Watcom's Windows startup
+# and C runtime, which immediately want InitTask and WaitEvent. Those are
+# milestone 16.2, so a module that needs them cannot yet be the thing that
+# proves 16.1.
+#
+# EVERY IMPORT BELOW NAMES A REAL WINDOWS ORDINAL. USER.66 is GetDC and
+# GDI.20 is MoveTo because Microsoft said so in 1993, not because this
+# project chose a number - which is the whole difference between this
+# module and hellow.exe, whose imports come from a module called WIN311
+# that exists nowhere else.
+
+format windows
+name build/apitest.exe
+file build/apitest.obj
+
+option quiet
+option start=APITEST_MAIN
+option heapsize=1024
+option stack=4096
+
+# GDI
+import SETBKCOLOR      GDI.1
+import MOVETO          GDI.20
+import TEXTOUT         GDI.33
+import SELECTOBJECT    GDI.45
+import CREATESOLIDBRUSH GDI.66
+import DELETEOBJECT    GDI.69
+import GETSTOCKOBJECT  GDI.87
+import GETTEXTEXTENT   GDI.91
+
+# USER. GetDC and ReleaseDC by name rather than ordinal, so the loader's
+# other resolution path is exercised against a real module too.
+import GETDC           USER.GETDC
+import RELEASEDC       USER.RELEASEDC
+import GETCLIENTRECT   USER.33
+import CREATEWINDOW    USER.41
+import SHOWWINDOW      USER.42
+import ISICONIC        USER.31
+import ISZOOMED        USER.272
+import ISWINDOW        USER.47
+import ISWINDOWVISIBLE USER.49
+import DESTROYWINDOW   USER.53
+import INVALIDATERECT  USER.125
+import VALIDATERECT    USER.127
+import GETUPDATERECT   USER.190
+import REGISTERCLASS   USER.57
+import DEFWINDOWPROC   USER.107
+import SENDMESSAGE     USER.111
+import CREATEMENU      USER.151
+import CHECKMENUITEM   USER.154
+import ENABLEMENUITEM  USER.155
+import GETSYSTEMMENU   USER.156
+import GETMENUSTRING   USER.161
+import GETMENUSTATE    USER.250
+import CREATEPOPUPMENU USER.415
+import DESTROYMENU     USER.152
+
+# KERNEL, milestone 16.2. The local heap lives inside this module's own
+# DGROUP, out of the heapsize asked for above.
+import LOCALALLOC     KERNEL.5
+import LOCALFREE      KERNEL.7
+import LOCALLOCK      KERNEL.8
+import LOCALSIZE      KERNEL.10
+
+# And milestone 16.38, for the half a MOVEABLE handle adds: the entry it
+# names, which is what `*handle` reads, and the realloc that has to keep
+# the handle the caller holds.
+import LOCALREALLOC      KERNEL.6
+import LOCALHANDLE       KERNEL.11
+import LOCALHANDLEDELTA  KERNEL.310
+
+# USER, milestone 16.4. Resources, out of the .rc the vendor's own
+# resource compiler bound into this module.
+import LOADSTRING       USER.176
+import GETSUBMENU       USER.159
+import LOADACCELERATORS USER.177
+import LOADMENU         USER.150
+
+# KERNEL, milestone 16.5. The global heap, where a block is its own
+# segment and the handle is the selector that describes it.
+import GLOBALALLOC      KERNEL.15
+import GLOBALFREE       KERNEL.17
+import GLOBALLOCK       KERNEL.18
+import GLOBALUNLOCK     KERNEL.19
+import GLOBALSIZE       KERNEL.20
+import GLOBALHANDLE     KERNEL.21
+
+# USER and KERNEL, milestone 16.8. The dialog manager, and the one call
+# that has to happen before a callback can be handed to it.
+import DIALOGBOXPARAM     USER.239
+import ENDDIALOG          USER.88
+import GETDLGITEM         USER.91
+import GETDLGCTRLID       USER.277
+import SETDLGITEMTEXT     USER.92
+import GETDLGITEMTEXT     USER.93
+import SETDLGITEMINT      USER.94
+import GETDLGITEMINT      USER.95
+import CHECKDLGBUTTON     USER.97
+import ISDLGBUTTONCHECKED USER.98
+import SENDDLGITEMMESSAGE USER.101
+# What a dialog built on a class of its own passes everything it
+# declines to, and therefore what calls the dialog procedure.
+import DEFDLGPROC        USER.308
+
+# The rest of CALC's list, milestone 16.10.
+import GETTEXTMETRICS     GDI.93
+import GETDIALOGBASEUNITS USER.243
+import ANSIUPPER          USER.431
+import OPENCLIPBOARD      USER.137
+import CLOSECLIPBOARD     USER.138
+import EMPTYCLIPBOARD     USER.139
+import SETCLIPBOARDDATA   USER.141
+import GETCLIPBOARDDATA   USER.142
+import ISCLIPBOARDFORMATAVAILABLE USER.193
+import REGISTERCLIPBOARDFORMAT    USER.145
+
+# A pen of our own colour, and a way to read back what it drew.
+import CREATEPEN         GDI.61
+import ROUNDRECT         GDI.28
+import GETPIXEL          GDI.83
+
+# The rectangle family and the questions about a window, milestone 16.13.
+import SETRECT          USER.72
+import SETRECTEMPTY     USER.73
+import COPYRECT         USER.74
+import ISRECTEMPTY      USER.75
+import PTINRECT         USER.76
+import INTERSECTRECT    USER.79
+import UNIONRECT        USER.80
+import EQUALRECT        USER.244
+import LSTRCMPI         USER.471
+import GETPARENT        USER.46
+import GETWINDOWTEXTLENGTH USER.38
+import GETDESKTOPWINDOW USER.286
+import ISWINDOWENABLED  USER.35
+import FINDWINDOW       USER.50
+
+# The DIB reader, milestone 16.14. Two entry points, and the memory DC a
+# CreateDIBitmap result has to be selected into before anything can look
+# at what it decoded.
+import CREATEDIBITMAP    GDI.442
+import SETDIBITSTODEVICE GDI.443
+import CREATECOMPATIBLEDC GDI.52
+import PATBLT           GDI.29
+import DELETEDC          GDI.68
+import MESSAGEBEEP        USER.104
+import MAKEPROCINSTANCE   KERNEL.51
+import FREEPROCINSTANCE   KERNEL.52
+
+# The ternary raster operations, milestone 16.15. SOL.EXE draws a card by
+# ANDing a mask down and ORing a face into it, which is what found that
+# this kernel had seven of the 256 operations and refused the rest.
+import CREATECOMPATIBLEBITMAP GDI.51
+import SETPIXEL          GDI.31
+import BITBLT            GDI.34
+import STRETCHBLT        GDI.35
+
+# Milestone 16.17. COMMDLG and SHELL are the first modules here that are
+# not KERNEL, USER or GDI - and they still name real Windows ordinals,
+# which is the rule this file exists to keep.
+#
+# GetOpenFileName is NOT among them, deliberately: it does not return
+# until somebody presses a button and there is nobody at this machine,
+# which is the same reason MessageBox has never been in here. What is
+# checked is everything around it that HAS an answer.
+#
+# Neither is DragQueryFile, for a different reason: nothing at a boot
+# self-check drags anything, so there is no drop for a program to read.
+# That path is checked from the kernel instead - see drop_selftest in
+# win16shell.c, which builds one and reads it back through the same
+# far-pointer marshalling a program would.
+import GETFILETITLE          COMMDLG.27
+import COMMDLGEXTENDEDERROR  COMMDLG.26
+import DRAGACCEPTFILES       SHELL.9
+import CHANGEMENU            USER.153
+import CREATEIC              GDI.153
+import GETMENU               USER.157
+import GETMENUITEMCOUNT      USER.263
+import GETDEVICECAPS         GDI.80
+
+# Milestone 16.18. The mapping modes, which are the most-wanted missing
+# GDI entry points: nine of the twenty-four set a window extent.
+import SETMAPMODE            GDI.3
+import GETMAPMODE            GDI.81
+import SETWINDOWORG          GDI.11
+import SETWINDOWEXT          GDI.12
+import SETVIEWPORTEXT        GDI.14
+import GETWINDOWEXT          GDI.96
+import GETVIEWPORTEXT        GDI.94
+import LPTODP                GDI.99
+import DPTOLP                GDI.67
+import MULDIV                GDI.128
+import SAVEDC                GDI.30
+import RESTOREDC             GDI.39
+
+# Milestone 16.19. Hooks - the most-wanted missing entry point - and the
+# loadable libraries that turn out to name modules this kernel already
+# provides rather than files it could ever have.
+import SETWINDOWSHOOK        USER.121
+import PEEKMESSAGE           USER.109
+import POSTQUITMESSAGE       USER.6
+import GETCURSORPOS          USER.17
+import UNHOOKWINDOWSHOOK     USER.234
+import DEFHOOKPROC           USER.235
+import INSERTMENU            USER.410
+import APPENDMENU            USER.411
+import DELETEMENU            USER.413
+import LOADLIBRARY           KERNEL.95
+import FREELIBRARY           KERNEL.96
+import GETMODULEHANDLE       KERNEL.47
+import GETPROCADDRESS        KERNEL.50
+import GETWINDOWSDIRECTORY   KERNEL.134
+import SETERRORMODE          KERNEL.107
+import SETWINDOWTEXT         USER.37
+import GETWINDOWTEXT         USER.36
+
+# Milestone 16.21. Properties, the window list, the directory listing, and
+# the temporary filename seven of the twenty-four want.
+import SETPROP               USER.26
+import GETPROP               USER.25
+import REMOVEPROP            USER.24
+import GETWINDOW             USER.262
+import DLGDIRLIST            USER.100
+import DLGDIRSELECT          USER.99
+import GETTEMPFILENAME       KERNEL.97
+import DOS3CALL              KERNEL.102
+# The census pass 33 takes: is there a volume to search at all?
+import GETDRIVETYPE          KERNEL.136
+
+# Milestone 16.22. Regions - the thing eight of the twenty-four want and
+# milestone 4 deferred.
+import CREATERECTRGN         GDI.64
+import CREATEPOLYGONRGN      GDI.63
+import SETRECTRGN            GDI.172
+import COMBINERGN            GDI.47
+import OFFSETRGN             GDI.101
+import PTINREGION            GDI.161
+import RECTINREGION          GDI.181
+import EQUALRGN              GDI.72
+import GETRGNBOX             GDI.134
+import SELECTCLIPRGN         GDI.44
+
+# Milestone 16.23. The registration database, which is SHELL.DLL's first
+# seven ordinals - and the two entry points REGEDIT.EXE wanted beside
+# them.
+import REGOPENKEY            SHELL.1
+import REGCREATEKEY          SHELL.2
+import REGCLOSEKEY           SHELL.3
+import REGDELETEKEY          SHELL.4
+import REGSETVALUE           SHELL.5
+import REGQUERYVALUE         SHELL.6
+import REGENUMKEY            SHELL.7
+# cdecl, so Watcom emits the leading underscore the spec file carries.
+import _WSPRINTF             USER.420
+import WVSPRINTF             USER.421
+import GETTEXTCOLOR          GDI.90
+import SETTEXTCOLOR          GDI.9
+
+# Milestone 16.24. A COMPANION LIBRARY OF OUR OWN, imported statically the
+# way RECORDER.EXE imports RECORDER.DLL - by ordinal, which is what a
+# 1993 linker emitted and what the loader's entry-table walk resolves.
+# The loader has to find build/apidll.dll and run its LibMain before a
+# single one of these can be called.
+import APIDLLADD    APIDLL.1
+import APIDLLCOUNT  APIDLL.2
+import APIDLLINST   APIDLL.3
+import APIDLLHEAP   APIDLL.4
+import APIDLLMAGIC  APIDLL.5
+import ISCHILD            USER.48
+import GETCLASSNAME       USER.58
+import FLASHWINDOW        USER.105
+import GETDOUBLECLICKTIME USER.21
+import SETDOUBLECLICKTIME USER.20
+
+# The serial port, milestone 16.26. SIXTEEN CONTIGUOUS ORDINALS in USER,
+# 200 to 215, which is what the COMM API is: it went in as a unit.
+# Every number here is the one the vendor's own import library
+# publishes - see win16_check_ordinals, which compares the two tables
+# at boot so that a number typed here cannot quietly disagree.
+import OPENCOMM              USER.200
+import SETCOMMSTATE          USER.201
+import GETCOMMSTATE          USER.202
+import GETCOMMERROR          USER.203
+import CLOSECOMM             USER.207
+import SETCOMMBREAK          USER.210
+import CLEARCOMMBREAK        USER.211
+import BUILDCOMMDCB          USER.213
+import ESCAPECOMMFUNCTION    USER.214
+import FLUSHCOMM             USER.215
+
+# Icons that are objects, milestone 16.27. LOADICON has been a spec line
+# since 16.2 and answered nothing for a resource; the other four are new.
+import LOADICON              USER.174
+
+# The cursor a class names, milestone 16.34. Every one of these is a
+# REAL Windows ordinal, which is the rule this file exists to keep.
+import LOADCURSOR            USER.173
+import SETCURSOR             USER.69
+import SHOWCURSOR            USER.71
+import GETCLASSWORD          USER.129
+import DRAWICON              USER.84
+import COPYICON              USER.368
+import DESTROYICON           USER.457
+import GETWINDOWWORD         USER.133
+import FILLRECT              USER.81
+
+# The waveform output device, milestone 16.28 - and MMSYSTEM is the
+# fourteenth module this file imports from. Its ordinals come from a
+# table generated out of the module's OWN export names, because Open
+# Watcom ships no import library for it; see tools/mkwin16names.py.
+# `win16_check_ordinals` compares the two tables at boot, so a number
+# typed here cannot quietly disagree with the one the vendor published.
+import MMSYSTEMGETVERSION     MMSYSTEM.5
+import MIDIOUTGETNUMDEVS      MMSYSTEM.201
+import MIDIINGETNUMDEVS       MMSYSTEM.301
+import AUXGETNUMDEVS          MMSYSTEM.350
+import WAVEOUTGETNUMDEVS      MMSYSTEM.401
+import WAVEOUTGETDEVCAPS      MMSYSTEM.402
+import WAVEOUTGETERRORTEXT    MMSYSTEM.403
+import WAVEOUTOPEN            MMSYSTEM.404
+import WAVEOUTCLOSE           MMSYSTEM.405
+import WAVEOUTPREPAREHEADER   MMSYSTEM.406
+import WAVEOUTUNPREPAREHEADER MMSYSTEM.407
+import WAVEOUTWRITE           MMSYSTEM.408
+import WAVEOUTPAUSE           MMSYSTEM.409
+import WAVEOUTRESTART         MMSYSTEM.410
+import WAVEOUTRESET           MMSYSTEM.411
+import WAVEOUTGETPOSITION     MMSYSTEM.412
+import WAVEOUTGETVOLUME       MMSYSTEM.415
+import WAVEOUTGETID           MMSYSTEM.420
+import WAVEINGETNUMDEVS       MMSYSTEM.501
+import WAVEINGETDEVCAPS       MMSYSTEM.502
+import WAVEINOPEN             MMSYSTEM.504
+import WAVEINCLOSE            MMSYSTEM.505
+import TIMEGETTIME            MMSYSTEM.607
+
+# And the clock this one has to agree with, which is USER's.
+import GETTICKCOUNT           USER.13
+
+# MCI, milestone 16.29. Three entry points, and they are the whole of
+# what MPLAYER.EXE was waiting on after 16.28 closed the other five it
+# wanted - plus sndPlaySound, which four other binaries want and
+# MPLAYER does not.
+import MCISENDCOMMAND         MMSYSTEM.701
+import MCISENDSTRING          MMSYSTEM.702
+import MCIGETERRORSTRING      MMSYSTEM.706
+import SNDPLAYSOUND           MMSYSTEM.2
+
+# Milestone 16.31. MMSYSTEM's chunked I/O and the OLE server half.
+#
+# MMIO is here for one structure: MMIOINFO is sixty-six bytes and this
+# file's declaration of it was laid out by a different compiler from the
+# kernel's, which is the only thing a check on this side can prove that
+# mmio.c's own cannot.
+#
+# OLESVR's handles are LONGs rather than handles, which is the one thing
+# about that interface a reader would get wrong from the names alone.
+import MMIOOPEN           MMSYSTEM.1210
+import MMIOCLOSE          MMSYSTEM.1211
+import MMIOREAD           MMSYSTEM.1212
+import MMIOWRITE          MMSYSTEM.1213
+import MMIOSEEK           MMSYSTEM.1214
+import MMIOGETINFO        MMSYSTEM.1215
+import MMIOSTRINGTOFOURCC MMSYSTEM.1220
+import MMIODESCEND        MMSYSTEM.1223
+import MMIOASCEND         MMSYSTEM.1224
+import MMIOCREATECHUNK    MMSYSTEM.1225
+import OLEREGISTERSERVER    OLESVR.2
+import OLEREVOKESERVER      OLESVR.3
+import OLEREGISTERSERVERDOC OLESVR.6
+import OLEREVOKESERVERDOC   OLESVR.7
+import OLERENAMESERVERDOC   OLESVR.8
+import OLESAVEDSERVERDOC    OLESVR.10
+
+# OLECLI, milestone 16.35, and this side exists for the two vtables the
+# kernel's own check cannot reach: a stream is the PROGRAM'S Get and Put
+# and a notification is its own CallBack, and only 16-bit code can
+# supply either. The structures are declared by a different compiler
+# from the kernel's, which is the same argument the DCB made in 16.26.
+import OLEREGISTERCLIENTDOC  OLECLI.41
+import OLEREVOKECLIENTDOC    OLECLI.42
+import OLECREATEFROMCLIP     OLECLI.12
+import OLESAVETOSTREAM       OLECLI.3
+import OLELOADFROMSTREAM     OLECLI.4
+import OLEQUERYTYPE          OLECLI.14
+import OLEQUERYSIZE          OLECLI.56
+import OLEGETDATA            OLECLI.28
+import OLEDELETE             OLECLI.2
+import OLEACTIVATE           OLECLI.21
+import OLECOPYTOCLIPBOARD    OLECLI.13
+import OLEQUERYCLIENTVERSION OLECLI.59
+
+# The scroll bar, milestone 16.32. SB_CTL is the whole of what makes a
+# SCROLLBAR control different from a window that has one, and
+# GetScrollRange is the one entry point in this file that is real
+# marshalling - two `int *` out-parameters, sixteen bits on this side
+# and thirty-two on the kernel's.
+import SETSCROLLRANGE   USER.64
+import GETSCROLLRANGE   USER.65
+import SETSCROLLPOS     USER.62
+import GETSCROLLPOS     USER.63
+import SHOWSCROLLBAR    USER.267
+import GETWINDOWRECT    USER.32
+import GETSYSTEMMETRICS USER.179
+
+# ---- milestone 16.36: the five singles each that WRITE and PACKAGER
+# were waiting on. Ten entry points across four modules, and TOOLHELP is
+# the first module this file imports from that exists for debuggers -
+# of its thirty-eight entry points the whole distribution imports two.
+import SETTEXTJUSTIFICATION  GDI.10
+import CREATEBITMAPINDIRECT  GDI.49
+import HILITEMENUITEM        USER.162
+import INSENDMESSAGE         USER.192
+import SCROLLDC              USER.221
+import SHELLEXECUTE          SHELL.20
+import FINDEXECUTABLE        SHELL.21
+import EXTRACTICON           SHELL.34
+import NOTIFYREGISTER        TOOLHELP.73
+import NOTIFYUNREGISTER      TOOLHELP.74
+
+# SystemParametersInfo, milestone 16.48 - a second door onto the icon
+# grid, the icon title font, the double-click time and the button swap,
+# every one of which is a number this kernel already holds somewhere.
+import SYSTEMPARAMETERSINFO  USER.483
+import GETTEXTFACE           GDI.92
+
+# Subclassing, milestone 16.49 - a program reads the window procedure,
+# puts its own in, and calls the one it saved. For one of this kernel's
+# own classes that saved value is a MARKER, and what CallWindowProc does
+# with it has to be the CLASS's procedure rather than DefWindowProc.
+import GETWINDOWLONG         USER.135
+import CALLWINDOWPROC        USER.122
+
+# USER's own bitmaps, milestone 16.50 - a NULL instance and a number in
+# 32734..32767. GetObject comes with them because the fourteen bytes it
+# fills in are laid out by a different compiler on each side.
+import LOADBITMAP            USER.175
+import GETOBJECT             GDI.82

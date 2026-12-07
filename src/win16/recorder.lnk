@@ -1,0 +1,34 @@
+# recorder.lnk - the link script for Recorder. Milestone 17.9.
+#
+# PIF Editor's shape, plus its companion library: RECORDER.EXE imports
+# RECORDER.DLL by ordinal and by nothing else (16.24), so this names
+# wrecdll.dll's entry points by number in the same way.
+format windows
+option nocaseexact
+name build/wrecord.exe
+file build/recorder.obj
+
+library windows
+library commdlg
+library shell
+
+import SHELLABOUT SHELL.22
+
+import RECWINDOWNAME  WRECDLL.1
+import RECSTART       WRECDLL.2
+import RECRESUME      WRECDLL.3
+import RECSTOP        WRECDLL.4
+import RECRECORDING   WRECDLL.5
+import PLAYSTART      WRECDLL.6
+import PLAYSTOP       WRECDLL.7
+import PLAYPLAYING    WRECDLL.8
+import PLAYBREAKCHECK WRECDLL.9
+import HOTSET         WRECDLL.10
+import HOTENABLE      WRECDLL.11
+
+option quiet
+
+# The real one's: out of its own NE header.
+option heapsize=2048
+option stack=6000
+option description 'win311 Recorder'

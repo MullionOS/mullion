@@ -1,0 +1,65 @@
+// pifedit.txt - PIF Editor's help, written here.
+// See tools/mkhlp.py for the markup.
+title: PIF Editor Help
+
+= contents | Contents for PIF Editor Help
+PIF Editor makes and changes program information files, which tell
+Mullion how to run a program written for MS-DOS.
+
+## How To...
+* [Create a PIF](new)
+* [Change a PIF](open)
+* [Choose the Mode](mode)
+
+## Options
+* [Standard Options](standard)
+* [386 Enhanced Options](enhanced)
+* [Advanced Options](advanced)
+
+= new | Creating a PIF
+keywords: PIF, creating; program information file
+
+## To create a PIF
+1. From the File menu, choose New.
+2. Type the program's file name, and the title for its window.
+3. Fill in the other options the program needs.
+4. From the File menu, choose Save As and type a name ending in .PIF.
+
+= open | Changing a PIF
+keywords: PIF, changing; opening
+
+Choose Open from the File menu, select the .PIF file, change the
+options, and choose Save.
+
+= mode | Choosing the Mode
+keywords: mode; Standard; 386 Enhanced
+
+A PIF keeps one set of options for standard mode and one for 386
+enhanced mode. Choose the set to edit from the Mode menu. The bar at
+the bottom of the window describes the option you are in.
+
+= standard | Standard Options
+keywords: Standard options; memory requirements; video mode
+
+**Program Filename** is the program to run. **Window Title** is shown
+under its icon. **Optional Parameters** are given to it when it starts,
+and **Start-up Directory** is where it starts.
+
+**Video Mode**, **Memory Requirements** and **XMS Memory** say what it
+needs. **Directly Modifies** lists what it takes over, and **Reserve
+Shortcut Keys** the keys it uses itself.
+
+= enhanced | 386 Enhanced Options
+keywords: 386 Enhanced options; display usage; execution
+
+**Memory Requirements**, **EMS Memory** and **XMS Memory** say what the
+program needs and may have. **Display Usage** is full screen or a
+window, and **Execution** chooses whether it runs in the background or
+alone.
+
+= advanced | Advanced Options
+keywords: Advanced options; priority
+
+Choose Advanced in 386 enhanced mode for the program's priority, its
+memory options, its display options and the shortcut key that switches
+to it.

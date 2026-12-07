@@ -1,0 +1,420 @@
+/*
+ * pbrush.rc - Paintbrush's resources. Milestone 17.7.
+ *
+ * **THE MENU IS PBRUSH.EXE's OWN, ITEM FOR ITEM**, read out of its MENU
+ * resource with `tools/menuscan.py --dump` the way 16.45 read
+ * PROGMAN.EXE's and 17.1 read CLOCK's: seven popups, 62 items, twelve
+ * separators, fifty ampersands, and no drop-down sharing a letter
+ * between two of its own items. The ids are its own as well.
+ *
+ * **AND WHAT IT SHIPS CHECKED AND GREYED IS MEASURED TOO**, which is
+ * 16.46's rule - a resource that ships one item checked is telling you
+ * the default. Three items ship MF_CHECKED here and every one is a
+ * default: Tools and Linesize, Palette, and Regular. So the toolbox and
+ * the palette are shown when the program starts and the text style is
+ * plain, and none of those three is somebody's choice here.
+ *
+ * Six items ship GREYED, and they are a different thing from the ones
+ * greyed below: Edit's five are greyed because at startup there is no
+ * selection and nothing on the clipboard, and `&Pick` is greyed as a
+ * WHOLE POPUP for the same reason. That is the initial state baked in,
+ * and WM_INITMENU takes it from there.
+ *
+ * **WHAT IS GREYED HERE AND NOT IN THE REAL ONE IS NAMED WHERE IT IS
+ * MADE**, on 16.45's split - greyed where the menu is BUILT means "this
+ * system cannot do it at all":
+ *
+ *   Fonts, Italic, Underline,        GDI has ONE font in two weights,
+ *   Outline, Shadow                  so Regular and Bold are all there is
+ *   Get Colors, Save Colors          a .PAL file format nothing here
+ *                                    can measure from
+ *   Omit Picture Format              an option of a clipboard format
+ *                                    this kernel does not carry
+ *   Tilt                             a shear of the cutout, and the one
+ *                                    Pick command not written - a GAP
+ *                                    rather than a refusal, unlike the
+ *                                    rest of this list
+ *
+ * Print, Page Setup and Print Setup were on this list until printing
+ * arrived in 19.2.
+ *
+ * The Text menu losing five of its seven items is the same finding that
+ * decided this milestone: see the note in pbrush.c.
+ */
+#include <windows.h>
+
+#define IDM_NEW            101
+#define IDM_OPEN           102
+#define IDM_SAVE           103
+#define IDM_SAVEAS         104
+#define IDM_PRINT          105
+#define IDM_VIEWPIC        106
+#define IDM_ATTRIBUTES     107
+#define IDM_EXIT           110
+#define IDM_PAGESETUP      111
+#define IDM_PRINTSETUP     112
+
+#define IDM_UNDO           201
+#define IDM_PASTE          204
+#define IDM_COPYTO         205
+#define IDM_PASTEFROM      206
+#define IDM_CUT            207
+#define IDM_COPY           208
+
+#define IDM_FONTS          300
+
+#define IDM_REGULAR        401
+#define IDM_BOLD           402
+#define IDM_ITALIC         403
+#define IDM_UNDERLINE      404
+#define IDM_OUTLINE        405
+#define IDM_SHADOW         406
+
+#define IDM_FLIPH          601
+#define IDM_FLIPV          602
+#define IDM_INVERSE        603
+#define IDM_SHRINKGROW     604
+#define IDM_TILT           605
+#define IDM_CLEAR          606
+
+#define IDM_ZOOMIN         701
+#define IDM_ZOOMOUT        702
+#define IDM_BRUSHSHAPES    703
+#define IDM_EDITCOLORS     704
+#define IDM_GETCOLORS      705
+#define IDM_SAVECOLORS     706
+#define IDM_CURSORPOS      707
+#define IDM_OMITFORMAT     709
+
+#define IDM_TOOLBOX        801
+#define IDM_PALETTE        802
+
+#define IDM_CONTENTS      1001
+#define IDM_ABOUT         1002
+#define IDM_HOWTOUSE      1003
+#define IDM_SEARCH        1004
+
+/* ---- the dialogs, at the real one's own ids --------------------- */
+
+#define DLG_ATTRIBUTES     100
+#define DLG_BRUSHES        101
+#define DLG_COLORS         102
+#define DLG_ABOUT          103
+#define DLG_PRINT          104
+#define DLG_PAGESETUP      105
+#define DLG_PRINTING       106
+
+#define ID_WIDTH           100
+#define ID_HEIGHT          101
+#define ID_UNIT_IN         102
+#define ID_UNIT_CM         103
+#define ID_UNIT_PELS       104
+#define ID_BW              134
+#define ID_COLORS          135
+#define ID_DEFAULT         122
+
+#define ID_BRUSH0          113
+
+#define ID_RED             119
+#define ID_GREEN           120
+#define ID_BLUE            121
+#define ID_REDVAL          151
+#define ID_GREENVAL        152
+#define ID_BLUEVAL         153
+#define ID_SWATCH          123
+
+PBICON ICON pbrush.ico
+
+MAIN MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New",                    IDM_NEW
+        MENUITEM "&Open...",                IDM_OPEN
+        MENUITEM "&Save\tCtrl+S",           IDM_SAVE
+        MENUITEM "Save &As...",             IDM_SAVEAS
+        MENUITEM SEPARATOR
+        MENUITEM "Page Se&tup...",          IDM_PAGESETUP
+        MENUITEM "&Print...",               IDM_PRINT
+        MENUITEM "P&rint Setup...",         IDM_PRINTSETUP
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit",                   IDM_EXIT
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Undo\tCtrl+Z",           IDM_UNDO,   GRAYED
+        MENUITEM SEPARATOR
+        MENUITEM "Cu&t\tCtrl+X",            IDM_CUT,    GRAYED
+        MENUITEM "&Copy\tCtrl+C",           IDM_COPY,   GRAYED
+        MENUITEM "&Paste\tCtrl+V",          IDM_PASTE,  GRAYED
+        MENUITEM SEPARATOR
+        MENUITEM "C&opy To...",             IDM_COPYTO, GRAYED
+        MENUITEM "Paste &From...",          IDM_PASTEFROM
+    END
+    POPUP "&View"
+    BEGIN
+        MENUITEM "Zoom &In\tCtrl+N",        IDM_ZOOMIN
+        MENUITEM "Zoom &Out\tCtrl+O",       IDM_ZOOMOUT
+        MENUITEM "&View Picture\tCtrl+P",   IDM_VIEWPIC
+        MENUITEM SEPARATOR
+        MENUITEM "&Tools and Linesize",     IDM_TOOLBOX, CHECKED
+        MENUITEM "&Palette",                IDM_PALETTE, CHECKED
+        MENUITEM SEPARATOR
+        MENUITEM "&Cursor Position",        IDM_CURSORPOS
+    END
+    POPUP "&Text"
+    BEGIN
+        MENUITEM "&Regular\t",              IDM_REGULAR, CHECKED
+        MENUITEM SEPARATOR
+        MENUITEM "&Bold\tCtrl+B",           IDM_BOLD
+        MENUITEM "&Italic\tCtrl+I",         IDM_ITALIC,    GRAYED
+        MENUITEM "&Underline\tCtrl+U",      IDM_UNDERLINE, GRAYED
+        MENUITEM SEPARATOR
+        MENUITEM "&Outline",                IDM_OUTLINE,   GRAYED
+        MENUITEM "&Shadow",                 IDM_SHADOW,    GRAYED
+        MENUITEM SEPARATOR
+        MENUITEM "&Fonts...",               IDM_FONTS,     GRAYED
+    END
+    POPUP "&Pick", GRAYED
+    BEGIN
+        MENUITEM "Flip &Horizontal",        IDM_FLIPH
+        MENUITEM "Flip &Vertical",          IDM_FLIPV
+        MENUITEM "&Inverse",                IDM_INVERSE
+        MENUITEM SEPARATOR
+        MENUITEM "&Shrink + Grow",          IDM_SHRINKGROW
+        MENUITEM "&Tilt",                   IDM_TILT,       GRAYED
+        MENUITEM SEPARATOR
+        MENUITEM "&Clear",                  IDM_CLEAR
+    END
+    POPUP "&Options"
+    BEGIN
+        MENUITEM "&Image Attributes...",    IDM_ATTRIBUTES
+        MENUITEM "&Brush Shapes...",        IDM_BRUSHSHAPES
+        MENUITEM "&Edit Colors...",         IDM_EDITCOLORS
+        MENUITEM "&Get Colors...",          IDM_GETCOLORS, GRAYED
+        MENUITEM "&Save Colors...",         IDM_SAVECOLORS, GRAYED
+        MENUITEM "&Omit Picture Format",    IDM_OMITFORMAT, GRAYED
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&Contents",               IDM_CONTENTS
+        MENUITEM "&Search for Help On...",  IDM_SEARCH
+        MENUITEM "&How to Use Help",        IDM_HOWTOUSE
+        MENUITEM SEPARATOR
+        MENUITEM "&About Paintbrush...",    IDM_ABOUT
+    END
+END
+
+/*
+ * The real one's accelerators, read off the menu's own right-hand
+ * column - which is where they live, as 16.44 measured: the text after
+ * a TAB in an item's own string IS the accelerator, put there by
+ * whoever wrote the resource.
+ */
+MAIN ACCELERATORS
+BEGIN
+    "^S",   IDM_SAVE
+    "^Z",   IDM_UNDO
+    "^X",   IDM_CUT
+    "^C",   IDM_COPY
+    "^V",   IDM_PASTE
+    "^N",   IDM_ZOOMIN
+    "^O",   IDM_ZOOMOUT
+    "^P",   IDM_VIEWPIC
+    "^B",   IDM_BOLD
+END
+
+/* ------------------------------------------------------------------ */
+
+/*
+ * **IMAGE ATTRIBUTES IS THE REAL ONE'S TEMPLATE, CONTROL FOR CONTROL**,
+ * measured with `dlgscan.py --dump`: 180 by 118 dialog units, two edits
+ * at 35,21 and 35,43 with their labels, a Units group of three radio
+ * buttons, a Colors group of two, and OK, Cancel and Default down the
+ * right at 128. Its ids are its own - 100, 101, 102 to 104, 134, 135.
+ *
+ * **AND THE UNITS ARE OURS**, which 16.16 settled and 17.6 restated:
+ * this project's dialog base unit is 5 where 3.11's font gave 8, so a
+ * template copied as numbers comes out smaller here. The STRUCTURE and
+ * the ids transfer; the numbers are scaled to read against this font.
+ */
+DLG_ATTRIBUTES DIALOG 40, 30, 232, 150
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+CAPTION "Image Attributes"
+BEGIN
+    LTEXT        "&Width:",           -1,      8,  26,  36,  12
+    EDITTEXT                          ID_WIDTH,
+                                              46,  24,  42,  14, WS_BORDER | WS_TABSTOP
+    LTEXT        "&Height:",          -1,      8,  50,  36,  12
+    EDITTEXT                          ID_HEIGHT,
+                                              46,  48,  42,  14, WS_BORDER | WS_TABSTOP
+
+    GROUPBOX     "&Units",            -1,    100,  12,  56,  70
+    CONTROL      "in",                ID_UNIT_IN, "BUTTON",
+                 BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP | WS_CHILD | WS_VISIBLE,
+                                             110,  26,  40,  12
+    CONTROL      "cm",                ID_UNIT_CM, "BUTTON",
+                 BS_AUTORADIOBUTTON | WS_CHILD | WS_VISIBLE,
+                                             110,  42,  40,  12
+    CONTROL      "pels",              ID_UNIT_PELS, "BUTTON",
+                 BS_AUTORADIOBUTTON | WS_CHILD | WS_VISIBLE,
+                                             110,  58,  40,  12
+
+    GROUPBOX     "C&olors",           -1,     10,  88, 146,  52
+    CONTROL      "Black and White",   ID_BW, "BUTTON",
+                 BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP | WS_CHILD | WS_VISIBLE,
+                                              20, 102, 120,  12
+    CONTROL      "Colors",            ID_COLORS, "BUTTON",
+                 BS_AUTORADIOBUTTON | WS_CHILD | WS_VISIBLE,
+                                              20, 118, 120,  12
+
+    DEFPUSHBUTTON "OK",               IDOK,     168,  10,  54,  16
+    PUSHBUTTON    "Cancel",           IDCANCEL, 168,  32,  54,  16
+    PUSHBUTTON    "&Default",         ID_DEFAULT, 168,  62,  54,  16
+END
+
+/* ------------------------------------------------------------------ */
+
+/*
+ * Six owner-drawn buttons in a row, which is what the real one's
+ * template is: ids 113 to 118, 24 by 24 dialog units each, at x 12, 36,
+ * 60, 84, 108 and 132. **Owner-drawn because a brush shape is a
+ * picture**, and 16.53 is why that works here - the parent is sent
+ * WM_DRAWITEM per button and draws every pixel of it, highlight
+ * included.
+ */
+DLG_BRUSHES DIALOG 60, 60, 210, 92
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+CAPTION "Brush Shapes"
+BEGIN
+    CONTROL "", ID_BRUSH0,     "BUTTON", BS_OWNERDRAW | WS_GROUP |
+            WS_TABSTOP | WS_CHILD | WS_VISIBLE,  14, 14, 28, 28
+    CONTROL "", ID_BRUSH0 + 1, "BUTTON", BS_OWNERDRAW | WS_CHILD | WS_VISIBLE,
+                                                 44, 14, 28, 28
+    CONTROL "", ID_BRUSH0 + 2, "BUTTON", BS_OWNERDRAW | WS_CHILD | WS_VISIBLE,
+                                                 74, 14, 28, 28
+    CONTROL "", ID_BRUSH0 + 3, "BUTTON", BS_OWNERDRAW | WS_CHILD | WS_VISIBLE,
+                                                104, 14, 28, 28
+    CONTROL "", ID_BRUSH0 + 4, "BUTTON", BS_OWNERDRAW | WS_CHILD | WS_VISIBLE,
+                                                134, 14, 28, 28
+    CONTROL "", ID_BRUSH0 + 5, "BUTTON", BS_OWNERDRAW | WS_CHILD | WS_VISIBLE,
+                                                164, 14, 28, 28
+
+    DEFPUSHBUTTON "OK",     IDOK,      42, 62, 54, 16
+    PUSHBUTTON    "Cancel", IDCANCEL, 114, 62, 54, 16
+END
+
+/* ------------------------------------------------------------------ */
+
+/*
+ * **THREE SCROLLBAR CONTROLS, WHICH 16.32 WROTE WITHOUT BEING ASKED
+ * TO.** That milestone's own entry records this dialog as the thing its
+ * control was for - "Its Edit Colors dialog is three SCROLLBAR
+ * controls, which 16.32 wrote the milestone before" - and this is the
+ * first caller. Ids 119 to 121 with their read-outs at 151 to 153, and
+ * the swatch at 123 is owner-drawn because it is a colour rather than a
+ * label.
+ */
+DLG_COLORS DIALOG 50, 50, 250, 106
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+CAPTION "Edit Colors"
+BEGIN
+    LTEXT        "&Red",      -1,        6,   10,  32,  12
+    CONTROL      "",          ID_RED,   "SCROLLBAR",
+                 SBS_HORZ | WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                                        40,    8, 146,  14
+    LTEXT        "&Green",    -1,        6,   32,  32,  12
+    CONTROL      "",          ID_GREEN, "SCROLLBAR",
+                 SBS_HORZ | WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                                        40,   30, 146,  14
+    LTEXT        "&Blue",     -1,        6,   54,  32,  12
+    CONTROL      "",          ID_BLUE,  "SCROLLBAR",
+                 SBS_HORZ | WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                                        40,   52, 146,  14
+
+    EDITTEXT                  ID_REDVAL,
+                                       192,    8,  26,  14, WS_BORDER
+    EDITTEXT                  ID_GREENVAL,
+                                       192,   30,  26,  14, WS_BORDER
+    EDITTEXT                  ID_BLUEVAL,
+                                       192,   52,  26,  14, WS_BORDER
+
+    CONTROL "", ID_SWATCH, "BUTTON", BS_OWNERDRAW | WS_CHILD | WS_VISIBLE,
+                                       224,   12,  20,  54
+
+    DEFPUSHBUTTON "OK",       IDOK,      30,   80,  54,  16
+    PUSHBUTTON    "Cancel",   IDCANCEL,  96,   80,  54,  16
+    PUSHBUTTON    "R&eset",   ID_DEFAULT, 162,  80,  54,  16
+END
+
+/* ------------------------------------------------------------------ */
+
+DLG_ABOUT DIALOG 60, 60, 180, 96
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+CAPTION "About Paintbrush"
+BEGIN
+    ICON          "PBICON",  -1,       14,  14,   0,   0
+    CTEXT         "Paintbrush",        -1,  50,  14, 118,  12
+    CTEXT         "Mullion",           -1,  50,  30, 118,  12
+    CTEXT         "A painting program written for this project.",
+                                       -1,  14,  48, 152,  20
+    DEFPUSHBUTTON "OK",       IDOK,    64,  74,  52,  16
+END
+
+/*
+ * **THE REAL ONE'S THREE PRINTING TEMPLATES**, control for control out
+ * of PBRUSH.EXE (`dlgscan.py --dump`), at its own ids: Print, with
+ * copies, scaling and printer resolution; Page Setup, whose header,
+ * footer and margins are NOT consecutive ids; and the box that says
+ * which page it is on.
+ */
+DLG_PRINT DIALOG 69, 66, 180, 100
+CAPTION "Print"
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+BEGIN
+    LTEXT        "&Number of copies:", -1,   6, 66, 67, 12
+    EDITTEXT                          128,  75, 65, 20, 12
+    LTEXT        "&Scaling:",         -1, 106, 66, 36, 12
+    EDITTEXT                          209, 144, 65, 25, 12
+    LTEXT        "%",                 -1, 172, 66,  6, 12
+    CHECKBOX     "&Use Printer Resolution", 205, 6, 83, 91, 12, BS_AUTOCHECKBOX | WS_TABSTOP
+    GROUPBOX     "Quality",           -1,   6,  6, 51, 51
+    RADIOBUTTON  "&Draft",           129,  13, 23, 40, 12
+    RADIOBUTTON  "&Proof",           130,  13, 40, 40, 12
+    GROUPBOX     "Window",            -1,  67,  6, 51, 51
+    RADIOBUTTON  "&Whole",           131,  73, 23, 40, 12
+    RADIOBUTTON  "Pa&rtial",         132,  73, 40, 40, 12
+    DEFPUSHBUTTON "OK",                1, 130,  4, 46, 16
+    PUSHBUTTON   "Cancel",             2, 130, 26, 46, 16
+END
+
+DLG_PAGESETUP DIALOG 75, 51, 185, 117
+CAPTION "Page Setup"
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+BEGIN
+    GROUPBOX     "Margins",           -1,   4, 53, 126, 56
+    LTEXT        "&Top:",            151,   7, 70, 18, 10
+    EDITTEXT                          126,  26, 68, 32, 12
+    LTEXT        "&Bottom:",         152,  62, 70, 28, 10
+    EDITTEXT                          138,  93, 68, 32, 12
+    LTEXT        "&Left:",           153,   7, 93, 20, 10
+    EDITTEXT                          127,  26, 90, 32, 12
+    LTEXT        "&Right:",          154,  62, 93, 28,  9
+    EDITTEXT                          139,  93, 89, 32, 12
+    DEFPUSHBUTTON "OK",                1, 134,  5, 46, 16
+    PUSHBUTTON   "Cancel",             2, 134, 25, 46, 16
+    LTEXT        "&Header:",         155,   4, 12, 32, 11
+    EDITTEXT                          203,  38, 10, 50, 12, ES_AUTOHSCROLL
+    LTEXT        "&Footer:",         156,   4, 32, 28, 10
+    EDITTEXT                          204,  38, 31, 50, 12, ES_AUTOHSCROLL
+END
+
+DLG_PRINTING DIALOG 118, 62, 141, 70
+CAPTION "Paintbrush"
+STYLE WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+BEGIN
+    CTEXT        "",                 106,   5,  6, 131, 10, SS_NOPREFIX
+    CTEXT        "",                 206,   5, 16, 131, 18
+    CTEXT        "",                 207,   5, 34, 131, 10
+    DEFPUSHBUTTON "Cancel",             2,  44, 48, 53, 16
+END

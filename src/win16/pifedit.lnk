@@ -1,0 +1,25 @@
+# pifedit.lnk - the link script for PIF Editor.
+#
+# Notepad's shape, for its reason: the vendor's import libraries, so what
+# the binary asks for is chosen by the compiler, the runtime and the
+# linker rather than by us - and commdlg for the file dialogs.
+format windows
+option nocaseexact
+name build/wpifedit.exe
+file build/pifedit.obj
+
+library windows
+library commdlg
+library shell
+
+# ShellAbout is SHELL.22 and the vendor's shell.lib does not carry it,
+# so it is named here by ordinal - which is what the real one imports.
+import SHELLABOUT SHELL.22
+
+option quiet
+
+# The real one's: a 4K local heap and an 8K stack, out of its own NE
+# header.
+option heapsize=4096
+option stack=8192
+option description 'win311 PIF Editor'

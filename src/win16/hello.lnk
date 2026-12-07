@@ -1,0 +1,39 @@
+# hello.lnk - the Open Watcom link script for the milestone 8 module.
+#
+# "format windows" rather than "system windows": the latter drags in the
+# Windows startup object and the C runtime, which would immediately want a
+# real KERNEL to talk to. This module has no runtime at all, so its entry
+# point is its own function and the only thing it imports is the handful of
+# entries we control.
+#
+# Each import directive names a symbol and where it comes from. The linker
+# turns them into IMPORTORDINAL and IMPORTNAME relocation records, decides
+# for itself which sites chain together, and lays out the segments. None of
+# that is under our control, which is the point of this milestone.
+
+format windows
+name build/hellow.exe
+file build/hellow.obj
+
+option quiet
+option start=HELLO_MAIN
+option heapsize=1024
+option stack=2048
+
+# By ordinal, the way most 3.x imports were bound.
+import GETVERSION WIN311.1
+import TESTADD    WIN311.2
+import TESTLONG   WIN311.4
+import TESTBEEP   WIN311.5
+
+# By name, so the loader's other resolution path is exercised too.
+import TESTSTRING WIN311.TESTSTRING
+
+# Milestone 11: the file API, so a module built by a toolchain that has
+# never heard of this project reaches a FAT volume through exactly the
+# calls a 1993 program would have used.
+import LOPEN        WIN311.6
+import LCLOSE       WIN311.7
+import LREAD        WIN311.8
+import LLSEEK       WIN311.9
+import GETDRIVETYPE WIN311.11

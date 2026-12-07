@@ -1,0 +1,18 @@
+# cardfile.lnk - the link script for Cardfile.
+#
+# notepad.lnk's shape and for its reason: the vendor's import libraries,
+# so what the binary asks for is chosen by the compiler, the runtime and
+# the linker rather than by us - and commdlg for the file dialogs.
+format windows
+option nocaseexact
+name build/wcardfil.exe
+file build/cardfile.obj
+file build/prt.obj
+
+library windows
+library commdlg
+
+option quiet
+option heapsize=8192
+option stack=8192
+option description 'win311 Cardfile'

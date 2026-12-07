@@ -1,0 +1,27 @@
+# pbrush.lnk - the link script for Paintbrush.
+#
+# The Clock's, Notepad's, the Calculator's, Minesweeper's and
+# Solitaire's, with the common dialogs beside it for the same reason
+# Notepad has them: 17.2 found that COMMDLG is a separate DLL and a
+# separate import library, so `library windows` alone does not resolve
+# GetOpenFileName.
+format windows
+option nocaseexact
+name build/wpbrush.exe
+file build/pbrush.obj
+file build/prt.obj
+
+library windows
+library commdlg
+
+option quiet
+
+# **THE HEAP IS WHERE THE PICTURE IS NOT.** The image itself lives in a
+# GDI bitmap rather than in this program's own data, so what the local
+# heap carries is the undo record's bookkeeping and the dialogs' little
+# buffers. 8192 is what Notepad asks for and is ample; 16.18 settled
+# that the header's figure is a STARTING size rather than a limit
+# anyway.
+option heapsize=8192
+option stack=16384
+option description 'win311 Paintbrush'

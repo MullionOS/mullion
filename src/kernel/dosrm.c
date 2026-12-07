@@ -1,0 +1,2690 @@
+/*
+ * dosrm.c - a real-mode DOS program, interpreted, in the machine it
+ * expected.
+ *
+ * Milestone 18.4, the last tier of "DOS programs" and the one decision 2
+ * does not reach: real mode does not exist in long mode, so the program's
+ * instructions are decoded by x86.c. Everything around the processor is
+ * here, and it is the PC/AT as a program of 1990 found it:
+ *
+ *     00000  the interrupt vector table
+ *     00400  the BIOS data area: the tick count, the keyboard buffer,
+ *            the video mode and cursor
+ *     00700  DOS's own data: what INT 21h AH=34h and 52h point at
+ *     01000  the arena chain, beginning with the environment's block,
+ *            then the program's PSP and image, free memory to 9FFFFh
+ *     A0000  video memory, through vga.c
+ *     F0000  the BIOS: a stub per interrupt, a ROM a write cannot change
+ *
+ * **THE BIOS AND DOS ARE STUBS IN MEMORY**, so that a program can hook
+ * an interrupt and chain to the old vector the way every game did: the
+ * vector table points at real code, and that code is `F1 nn` - an opcode
+ * no program executes - followed by IRET. The interpreter hands `nn` to
+ * trap() here. The timer and keyboard handlers are real 8086 code around
+ * their traps, so that a game's own handler can call the old one and the
+ * EOI and the INT 1Ch it does are the BIOS's, not ours.
+ *
+ * **TIME IS COUNTED IN INSTRUCTIONS AND KEPT TO THE CLOCK.** The kernel's
+ * clock moves in ten-millisecond steps and a game reprograms the timer to
+ * seven hundred interrupts a second, so the time inside a step is
+ * interpolated from how many instructions have run against how many ran
+ * in the last one, and never runs past the step's end. Interrupts arrive
+ * at the right instruction rather than in bursts, and an interrupt that
+ * is due while the last one is still pending is lost, as it was on the
+ * 8259 - a slow machine runs a game slowly rather than in jerks.
+ *
+ * **THE SCREEN IS TAKEN WHEN THE PROGRAM ASKS FOR IT**, rather than at
+ * the start: a program that only prints through DOS prints into the
+ * prompt's window, and one that sets a video mode or writes video memory
+ * goes full screen, as 3.1's DOS sessions did. If it ends in a text mode
+ * its screen's text is handed to the window, so what it said last is not
+ * lost with the panel.
+ */
+
+#include "dosrm.h"
+#include "x86.h"
+#include "vga.h"
+#include "vfs.h"
+#include "kalloc.h"
+#include "timer.h"
+#include "serial.h"
+#include "fb.h"
+#include "snd.h"
+#include "adlib.h"
+#include "sb.h"
+#include "dosmouse.h"
+#include "dpmi.h"
+#include "rtc.h"
+#include "font.h"
+#include "sysexit.h"
+#include "bootlog.h"
+
+volatile uint8_t g_dosrm_active;
+
+/* The periodic position line carries the registers and the code there. */
+static int g_dosrm_trace = 0;
+
+#define BIOS_SEG    0xF000u
+#define DOS_SEG     0x0070u
+#define ENV_MCB     0x0100u
+#define ENV_PARAS   0x0040u
+#define MEM_TOP     0xA000u
+#define MAX_FILES   40
+#define TICK_US     1000u               /* the kernel's clock step */
+
+static struct x86  g_cpu;
+static struct vga *g_vga;
+static uint8_t    *g_m;
+static uint8_t    *g_frame;             /* 720 by 480 palette indices    */
+static uint32_t    g_pal[256];
+
+static dpmi_out_fn g_out;
+static void       *g_out_ctx;
+static int         g_full;              /* the program has the screen    */
+static int         g_exit;
+static int         g_ended;             /* Ctrl+Alt+Del ended it         */
+static uint16_t    g_psp;
+static char        g_cwd[VFS_MAX_PATH];
+static uint32_t    g_dta;
+static uint8_t     g_retcode;
+static int         g_quiet[64];
+
+static struct vfs_file *g_fh[MAX_FILES];
+static uint8_t     g_dev[MAX_FILES];    /* 1 console, 2 NUL              */
+
+/* ------------------------------------------------------------------ */
+/* Small things                                                       */
+/* ------------------------------------------------------------------ */
+
+static int slen(const char *s) { int n = 0; while (s[n]) n++; return n; }
+
+static void scpy(char *d, const char *s, int max)
+{
+    int i;
+    for (i = 0; i < max - 1 && s[i]; i++) d[i] = s[i];
+    d[i] = 0;
+}
+
+static char upc(char c) { return c >= 'a' && c <= 'z' ? (char)(c - 32) : c; }
+
+static void once(int key, const char *what, uint32_t a, uint32_t b)
+{
+    if (key >= 0 && key < 64) {
+        if (g_quiet[key] >= 3) return;
+        g_quiet[key]++;
+    }
+    kprintf("dosrm: %s 0x%x 0x%x\n", what, a, b);
+}
+
+#define AX  (g_cpu.r[X86_AX] & 0xFFFF)
+#define BX  (g_cpu.r[X86_BX] & 0xFFFF)
+#define CX  (g_cpu.r[X86_CX] & 0xFFFF)
+#define DX  (g_cpu.r[X86_DX] & 0xFFFF)
+#define SI  (g_cpu.r[X86_SI] & 0xFFFF)
+#define DI  (g_cpu.r[X86_DI] & 0xFFFF)
+#define AH  ((g_cpu.r[X86_AX] >> 8) & 0xFF)
+#define AL  (g_cpu.r[X86_AX] & 0xFF)
+#define BH  ((g_cpu.r[X86_BX] >> 8) & 0xFF)
+#define BL  (g_cpu.r[X86_BX] & 0xFF)
+#define CH  ((g_cpu.r[X86_CX] >> 8) & 0xFF)
+#define CL  (g_cpu.r[X86_CX] & 0xFF)
+#define DH  ((g_cpu.r[X86_DX] >> 8) & 0xFF)
+#define DL  (g_cpu.r[X86_DX] & 0xFF)
+
+static void set16(int r, uint32_t v)
+{
+    g_cpu.r[r] = (g_cpu.r[r] & 0xFFFF0000u) | (v & 0xFFFF);
+}
+
+static void setlo(int r, uint32_t v)
+{
+    g_cpu.r[r] = (g_cpu.r[r] & ~0xFFu) | (v & 0xFF);
+}
+
+static void sethi(int r, uint32_t v)
+{
+    g_cpu.r[r] = (g_cpu.r[r] & ~0xFF00u) | (v & 0xFF) << 8;
+}
+
+static uint8_t  rb(uint32_t a) { return x86_rd8(&g_cpu, a); }
+static uint16_t rw(uint32_t a) { return x86_rd16(&g_cpu, a); }
+static void     wb(uint32_t a, uint8_t v) { g_m[a & 0xFFFFF] = v; }
+static void     ww(uint32_t a, uint16_t v) { wb(a, (uint8_t)v); wb(a + 1, (uint8_t)(v >> 8)); }
+
+/*
+ * A service answers in the FLAGS its INT pushed, because the stub's IRET
+ * pops them: CF for DOS's errors, ZF for INT 16h's "nothing waiting".
+ * The stub is STI, F1 nn, IRET, so the frame is at SS:SP.
+ */
+static void sflag(uint32_t bit, int on)
+{
+    uint32_t a = g_cpu.base[X86_SS] + (g_cpu.r[X86_SP] & 0xFFFF) + 4;
+    uint16_t f = rw(a);
+    f = (uint16_t)(on ? f | bit : f & ~bit);
+    x86_wr16(&g_cpu, a, f);
+}
+
+static void ok(void) { sflag(X86_CF, 0); }
+
+static void fail(uint16_t code)
+{
+    set16(X86_AX, code);
+    sflag(X86_CF, 1);
+}
+
+/* Stay in this trap until something changes: back over the `F1 nn`, and
+   halt until an interrupt - the stub enabled them. */
+static void wait_here(void)
+{
+    g_cpu.ip = (g_cpu.ip - 2) & 0xFFFF;
+    g_cpu.halted = 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* The clock                                                          */
+/* ------------------------------------------------------------------ */
+
+static DWORD    g_ms0, g_win_ms;
+static uint64_t g_cnt0, g_last_us, g_halt_us;
+static uint32_t g_ipms = 2000;
+static int      g_idle;
+
+/* Microseconds since the program started, from the instruction count. */
+static uint64_t vnow(void)
+{
+    uint64_t d = (g_cpu.count - g_cnt0) * 1000 / g_ipms;
+    uint64_t t;
+
+    /* What the instructions say is clamped to this step of the clock, so
+       a program faster than the estimate does not run ahead of it. What
+       a bus cycle costs is NOT: a detection routine timing the OPL's
+       80 us timer with a loop of status reads, started near the end of a
+       step, would otherwise see time stop and the timer never run out -
+       and Wolfenstein 3D then finds no AdLib, and so no Sound Blaster
+       either. The monotonic floor below absorbs the overrun. */
+    if (d > TICK_US - 1) d = TICK_US - 1;
+    d += g_halt_us;
+    t = (uint64_t)(g_win_ms - g_ms0) * 1000 + d;
+    if (t < g_last_us) t = g_last_us;
+    g_last_us = t;
+    return t;
+}
+
+/* A new step of the kernel's clock: what the last one ran says how fast
+   this one will. A step with an idle in it says nothing about speed. */
+static void reanchor(void)
+{
+    DWORD now = timer_ms();
+    uint32_t el;
+
+    if (now == g_win_ms) return;
+    el = (uint32_t)(now - g_win_ms);
+    if (!g_idle && el && el < 100) {
+        uint64_t rate = (g_cpu.count - g_cnt0) / el;
+        if (rate < 50) rate = 50;
+        g_ipms = (uint32_t)((g_ipms * 3 + rate) / 4);
+        if (g_ipms < 50) g_ipms = 50;
+    }
+    g_win_ms = now;
+    g_cnt0 = g_cpu.count;
+    g_halt_us = 0;
+    g_idle = 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* The 8259, the 8254, the keyboard controller and the speaker        */
+/* ------------------------------------------------------------------ */
+
+static uint8_t  g_irr, g_imr, g_isr, g_base8 = 8;
+static uint8_t  g_irr2, g_imr2 = 0xFF, g_isr2;
+static int      g_icw, g_icw2, g_ocw3, g_ocw3b;
+
+static uint32_t g_pit_reload[3] = { 65536, 65536, 65536 };
+static uint8_t  g_pit_mode[3], g_pit_lo[3], g_pit_latched[3];
+static uint16_t g_pit_latch[3];
+static int      g_pit_rd[3];
+static uint64_t g_pit_epoch, g_pit_next;
+static uint32_t g_pit_owed;
+static uint8_t  g_port61;
+
+static volatile uint8_t g_kq[64];
+static volatile int     g_kqh, g_kqt;
+static uint8_t  g_kb_data;
+static int      g_kb_obf;
+
+static uint32_t pit_period_us(void)
+{
+    return (uint32_t)((uint64_t)g_pit_reload[0] * 1000000u / 1193182u);
+}
+
+static void update_intr(void)
+{
+    g_cpu.intr = (g_irr & ~g_imr) != 0;
+}
+
+static void raise_irq(int n)
+{
+    g_irr |= (uint8_t)(1 << n);
+    update_intr();
+}
+
+static int ack(void *ctx)
+{
+    int i;
+    uint8_t pend = g_irr & ~g_imr;
+
+    (void)ctx;
+    for (i = 0; i < 8; i++) {
+        if (g_isr & (1 << i)) break;            /* a higher one in service */
+        if (pend & (1 << i)) {
+            g_irr &= (uint8_t)~(1 << i);
+            g_isr |= (uint8_t)(1 << i);
+            update_intr();
+            return g_base8 + i;
+        }
+    }
+    update_intr();
+    return -1;
+}
+
+static void eoi(uint8_t v)
+{
+    int i;
+    if ((v & 0xE0) == 0x60) { g_isr &= (uint8_t)~(1 << (v & 7)); return; }
+    for (i = 0; i < 8; i++)
+        if (g_isr & (1 << i)) { g_isr &= (uint8_t)~(1 << i); return; }
+}
+
+static uint16_t pit_count(int ch)
+{
+    uint64_t el = vnow() - g_pit_epoch;
+    uint64_t ticks = el * 1193182u / 1000000u;
+    uint32_t r = g_pit_reload[ch];
+    return (uint16_t)(r - (uint32_t)(ticks % r));
+}
+
+/* The speaker, as a square wave at channel 2's rate while gated on. */
+static struct snd_stream *g_spk;
+static DWORD   g_spk_ms;
+static uint32_t g_spk_acc, g_spk_phase;
+
+#define SPK_RATE 22050u
+
+static void spk_pump(void)
+{
+    DWORD now = timer_ms();
+    uint32_t n, i, half;
+    int16_t buf[256];
+    int k = 0;
+    int on = (g_port61 & 3) == 3;
+
+    if (!snd_available()) return;
+    if (!g_spk) {
+        if (!on) { g_spk_ms = now; return; }
+        g_spk = snd_open(SPK_RATE, 1);
+        g_spk_ms = now;
+        if (!g_spk) return;
+        kprintf("dosrm: the speaker sounded, at %u Hz\n", 1193182u / g_pit_reload[2]);
+    }
+    g_spk_acc += (now - g_spk_ms) * SPK_RATE;
+    g_spk_ms = now;
+    n = g_spk_acc / 1000;
+    g_spk_acc %= 1000;
+    if (n > 4096) n = 4096;
+    half = (uint32_t)((uint64_t)SPK_RATE * g_pit_reload[2] / 1193182u / 2);
+    if (half < 1) half = 1;
+    for (i = 0; i < n; i++) {
+        int16_t s = 0;
+        if (on) {
+            s = (int16_t)(((g_spk_phase / half) & 1) ? 3000 : -3000);
+            g_spk_phase++;
+        }
+        buf[k++] = s;
+        if (k == 256) { snd_write(g_spk, buf, (uint32_t)k); k = 0; }
+    }
+    if (k) snd_write(g_spk, buf, (uint32_t)k);
+}
+
+void dosrm_key(uint8_t sc, int extended, int up)
+{
+    int t = g_kqt;
+
+    if (extended) {
+        g_kq[t] = 0xE0;
+        t = (t + 1) & 63;
+    }
+    g_kq[t] = (uint8_t)(sc | (up ? 0x80 : 0));
+    t = (t + 1) & 63;
+    if (t == g_kqh) return;                     /* full: lose this one */
+    g_kqt = t;
+}
+
+void dosrm_end(void)
+{
+    g_ended = 1;
+    g_cpu.stop = 1;
+}
+
+/* Not while an extender's child of it has the screen: that is the child's,
+   exactly as if it had been started from the prompt - see exec_child. */
+int dosrm_full_screen(void) { return g_dosrm_active && g_full && !g_dpmi_active; }
+int dosrm_endable(void)     { return g_dosrm_active && !g_dpmi_active; }
+
+static int g_last_w, g_last_h;
+static uint32_t g_sb_seen;              /* the card's raises delivered */
+static uint8_t  sb_mem(uint32_t a);
+
+/* The border round the picture is filled when the size changes; a size
+   of nothing makes the next frame fill it. */
+void dosrm_repaint(void) { g_last_w = g_last_h = 0; }
+
+static void go_full(void);
+static void present(void);
+
+/* ------------------------------------------------------------------ */
+/* Ports                                                              */
+/* ------------------------------------------------------------------ */
+
+static uint8_t io_in(void *ctx, uint16_t port)
+{
+    int okv;
+    uint8_t v;
+
+    (void)ctx;
+    /* The Sound Blaster, its FM half and the AdLib, and the 8237. An ISA
+       cycle to a card takes about a microsecond, and a program timing the
+       OPL's 80 us timer, or a DSP reset's three, with a loop of reads is
+       counting on that. */
+    if (sb_in(port, &v, vnow())) { g_halt_us++; return v; }
+    switch (port) {
+    case 0x20: return g_ocw3 ? g_isr : g_irr;
+    case 0x21: return g_imr;
+    case 0xA0: return g_ocw3b ? g_isr2 : g_irr2;
+    case 0xA1: return g_imr2;
+    case 0x40: case 0x41: case 0x42: {
+        int ch = port - 0x40;
+        uint16_t cnt = g_pit_latched[ch] ? g_pit_latch[ch] : pit_count(ch);
+        if (((g_pit_mode[ch] >> 4) & 3) == 1) { g_pit_latched[ch] = 0; return (uint8_t)cnt; }
+        if (((g_pit_mode[ch] >> 4) & 3) == 2) { g_pit_latched[ch] = 0; return (uint8_t)(cnt >> 8); }
+        v = (uint8_t)(g_pit_rd[ch] ? cnt >> 8 : cnt);
+        if (g_pit_rd[ch]) g_pit_latched[ch] = 0;
+        g_pit_rd[ch] ^= 1;
+        return v;
+    }
+    case 0x60:
+        g_kb_obf = 0;
+        return g_kb_data;
+    case 0x61: {
+        /* bit 4 is the refresh toggle, which programs time short delays
+           by; bit 5 is channel 2's output */
+        uint64_t t = vnow();
+        v = (uint8_t)(g_port61 & 0x0F);
+        if ((t / 15) & 1) v |= 0x10;
+        if ((g_port61 & 1) && ((pit_count(2) > g_pit_reload[2] / 2))) v |= 0x20;
+        return v;
+    }
+    case 0x64: return (uint8_t)(0x14 | (g_kb_obf ? 1 : 0));
+    case 0x70: return 0xFF;
+    case 0x71: return 0x00;
+    case 0x201: return 0xFF;                    /* no joystick */
+    case 0x3DA: case 0x3BA: {
+        /*
+         * **THE CRTC'S OWN TIMING, NOT A TOGGLE.** A 400-line VGA frame is
+         * 449 lines at seventy a second: 400 displayed, the bottom border,
+         * vertical retrace at lines 412 and 413, the top border; and each
+         * line blanks for its last fifth. Wolfenstein 3D synchronises on
+         * the bottom border - display disabled and retrace not yet begun -
+         * which a bit that flipped every eight instructions never showed
+         * it, so it waited for ever. Virtual time is per instruction, so a
+         * polling loop sees every phase.
+         */
+        uint64_t t = vnow();
+        uint32_t ft = (uint32_t)(t % 14286u);
+        uint32_t line = ft * 449u / 14286u;
+        uint32_t in_line = ft * 449u % 14286u;
+        g_vga->vblank = line >= 412 && line < 414;
+        g_vga->hblank = line >= 400 || in_line >= 14286u * 4 / 5;
+        break;
+    }
+    }
+    v = vga_in(g_vga, port, &okv);
+    if (okv) return v;
+    once(0, "IN from port", port, 0);
+    return 0xFF;
+}
+
+static void io_out(void *ctx, uint16_t port, uint8_t v)
+{
+    (void)ctx;
+    if (sb_out(port, v, vnow())) { g_halt_us++; return; }
+    switch (port) {
+    case 0x20:
+        if (v & 0x10) { g_icw = 1; return; }            /* ICW1 */
+        if ((v & 0x18) == 0x08) { g_ocw3 = (v & 3) == 3; return; }
+        eoi(v);
+        if ((v & 0xE0) == 0x20 || (v & 0xE0) == 0x60) sb_eoi();
+        update_intr();
+        return;
+    case 0x21:
+        if (g_icw) {
+            if (g_icw == 1) g_base8 = v & 0xF8;
+            if (++g_icw > 3) g_icw = 0;
+            return;
+        }
+        g_imr = v;
+        update_intr();
+        return;
+    case 0xA0:
+        if (v & 0x10) { g_icw2 = 1; return; }
+        if ((v & 0x18) == 0x08) { g_ocw3b = (v & 3) == 3; return; }
+        g_isr2 = 0;
+        return;
+    case 0xA1:
+        if (g_icw2) { if (++g_icw2 > 3) g_icw2 = 0; return; }
+        g_imr2 = v;
+        return;
+    case 0x43: {
+        int ch = v >> 6;
+        if (ch == 3) return;
+        if (((v >> 4) & 3) == 0) {              /* latch */
+            g_pit_latch[ch] = pit_count(ch);
+            g_pit_latched[ch] = 1;
+            g_pit_rd[ch] = 0;
+            return;
+        }
+        g_pit_mode[ch] = v;
+        g_pit_lo[ch] = 0;
+        g_pit_rd[ch] = 0;
+        return;
+    }
+    case 0x40: case 0x41: case 0x42: {
+        int ch = port - 0x40, acc = (g_pit_mode[ch] >> 4) & 3;
+        uint32_t r = g_pit_reload[ch] & 0xFFFF;
+        int done = 1;
+        if (acc == 1) r = (r & 0xFF00) | v;
+        else if (acc == 2) r = (r & 0x00FF) | (uint32_t)v << 8;
+        else if (!g_pit_lo[ch]) { r = (r & 0xFF00) | v; g_pit_lo[ch] = 1; done = 0; }
+        else { r = (r & 0x00FF) | (uint32_t)v << 8; g_pit_lo[ch] = 0; }
+        g_pit_reload[ch] = (r & 0xFFFF) ? (r & 0xFFFF) : 65536;
+        /* The count takes effect when it is complete: the low byte of a
+           pair is only half of one. */
+        if (done && ch == 0) {
+            g_pit_epoch = vnow();
+            g_pit_next = g_pit_epoch + pit_period_us();
+            once(1, "the timer reprogrammed, divisor", g_pit_reload[0],
+                 1193182u / g_pit_reload[0]);
+        }
+        return;
+    }
+    case 0x60: case 0x64: return;              /* LEDs, A20 and the rest */
+    case 0x61:
+        g_port61 = v;
+        return;
+    case 0x70: case 0x71: case 0x80: return;
+    case 0x201: return;
+    }
+    if (vga_out(g_vga, port, v)) return;
+    once(2, "OUT to port", port, v);
+}
+
+/* ------------------------------------------------------------------ */
+/* The video window                                                   */
+/* ------------------------------------------------------------------ */
+
+static uint8_t vid_read(void *ctx, uint32_t a)
+{
+    (void)ctx;
+    if (a < 0xB0000 && vga_window(g_vga)) return vga_read(g_vga, a - 0xA0000);
+    return g_m[a];
+}
+
+static void vid_write(void *ctx, uint32_t a, uint8_t v)
+{
+    (void)ctx;
+    if (a < 0xB0000) {
+        if (vga_window(g_vga)) { vga_write(g_vga, a - 0xA0000, v); go_full(); return; }
+        g_m[a] = v;
+        return;
+    }
+    if (g_m[a] != v) { g_m[a] = v; if (a >= 0xB8000) go_full(); }
+}
+
+/* ------------------------------------------------------------------ */
+/* The text screen                                                    */
+/* ------------------------------------------------------------------ */
+
+#define BDA_MODE    0x449
+#define BDA_COLS    0x44A
+#define BDA_PAGESZ  0x44C
+#define BDA_PAGEOFF 0x44E
+#define BDA_CURSOR  0x450
+#define BDA_SHAPE   0x460
+#define BDA_PAGE    0x462
+#define BDA_ROWS    0x484
+
+static int cols(void) { return rw(BDA_COLS) ? rw(BDA_COLS) : 80; }
+static int rows(void) { return rb(BDA_ROWS) + 1; }
+
+static uint32_t text_base(int page)
+{
+    return (g_vga->mode == 7 ? 0xB0000u : 0xB8000u) + (uint32_t)page * rw(BDA_PAGESZ);
+}
+
+static void sync_cursor(void)
+{
+    int page = rb(BDA_PAGE);
+    uint16_t pos = rw(BDA_CURSOR + page * 2);
+    uint16_t off = (uint16_t)(rw(BDA_PAGEOFF) / 2 + (pos >> 8) * cols() + (pos & 0xFF));
+    g_vga->crtc[0x0E] = (uint8_t)(off >> 8);
+    g_vga->crtc[0x0F] = (uint8_t)off;
+}
+
+static void set_cursor(int page, int row, int col)
+{
+    ww(BDA_CURSOR + page * 2, (uint16_t)(row << 8 | col));
+    if (page == rb(BDA_PAGE)) sync_cursor();
+}
+
+static void scroll(int up, int n, int attr, int r0, int c0, int r1, int c1)
+{
+    uint32_t b = text_base(rb(BDA_PAGE));
+    int w = cols(), r, c, h;
+
+    if (r1 >= rows()) r1 = rows() - 1;
+    if (c1 >= w) c1 = w - 1;
+    if (r0 > r1 || c0 > c1) return;
+    h = r1 - r0 + 1;
+    if (n <= 0 || n > h) n = h;
+    for (r = 0; r < h; r++) {
+        int dst = up ? r0 + r : r1 - r;
+        int src = up ? dst + n : dst - n;
+        for (c = c0; c <= c1; c++) {
+            uint32_t d = b + (uint32_t)(dst * w + c) * 2;
+            if (r < h - n) {
+                uint32_t s = b + (uint32_t)(src * w + c) * 2;
+                wb(d, g_m[s]);
+                wb(d + 1, g_m[s + 1]);
+            } else {
+                wb(d, ' ');
+                wb(d + 1, (uint8_t)attr);
+            }
+        }
+    }
+}
+
+static void tty(uint8_t ch, int page)
+{
+    uint16_t pos = rw(BDA_CURSOR + page * 2);
+    int r = pos >> 8, c = pos & 0xFF;
+    uint32_t b = text_base(page);
+
+    switch (ch) {
+    case 7: return;
+    case 8: if (c) c--; break;
+    case 10: r++; break;
+    case 13: c = 0; break;
+    default:
+        if (vga_text(g_vga)) {
+            wb(b + (uint32_t)(r * cols() + c) * 2, ch);
+        }
+        c++;
+    }
+    if (c >= cols()) { c = 0; r++; }
+    if (r >= rows()) {
+        int attr = g_m[b + (uint32_t)((rows() - 1) * cols()) * 2 + 1];
+        if (vga_text(g_vga)) scroll(1, 1, attr ? attr : 7, 0, 0, rows() - 1, cols() - 1);
+        r = rows() - 1;
+    }
+    set_cursor(page, r, c);
+}
+
+/* What the program printed, to the window while it has one and to the
+   screen once it has the screen. */
+static void out(const char *s, int n)
+{
+    int i;
+    if (n < 0) n = slen(s);
+    for (i = 0; i < n; i++) serial_putc(s[i]);
+    if (g_full) { for (i = 0; i < n; i++) tty((uint8_t)s[i], rb(BDA_PAGE)); }
+    else if (g_out) g_out(g_out_ctx, s, n);
+}
+
+/* ------------------------------------------------------------------ */
+/* CP437, for a text mode                                             */
+/* ------------------------------------------------------------------ */
+
+/*
+ * **THE TEXT CELL IS 8 BY 16 AND ITS GLYPHS ARE THIS PROJECT'S.** The
+ * printable ASCII range is the system font, as the Ctrl+Alt+Del screen
+ * draws it; the line-drawing, block and shade characters a setup program
+ * builds its windows from are COMPUTED, because they are geometry rather
+ * than letterforms - a box corner is two segments, a shade a dither. The
+ * accented letters and the rest of CP437 are not drawn and show the
+ * missing glyph, which "Fidelity: still unverified" records.
+ */
+static const uint8_t g_box[40] = {
+    0x50, 0x54, 0x58, 0xA4, 0x24, 0x18, 0xA8, 0xA0, 0x28, 0x88, 0x84, 0x48,
+    0x14, 0x41, 0x45, 0x15, 0x51, 0x05, 0x55, 0x52, 0xA1, 0x82, 0x22, 0x8A,
+    0x2A, 0xA2, 0x0A, 0xAA, 0x4A, 0x85, 0x1A, 0x25, 0x81, 0x42, 0x12, 0x21,
+    0xA5, 0x5A, 0x44, 0x11,
+};
+
+static void vl(uint8_t *g, int x, int y0, int y1)
+{
+    int y;
+    for (y = y0; y <= y1; y++) if (y >= 0 && y < 16) g[y] |= (uint8_t)(0x80 >> x);
+}
+
+static void hl(uint8_t *g, int y, int x0, int x1)
+{
+    int x;
+    for (x = x0; x <= x1; x++) if (x >= 0 && x < 8) g[y] |= (uint8_t)(0x80 >> x);
+}
+
+static void box(uint8_t *g, uint8_t code)
+{
+    int u = code >> 6 & 3, d = code >> 4 & 3, l = code >> 2 & 3, r = code & 3;
+    int cx = 3, cy = 7, k;
+    int hd = l == 2 || r == 2, vd = u == 2 || d == 2;
+    int hboth = l && r, vboth = u && d;
+
+    if (u == 1) vl(g, cx, 0, !hd ? cy : hboth ? cy - 1 : cy + 1);
+    if (d == 1) vl(g, cx, !hd ? cy : hboth ? cy + 1 : cy - 1, 15);
+    if (l == 1) hl(g, cy, 0, !vd ? cx : vboth ? cx - 1 : cx + 1);
+    if (r == 1) hl(g, cy, !vd ? cx : vboth ? cx + 1 : cx - 1, 7);
+    for (k = -1; k <= 1; k += 2) {
+        int side_h = k < 0 ? l : r;             /* a horizontal on this side */
+        int side_v = k < 0 ? u : d;
+        if (u == 2) vl(g, cx + k, 0, !(l || r) ? (d ? 15 : cy) : !hd ? cy : side_h ? cy - 1 : cy + 1);
+        if (d == 2) vl(g, cx + k, !(l || r) ? (u ? 0 : cy) : !hd ? cy : side_h ? cy + 1 : cy - 1, 15);
+        if (l == 2) hl(g, cy + k, 0, !(u || d) ? (r ? 7 : cx) : !vd ? cx : side_v ? cx - 1 : cx + 1);
+        if (r == 2) hl(g, cy + k, !(u || d) ? (l ? 0 : cx) : !vd ? cx : side_v ? cx + 1 : cx - 1, 7);
+    }
+}
+
+static void glyph(uint8_t ch, uint8_t *g)
+{
+    int i;
+
+    for (i = 0; i < 16; i++) g[i] = 0;
+    if (ch >= FONT_FIRST && ch <= FONT_LAST) {
+        int gi = font_glyph_index((char)ch);
+        for (i = 0; i < FONT_HEIGHT; i++) g[i + 2] = g_sysfont_bits[gi][i];
+        return;
+    }
+    if (ch >= 0xB3 && ch <= 0xDA) { box(g, g_box[ch - 0xB3]); return; }
+    switch (ch) {
+    case 0x00: case 0xFF: return;
+    case 0xB0: for (i = 0; i < 16; i++) g[i] = (i & 1) ? 0x22 : 0x88; return;
+    case 0xB1: for (i = 0; i < 16; i++) g[i] = (i & 1) ? 0x55 : 0xAA; return;
+    case 0xB2: for (i = 0; i < 16; i++) g[i] = (i & 1) ? 0xDD : 0x77; return;
+    case 0xDB: for (i = 0; i < 16; i++) g[i] = 0xFF; return;
+    case 0xDC: for (i = 8; i < 16; i++) g[i] = 0xFF; return;
+    case 0xDD: for (i = 0; i < 16; i++) g[i] = 0xF0; return;
+    case 0xDE: for (i = 0; i < 16; i++) g[i] = 0x0F; return;
+    case 0xDF: for (i = 0; i < 8; i++) g[i] = 0xFF; return;
+    case 0xFE: for (i = 5; i < 11; i++) g[i] = 0x7C; return;
+    case 0x07: case 0xF9: g[7] = g[8] = 0x18; if (ch == 0x07) g[6] = g[9] = 0x3C; return;
+    case 0xFA: g[8] = 0x10; return;
+    case 0x10: case 0x11:                       /* triangles left and right */
+        for (i = 0; i < 7; i++) {
+            int w = i < 4 ? i + 1 : 7 - i;
+            uint8_t row = (uint8_t)(0xFF << (8 - w));
+            g[4 + i] = ch == 0x10 ? (uint8_t)(row >> 1) : (uint8_t)(row >> (7 - w));
+        }
+        return;
+    case 0x1E: case 0x1F:                       /* triangles up and down */
+        for (i = 0; i < 4; i++) {
+            uint8_t row = (uint8_t)((0xFE << (3 - i)) & (0xFE >> (3 - i)) & 0xFE);
+            g[ch == 0x1E ? 5 + i : 11 - i] = row;
+        }
+        return;
+    case 0x18: case 0x19:
+        vl(g, 3, 3, 12);
+        if (ch == 0x18) { hl(g, 4, 2, 4); hl(g, 5, 1, 5); }
+        else { hl(g, 11, 2, 4); hl(g, 10, 1, 5); }
+        return;
+    case 0x1A: case 0x1B:
+        hl(g, 7, 1, 6);
+        if (ch == 0x1A) { vl(g, 5, 6, 8); vl(g, 4, 5, 9); }
+        else { vl(g, 2, 6, 8); vl(g, 3, 5, 9); }
+        return;
+    case 0x04:
+        for (i = 0; i < 4; i++) { g[4 + i] = g[10 - i] = (uint8_t)((0x10 << i) | (0x10 >> i)); }
+        for (i = 0; i < 7; i++) {
+            int w = i < 4 ? i : 6 - i, x;
+            g[4 + i] = 0;
+            for (x = 3 - w; x <= 3 + w; x++) g[4 + i] |= (uint8_t)(0x80 >> x);
+        }
+        return;
+    }
+    {
+        int gi = font_glyph_index(FONT_MISSING);
+        for (i = 0; i < FONT_HEIGHT; i++) g[i + 2] = g_sysfont_bits[gi][i];
+    }
+}
+
+static void render_text(int *w, int *h)
+{
+    int cw, rw_, cur, cs, ce, chh, r, c, y, x;
+    uint32_t b = text_base(rb(BDA_PAGE));
+    int blink = (g_vga->attr[0x10] & 0x08) != 0;
+    int phase = (timer_ms() / 267) & 1;
+    uint8_t gl[16];
+
+    vga_text_geometry(g_vga, &cw, &rw_, &cur, &cs, &ce, &chh);
+    if (chh > 16) chh = 16;
+    if (cw * 8 > 720) cw = 90;
+    if (rw_ * chh > 480) rw_ = 480 / chh;
+    for (r = 0; r < rw_; r++)
+        for (c = 0; c < cw; c++) {
+            uint32_t a = b + (uint32_t)(r * cw + c) * 2;
+            uint8_t ch = g_m[a], at = g_m[a + 1];
+            int fg = at & 15, bg = (at >> 4) & 15;
+            if (blink) {
+                bg &= 7;
+                if ((at & 0x80) && phase) fg = bg;
+            }
+            glyph(ch, gl);
+            for (y = 0; y < chh; y++) {
+                uint8_t bits = gl[chh == 16 ? y : y * 16 / chh];
+                uint8_t *d = g_frame + (r * chh + y) * cw * 8 + c * 8;
+                if (r * cw + c == cur && cs >= 0 && y >= cs && y <= ce && phase)
+                    bits = 0xFF, bg = fg;
+                for (x = 0; x < 8; x++)
+                    d[x] = (uint8_t)((bits & (0x80 >> x)) ? fg : bg);
+            }
+        }
+    for (x = 0; x < 16; x++) g_pal[x] = vga_text_colour(g_vga, x);
+    *w = cw * 8;
+    *h = rw_ * chh;
+}
+
+static DWORD g_present_ms;
+static uint64_t g_present_rf;
+
+static void present(void)
+{
+    int w, h;
+
+    if (!g_full || sys_cad_showing()) return;
+    if (vga_text(g_vga)) render_text(&w, &h);
+    else vga_render(g_vga, g_m, g_frame, &w, &h, g_pal);
+    fb_hold(1);
+    if (w != g_last_w || h != g_last_h) {
+        fb_panel_fill(0);
+        g_last_w = w;
+        g_last_h = h;
+    }
+    fb_panel_blit8(g_frame, w, h, g_pal);
+}
+
+static void go_full(void)
+{
+    if (g_full) return;
+    g_full = 1;
+    g_last_w = g_last_h = 0;
+    kprintf("dosrm: the program has the screen\n");
+}
+
+/* The text of the screen, back into the window it came from. */
+static void hand_back_text(void)
+{
+    int w = cols(), h = rows(), r, c, last = -1;
+    uint32_t b = text_base(rb(BDA_PAGE));
+    char line[136];
+
+    if (!g_out || w > 132) return;
+    for (r = 0; r < h; r++)
+        for (c = 0; c < w; c++)
+            if (g_m[b + (uint32_t)(r * w + c) * 2] > ' ' ) last = r;
+    for (r = 0; r <= last; r++) {
+        int n = 0, e = 0;
+        for (c = 0; c < w; c++) {
+            uint8_t ch = g_m[b + (uint32_t)(r * w + c) * 2];
+            line[n++] = (char)(ch >= 0x20 && ch < 0x7F ? ch : ch >= 0xB3 && ch <= 0xDA ? '+' : ' ');
+            if (line[n - 1] != ' ') e = n;
+        }
+        line[e] = '\n';
+        g_out(g_out_ctx, line, e + 1);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Memory: DOS's arena chain                                          */
+/* ------------------------------------------------------------------ */
+
+static void mcb_set(uint16_t seg, char kind, uint16_t owner, uint16_t size)
+{
+    uint32_t a = (uint32_t)seg << 4;
+    int i;
+    wb(a, (uint8_t)kind);
+    ww(a + 1, owner);
+    ww(a + 3, size);
+    for (i = 5; i < 16; i++) wb(a + (uint32_t)i, 0);
+}
+
+/* Join each free block to the free blocks after it. */
+static void mcb_merge(void)
+{
+    uint16_t s = ENV_MCB;
+    int n;
+
+    for (n = 0; n < 2048; n++) {
+        uint32_t a = (uint32_t)s << 4;
+        uint16_t size = rw(a + 3);
+        if (rb(a) == 'Z') return;
+        if (rw(a + 1) == 0) {
+            uint32_t na = (uint32_t)(s + size + 1) << 4;
+            if (rw(na + 1) == 0) {
+                char k = (char)rb(na);
+                mcb_set(s, k, 0, (uint16_t)(size + rw(na + 3) + 1));
+                continue;
+            }
+        }
+        s = (uint16_t)(s + size + 1);
+    }
+}
+
+/* DOS 48h: first fit. Returns the block's segment, or 0 with the largest
+   free block in *largest. */
+static uint16_t mcb_alloc(uint16_t paras, uint16_t owner, uint16_t *largest)
+{
+    uint16_t s = ENV_MCB, best = 0;
+    int n;
+
+    mcb_merge();
+    for (n = 0; n < 2048; n++) {
+        uint32_t a = (uint32_t)s << 4;
+        char k = (char)rb(a);
+        uint16_t size = rw(a + 3);
+        if (k != 'M' && k != 'Z') break;
+        if (rw(a + 1) == 0) {
+            if (size >= paras) {
+                if (size > paras + 1) {
+                    mcb_set((uint16_t)(s + paras + 1), k, 0, (uint16_t)(size - paras - 1));
+                    mcb_set(s, 'M', owner, paras);
+                } else {
+                    mcb_set(s, k, owner, size);
+                }
+                return (uint16_t)(s + 1);
+            }
+            if (size > best) best = size;
+        }
+        if (k == 'Z') break;
+        s = (uint16_t)(s + size + 1);
+    }
+    if (largest) *largest = best;
+    return 0;
+}
+
+static int mcb_valid(uint16_t seg)
+{
+    uint16_t s = ENV_MCB;
+    int n;
+    for (n = 0; n < 2048; n++) {
+        uint32_t a = (uint32_t)s << 4;
+        char k = (char)rb(a);
+        if (k != 'M' && k != 'Z') return 0;
+        if (s + 1 == seg) return 1;
+        if (k == 'Z') return 0;
+        s = (uint16_t)(s + rw(a + 3) + 1);
+    }
+    return 0;
+}
+
+/* DOS 4Ah: grow into a free block after it, or shrink. */
+static int mcb_resize(uint16_t seg, uint16_t paras, uint16_t *largest)
+{
+    uint16_t m = (uint16_t)(seg - 1);
+    uint32_t a = (uint32_t)m << 4;
+    char k;
+    uint16_t size, owner, avail;
+
+    if (!mcb_valid(seg)) return 9;
+    mcb_merge();
+    k = (char)rb(a);
+    size = rw(a + 3);
+    owner = rw(a + 1);
+    avail = size;
+    if (k == 'M') {
+        uint32_t na = (uint32_t)(m + size + 1) << 4;
+        if (rw(na + 1) == 0) avail = (uint16_t)(size + rw(na + 3) + 1);
+    }
+    if (paras > avail) { *largest = avail; return 8; }
+    if (paras > size) {                         /* take the next block */
+        uint32_t na = (uint32_t)(m + size + 1) << 4;
+        k = (char)rb(na);
+        size = avail;
+    }
+    if (size > paras + 1) {
+        mcb_set((uint16_t)(m + paras + 1), k, 0, (uint16_t)(size - paras - 1));
+        mcb_set(m, 'M', owner, paras);
+    } else {
+        mcb_set(m, k, owner, size);
+    }
+    mcb_merge();
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Files                                                              */
+/* ------------------------------------------------------------------ */
+
+static int dos_path(uint32_t a, char *outp, int max)
+{
+    char name[VFS_MAX_PATH];
+    int i, n = 0;
+
+    for (i = 0; i < VFS_MAX_PATH - 1; i++) {
+        char ch = (char)rb(a + (uint32_t)i);
+        if (!ch) break;
+        name[i] = upc(ch == '/' ? '\\' : ch);
+    }
+    name[i] = 0;
+    while (i > 0 && name[i - 1] == ' ') name[--i] = 0;
+    if (!name[0]) return 0;
+    if (name[1] == ':') {
+        if (name[2] == '\\') scpy(outp, name, max);
+        else {                                  /* D:FILE, against D:'s directory */
+            scpy(outp, g_cwd, max);
+            outp[0] = name[0];
+            n = slen(outp);
+            if (n && outp[n - 1] != '\\') outp[n++] = '\\';
+            scpy(outp + n, name + 2, max - n);
+        }
+    } else if (name[0] == '\\') {
+        outp[0] = g_cwd[0]; outp[1] = ':';
+        scpy(outp + 2, name, max - 2);
+    } else {
+        scpy(outp, g_cwd, max);
+        n = slen(outp);
+        if (n && outp[n - 1] != '\\' && n < max - 1) outp[n++] = '\\';
+        scpy(outp + n, name, max - n);
+    }
+    return 1;
+}
+
+/* The base name of a path, upper case, for the device names. */
+static int device_of(const char *path)
+{
+    const char *b = path;
+    int i;
+    char nm[9];
+
+    for (i = 0; path[i]; i++) if (path[i] == '\\' || path[i] == ':') b = path + i + 1;
+    for (i = 0; i < 8 && b[i] && b[i] != '.'; i++) nm[i] = b[i];
+    nm[i] = 0;
+    if (!slen(nm)) return 0;
+    if (nm[0] == 'C' && nm[1] == 'O' && nm[2] == 'N' && !nm[3]) return 1;
+    if (nm[0] == 'N' && nm[1] == 'U' && nm[2] == 'L' && !nm[3]) return 2;
+    if ((nm[0] == 'P' && nm[1] == 'R' && nm[2] == 'N' && !nm[3])
+        || (nm[0] == 'A' && nm[1] == 'U' && nm[2] == 'X' && !nm[3])) return 2;
+    return 0;
+}
+
+static int new_handle(struct vfs_file *f, int dev)
+{
+    int h;
+    for (h = 5; h < MAX_FILES; h++)
+        if (!g_fh[h] && !g_dev[h]) { g_fh[h] = f; g_dev[h] = (uint8_t)dev; return h; }
+    if (f) vfs_close(f);
+    return -1;
+}
+
+static void close_all(void)
+{
+    int h;
+    for (h = 0; h < MAX_FILES; h++) {
+        if (g_fh[h]) vfs_close(g_fh[h]);
+        g_fh[h] = 0;
+        g_dev[h] = 0;
+    }
+}
+
+/* A buffer of the program's, as a kernel pointer when it is ordinary
+   memory - and NULL when it reaches the video window or past a megabyte. */
+static uint8_t *plain(uint32_t a, uint32_t n)
+{
+    if (a + n > 0xA0000) return 0;
+    return g_m + a;
+}
+
+static int file_read(struct vfs_file *f, uint32_t a, uint32_t n)
+{
+    uint8_t *p = plain(a, n);
+    uint8_t tmp[512];
+    int got = 0, k;
+    uint32_t i;
+
+    if (p) return vfs_read(f, p, n);
+    while (n) {
+        uint32_t chunk = n > sizeof(tmp) ? sizeof(tmp) : n;
+        k = vfs_read(f, tmp, chunk);
+        if (k < 0) return got ? got : k;
+        for (i = 0; i < (uint32_t)k; i++) x86_wr8(&g_cpu, a + (uint32_t)got + i, tmp[i]);
+        got += k;
+        n -= (uint32_t)k;
+        if ((uint32_t)k < chunk) break;
+    }
+    return got;
+}
+
+static int file_write(struct vfs_file *f, uint32_t a, uint32_t n)
+{
+    uint8_t *p = plain(a, n);
+    uint8_t tmp[512];
+    int put = 0, k;
+    uint32_t i;
+
+    if (p) return vfs_write(f, p, n);
+    while (n) {
+        uint32_t chunk = n > sizeof(tmp) ? sizeof(tmp) : n;
+        for (i = 0; i < chunk; i++) tmp[i] = rb(a + (uint32_t)put + i);
+        k = vfs_write(f, tmp, chunk);
+        if (k < 0) return put ? put : k;
+        put += k;
+        n -= (uint32_t)k;
+        if ((uint32_t)k < chunk) break;
+    }
+    return put;
+}
+
+/* ------------------------------------------------------------------ */
+/* The keyboard, as the BIOS kept it                                  */
+/* ------------------------------------------------------------------ */
+
+static const char g_kn[] =
+    "\0\0331234567890-=\b\tqwertyuiop[]\r\0asdfghjkl;'`\0\\zxcvbnm,./\0*\0 ";
+static const char g_ks[] =
+    "\0\033!@#$%^&*()_+\b\tQWERTYUIOP{}\r\0ASDFGHJKL:\"~\0|ZXCVBNM<>?\0*\0 ";
+
+static int g_e0;
+
+static void kb_store(uint16_t code)
+{
+    uint16_t head = rw(0x41A), tail = rw(0x41C), next;
+    next = (uint16_t)(tail + 2);
+    if (next >= 0x3E) next = 0x1E;
+    if (next == head) return;                   /* the buffer is full: beep */
+    ww(0x400 + tail, code);
+    ww(0x41C, next);
+}
+
+/* INT 9's work, for a scancode the stub read from port 60h. */
+static void bios_key(uint8_t sc)
+{
+    uint8_t fl = rb(0x417);
+    int up = sc & 0x80, k = sc & 0x7F, ext = g_e0;
+    uint8_t ascii = 0;
+
+    if (sc == 0xE0 || sc == 0xE1) { g_e0 = 1; return; }
+    g_e0 = 0;
+    switch (k) {
+    case 0x2A: fl = up ? fl & ~2 : fl | 2; wb(0x417, fl); return;
+    case 0x36: fl = up ? fl & ~1 : fl | 1; wb(0x417, fl); return;
+    case 0x1D: fl = up ? fl & ~4 : fl | 4; wb(0x417, fl); return;
+    case 0x38: fl = up ? fl & ~8 : fl | 8; wb(0x417, fl); return;
+    case 0x3A: if (!up) wb(0x417, fl ^ 0x40); return;
+    case 0x45: if (!up) wb(0x417, fl ^ 0x20); return;
+    case 0x46: if (!up) wb(0x417, fl ^ 0x10); return;
+    }
+    if (up) return;
+    if (!ext && k < (int)sizeof(g_kn) - 1) {
+        int shift = (fl & 3) != 0;
+        char ch = shift ? g_ks[k] : g_kn[k];
+        if ((fl & 0x40) && ch >= 'a' && ch <= 'z') ch = (char)(ch - 32);
+        else if ((fl & 0x40) && ch >= 'A' && ch <= 'Z') ch = (char)(ch + 32);
+        ascii = (uint8_t)ch;
+        if (fl & 4) ascii = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+                          ? (uint8_t)(ch & 0x1F) : (k == 0x1C ? 10 : 0);
+        if (fl & 8) ascii = 0;
+    } else if (ext && k == 0x1C) {
+        ascii = 13;
+    } else if (ext && k == 0x35) {
+        ascii = '/';
+    }
+    if (k >= 0x3B && k <= 0x44) {               /* F1-F10 */
+        if (fl & 8) k += 0x2D;
+        else if (fl & 4) k += 0x23;
+        else if (fl & 3) k += 0x19;
+        ascii = 0;
+    } else if (k == 0x57 || k == 0x58) {
+        k = k == 0x57 ? 0x85 : 0x86;
+        ascii = 0;
+    } else if (!ascii && (fl & 8) && k >= 0x02 && k <= 0x0D) {
+        k += 0x76;                              /* Alt+1 .. Alt+= */
+    }
+    if (k == 0 || k > 0x86) return;
+    kb_store((uint16_t)(k << 8 | ascii));
+}
+
+static int kb_peek(uint16_t *code)
+{
+    uint16_t head = rw(0x41A), tail = rw(0x41C);
+    if (head == tail) return 0;
+    *code = rw(0x400 + head);
+    return 1;
+}
+
+static void kb_pop(void)
+{
+    uint16_t head = (uint16_t)(rw(0x41A) + 2);
+    if (head >= 0x3E) head = 0x1E;
+    ww(0x41A, head);
+}
+
+/* ------------------------------------------------------------------ */
+/* INT 10h                                                            */
+/* ------------------------------------------------------------------ */
+
+static void set_mode(int mode)
+{
+    int keep = mode & 0x80, i;
+    int m = mode & 0x7F;
+
+    if (!vga_set_mode(g_vga, m)) {
+        once(3, "INT 10h video mode not known", (uint32_t)m, 0);
+        return;
+    }
+    go_full();
+    dosmouse_mode(m);
+    wb(BDA_MODE, (uint8_t)m);
+    ww(BDA_COLS, (uint16_t)(g_vga->crtc[1] + 1));
+    ww(BDA_PAGEOFF, 0);
+    wb(BDA_PAGE, 0);
+    for (i = 0; i < 8; i++) ww(BDA_CURSOR + i * 2, 0);
+    if (vga_text(g_vga)) {
+        ww(BDA_PAGESZ, (uint16_t)(cols() * 25 * 2 <= 0x1000 ? 0x1000 : 0x2000));
+        wb(BDA_ROWS, 24);
+        ww(0x485, 16);
+        ww(BDA_SHAPE, 0x0D0E);
+        if (!keep)
+            for (i = 0; i < 0x8000; i += 2) { wb(text_base(0) + (uint32_t)i, ' '); wb(text_base(0) + (uint32_t)i + 1, 7); }
+    } else {
+        ww(BDA_PAGESZ, 0);
+        wb(BDA_ROWS, 24);
+        ww(0x485, 8);
+        if (vga_cga(g_vga) && !keep)
+            for (i = 0; i < 0x4000; i++) wb(0xB8000u + (uint32_t)i, 0);
+    }
+    sync_cursor();
+    kprintf("dosrm: video mode 0x%x\n", (uint32_t)m);
+}
+
+static void put_pixel(int x, int y, uint8_t c)
+{
+    struct vga *v = g_vga;
+    uint32_t pitch = v->crtc[0x13] * 2u;
+
+    if (v->mode == 0x13) {
+        uint32_t a = (uint32_t)y * 320 + (uint32_t)x;
+        v->plane[a & 3][a >> 2] = c;
+    } else if (vga_window(v)) {
+        uint32_t o = (uint32_t)y * pitch + (uint32_t)(x >> 3);
+        uint8_t bit = (uint8_t)(0x80 >> (x & 7));
+        int p;
+        for (p = 0; p < 4; p++) {
+            if (c & 0x80) v->plane[p][o] ^= (uint8_t)((c >> p) & 1 ? bit : 0);
+            else v->plane[p][o] = (uint8_t)((v->plane[p][o] & ~bit) | ((c >> p) & 1 ? bit : 0));
+        }
+    }
+}
+
+static void int10(void)
+{
+    int page = BH & 7, i;
+
+    switch (AH) {
+    case 0x00: set_mode(AL); return;
+    case 0x01:
+        g_vga->crtc[0x0A] = (uint8_t)CH;
+        g_vga->crtc[0x0B] = (uint8_t)CL;
+        ww(BDA_SHAPE, (uint16_t)CX);
+        return;
+    case 0x02: set_cursor(page, DH, DL); return;
+    case 0x03:
+        set16(X86_DX, rw(BDA_CURSOR + page * 2));
+        set16(X86_CX, rw(BDA_SHAPE));
+        return;
+    case 0x05:
+        wb(BDA_PAGE, (uint8_t)(AL & 7));
+        ww(BDA_PAGEOFF, (uint16_t)(rw(BDA_PAGESZ) * (AL & 7)));
+        g_vga->crtc[0x0C] = (uint8_t)((rw(BDA_PAGEOFF) / 2) >> 8);
+        g_vga->crtc[0x0D] = (uint8_t)(rw(BDA_PAGEOFF) / 2);
+        sync_cursor();
+        return;
+    case 0x06: case 0x07:
+        if (!vga_text(g_vga)) { once(4, "INT 10h scroll in graphics", AH, AL); return; }
+        go_full();
+        scroll(AH == 0x06, AL, BH, CH, CL, DH, DL);
+        return;
+    case 0x08: {
+        uint16_t pos = rw(BDA_CURSOR + page * 2);
+        uint32_t a = text_base(page) + (uint32_t)((pos >> 8) * cols() + (pos & 0xFF)) * 2;
+        set16(X86_AX, (uint32_t)g_m[a + 1] << 8 | g_m[a]);
+        return;
+    }
+    case 0x09: case 0x0A: {
+        uint16_t pos = rw(BDA_CURSOR + page * 2);
+        uint32_t a = text_base(page) + (uint32_t)((pos >> 8) * cols() + (pos & 0xFF)) * 2;
+        go_full();
+        if (!vga_text(g_vga)) { once(5, "INT 10h text in graphics", AH, AL); return; }
+        for (i = 0; i < (int)CX && a < 0xC0000; i++, a += 2) {
+            wb(a, (uint8_t)AL);
+            if (AH == 0x09) wb(a + 1, (uint8_t)BL);
+        }
+        return;
+    }
+    case 0x0B:
+        if (BH == 0) g_vga->attr[0x1F] = (uint8_t)((g_vga->attr[0x1F] & 0xE0) | (BL & 0x1F));
+        else g_vga->attr[0x1F] = (uint8_t)((g_vga->attr[0x1F] & 0xDF) | (BL & 1) << 5);
+        if (BH == 0 && !vga_cga(g_vga)) g_vga->attr[0x11] = (uint8_t)BL;
+        return;
+    case 0x0C: put_pixel(CX, DX, (uint8_t)AL); return;
+    case 0x0D: setlo(X86_AX, 0); return;
+    case 0x0E:
+        if (!g_full) { char ch = (char)AL; if (g_out) g_out(g_out_ctx, &ch, 1); return; }
+        tty((uint8_t)AL, rb(BDA_PAGE));
+        return;
+    case 0x0F:
+        setlo(X86_AX, g_vga->mode ? (uint32_t)g_vga->mode : 3);
+        sethi(X86_AX, (uint32_t)cols());
+        sethi(X86_BX, rb(BDA_PAGE));
+        return;
+    case 0x10: {
+        uint32_t es = g_cpu.base[X86_ES] + DX;
+        switch (AL) {
+        case 0x00: g_vga->attr[BL & 0x1F] = (uint8_t)BH; return;
+        case 0x01: g_vga->attr[0x11] = (uint8_t)BH; return;
+        case 0x02:
+            for (i = 0; i < 16; i++) g_vga->attr[i] = rb(es + (uint32_t)i);
+            g_vga->attr[0x11] = rb(es + 16);
+            return;
+        case 0x03:
+            if (BL) g_vga->attr[0x10] |= 0x08; else g_vga->attr[0x10] &= ~0x08;
+            return;
+        case 0x07: sethi(X86_BX, g_vga->attr[BL & 0x1F]); return;
+        case 0x10:
+            g_vga->dac[BL][0] = (uint8_t)(DH & 63);
+            g_vga->dac[BL][1] = (uint8_t)(CH & 63);
+            g_vga->dac[BL][2] = (uint8_t)(CL & 63);
+            return;
+        case 0x12:
+            for (i = 0; i < (int)CX && BX + i < 256; i++) {
+                g_vga->dac[BX + i][0] = rb(es + (uint32_t)i * 3) & 63;
+                g_vga->dac[BX + i][1] = rb(es + (uint32_t)i * 3 + 1) & 63;
+                g_vga->dac[BX + i][2] = rb(es + (uint32_t)i * 3 + 2) & 63;
+            }
+            return;
+        case 0x15:
+            sethi(X86_DX, g_vga->dac[BL][0]);
+            sethi(X86_CX, g_vga->dac[BL][1]);
+            setlo(X86_CX, g_vga->dac[BL][2]);
+            return;
+        case 0x17:
+            for (i = 0; i < (int)CX && BX + i < 256; i++) {
+                x86_wr8(&g_cpu, es + (uint32_t)i * 3, g_vga->dac[BX + i][0]);
+                x86_wr8(&g_cpu, es + (uint32_t)i * 3 + 1, g_vga->dac[BX + i][1]);
+                x86_wr8(&g_cpu, es + (uint32_t)i * 3 + 2, g_vga->dac[BX + i][2]);
+            }
+            return;
+        }
+        once(6, "INT 10h AH=10h subfunction", AL, 0);
+        return;
+    }
+    case 0x11:
+        if (AL == 0x30) {                       /* font information */
+            set16(X86_CX, rw(0x485) ? rw(0x485) : 16);
+            setlo(X86_DX, rb(BDA_ROWS));
+            x86_set_seg(&g_cpu, X86_ES, BIOS_SEG);
+            set16(X86_BP, 0xA000);
+        }
+        return;
+    case 0x12:
+        if (BL == 0x10) {                       /* EGA information: colour, 256K */
+            set16(X86_BX, 0x0003);
+            set16(X86_CX, 0x0009);
+        } else if (BL == 0x30 || BL == 0x31 || BL == 0x32 || BL == 0x33 || BL == 0x34
+                   || BL == 0x36) {
+            setlo(X86_AX, 0x12);
+        }
+        return;
+    case 0x13: {
+        uint32_t s = g_cpu.base[X86_ES] + (g_cpu.r[X86_BP] & 0xFFFF);
+        int attr = BL, k;
+        if (!g_full) {
+            for (k = 0; k < (int)CX; k++) {
+                char ch = (char)rb(s + (uint32_t)(k * ((AL & 2) ? 2 : 1)));
+                if (g_out) g_out(g_out_ctx, &ch, 1);
+            }
+            return;
+        }
+        set_cursor(page, DH, DL);
+        for (k = 0; k < (int)CX; k++) {
+            uint8_t ch = rb(s++);
+            uint16_t pos;
+            if (AL & 2) attr = rb(s++);
+            pos = rw(BDA_CURSOR + page * 2);
+            if (ch >= 0x20 && vga_text(g_vga)) {
+                uint32_t a = text_base(page) + (uint32_t)((pos >> 8) * cols() + (pos & 0xFF)) * 2;
+                wb(a, ch);
+                wb(a + 1, (uint8_t)attr);
+                ch = 0;
+            }
+            if (ch) tty(ch, page);
+            else {
+                int c = (pos & 0xFF) + 1, r = pos >> 8;
+                if (c >= cols()) { c = 0; r++; }
+                set_cursor(page, r < rows() ? r : rows() - 1, c);
+            }
+        }
+        if (!(AL & 1)) set_cursor(page, DH, DL);
+        return;
+    }
+    case 0x1A:
+        if (AL == 0) { setlo(X86_AX, 0x1A); set16(X86_BX, 0x0008); }
+        return;
+    case 0x1B: case 0x4F: case 0xFE: case 0xEF: case 0xFA: case 0x6F: case 0xCC:
+        return;                                 /* not here: AX is unchanged */
+    }
+    once(7, "INT 10h not answered", AX, BX);
+}
+
+/* ------------------------------------------------------------------ */
+/* INT 21h                                                            */
+/* ------------------------------------------------------------------ */
+
+static char  g_find_dir[VFS_MAX_PATH], g_find_pat[16];
+static uint8_t g_find_attr;
+static int   g_find_next;
+static int   g_line_len;                        /* AH=0Ah in progress */
+/*
+ * **AN EXTENDED KEY IS TWO CHARACTERS TO DOS**: 01h, 06h, 07h and 08h
+ * answer nought for an arrow or a function key and the scan code on the
+ * NEXT call. Returning the nought and dropping the key lost every arrow
+ * a program read through DOS - DOOM's SETUP.EXE, whose menu did not move.
+ * -1 is nothing held.
+ */
+static int   g_dos_scan = -1;
+
+/* The next character DOS hands over, or -1 if none is waiting. */
+static int dos_char(int take)
+{
+    uint16_t code;
+    uint8_t  ch;
+
+    if (g_dos_scan >= 0) {
+        ch = (uint8_t)g_dos_scan;
+        if (take) g_dos_scan = -1;
+        return ch;
+    }
+    if (!kb_peek(&code)) return -1;
+    if (!take) return 0;
+    kb_pop();
+    ch = (uint8_t)code;
+    if (ch == 0 || ch == 0xE0) { g_dos_scan = code >> 8; ch = 0; }
+    return ch;
+}
+
+static void terminate(int code)
+{
+    g_retcode = (uint8_t)code;
+    g_exit = code;
+    g_cpu.stop = 1;
+}
+
+static void find(int first)
+{
+    struct vfs_dirent e;
+    uint32_t dta = g_dta;
+    int k;
+
+    if (first) {
+        char full[VFS_MAX_PATH];
+        int sl = -1;
+        if (!dos_path(g_cpu.base[X86_DS] + DX, full, sizeof(full))) { fail(3); return; }
+        for (k = 0; full[k]; k++) if (full[k] == '\\') sl = k;
+        if (sl < 0) { fail(3); return; }
+        scpy(g_find_pat, full + sl + 1, sizeof(g_find_pat));
+        full[sl > 2 ? sl : 3] = 0;
+        scpy(g_find_dir, full, sizeof(g_find_dir));
+        g_find_attr = (uint8_t)CX;
+        g_find_next = 0;
+    }
+    for (;;) {
+        if (vfs_readdir(g_find_dir, g_find_next++, &e) != 0) { fail(first ? 2 : 18); return; }
+        if ((e.attr & 0x16) & ~g_find_attr) continue;
+        if (e.attr & 0x08) continue;
+        if (vfs_match_dos(g_find_pat, e.name)) break;
+    }
+    {
+        uint16_t dd = 0, tt = 0;
+        if (e.mtime) rtc_fat_pack(e.mtime, &dd, &tt);
+        wb(dta + 21, e.attr);
+        ww(dta + 22, tt);
+        ww(dta + 24, dd);
+        ww(dta + 26, (uint16_t)vfs_size32(e.size));
+        ww(dta + 28, (uint16_t)(vfs_size32(e.size) >> 16));
+        for (k = 0; k < 12 && e.name[k]; k++) wb(dta + 30 + (uint32_t)k, (uint8_t)e.name[k]);
+        wb(dta + 30 + (uint32_t)k, 0);
+    }
+    ok();
+}
+
+static void open_file(int create, int mode)
+{
+    char path[VFS_MAX_PATH];
+    struct vfs_file *f;
+    int n, h, dev;
+
+    if (!dos_path(g_cpu.base[X86_DS] + DX, path, sizeof(path))) { fail(3); return; }
+    dev = device_of(path);
+    if (dev) {
+        h = new_handle(0, dev);
+        if (h < 0) { fail(4); return; }
+        set16(X86_AX, (uint32_t)h);
+        ok();
+        return;
+    }
+    if (create) n = vfs_create(path, &f);
+    else if ((mode & 3) == 0) n = vfs_open(path, &f);
+    else n = vfs_open_rw(path, &f);
+    if (n != 0) {
+        kprintf("dosrm: %s %s refused\n", create ? "create" : "open", path);
+        fail(create ? 5 : 2);
+        return;
+    }
+    h = new_handle(f, 0);
+    if (h < 0) { fail(4); return; }
+    kprintf("dosrm: %s %s as %d\n", create ? "created" : "opened", path, h);
+    set16(X86_AX, (uint32_t)h);
+    ok();
+}
+
+/*
+ * **EXEC OF AN EXTENDER'S PROGRAM, NESTED.** Measured before it was
+ * written, by a static scan of the games set: the programs that call
+ * INT 21h 4Bh are DOOM's launchers - SETUP, DM, IPXSETUP, SERSETUP and
+ * DWANGO - and every one of them starts DOOM.EXE, a DOS/4GW program, and
+ * not one starts a real-mode one. So this is the extender run INSIDE the
+ * interpreter's INT 21h, on the same thread: the parent is simply not
+ * stepped while the child runs, and picks up at the instruction after
+ * its INT 21h with the child's exit code for 4Dh.
+ *
+ * What the two share is handed over and back. The AdLib and the Sound
+ * Blaster are one chip and one card, which the child starts for itself
+ * and stops on the way out, so they are stopped here and started again
+ * after; the mouse is reset by the child's start; and the screen is the
+ * child's while it runs, so the parent repaints it whole when it gets it
+ * back. A real-mode child is refused by name, there being nothing that
+ * needs one.
+ */
+static void tail_of(uint32_t tail, char *args)
+{
+    int n, len = rb(tail);
+
+    for (n = 0; n < len && n < 126; n++) {
+        char ch = (char)rb(tail + 1 + (uint32_t)n);
+        if (ch == '\r') break;
+        args[n] = ch;
+    }
+    args[n] = 0;
+}
+
+/* The child's exit code, -2 for a real-mode file, or -1. */
+static int exec_child(const char *path, const char *args, int *err)
+{
+    int n, code;
+
+    for (n = 0; args[n] == ' '; n++) ;
+    kprintf("dosrm: EXEC %s%s%s\n", path, args[n] ? " " : "", args + n);
+
+    adlib_stop();
+    sb_stop();
+    code = dpmi_run(path, args + n, g_cwd, g_out, g_out_ctx);
+
+    adlib_start(vnow());
+    sb_start(vnow(), sb_mem);
+    g_sb_seen = 0;
+    dosmouse_start();
+    g_last_w = g_last_h = 0;                /* the screen is the parent's again */
+    reanchor();
+
+    if (code == -2) {
+        *err = 8;
+    } else if (code < 0) {
+        *err = 2;
+    } else {
+        g_retcode = (uint8_t)code;
+        *err = 0;
+    }
+    return code;
+}
+
+/*
+ * **AL=3 IS AN OVERLAY, AND SETUP USES IT TO CHAIN.** Its "launch DOOM"
+ * copies a stub to the top of memory and asks for DOOM.EXE to be loaded
+ * at segment 0111h with a relocation factor of 0111h - its OWN image -
+ * so that SETUP is gone and DOOM is in its place, rather than SETUP
+ * waiting underneath. Measured off the call: ES:BX names 0111 0111 and
+ * the stub runs at 9FE9h.
+ *
+ * A real-mode file is loaded as DOS would: the load module at the
+ * segment with every relocation plus the factor, a .COM copied whole. An
+ * extender's program cannot be overlaid on an interpreter, and what the
+ * caller is doing is becoming it - so it runs here and the caller ends
+ * with its exit code, which is where the chain would have come to.
+ */
+static void overlay(const char *path, uint32_t pb, int *err)
+{
+    uint16_t seg = rw(pb), fac = rw(pb + 2);
+    struct vfs_dirent e;
+    struct vfs_file *f;
+    uint8_t *file;
+    uint32_t len, i, hdr = 0, size;
+
+    if (vfs_stat(path, &e) != 0 || vfs_open(path, &f) != 0) { *err = 2; return; }
+    len = e.size;
+    file = kalloc(len ? len : 1);
+    if (!file) { vfs_close(f); *err = 8; return; }
+    if (vfs_read(f, file, len) != (int)len) { vfs_close(f); kfree(file); *err = 5; return; }
+    vfs_close(f);
+
+    size = len;
+    if (len >= 28 && ((file[0] == 'M' && file[1] == 'Z') || (file[0] == 'Z' && file[1] == 'M'))) {
+        uint32_t pages = (uint32_t)file[4] | (uint32_t)file[5] << 8;
+        uint32_t last = (uint32_t)file[2] | (uint32_t)file[3] << 8;
+        hdr = ((uint32_t)file[8] | (uint32_t)file[9] << 8) * 16;
+        size = pages * 512 - (last ? 512 - last : 0);
+        if (size > len) size = len;
+        if (size < hdr) { kfree(file); *err = 11; return; }
+        size -= hdr;
+    }
+    if (((uint32_t)seg << 4) + size > ((uint32_t)MEM_TOP << 4)) { kfree(file); *err = 8; return; }
+    for (i = 0; i < size; i++) wb(((uint32_t)seg << 4) + i, file[hdr + i]);
+    if (hdr) {
+        uint32_t nrel = (uint32_t)file[6] | (uint32_t)file[7] << 8;
+        uint32_t relo = (uint32_t)file[0x18] | (uint32_t)file[0x19] << 8;
+        for (i = 0; i < nrel; i++) {
+            uint32_t r = relo + i * 4, at;
+            if (r + 4 > len) break;
+            at = ((uint32_t)seg << 4)
+               + (((uint32_t)file[r + 2] | (uint32_t)file[r + 3] << 8) << 4)
+               + ((uint32_t)file[r] | (uint32_t)file[r + 1] << 8);
+            ww(at, (uint16_t)(rw(at) + fac));
+        }
+    }
+    kfree(file);
+    kprintf("dosrm: %s overlaid at %04x, %u bytes, relocated by %04x\n",
+            path, (uint32_t)seg, size, (uint32_t)fac);
+    *err = 0;
+}
+
+static void int21(void)
+{
+    char path[VFS_MAX_PATH], path2[VFS_MAX_PATH];
+    uint32_t ds_dx = g_cpu.base[X86_DS] + DX;
+    struct vfs_file *f;
+    uint16_t code;
+    int n, h;
+
+    switch (AH) {
+    case 0x00: terminate(0); return;
+    case 0x01: case 0x07: case 0x08:
+        if ((n = dos_char(1)) < 0) { wait_here(); return; }
+        setlo(X86_AX, (uint32_t)n);
+        if (AH == 0x01 && n) { char ch = (char)n; out(&ch, 1); }
+        return;
+    case 0x02: { char ch = (char)DL; out(&ch, 1); return; }
+    case 0x06:
+        if (DL != 0xFF) { char ch = (char)DL; out(&ch, 1); return; }
+        if ((n = dos_char(1)) >= 0) { setlo(X86_AX, (uint32_t)n); sflag(X86_ZF, 0); }
+        else { setlo(X86_AX, 0); sflag(X86_ZF, 1); }
+        return;
+    case 0x09: {
+        uint32_t a = ds_dx;
+        for (n = 0; n < 4096 && rb(a + (uint32_t)n) != '$'; n++) {
+            char ch = (char)rb(a + (uint32_t)n);
+            out(&ch, 1);
+        }
+        return;
+    }
+    case 0x0A: {
+        /* Buffered input, a key at a time across re-entries. */
+        uint32_t b = ds_dx;
+        uint8_t max = rb(b);
+        if (!kb_peek(&code)) { wait_here(); return; }
+        kb_pop();
+        if ((code & 0xFF) == 13) {
+            wb(b + 1, (uint8_t)g_line_len);
+            wb(b + 2 + (uint32_t)g_line_len, 13);
+            out("\r\n", 2);
+            g_line_len = 0;
+            return;
+        }
+        if ((code & 0xFF) == 8) {
+            if (g_line_len) { g_line_len--; out("\b \b", 3); }
+        } else if ((code & 0xFF) >= 0x20 && g_line_len + 1 < max) {
+            char ch = (char)code;
+            wb(b + 2 + (uint32_t)g_line_len++, (uint8_t)ch);
+            out(&ch, 1);
+        }
+        wait_here();
+        g_cpu.halted = 0;
+        return;
+    }
+    case 0x0B: setlo(X86_AX, dos_char(0) >= 0 ? 0xFF : 0); return;
+    case 0x0C:
+        while (kb_peek(&code)) kb_pop();
+        g_dos_scan = -1;
+        if (AL == 0x01 || AL == 0x06 || AL == 0x07 || AL == 0x08 || AL == 0x0A) {
+            sethi(X86_AX, AL);
+            int21();
+        }
+        return;
+    case 0x0D: return;
+    case 0x0E: setlo(X86_AX, 26); return;
+    case 0x19: setlo(X86_AX, (uint32_t)(g_cwd[0] - 'A')); return;
+    case 0x1A: g_dta = ds_dx; return;
+    case 0x25:
+        ww((uint32_t)AL * 4, (uint16_t)DX);
+        ww((uint32_t)AL * 4 + 2, g_cpu.sr[X86_DS]);
+        kprintf("dosrm: vector 0x%x set to %04x:%04x\n", AL,
+                (uint32_t)g_cpu.sr[X86_DS], DX);
+        return;
+    case 0x2A: case 0x2C: {
+        struct rtc_time t;
+        int cs = rtc_now_cs(&t);
+        if (AH == 0x2A) {
+            set16(X86_CX, t.year);
+            set16(X86_DX, (uint32_t)(t.month << 8 | t.day));
+            setlo(X86_AX, 0);
+        } else {
+            set16(X86_CX, (uint32_t)(t.hour << 8 | t.minute));
+            set16(X86_DX, (uint32_t)(t.second << 8 | cs));
+        }
+        return;
+    }
+    case 0x2B: case 0x2D: setlo(X86_AX, 0); return;
+    case 0x2E: return;
+    case 0x2F:
+        x86_set_seg(&g_cpu, X86_ES, (uint16_t)(g_dta >> 4));
+        set16(X86_BX, g_dta & 0xF);
+        return;
+    case 0x30:
+        set16(X86_AX, 0x0005);                  /* DOS 5.0 */
+        set16(X86_BX, 0);
+        set16(X86_CX, 0);
+        return;
+    case 0x33:
+        if (AL == 0x06) { set16(X86_BX, 0x0005); set16(X86_DX, 0); return; }
+        if (AL == 0x05) { setlo(X86_DX, 3); return; }
+        setlo(X86_DX, 0);
+        return;
+    case 0x34:
+        x86_set_seg(&g_cpu, X86_ES, DOS_SEG);
+        set16(X86_BX, 0x0010);                  /* InDOS, always 0 */
+        return;
+    case 0x35:
+        set16(X86_BX, rw((uint32_t)AL * 4));
+        x86_set_seg(&g_cpu, X86_ES, rw((uint32_t)AL * 4 + 2));
+        return;
+    case 0x36:
+        set16(X86_AX, 8);                       /* a plausible disk */
+        set16(X86_BX, 0x7FFF);
+        set16(X86_CX, 512);
+        set16(X86_DX, 0xFFFF);
+        return;
+    case 0x37: setlo(X86_DX, '/'); setlo(X86_AX, 0); return;
+    case 0x38:
+        for (n = 0; n < 34; n++) x86_wr8(&g_cpu, ds_dx + (uint32_t)n, 0);
+        x86_wr8(&g_cpu, ds_dx + 2, '$');
+        x86_wr8(&g_cpu, ds_dx + 7, ',');
+        x86_wr8(&g_cpu, ds_dx + 9, '.');
+        x86_wr8(&g_cpu, ds_dx + 11, '/');
+        x86_wr8(&g_cpu, ds_dx + 13, ':');
+        set16(X86_BX, 1);
+        ok();
+        return;
+    case 0x39: case 0x3A:
+        if (!dos_path(ds_dx, path, sizeof(path))) { fail(3); return; }
+        if ((AH == 0x39 ? vfs_mkdir(path) : vfs_unlink(path)) != 0) { fail(5); return; }
+        ok();
+        return;
+    case 0x3B: {
+        struct vfs_dirent e;
+        if (!dos_path(ds_dx, path, sizeof(path))) { fail(3); return; }
+        if (slen(path) > 3 && vfs_stat(path, &e) != 0) { fail(3); return; }
+        n = slen(path);
+        if (n > 3 && path[n - 1] == '\\') path[n - 1] = 0;
+        scpy(g_cwd, path, sizeof(g_cwd));
+        ok();
+        return;
+    }
+    case 0x3C: open_file(1, 2); return;
+    case 0x3D: open_file(0, AL); return;
+    case 0x3E:
+        h = BX;
+        if (h < MAX_FILES && (g_fh[h] || g_dev[h])) {
+            if (g_fh[h]) vfs_close(g_fh[h]);
+            g_fh[h] = 0;
+            g_dev[h] = 0;
+            ok();
+        } else if (h <= 4) ok();
+        else fail(6);
+        return;
+    case 0x3F: {
+        uint32_t cnt = CX;
+        h = BX;
+        if (h == 0 || (h < MAX_FILES && g_dev[h])) { set16(X86_AX, 0); ok(); return; }
+        if (h >= MAX_FILES || !(f = g_fh[h])) { fail(6); return; }
+        n = file_read(f, ds_dx, cnt);
+        if (n < 0) { fail(5); return; }
+        set16(X86_AX, (uint32_t)n);
+        ok();
+        return;
+    }
+    case 0x40: {
+        uint32_t cnt = CX, i;
+        h = BX;
+        if (h == 1 || h == 2 || (h < MAX_FILES && g_dev[h] == 1)) {
+            for (i = 0; i < cnt; i++) { char ch = (char)rb(ds_dx + i); out(&ch, 1); }
+            set16(X86_AX, cnt);
+            ok();
+            return;
+        }
+        if (h <= 4 || (h < MAX_FILES && g_dev[h])) { set16(X86_AX, cnt); ok(); return; }
+        if (h >= MAX_FILES || !(f = g_fh[h])) { fail(6); return; }
+        if (!cnt) { set16(X86_AX, 0); ok(); return; }   /* truncate: not here */
+        n = file_write(f, ds_dx, cnt);
+        if (n < 0) { fail(5); return; }
+        set16(X86_AX, (uint32_t)n);
+        ok();
+        return;
+    }
+    case 0x41:
+        if (!dos_path(ds_dx, path, sizeof(path)) || vfs_unlink(path) != 0) { fail(2); return; }
+        ok();
+        return;
+    case 0x42: {
+        int32_t off = (int32_t)((uint32_t)CX << 16 | DX);
+        h = BX;
+        if (h < MAX_FILES && g_dev[h]) { set16(X86_AX, 0); set16(X86_DX, 0); ok(); return; }
+        if (h >= MAX_FILES || !(f = g_fh[h])) { fail(6); return; }
+        n = vfs_seek(f, off, AL);
+        if (n < 0) { fail(25); return; }
+        set16(X86_AX, (uint32_t)n);
+        set16(X86_DX, (uint32_t)n >> 16);
+        ok();
+        return;
+    }
+    case 0x43: {
+        struct vfs_dirent e;
+        if (!dos_path(ds_dx, path, sizeof(path))) { fail(3); return; }
+        if (vfs_stat(path, &e) != 0) { fail(2); return; }
+        if (AL == 0) set16(X86_CX, e.attr);
+        ok();
+        return;
+    }
+    case 0x44:
+        h = BX;
+        switch (AL) {
+        case 0x00:
+            if (h <= 2 || (h < MAX_FILES && g_dev[h] == 1)) set16(X86_DX, 0x80D3);
+            else if (h < MAX_FILES && g_dev[h]) set16(X86_DX, 0x8084);
+            else set16(X86_DX, (uint32_t)(g_cwd[0] - 'A'));
+            ok();
+            return;
+        case 0x01: ok(); return;
+        case 0x06: setlo(X86_AX, 0xFF); ok(); return;
+        case 0x07: setlo(X86_AX, 0xFF); ok(); return;
+        case 0x08: set16(X86_AX, 1); ok(); return;     /* not removable */
+        case 0x09: set16(X86_DX, 0); ok(); return;     /* local */
+        case 0x0E: setlo(X86_AX, 0); ok(); return;
+        }
+        once(8, "INT 21h AH=44h subfunction", AL, BX);
+        fail(1);
+        return;
+    case 0x45: case 0x46:
+        /* Only the standard handles are duplicated: they are devices. */
+        h = BX;
+        if (h <= 4 || (h < MAX_FILES && g_dev[h])) {
+            int dev = h <= 4 ? 1 : g_dev[h];
+            if (AH == 0x45) {
+                n = new_handle(0, dev);
+                if (n < 0) { fail(4); return; }
+                set16(X86_AX, (uint32_t)n);
+            }
+            ok();
+            return;
+        }
+        once(9, "INT 21h dup of a file handle", BX, CX);
+        fail(4);
+        return;
+    case 0x47: {
+        uint32_t a = g_cpu.base[X86_DS] + SI;
+        const char *d = g_cwd + 3;
+        for (n = 0; d[n] && n < 63; n++) x86_wr8(&g_cpu, a + (uint32_t)n, (uint8_t)d[n]);
+        x86_wr8(&g_cpu, a + (uint32_t)n, 0);
+        set16(X86_AX, 0x0100);
+        ok();
+        return;
+    }
+    case 0x48: {
+        uint16_t largest = 0, s = mcb_alloc((uint16_t)BX, g_psp, &largest);
+        if (!s) { set16(X86_BX, largest); fail(8); return; }
+        set16(X86_AX, s);
+        ok();
+        return;
+    }
+    case 0x49:
+        if (!mcb_valid(g_cpu.sr[X86_ES])) { fail(9); return; }
+        ww(((uint32_t)(g_cpu.sr[X86_ES] - 1) << 4) + 1, 0);
+        mcb_merge();
+        ok();
+        return;
+    case 0x4A: {
+        uint16_t largest = 0;
+        n = mcb_resize(g_cpu.sr[X86_ES], (uint16_t)BX, &largest);
+        if (n) { if (n == 8) set16(X86_BX, largest); fail((uint16_t)n); return; }
+        ok();
+        return;
+    }
+    case 0x4B:
+        dos_path(ds_dx, path, sizeof(path));
+        if (AL == 0) {
+            uint32_t pb = g_cpu.base[X86_ES] + BX;
+            char args[128];
+            tail_of(((uint32_t)rw(pb + 4) << 4) + rw(pb + 2), args);
+            if (exec_child(path, args, &h) == -2)
+                kprintf("dosrm: EXEC %s refused - a real-mode child, which "
+                        "nothing measured needs\n", path);
+            else if (!h)
+                kprintf("dosrm: the child exited with %u; back to the parent\n",
+                        (uint32_t)g_retcode);
+        } else if (AL == 3) {
+            char args[128];
+            tail_of(((uint32_t)g_psp << 4) + 0x80, args);
+            n = exec_child(path, args, &h);
+            if (n == -2) {
+                overlay(path, g_cpu.base[X86_ES] + BX, &h);
+            } else if (!h) {
+                kprintf("dosrm: %s ran in the caller's place and exited with %d\n",
+                        path, n);
+                terminate(n);
+            }
+        } else {
+            kprintf("dosrm: EXEC %s with AL=%u refused\n", path, AL);
+            h = 1;
+        }
+        if (h) fail((uint16_t)h); else ok();
+        return;
+    case 0x4C: terminate(AL); return;
+    case 0x4D: set16(X86_AX, g_retcode); return;
+    case 0x4E: find(1); return;
+    case 0x4F: find(0); return;
+    case 0x50: g_psp = (uint16_t)BX; return;
+    case 0x51: case 0x62: set16(X86_BX, g_psp); return;
+    case 0x52:
+        x86_set_seg(&g_cpu, X86_ES, DOS_SEG);
+        set16(X86_BX, 0x0040);
+        return;
+    case 0x54: setlo(X86_AX, 0); return;
+    case 0x56:
+        if (!dos_path(ds_dx, path, sizeof(path))
+            || !dos_path(g_cpu.base[X86_ES] + DI, path2, sizeof(path2))
+            || vfs_rename(path, path2) != 0) { fail(5); return; }
+        ok();
+        return;
+    case 0x57:
+        if (AL == 0) {
+            uint16_t dd, tt;
+            rtc_fat_stamp(&dd, &tt);
+            set16(X86_CX, tt);
+            set16(X86_DX, dd);
+        }
+        ok();
+        return;
+    case 0x58:
+        if (AL == 0) set16(X86_AX, 0);
+        ok();
+        return;
+    case 0x59:
+        set16(X86_AX, 0);
+        set16(X86_BX, 0x0D05);
+        setlo(X86_CX, 0);
+        return;
+    case 0x5B: {
+        struct vfs_dirent e;
+        if (dos_path(ds_dx, path, sizeof(path)) && vfs_stat(path, &e) == 0) { fail(80); return; }
+        open_file(1, 2);
+        return;
+    }
+    case 0x5C: ok(); return;
+    case 0x60: {
+        if (!dos_path(g_cpu.base[X86_DS] + SI, path, sizeof(path))) { fail(3); return; }
+        for (n = 0; path[n] && n < 127; n++) x86_wr8(&g_cpu, g_cpu.base[X86_ES] + DI + (uint32_t)n, (uint8_t)path[n]);
+        x86_wr8(&g_cpu, g_cpu.base[X86_ES] + DI + (uint32_t)n, 0);
+        ok();
+        return;
+    }
+    case 0x63: case 0x65: fail(1); return;
+    case 0x66: set16(X86_BX, 437); set16(X86_DX, 437); ok(); return;
+    case 0x67: case 0x68: case 0x6A: ok(); return;
+    case 0x6C: {
+        /* Extended open: BL mode, DX action, DS:SI name. */
+        struct vfs_dirent e;
+        int exists, act = DX;
+        uint32_t save = g_cpu.r[X86_DX];
+        if (!dos_path(g_cpu.base[X86_DS] + SI, path, sizeof(path))) { fail(3); return; }
+        exists = vfs_stat(path, &e) == 0;
+        set16(X86_DX, SI);
+        if (exists && (act & 0x0F) == 1) { open_file(0, BL); set16(X86_CX, 1); }
+        else if (exists && (act & 0x0F) == 2) { open_file(1, BL); set16(X86_CX, 3); }
+        else if (!exists && (act & 0xF0) == 0x10) { open_file(1, BL); set16(X86_CX, 2); }
+        else fail(exists ? 80 : 2);
+        g_cpu.r[X86_DX] = save;
+        return;
+    }
+    }
+    once(10, "INT 21h not answered", AX, BX);
+    fail(1);
+}
+
+/* ------------------------------------------------------------------ */
+/* The rest of the BIOS                                               */
+/* ------------------------------------------------------------------ */
+
+static uint64_t g_wait_until;
+static int      g_waiting;
+
+static void int15(void)
+{
+    switch (AH) {
+    case 0x4F: sflag(X86_CF, 1); return;        /* the key goes through */
+    case 0x86: {
+        uint64_t us = (uint64_t)CX << 16 | DX;
+        if (!g_waiting) { g_waiting = 1; g_wait_until = vnow() + us; }
+        if (vnow() < g_wait_until) { wait_here(); return; }
+        g_waiting = 0;
+        ok();
+        return;
+    }
+    case 0x88: set16(X86_AX, 0); ok(); return;  /* no extended memory */
+    case 0xC0:
+        x86_set_seg(&g_cpu, X86_ES, BIOS_SEG);
+        set16(X86_BX, 0xE6F5);
+        sethi(X86_AX, 0);
+        ok();
+        return;
+    case 0x90: case 0x91: sethi(X86_AX, 0); ok(); return;
+    case 0xC2: sethi(X86_AX, 0x86); sflag(X86_CF, 1); return;   /* no PS/2 mouse */
+    }
+    sethi(X86_AX, 0x86);
+    sflag(X86_CF, 1);
+}
+
+static void int16(void)
+{
+    uint16_t code;
+
+    switch (AH) {
+    case 0x00: case 0x10:
+        if (!kb_peek(&code)) { wait_here(); return; }
+        kb_pop();
+        if (AH == 0x00 && (code & 0xFF) == 0xE0) code &= 0xFF00;
+        set16(X86_AX, code);
+        return;
+    case 0x01: case 0x11:
+        if (!kb_peek(&code)) { sflag(X86_ZF, 1); return; }
+        set16(X86_AX, code);
+        sflag(X86_ZF, 0);
+        return;
+    case 0x02: setlo(X86_AX, rb(0x417)); return;
+    case 0x12: set16(X86_AX, rb(0x417)); return;
+    case 0x03: return;
+    case 0x05: kb_store((uint16_t)CX); setlo(X86_AX, 0); return;
+    }
+    once(11, "INT 16h not answered", AX, 0);
+}
+
+static void int1a(void)
+{
+    struct rtc_time t;
+    switch (AH) {
+    case 0x00:
+        set16(X86_CX, rw(0x46E));
+        set16(X86_DX, rw(0x46C));
+        setlo(X86_AX, rb(0x470));
+        wb(0x470, 0);
+        return;
+    case 0x01: ww(0x46E, (uint16_t)CX); ww(0x46C, (uint16_t)DX); return;
+    case 0x02: case 0x04: {
+        rtc_now(&t);
+#define BCD(x) (uint32_t)(((x) / 10) << 4 | ((x) % 10))
+        if (AH == 0x02) {
+            sethi(X86_CX, BCD(t.hour)); setlo(X86_CX, BCD(t.minute));
+            sethi(X86_DX, BCD(t.second)); setlo(X86_DX, 0);
+        } else {
+            sethi(X86_CX, BCD(t.year / 100)); setlo(X86_CX, BCD(t.year % 100));
+            sethi(X86_DX, BCD(t.month)); setlo(X86_DX, BCD(t.day));
+        }
+        ok();
+        return;
+    }
+    }
+    sflag(X86_CF, 1);
+}
+
+/*
+ * **A MOUSE EVENT HANDLER, CALLED (18.9)**, on the extender's terms - see
+ * dpmi.c's mouse_call. Police Quest 3's interpreter installs one from real
+ * mode and moves its pointer from what it is told. Between instructions,
+ * with interrupts on and none in service, the registers are kept whole,
+ * the handler is far-called with the mouse's, and its RETF lands on
+ * F000:0308, `F1 E0`, which puts them all back. One at a time, and let go
+ * after half a second.
+ */
+static struct {
+    uint32_t r[8], base[6], ip, fl;
+    uint16_t sr[6];
+    int      halted;
+} g_cb;
+static int   g_in_cb;
+static DWORD g_cb_ms;
+static uint32_t g_cb_calls;
+
+static void mouse_call(void)
+{
+    struct dosmouse_regs m;
+    int i;
+
+    if (g_in_cb && timer_ms() - g_cb_ms > 500) g_in_cb = 0;
+    if (g_in_cb || !(g_cpu.fl & X86_IF) || g_isr) return;
+    if (!dosmouse_event(&m) || m.pm) return;
+    for (i = 0; i < 8; i++) g_cb.r[i] = g_cpu.r[i];
+    for (i = 0; i < 6; i++) { g_cb.sr[i] = g_cpu.sr[i]; g_cb.base[i] = g_cpu.base[i]; }
+    g_cb.ip = g_cpu.ip;
+    g_cb.fl = g_cpu.fl;
+    g_cb.halted = g_cpu.halted;
+    x86_push16(&g_cpu, BIOS_SEG);
+    x86_push16(&g_cpu, 0x0308);
+    set16(X86_AX, m.ax); set16(X86_BX, m.bx);
+    set16(X86_CX, m.cx); set16(X86_DX, m.dx);
+    set16(X86_SI, m.si); set16(X86_DI, m.di);
+    x86_set_seg(&g_cpu, X86_CS, m.es);
+    g_cpu.ip = m.off;
+    g_cpu.halted = 0;
+    g_in_cb = 1;
+    g_cb_ms = timer_ms();
+    if (!g_cb_calls++)
+        kprintf("dosrm: the mouse event handler at %04x:%04x first called\n",
+                (uint32_t)m.es, m.off);
+}
+
+static void mouse_returned(void)
+{
+    int i;
+
+    if (!g_in_cb) return;
+    for (i = 0; i < 8; i++) g_cpu.r[i] = g_cb.r[i];
+    for (i = 0; i < 6; i++) { g_cpu.sr[i] = g_cb.sr[i]; g_cpu.base[i] = g_cb.base[i]; }
+    g_cpu.ip = g_cb.ip;
+    g_cpu.fl = g_cb.fl;
+    g_cpu.halted = g_cb.halted;
+    g_in_cb = 0;
+}
+
+static void trap(void *ctx, struct x86 *c, uint8_t n)
+{
+    (void)ctx;
+    (void)c;
+    switch (n) {
+    case 0x00:
+        out("\r\nDivide overflow\r\n", -1);
+        kprintf("dosrm: divide overflow at %04x:%04x\n",
+                (uint32_t)rw(g_cpu.base[X86_SS] + (g_cpu.r[X86_SP] & 0xFFFF) + 2),
+                (uint32_t)rw(g_cpu.base[X86_SS] + (g_cpu.r[X86_SP] & 0xFFFF)));
+        terminate(0xFF);
+        return;
+    case 0x06:
+        kprintf("dosrm: an instruction this does not know at %04x:%04x: "
+                "%02x %02x %02x %02x - the program is ended\n",
+                (uint32_t)g_cpu.bad_cs, g_cpu.bad_ip, g_cpu.bad[0], g_cpu.bad[1],
+                g_cpu.bad[2], g_cpu.bad[3]);
+        out("\r\nThis program used an instruction that is not supported.\r\n", -1);
+        terminate(0xFF);
+        return;
+    case 0x08: {
+        uint32_t t = (uint32_t)rw(0x46C) | (uint32_t)rw(0x46E) << 16;
+        if (++t >= 0x1800B0u) { t = 0; wb(0x470, 1); }
+        ww(0x46C, (uint16_t)t);
+        ww(0x46E, (uint16_t)(t >> 16));
+        return;
+    }
+    case 0x09: bios_key(AL); return;
+    case 0x10: int10(); return;
+    case 0x11: set16(X86_AX, rw(0x410)); return;
+    case 0x12: set16(X86_AX, rw(0x413)); return;
+    case 0x13: sethi(X86_AX, 0x01); sflag(X86_CF, 1); return;
+    case 0x14: sethi(X86_AX, 0x80); return;
+    case 0x15: int15(); return;
+    case 0x16: int16(); return;
+    case 0x17: sethi(X86_AX, 0x30); return;
+    case 0x1A: int1a(); return;
+    case 0x20: terminate(0); return;
+    case 0x21: int21(); return;
+    case 0x27: terminate(0); return;
+    case 0xE0: mouse_returned(); return;
+    case 0x33: {
+        struct dosmouse_regs m = { (uint16_t)AX, (uint16_t)BX, (uint16_t)CX,
+                                   (uint16_t)DX, 0, 0,
+                                   (uint16_t)g_cpu.sr[X86_ES], (uint16_t)DX, 0 };
+        dosmouse_int33(&m);
+        set16(X86_AX, m.ax); set16(X86_BX, m.bx);
+        set16(X86_CX, m.cx); set16(X86_DX, m.dx);
+        return;
+    }
+    }
+    once(12, "trap not known", n, 0);
+}
+
+/* ------------------------------------------------------------------ */
+/* Building the machine                                               */
+/* ------------------------------------------------------------------ */
+
+static void rom(uint16_t off, const uint8_t *code, int n)
+{
+    int i;
+    for (i = 0; i < n; i++) g_m[(BIOS_SEG << 4) + off + (uint32_t)i] = code[i];
+}
+
+static void vec(int n, uint16_t seg, uint16_t off)
+{
+    ww((uint32_t)n * 4, off);
+    ww((uint32_t)n * 4 + 2, seg);
+}
+
+static void build_bios(void)
+{
+    static const uint8_t irq0[] = {             /* F1 08; INT 1Ch; EOI; IRET */
+        0xF1, 0x08, 0xCD, 0x1C, 0x50, 0xB0, 0x20, 0xE6, 0x20, 0x58, 0xCF,
+    };
+    static const uint8_t irq1[] = {             /* IN AL,60h; F1 09; EOI */
+        0x50, 0xE4, 0x60, 0xF1, 0x09, 0xB0, 0x20, 0xE6, 0x20, 0x58, 0xCF,
+    };
+    static const uint8_t irqm[] = { 0x50, 0xB0, 0x20, 0xE6, 0x20, 0x58, 0xCF };
+    static const uint8_t irqs[] = {
+        0x50, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCF,
+    };
+    static const uint8_t svc[] = { 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16,
+                                   0x17, 0x1A, 0x20, 0x21, 0x27, 0x33 };
+    static const uint8_t cfg[] = { 8, 0, 0xFC, 0x01, 0x00, 0x70, 0, 0, 0, 0 };
+    static const char date[] = "01/01/92";
+    int i;
+    uint8_t s[4];
+
+    for (i = 0; i < 0x10000; i++) g_m[(BIOS_SEG << 4) + (uint32_t)i] = 0;
+    g_m[(BIOS_SEG << 4)] = 0xCF;                /* F000:0000 IRET */
+    for (i = 0; i < 256; i++) vec(i, BIOS_SEG, 0x0000);
+
+    /* A service stub per vector: STI; F1 nn; IRET. */
+    for (i = 0; i < (int)sizeof(svc); i++) {
+        s[0] = 0xFB; s[1] = 0xF1; s[2] = svc[i]; s[3] = 0xCF;
+        rom((uint16_t)(0x100 + svc[i] * 4), s, 4);
+        vec(svc[i], BIOS_SEG, (uint16_t)(0x100 + svc[i] * 4));
+    }
+    /* DOS is in RAM rather than ROM, and INT 21h's vector says so. */
+    s[0] = 0xFB; s[1] = 0xF1; s[2] = 0x21; s[3] = 0xCF;
+    for (i = 0; i < 4; i++) g_m[(DOS_SEG << 4) + (uint32_t)i] = s[i];
+    vec(0x21, DOS_SEG, 0x0000);
+    s[2] = 0x20;
+    for (i = 0; i < 4; i++) g_m[(DOS_SEG << 4) + 4 + (uint32_t)i] = s[i];
+    vec(0x20, DOS_SEG, 0x0004);
+
+    s[0] = 0xF1; s[1] = 0x00; s[2] = 0xCF;
+    rom(0x0300, s, 3);
+    vec(0x00, BIOS_SEG, 0x0300);
+    s[1] = 0x06;
+    rom(0x0304, s, 3);
+    vec(0x06, BIOS_SEG, 0x0304);
+    s[1] = 0xE0;                                /* a mouse handler's return */
+    rom(0x0308, s, 2);
+
+    rom(0x0400, irq0, sizeof(irq0));
+    vec(0x08, BIOS_SEG, 0x0400);
+    rom(0x0420, irq1, sizeof(irq1));
+    vec(0x09, BIOS_SEG, 0x0420);
+    rom(0x0440, irqm, sizeof(irqm));
+    for (i = 0x0A; i <= 0x0F; i++) vec(i, BIOS_SEG, 0x0440);
+    rom(0x0460, irqs, sizeof(irqs));
+    for (i = 0x70; i <= 0x77; i++) vec(i, BIOS_SEG, 0x0460);
+
+    rom(0xE6F5, cfg, sizeof(cfg));
+    rom(0xFFF5, (const uint8_t *)date, 8);
+    g_m[0xFFFFE] = 0xFC;                        /* an AT */
+
+    /* The BIOS data area. */
+    for (i = 0; i < 0x100; i++) g_m[0x400 + (uint32_t)i] = 0;
+    ww(0x410, 0x0020);                          /* 80-column colour, no FPU */
+    ww(0x413, 640);
+    ww(0x41A, 0x1E);
+    ww(0x41C, 0x1E);
+    ww(0x480, 0x1E);
+    ww(0x482, 0x3E);
+    ww(0x463, 0x3D4);
+    wb(0x496, 0x10);                            /* an enhanced keyboard */
+    {
+        uint64_t ms = (uint64_t)rtc_unix_time() % 86400 * 1000;
+        uint32_t ticks = (uint32_t)(ms * 182 / 10000);
+        ww(0x46C, (uint16_t)ticks);
+        ww(0x46E, (uint16_t)(ticks >> 16));
+    }
+}
+
+static void put_env(uint16_t seg, const char *path)
+{
+    static const char vars[] = "COMSPEC=C:\\COMMAND.COM\0"
+                               "PROMPT=$P$G\0"
+                               "BLASTER=A220 I5 D1 T3\0\0";
+    const char *sys = vfs_system_dir();
+    uint32_t a = (uint32_t)seg << 4;
+    int i, n = 0;
+
+    /* PATH names the Windows directory, whichever vfs.c chose. */
+    for (i = 0; "PATH="[i]; i++) wb(a + (uint32_t)n++, (uint8_t)"PATH="[i]);
+    for (i = 0; sys[i]; i++) wb(a + (uint32_t)n++, (uint8_t)sys[i]);
+    wb(a + (uint32_t)n++, 0);
+    for (i = 0; i < (int)sizeof(vars) - 1; i++)
+        wb(a + (uint32_t)n++, (uint8_t)vars[i]);
+    ww(a + (uint32_t)n, 1);
+    n += 2;
+    for (i = 0; path[i] && n < (int)ENV_PARAS * 16 - 1; i++) wb(a + (uint32_t)n++, (uint8_t)path[i]);
+    wb(a + (uint32_t)n, 0);
+}
+
+static void make_psp(uint16_t psp, uint16_t env, const char *args, uint16_t top)
+{
+    uint32_t a = (uint32_t)psp << 4;
+    int i, n = 0;
+
+    for (i = 0; i < 256; i++) wb(a + (uint32_t)i, 0);
+    wb(a, 0xCD); wb(a + 1, 0x20);
+    ww(a + 2, top);
+    ww(a + 0x0A, rw(0x22 * 4)); ww(a + 0x0C, rw(0x22 * 4 + 2));
+    ww(a + 0x16, psp);                          /* its own parent */
+    for (i = 0; i < 20; i++) wb(a + 0x18 + (uint32_t)i, (uint8_t)(i < 5 ? i : 0xFF));
+    ww(a + 0x2C, env);
+    ww(a + 0x32, 20);
+    ww(a + 0x34, 0x18); ww(a + 0x36, psp);
+    wb(a + 0x50, 0xCD); wb(a + 0x51, 0x21); wb(a + 0x52, 0xCB);
+    for (i = 0; i < 11; i++) { wb(a + 0x5D + (uint32_t)i, ' '); wb(a + 0x6D + (uint32_t)i, ' '); }
+    while (args && args[n] && n < 126) { wb(a + 0x81 + (uint32_t)n, (uint8_t)args[n]); n++; }
+    wb(a + 0x80, (uint8_t)n);
+    wb(a + 0x81 + (uint32_t)n, 0x0D);
+}
+
+/* MZ or COM, into a block that is all of free memory. */
+static int load(const uint8_t *file, uint32_t len, const char *path, const char *args)
+{
+    uint16_t env = ENV_MCB + 1, psp, largest, block;
+    int exe = len >= 28 && ((file[0] == 'M' && file[1] == 'Z') || (file[0] == 'Z' && file[1] == 'M'));
+    uint32_t i;
+
+    /*
+     * **THE ENVIRONMENT IS OWNED BEFORE ANYTHING IS ALLOCATED.** Left free
+     * until the PSP had an owner to give it, `mcb_alloc` merged it with
+     * the free arena behind it and put the PSP at 0101h, ON the
+     * environment - so every program interpreted here had PSP:2Ch naming
+     * its own PSP and no path after its strings. No game read it; PKSFX,
+     * the self-extractor Prince of Persia's demo ships as, looks for its
+     * own file there and asked for "@:.EXE". 8 is DOS's own owner until
+     * the PSP takes it over below.
+     */
+    mcb_set(ENV_MCB, 'M', 8, ENV_PARAS);
+    mcb_set((uint16_t)(ENV_MCB + ENV_PARAS + 1), 'Z', 0,
+            (uint16_t)(MEM_TOP - (ENV_MCB + ENV_PARAS + 1) - 1));
+    psp = mcb_alloc(0xFFFF, 1, &largest);
+    psp = mcb_alloc(largest, 1, 0);
+    if (!psp) return -1;
+    block = largest;
+    ww(((uint32_t)(psp - 1) << 4) + 1, psp);
+    ww(((uint32_t)ENV_MCB << 4) + 1, psp);
+    put_env(env, path);
+    make_psp(psp, env, args, MEM_TOP);
+    g_psp = psp;
+
+    for (i = 0; i < 8; i++) g_cpu.r[i] = 0;
+    if (!exe) {
+        if (len > 0xFF00 || (uint32_t)block * 16 < len + 0x200) return -1;
+        for (i = 0; i < len; i++) wb(((uint32_t)psp << 4) + 0x100 + i, file[i]);
+        x86_set_seg(&g_cpu, X86_CS, psp);
+        x86_set_seg(&g_cpu, X86_DS, psp);
+        x86_set_seg(&g_cpu, X86_ES, psp);
+        x86_set_seg(&g_cpu, X86_SS, psp);
+        g_cpu.r[X86_SP] = 0xFFFE;
+        ww(((uint32_t)psp << 4) + 0xFFFE, 0);
+        g_cpu.ip = 0x100;
+        kprintf("dosrm: %s: a .COM of %u bytes at %04x:0100\n", path, len, (uint32_t)psp);
+    } else {
+        uint32_t pages = (uint32_t)file[4] | (uint32_t)file[5] << 8;
+        uint32_t last = (uint32_t)file[2] | (uint32_t)file[3] << 8;
+        uint32_t hdr = ((uint32_t)file[8] | (uint32_t)file[9] << 8) * 16;
+        uint32_t nrel = (uint32_t)file[6] | (uint32_t)file[7] << 8;
+        uint32_t relo = (uint32_t)file[0x18] | (uint32_t)file[0x19] << 8;
+        uint32_t minalloc = (uint32_t)file[0x0A] | (uint32_t)file[0x0B] << 8;
+        uint32_t size = pages * 512 - (last ? 512 - last : 0);
+        uint16_t loadseg = (uint16_t)(psp + 0x10);
+
+        if (size > len) size = len;
+        if (size < hdr) return -1;
+        size -= hdr;
+        if ((size + 15) / 16 + minalloc + 0x10 > block) {
+            kprintf("dosrm: %s needs %u paragraphs and there are %u\n", path,
+                    (size + 15) / 16 + minalloc + 0x10, (uint32_t)block);
+            return -2;
+        }
+        for (i = 0; i < size; i++) wb(((uint32_t)loadseg << 4) + i, file[hdr + i]);
+        for (i = 0; i < nrel; i++) {
+            uint32_t r = relo + i * 4, at;
+            if (r + 4 > len) break;
+            at = ((uint32_t)loadseg << 4)
+               + (((uint32_t)file[r + 2] | (uint32_t)file[r + 3] << 8) << 4)
+               + ((uint32_t)file[r] | (uint32_t)file[r + 1] << 8);
+            ww(at, (uint16_t)(rw(at) + loadseg));
+        }
+        x86_set_seg(&g_cpu, X86_SS, (uint16_t)(loadseg + ((uint32_t)file[0x0E] | (uint32_t)file[0x0F] << 8)));
+        g_cpu.r[X86_SP] = (uint32_t)file[0x10] | (uint32_t)file[0x11] << 8;
+        x86_set_seg(&g_cpu, X86_CS, (uint16_t)(loadseg + ((uint32_t)file[0x16] | (uint32_t)file[0x17] << 8)));
+        g_cpu.ip = (uint32_t)file[0x14] | (uint32_t)file[0x15] << 8;
+        x86_set_seg(&g_cpu, X86_DS, psp);
+        x86_set_seg(&g_cpu, X86_ES, psp);
+        kprintf("dosrm: %s: an MZ of %u bytes, %u relocations, entry %04x:%04x, "
+                "%u KB for it\n", path, size, nrel, (uint32_t)g_cpu.sr[X86_CS],
+                g_cpu.ip, (uint32_t)block / 64);
+    }
+    g_cpu.fl = 0x0202;
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Running                                                            */
+/* ------------------------------------------------------------------ */
+
+/* A DMA address is a physical one, and conventional memory is g_m. */
+static uint8_t sb_mem(uint32_t a)
+{
+    return g_m[a];
+}
+
+/* What is due at this instruction: the timer, a key, a frame. */
+static void events(void)
+{
+    uint64_t now;
+
+    reanchor();
+    now = vnow();
+    /*
+     * **A TICK IS OWED, NOT MERELY RAISED.** Several periods can fall due
+     * at one look - virtual time steps to the clock at each kernel tick -
+     * and one IRQ line holds one of them, so the rest were lost. On the
+     * first notebook that took Wolfenstein 3D's 700 Hz music timer down
+     * far enough to hear: its tune played slow. Each period is counted
+     * and handed over once the last one is out of service, which is
+     * 18.6's rule for the card's blocks applied to the timer.
+     */
+    while (now >= g_pit_next) {
+        if (g_pit_owed < 64) g_pit_owed++;
+        g_pit_next += pit_period_us();
+        if (g_pit_next + 200000 < now) g_pit_next = now + pit_period_us();
+    }
+    if (g_pit_owed && !((g_irr | g_isr) & 1)) {
+        g_pit_owed--;
+        raise_irq(0);
+    }
+    if (!g_kb_obf && g_kqh != g_kqt && !(g_isr & 2)) {
+        g_kb_data = g_kq[g_kqh];
+        g_kqh = (g_kqh + 1) & 63;
+        g_kb_obf = 1;
+        raise_irq(1);
+    }
+    /*
+     * **A FRAME IS PRESENTED AT THE RETRACE IT WAS FINISHED FOR.** The
+     * picture used to go out every 20 ms of the wall clock, which is
+     * fifty a second against a program pacing itself on a seventy-hertz
+     * retrace - so frames were shown unevenly, and Keen's fast scrolling
+     * juddered on the notebook. It goes out as virtual time enters line
+     * 412 now, the moment a real CRTC latches the start address, with
+     * the wall clock only as a floor for a program whose time stands.
+     */
+    {
+        uint64_t rf = (now + 14286u - 13108u) / 14286u;
+        if (g_full && (rf != g_present_rf || timer_ms() - g_present_ms >= 50)) {
+            g_present_rf = rf;
+            g_present_ms = timer_ms();
+            present();
+        }
+    }
+    spk_pump();
+    adlib_pump(vnow());
+    sb_pump(vnow());
+    mouse_call();
+    /* The 8259 is edge-triggered and the card's line stays up until the
+       program reads 22Eh, so a raise is an edge - and the IRQ is 5 unless
+       the program unmasked 7 and not 5, the jumper being whichever one it
+       was configured for. */
+    if (sb_irq_raises() != g_sb_seen) {
+        g_sb_seen = sb_irq_raises();
+        raise_irq(!(g_imr & 0x80) && (g_imr & 0x20) ? 7 : 5);
+    }
+}
+
+/* Nothing to run until an interrupt: let virtual time reach the next one
+   inside this step of the clock, or wait for the clock. */
+static void idle(void)
+{
+    uint64_t now = vnow();
+    uint64_t end = (uint64_t)(g_win_ms - g_ms0) * 1000 + TICK_US - 1;
+
+    g_idle = 1;
+    if (g_pit_next <= end && g_pit_next > now) {
+        g_halt_us += g_pit_next - now;
+        return;
+    }
+    if (g_kqh != g_kqt) return;
+    {
+        DWORD t = timer_ms();
+        while (timer_ms() == t && g_kqh == g_kqt && !g_cpu.stop)
+            __asm__ volatile ("sti; hlt");
+    }
+}
+
+static void run(void)
+{
+    uint64_t last_log = 0;
+
+    while (!g_cpu.stop) {
+        uint32_t n;
+        events();
+        bootlog_tick();                 /* see dpmi.c's trap */
+        n = x86_run(&g_cpu, 512);
+        if (g_cpu.halted && !g_cpu.stop) {
+            if (!(g_cpu.fl & X86_IF)) {
+                kprintf("dosrm: halted with interrupts off at %04x:%04x - "
+                        "the program is ended\n", (uint32_t)g_cpu.sr[X86_CS], g_cpu.ip);
+                terminate(0xFF);
+                break;
+            }
+            events();
+            if (!g_cpu.intr) idle();
+        }
+        (void)n;
+        if (g_cpu.count - last_log >= 40000000ull) {
+            last_log = g_cpu.count;
+            kprintf("dosrm: at %04x:%04x, %u instructions a millisecond, timer %u Hz\n",
+                    (uint32_t)g_cpu.sr[X86_CS], g_cpu.ip, g_ipms,
+                    1193182u / g_pit_reload[0]);
+            if (g_dosrm_trace) {
+                int k;
+                uint32_t a = g_cpu.base[X86_CS] + ((g_cpu.ip - 0x20) & 0xFFFF);
+                kprintf("dosrm:   ax %04x bx %04x cx %04x dx %04x si %04x di %04x "
+                        "bp %04x sp %04x ds %04x es %04x ss %04x fl %04x\n",
+                        AX, BX, CX, DX, SI, DI, g_cpu.r[X86_BP] & 0xFFFF,
+                        g_cpu.r[X86_SP] & 0xFFFF, (uint32_t)g_cpu.sr[X86_DS],
+                        (uint32_t)g_cpu.sr[X86_ES], (uint32_t)g_cpu.sr[X86_SS], g_cpu.fl);
+                kprintf("dosrm:   int 8 %04x:%04x int 1c %04x:%04x irr %x isr %x imr %x "
+                        "intr %d bda ticks %x [ds:9520] %x\n",
+                        rw(0x22), rw(0x20), rw(0x72), rw(0x70), g_irr, g_isr, g_imr,
+                        g_cpu.intr, rw(0x46C), rw(g_cpu.base[X86_DS] + 0x9520));
+                kprintf("dosrm:   code from ip-20h:");
+                for (k = 0; k < 0x40; k++) kprintf(" %02x", rb(a + (uint32_t)k));
+                kprintf("\n");
+            }
+        }
+    }
+}
+
+int dosrm_run(const char *path, const char *args, const char *cwd,
+              dpmi_out_fn outf, void *ctx)
+{
+    struct vfs_dirent e;
+    struct vfs_file *f;
+    uint8_t *file = 0;
+    uint32_t len;
+    int code = -1, i, r;
+
+    g_out = outf;
+    g_out_ctx = ctx;
+    if (g_dosrm_active) { out("Another MS-DOS program is running.\r\n", -1); return -1; }
+    if (vfs_stat(path, &e) != 0 || vfs_open(path, &f) != 0) {
+        out("Cannot open the program.\r\n", -1);
+        return -1;
+    }
+    len = e.size;
+    file = kalloc(len ? len : 1);
+    if (!file) { vfs_close(f); out("Not enough memory.\r\n", -1); return -1; }
+    if (vfs_read(f, file, len) != (int)len) {
+        vfs_close(f);
+        kfree(file);
+        out("Cannot read the program.\r\n", -1);
+        return -1;
+    }
+    vfs_close(f);
+
+    g_m = kalloc(X86_MEM);
+    g_vga = kalloc(sizeof(struct vga));
+    g_frame = kalloc(720 * 480);
+    if (!g_m || !g_vga || !g_frame) {
+        out("Not enough memory for an MS-DOS program.\r\n", -1);
+        goto done;
+    }
+    for (len = 0; len < X86_MEM; len++) g_m[len] = 0;
+    {
+        uint8_t *p = (uint8_t *)g_vga;
+        for (i = 0; i < (int)sizeof(struct vga); i++) p[i] = 0;
+    }
+    len = e.size;
+
+    {
+        /* field by field: a struct assignment can become a memset call,
+           and this kernel has none */
+        uint8_t *p = (uint8_t *)&g_cpu;
+        for (i = 0; i < (int)sizeof(g_cpu); i++) p[i] = 0;
+    }
+    g_cpu.mem = g_m;
+    g_cpu.amask = 0xFFFFF;
+    g_cpu.in = io_in;
+    g_cpu.out = io_out;
+    g_cpu.vread = vid_read;
+    g_cpu.vwrite = vid_write;
+    g_cpu.vlo = 0xA0000;
+    g_cpu.vlen = 0x20000;
+    g_cpu.trap = trap;
+    g_cpu.ack = ack;
+
+    g_full = 0; g_exit = 0; g_ended = 0; g_retcode = 0;
+    g_irr = g_isr = 0; g_imr = 0xB8; g_base8 = 8; g_icw = 0; g_ocw3 = 0;
+    g_irr2 = g_isr2 = 0; g_imr2 = 0xFF; g_icw2 = 0;
+    for (i = 0; i < 3; i++) { g_pit_reload[i] = 65536; g_pit_mode[i] = 0x36; g_pit_latched[i] = 0; g_pit_rd[i] = 0; }
+    g_port61 = 0;
+    g_kqh = g_kqt = 0; g_kb_obf = 0; g_e0 = 0;
+    g_line_len = 0; g_waiting = 0; g_dos_scan = -1;
+    for (i = 0; i < 64; i++) g_quiet[i] = 0;
+    for (i = 0; i < MAX_FILES; i++) { g_fh[i] = 0; g_dev[i] = 0; }
+    scpy(g_cwd, cwd, sizeof(g_cwd));
+    g_spk = 0; g_spk_acc = 0; g_spk_phase = 0; g_spk_ms = timer_ms();
+
+    build_bios();
+    vga_set_mode(g_vga, 3);
+    g_vga->mode = 3;
+    wb(BDA_MODE, 3);
+    ww(BDA_COLS, 80);
+    ww(BDA_PAGESZ, 0x1000);
+    wb(BDA_ROWS, 24);
+    ww(0x485, 16);
+    ww(BDA_SHAPE, 0x0D0E);
+    for (i = 0; i < 0x8000; i += 2) { g_m[0xB8000 + (uint32_t)i] = ' '; g_m[0xB8001 + (uint32_t)i] = 7; }
+
+    r = load(file, len, path, args);
+    kfree(file);
+    file = 0;
+    if (r != 0) {
+        out(r == -2 ? "Not enough memory to run this program.\r\n"
+                    : "The program could not be loaded.\r\n", -1);
+        goto done;
+    }
+    g_dta = ((uint32_t)g_psp << 4) + 0x80;
+
+    g_ms0 = g_win_ms = timer_ms();
+    g_cnt0 = 0; g_last_us = 0; g_halt_us = 0; g_idle = 0;
+    g_in_cb = 0; g_cb_calls = 0;
+    g_pit_epoch = 0;
+    g_pit_next = pit_period_us();
+    g_pit_owed = 0;
+    g_present_ms = 0;
+    g_present_rf = 0;
+    g_last_w = g_last_h = 0;
+
+    adlib_start(vnow());
+    sb_start(vnow(), sb_mem);
+    dosmouse_start();
+    g_sb_seen = 0;
+    g_dosrm_active = 1;
+    run();
+    g_dosrm_active = 0;
+
+    if (g_ended) {
+        kprintf("dosrm: ended from Ctrl+Alt+Del after %u million instructions\n",
+                (uint32_t)(g_cpu.count / 1000000));
+        code = 0xFF;
+    } else {
+        kprintf("dosrm: the program exited with %d after %u million instructions\n",
+                g_exit, (uint32_t)(g_cpu.count / 1000000));
+        code = g_exit;
+    }
+    if (g_cpu.bads)
+        kprintf("dosrm: %u unknown instructions, the last at %04x:%04x (%02x %02x %02x)\n",
+                g_cpu.bads, (uint32_t)g_cpu.bad_cs, g_cpu.bad_ip, g_cpu.bad[0],
+                g_cpu.bad[1], g_cpu.bad[2]);
+
+    if (g_full) {
+        g_full = 0;
+        fb_hold(0);
+        if (vga_text(g_vga) && !g_ended) hand_back_text();
+    }
+
+done:
+    close_all();
+    if (g_spk) { snd_close(g_spk); g_spk = 0; }
+    adlib_stop();
+    sb_stop();
+    dosmouse_stop();
+    if (g_m) kfree(g_m);
+    if (g_vga) kfree(g_vga);
+    if (g_frame) kfree(g_frame);
+    if (file) kfree(file);
+    g_m = 0; g_vga = 0; g_frame = 0;
+    g_out = 0;
+    return code;
+}

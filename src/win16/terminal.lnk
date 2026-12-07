@@ -1,0 +1,27 @@
+# terminal.lnk - the link script for Terminal.
+#
+# Notepad's shape, for its reason: the vendor's import libraries, so what
+# the binary asks for is chosen by the compiler, the runtime and the
+# linker rather than by us - and commdlg for the file dialogs.
+format windows
+option nocaseexact
+name build/wterm.exe
+file build/terminal.obj
+file build/termemu.obj
+file build/termxfer.obj
+
+library windows
+library commdlg
+library shell
+
+# ShellAbout is SHELL.22 and the vendor's shell.lib does not carry it,
+# so it is named here by ordinal - which is what the real one imports.
+import SHELLABOUT SHELL.22
+
+option quiet
+
+# The real one's: a 4000-byte local heap and a 10000-byte stack, out of
+# its own NE header.
+option heapsize=4000
+option stack=10000
+option description 'win311 Terminal'

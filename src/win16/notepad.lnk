@@ -1,0 +1,26 @@
+# notepad.lnk - the link script for Notepad.
+#
+# The same shape as clock.lnk and for the same reason: written against
+# <windows.h> and linked against the vendor's import library, so the
+# list in the finished binary is chosen by the compiler, the runtime
+# and the linker rather than by us. That is what makes "asked for
+# nothing this kernel lacks" a measurement.
+format windows
+option nocaseexact
+name build/wnotepad.exe
+file build/notepad.obj
+file build/prt.obj
+
+library windows
+
+# **AND COMMDLG, WHICH IS ITS OWN IMPORT LIBRARY.** GetOpenFileName and
+# GetSaveFileName are not in windows.lib - the common dialogs shipped
+# as a separate DLL and a separate library, which is why the first
+# link failed on two undefined references rather than on anything
+# about the code.
+library commdlg
+
+option quiet
+option heapsize=8192
+option stack=8192
+option description 'win311 Notepad'

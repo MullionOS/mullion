@@ -1,0 +1,16 @@
+# sol.lnk - the link script for Solitaire.
+#
+# The Clock's, Notepad's, the Calculator's and Minesweeper's. Integer
+# arithmetic only: the one thing this program computes is whether a
+# card may go on another card.
+format windows
+option nocaseexact
+name build/wsol.exe
+file build/sol.obj
+
+library windows
+
+option quiet
+option heapsize=4096
+option stack=8192
+option description 'win311 Solitaire'
