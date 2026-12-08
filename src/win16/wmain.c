@@ -152,6 +152,7 @@ typedef struct {
 #define ID_U_NOW        806
 #define ID_U_RELEASE    807
 #define ID_U_TEST       808
+#define ID_U_DEV        809
 
 /* UPDATE, the kernel's own module for this applet (spec/update.spec). */
 WORD FAR PASCAL UpdateGetInfo(LPSTR buf, WORD which, WORD max);
@@ -852,7 +853,7 @@ static void upd_refresh(HWND dlg)
     if (!on)
         lstrcpy(line, "This is the live image, which is not updated.");
     else if (!lstrcmp(ver, "dev"))
-        wsprintf(line, "This system: a developer build, in slot %s.", (LPSTR)slot);
+        wsprintf(line, "This system: an unnumbered build, in slot %s.", (LPSTR)slot);
     else
         wsprintf(line, "This system: Mullion %s, in slot %s.", (LPSTR)ver,
                  (LPSTR)slot);
@@ -873,12 +874,13 @@ static void upd_load(HWND dlg)
     CheckRadioButton(dlg, ID_U_AUTO, ID_U_OFF, id);
     GetPrivateProfileString("Update", "Channel", "Release", mode, sizeof mode,
                             ini);
-    CheckRadioButton(dlg, ID_U_RELEASE, ID_U_TEST,
-                     (mode[0] == 't' || mode[0] == 'T') ? ID_U_TEST
-                                                        : ID_U_RELEASE);
+    CheckRadioButton(dlg, ID_U_RELEASE, ID_U_DEV,
+                     (mode[0] == 'd' || mode[0] == 'D') ? ID_U_DEV
+                     : (mode[0] == 't' || mode[0] == 'T') ? ID_U_TEST
+                                                          : ID_U_RELEASE);
     SetDlgItemInt(dlg, ID_U_INTERVAL,
                   GetPrivateProfileInt("Update", "Interval", 24, ini), FALSE);
-    for (id = ID_U_AUTO; id <= ID_U_TEST; id++)
+    for (id = ID_U_AUTO; id <= ID_U_DEV; id++)
         if (id != ID_U_NOW) EnableWindow(GetDlgItem(dlg, id), on);
     upd_refresh(dlg);
 }
@@ -903,7 +905,8 @@ static BOOL upd_save(HWND dlg)
                               : IsDlgButtonChecked(dlg, ID_U_NOTIFY) ? "Notify"
                               : "Install", ini);
     WritePrivateProfileString("Update", "Channel",
-                              IsDlgButtonChecked(dlg, ID_U_TEST) ? "Test"
+                              IsDlgButtonChecked(dlg, ID_U_DEV) ? "Dev"
+                              : IsDlgButtonChecked(dlg, ID_U_TEST) ? "Test"
                               : "Release", ini);
     wsprintf(n, "%u", h);
     WritePrivateProfileString("Update", "Interval", n, ini);

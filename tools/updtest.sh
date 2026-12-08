@@ -51,17 +51,20 @@ make img $KEYS RELEASE=2026.12.1 IMGOUT=$IMG >> build/updtest-build.log 2>&1
 make release $KEYS RELEASE=2026.12.2 SIGNKEY=$TESTSEC >> build/updtest-build.log 2>&1
 make testbuild $KEYS TESTKEY=$TESTSEC2 TESTVERSION=2026.12.2.3 TESTBASE= \
     >> build/updtest-build.log 2>&1
+make devbuild $KEYS TESTKEY=$TESTSEC2 DEVVERSION=2026.12.2.5 DEVBASE= \
+    >> build/updtest-build.log 2>&1
 
 ini() {         # CHANNEL
-    printf '[Update]\r\nSource=http://10.0.2.2:8000/MANIFEST.TXT\r\nTestSource=http://10.0.2.2:8000/test/MANIFEST.TXT\r\nChannel=%s\r\nDelay=1\r\n' \
+    printf '[Update]\r\nSource=http://10.0.2.2:8000/MANIFEST.TXT\r\nTestSource=http://10.0.2.2:8000/test/MANIFEST.TXT\r\nDevSource=http://10.0.2.2:8000/dev/MANIFEST.TXT\r\nChannel=%s\r\nDelay=1\r\n' \
         "$1" > /tmp/upd.ini
     mcopy -o -i "$IMG@@$LOGOFF" /tmp/upd.ini ::/MULLION/UPDATE.INI
 }
 ini Release
 
-serve() {       # DIR [TESTDIR]: what the "release server" holds from now on
+serve() {       # DIR [TESTDIR [DEVDIR]]: what the "release server" holds now
     rm -rf "$SRV"; cp -r "$1" "$SRV"
     [ -z "${2:-}" ] || cp -r "$2" "$SRV/test"
+    [ -z "${3:-}" ] || cp -r "$3" "$SRV/dev"
 }
 python3 -m http.server 8000 --bind 127.0.0.1 --directory "$SRV" >/dev/null 2>&1 &
 HTTP=$!
@@ -127,6 +130,17 @@ boot "Test builds" "will be tried at the next start\|FAILED"
 boot "the boot after the test build" "is the latest release\|REFUSED\|FAILED"
 echo "== slot A holds: $(mtype -i "$IMG@@$SYSOFF" ::/slots/A/VERSION)" >> "$OUT"
 
+# The dev channel, December 2026: Test never asks for the dev manifest,
+# and Dev takes the dev build when it is the newest of the three.
+serve build/release build/testrel build/devrel
+boot "Test builds, a dev build served" "is the latest release\|REFUSED\|FAILED"
+TESTONLY=$(grep -ac "asking http://10.0.2.2:8000/dev/" build/updtest.log || true)
+echo "== Test builds asked the dev channel $TESTONLY times" >> "$OUT"
+ini Dev
+boot "Dev builds" "will be tried at the next start\|FAILED"
+boot "the boot after the dev build" "is the latest release\|REFUSED\|FAILED"
+echo "== slot B holds: $(mtype -i "$IMG@@$SYSOFF" ::/slots/B/VERSION)" >> "$OUT"
+
 make > build/updtest-build.log 2>&1 || true     # the real key files again
 cat "$OUT"
 grep -q "signature does not verify" "$OUT" \
@@ -138,8 +152,12 @@ grep -q "signature does not verify" "$OUT" \
     && grep -q "test manifest REFUSED - the signature does not verify" "$OUT" \
     && grep -q "the test build 2026.12.2.3 is the newest" "$OUT" \
     && grep -q "2026.12.2.3 is in slot A and will be tried" "$OUT" \
+    && [ "$TESTONLY" -eq 0 ] \
+    && grep -q "the dev build 2026.12.2.5 is the newest" "$OUT" \
+    && grep -q "2026.12.2.5 is in slot B and will be tried" "$OUT" \
+    && grep -q "2026.12.2.5 is the latest release, and this is 2026.12.2.5" "$OUT" \
     && grep -q "slot A reached the desktop and is the good slot now" "$OUT" \
     && grep -q "2026.12.2.3 is the latest release, and this is 2026.12.2.3" "$OUT" \
     && grep -q "slot A holds: 2026.12.2.3" "$OUT" \
-    && [ "$(grep -c 'next=[AB]' "$OUT")" -eq 2 ] \
+    && [ "$(grep -c 'next=[AB]' "$OUT")" -eq 3 ] \
     && echo "updtest: OK" || { echo "updtest: FAILED"; exit 1; }

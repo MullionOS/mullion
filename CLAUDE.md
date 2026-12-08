@@ -3944,6 +3944,10 @@ python tools\pubtest.py
                 # on a committed tree, signed with ~/.mullion/test.key, and
                 # published to the `test` pre-release - the second step
                 # being the builder's
+make devbuild
+python tools\pubtest.py dev
+                # a dev build, 24.7: the same from the `dev` branch, onto
+                # the `dev` pre-release. Each refuses the other's branch
 make test-update
                 # the updater end to end, tools/updtest.sh: a tampered
                 # manifest and a tampered file refused, a release written
@@ -10147,6 +10151,21 @@ movable entries.
           puts it on the `test` pre-release through `gh`. `make
           test-update` covers both channels. See "24.6: the update
           channels, and a key that stays on this PC".
+
+    24.7  ~~**A dev channel.**~~ Done, December 2026, asked for by the
+          person whose project this is - the alpha beside 24.6's beta.
+          "Releases, test and dev builds" in the Updates applet
+          (`Channel=Dev`) also asks the `dev` pre-release, built from a
+          public `dev` branch by `make devbuild` and signed with the test
+          key, and takes the newest of the three; Test never asks for it.
+          And every image is NUMBERED now (tools/buildver.sh: the last
+          tag and the commits since), because the EliteBook's disk,
+          installed from an unnumbered "dev" image, could compare itself
+          with nothing and so never updated. A builder's image (no
+          PUBLIC=1) starts on the Dev channel. `make test-update` covers
+          all three; `docs/screenshots/24-dev-channel.png`. See "24.7: a dev
+          channel, and a disk that could not say how old it
+          was".
 
 25. ~~**Install Mullion, onto a disk.**~~ Done, December 2026: an item in
     Main that takes a whole disk - a GPT, a BIOS boot partition holding
@@ -17474,6 +17493,18 @@ observation with a number attached, which is worth more than a theory.
   even fetch the test manifest, and `make test-update` counts that it
   asked zero times.
 
+### The dev channel, paid for in 24.7
+
+- **A BUILD THAT CANNOT SAY HOW OLD IT IS CAN NEVER BE UPDATED.** "dev"
+  compares with nothing, so the updater rightly refused to install over
+  it - and a disk installed from such an image sat still for ever, the
+  release on the screen and nothing happening. Every image is numbered
+  now; "dev" is left for a build made where git cannot answer.
+- **ONE NUMBER SPACE FOR TWO BRANCHES**: a test build and a dev build are
+  both the last tag plus the commits since, on their own branch, so a dev
+  build and a test build of one commit carry one number and either is
+  "up to date" with the other - which is true.
+
 ### The installer, paid for in 25
 
 - **A TIMER THAT IS ALWAYS DUE STARVES THE PAINT.** PeekMessage hands
@@ -17522,3 +17553,7 @@ observation with a number attached, which is worth more than a theory.
 - Commit messages: imperative mood, scope prefix, e.g.
   `gdi: add PatBlt with solid and patterned brushes`.
 - No attribution or tool-provenance lines in commits, comments, or files.
+- **Work lands on the `dev` branch**, decided December 2026: dev builds
+  are made from it, it goes into `main` when it is ready to be a test
+  build, and a release is a tag on `main`. Both branches are public and
+  both are pushed; the private history stays on `history`.

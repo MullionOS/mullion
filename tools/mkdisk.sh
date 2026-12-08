@@ -396,6 +396,15 @@ put_system() {
             "[Network]" "SSID=" "Passphrase=" > "$WORK/wifi.ini"
         mcopy -i "$img" "$WORK/wifi.ini" ::/MULLION/WIFI.INI
     fi
+
+    # A builder's own image follows the dev builds, December 2026: the
+    # machines it goes on are the ones trying the newest work, and an
+    # image that waited for releases would sit still until the next one.
+    # A public image carries no UPDATE.INI, and so takes releases only.
+    if [ "${PUBLIC:-}" != 1 ]; then
+        printf '%s\r\n' "[Update]" "Channel=Dev" > "$WORK/update.ini"
+        mcopy -i "$img" "$WORK/update.ini" ::/MULLION/UPDATE.INI
+    fi
 }
 
 if [ -n "$FILL" ]; then

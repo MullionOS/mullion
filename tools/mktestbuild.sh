@@ -17,8 +17,17 @@
 # A test build expires in thirty days: a test machine that has heard
 # nothing newer by then is told so rather than held on it. tools/pubtest.py
 # puts it on the `test` pre-release, which is the builder's action.
+#
+# CHANNEL=dev makes a DEV build instead, December 2026 - `make devbuild`,
+# into build/devrel, from the `dev` branch, for `python tools/pubtest.py
+# dev`. Same key, same numbering: a dev build is the test build's number
+# for the dev branch. With no VERSION given, each refuses to be made from
+# the other's branch, so that a test build is always main and a dev build
+# always dev.
 
 set -e
+CHANNEL=${CHANNEL:-test}
+OUT=${OUT:-build/${CHANNEL}rel}
 KEY=${1:?usage: mktestbuild.sh KEY VERSION BASE KERNEL MODULE...}
 VERSION=$2 BASE=$3
 shift 3
@@ -28,16 +37,18 @@ if [ -z "$VERSION" ]; then
     git diff --quiet HEAD -- || {
         echo "mktestbuild: the tree has uncommitted changes - commit first" >&2
         exit 1; }
-    TAG=$(git describe --tags --abbrev=0 --match 'v20*') || {
-        echo "mktestbuild: no release tag to number after" >&2; exit 1; }
-    N=$(git rev-list --count "$TAG..HEAD")
-    [ "$N" -gt 0 ] || {
-        echo "mktestbuild: HEAD is release ${TAG#v} itself, not a test build" >&2
+    WANT=main; [ "$CHANNEL" = dev ] && WANT=dev
+    BRANCH=$(git rev-parse --abbrev-ref HEAD)
+    [ "$BRANCH" = "$WANT" ] || {
+        echo "mktestbuild: a $CHANNEL build is made from $WANT, and this is $BRANCH" >&2
         exit 1; }
-    VERSION=${TAG#v}.$N
+    VERSION=$(sh "$(dirname "$0")/buildver.sh")
+    [ "$(echo "$VERSION" | tr -cd . | wc -c)" -eq 3 ] || {
+        echo "mktestbuild: $VERSION is a release or unnumbered, not a $CHANNEL build" >&2
+        exit 1; }
 fi
 EXPIRES=$(date -u -d '+30 days' +%Y-%m-%d)
 
-sh "$(dirname "$0")/mkrelease.sh" build/testrel "$VERSION" "$EXPIRES" \
+sh "$(dirname "$0")/mkrelease.sh" "$OUT" "$VERSION" "$EXPIRES" \
     "$KEY" "$BASE" "$@"
-echo "mktestbuild: test build $VERSION, signed with the test key"
+echo "mktestbuild: $CHANNEL build $VERSION in $OUT, signed with the test key"

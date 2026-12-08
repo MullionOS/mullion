@@ -1138,6 +1138,14 @@ testbuild: kernel.elf $(RELEASE_MODULES)
 	sh tools/mktestbuild.sh "$(TESTKEY)" "$(TESTVERSION)" "$(TESTBASE)" \
 	    kernel.elf $(RELEASE_MODULES)
 
+# A dev build, December 2026: the same, from the `dev` branch, into
+# build/devrel, for the `dev` pre-release - `python tools/pubtest.py dev`.
+# The test key signs it; the Dev channel is what believes it from there.
+DEVBASE ?= https://github.com/MullionOS/mullion/releases/download/dev/
+devbuild: kernel.elf $(RELEASE_MODULES)
+	CHANNEL=dev sh tools/mktestbuild.sh "$(TESTKEY)" "$(DEVVERSION)" "$(DEVBASE)" \
+	    kernel.elf $(RELEASE_MODULES)
+
 # Both firmwares, a confirmed try and a cut-off one - on a COPY, so that
 # mullion.img stays as it was made. See tools/abtest.sh.
 test-img: img
@@ -1410,4 +1418,4 @@ clean:
 # plainly declares.
 -include $(OBJS:.o=.d)
 
-.PHONY: fmglyph pmglyph helps wav opltab win16names all iso img test-img release testbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks icons splash hello watcom clean
+.PHONY: fmglyph pmglyph helps wav opltab win16names all iso img test-img release testbuild devbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks icons splash hello watcom clean

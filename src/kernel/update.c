@@ -30,7 +30,8 @@
 #define HOPS_MAX    6
 
 enum { MODE_INSTALL, MODE_NOTIFY, MODE_OFF };
-enum { CH_RELEASE, CH_TEST };
+/* Each channel takes everything the ones before it take. */
+enum { CH_RELEASE, CH_TEST, CH_DEV };
 
 enum {
     S_IDLE,         /* nothing under way */
@@ -58,6 +59,7 @@ struct manifest {
 static int   g_mode, g_channel;
 static char  g_source[URL_MAX];
 static char  g_test_source[URL_MAX];
+static char  g_dev_source[URL_MAX];
 static int   g_delay_s, g_interval_h;
 static char  g_installed[24];       /* the running slot's VERSION */
 static char  g_spare;               /* the slot an update goes into */
@@ -67,6 +69,7 @@ static char  g_status[96] = "The updater has not run.";
 static struct manifest g_man;       /* the thread's; the message loop's
                                        once g_state is S_READY */
 static struct manifest g_tman;      /* the test channel's, 24.6 */
+static struct manifest g_dman;      /* the dev channel's, December 2026 */
 static struct manifest *g_pick = &g_man;    /* the one being installed */
 static const char *g_pick_src = g_source;   /* and where it came from */
 static volatile int g_state;
@@ -616,19 +619,37 @@ static void file_url(const struct manifest *m, const char *src,
 enum { C_NOTHING, C_RETRY, C_INSTALLED };
 
 /*
- * Which manifest a check installs from, 24.6: 0 neither, 1 the release,
- * 2 the test build. REL_OK and TEST_OK say whether each was believed -
- * the release with the release key, the test build with the test key.
- * **ON THE RELEASE CHANNEL THE ANSWER IS NEVER 2**, whatever is handed in:
- * that is the whole of what keeps a test build off a machine that did not
- * ask for one, so it is one function the self-check can hold to it.
+ * Which manifest a check installs from: 0 none, 1 the release, 2 the test
+ * build (24.6), 3 the dev build (December 2026). Each _OK says whether
+ * that manifest was believed - the release with the release key, the
+ * other two with the test key - and the newest believed one the channel
+ * allows wins, a tie going to the steadier. **ON THE RELEASE CHANNEL THE
+ * ANSWER IS NEVER 2 OR 3, AND ON THE TEST CHANNEL NEVER 3**, whatever is
+ * handed in: that is the whole of what keeps a build off a machine that
+ * did not ask for it, so it is one function the self-check holds to it.
  */
 static int pick(int channel, int rel_ok, const char *rel_ver,
-                int test_ok, const char *test_ver)
+                int test_ok, const char *test_ver,
+                int dev_ok, const char *dev_ver)
 {
-    if (channel != CH_TEST || !test_ok) return rel_ok ? 1 : 0;
-    if (!rel_ok) return 2;
-    return vcompare(test_ver, rel_ver) == 1 ? 2 : 1;
+    int best = rel_ok ? 1 : 0;
+    const char *v = rel_ver;
+
+    if (channel >= CH_TEST && test_ok
+        && (!best || vcompare(test_ver, v) == 1)) {
+        best = 2;
+        v = test_ver;
+    }
+    if (channel >= CH_DEV && dev_ok
+        && (!best || vcompare(dev_ver, v) == 1))
+        best = 3;
+    return best;
+}
+
+static const char *channel_name(void)
+{
+    return g_channel == CH_DEV ? "release, test and dev builds"
+         : g_channel == CH_TEST ? "release and test builds" : "releases";
 }
 
 static int check(void)
@@ -636,8 +657,8 @@ static int check(void)
     static uint8_t text[MAN_MAX];
     static char url[URL_MAX];
     uint32_t len = 0;
-    const char *why, *twhy = "not asked";
-    int i, r, rt = 0, cmp, which;
+    const char *why, *twhy = "not asked", *dwhy = "not asked";
+    int i, r, rt = 1, rd = 1, cmp, which;
     struct manifest *M;
 
     kprintf("update: asking %s\n", g_source);
@@ -648,7 +669,7 @@ static int check(void)
 
     /* the test channel asks a second manifest, believed with the test key
        alone - and the release channel never asks it at all */
-    if (g_channel == CH_TEST) {
+    if (g_channel >= CH_TEST) {
         kprintf("update: asking %s\n", g_test_source);
         rt = http_get(g_test_source, text, MAN_MAX, &len);
         twhy = rt ? "unreachable"
@@ -656,18 +677,31 @@ static int check(void)
                              rtc_unix_time(), &g_tman);
         if (twhy && !rt) kprintf("update: test manifest REFUSED - %s\n", twhy);
     }
+    /* and the dev channel a third, believed with the test key too */
+    if (g_channel >= CH_DEV) {
+        kprintf("update: asking %s\n", g_dev_source);
+        rd = http_get(g_dev_source, text, MAN_MAX, &len);
+        dwhy = rd ? "unreachable"
+             : man_parse_key(g_test_key, (const char *)text, len,
+                             rtc_unix_time(), &g_dman);
+        if (dwhy && !rd) kprintf("update: dev manifest REFUSED - %s\n", dwhy);
+    }
 
-    which = pick(g_channel, !why, g_man.version, !twhy, g_tman.version);
+    which = pick(g_channel, !why, g_man.version, !twhy, g_tman.version,
+                 !dwhy, g_dman.version);
     if (!which) {
-        set_status(r && (g_channel != CH_TEST || rt)
+        set_status(r && rt && rd
                    ? "The last check could not reach the release server."
                    : "The last check found a release that could not be trusted.",
                    0);
         return C_RETRY;
     }
-    M = g_pick = which == 2 ? &g_tman : &g_man;
-    g_pick_src = which == 2 ? g_test_source : g_source;
+    M = g_pick = which == 3 ? &g_dman : which == 2 ? &g_tman : &g_man;
+    g_pick_src = which == 3 ? g_dev_source
+               : which == 2 ? g_test_source : g_source;
     if (which == 2) kprintf("update: the test build %s is the newest\n",
+                            M->version);
+    if (which == 3) kprintf("update: the dev build %s is the newest\n",
                             M->version);
 
     cmp = vcompare(M->version, g_installed);
@@ -677,10 +711,12 @@ static int check(void)
         set_status("Mullion is up to date: ", g_installed);
         return C_NOTHING;
     }
-    if (cmp == -2) {
+    /* An unnumbered build is never installed over, except on the dev
+       channel, whose purpose is to follow the dev builds. */
+    if (cmp == -2 && g_channel != CH_DEV) {
         kprintf("update: %s is available; this is a developer system (%s), "
                 "so it is not installed\n", M->version, g_installed);
-        set_status("A developer system; the latest release is ", M->version);
+        set_status("An unnumbered build; the latest release is ", M->version);
         return C_NOTHING;
     }
     if (g_mode == MODE_NOTIFY && !g_force) {
@@ -953,13 +989,16 @@ static void read_settings(void)
     profile_get(ini, "Update", "Channel", "Release", channel, sizeof channel);
     profile_get(ini, "Update", "TestSource", UPDATE_TEST_SOURCE, g_test_source,
                 sizeof g_test_source);
+    profile_get(ini, "Update", "DevSource", UPDATE_DEV_SOURCE, g_dev_source,
+                sizeof g_dev_source);
     g_delay_s = profile_get_int(ini, "Update", "Delay", 300);
     g_interval_h = profile_get_int(ini, "Update", "Interval", 24);
     if (g_delay_s < 0) g_delay_s = 0;
     if (g_interval_h < 1) g_interval_h = 1;
     g_mode = lower(mode[0]) == 'o' ? MODE_OFF
            : lower(mode[0]) == 'n' ? MODE_NOTIFY : MODE_INSTALL;
-    g_channel = lower(channel[0]) == 't' ? CH_TEST : CH_RELEASE;
+    g_channel = lower(channel[0]) == 'd' ? CH_DEV
+              : lower(channel[0]) == 't' ? CH_TEST : CH_RELEASE;
 }
 
 static void start_thread(void)
@@ -995,7 +1034,7 @@ void update_boot(void)
     kprintf("update: slot %c holds %s; checking every %d h, %s, %s\n",
             ab_booted(), g_installed, g_interval_h,
             g_mode == MODE_NOTIFY ? "reporting only" : "installing",
-            g_channel == CH_TEST ? "release and test builds" : "releases");
+            channel_name());
     set_status("Not checked yet since Mullion started.", 0);
     start_thread();
 }
@@ -1054,7 +1093,7 @@ void W16UpdateReload(void)
     kprintf("update: settings read again - %s, every %d h, %s\n",
             g_mode == MODE_OFF ? "off" : g_mode == MODE_NOTIFY
             ? "reporting only" : "installing", g_interval_h,
-            g_channel == CH_TEST ? "release and test builds" : "releases");
+            channel_name());
     if (g_mode == MODE_OFF) set_status("Checking for updates is off.", 0);
     else start_thread();
 }
@@ -1169,16 +1208,22 @@ void update_selftest(void)
             && url_parse("ftp://x/y", &u) != 0)
             score |= 256;
     }
-    /* the channels, 24.6: Release never takes a test build however new,
-       Test takes whichever believed manifest is newer, and either falls
-       back to the other when one was not believed */
-    if (pick(CH_RELEASE, 1, "2026.12.1", 1, "2026.12.1.7") == 1
-        && pick(CH_RELEASE, 0, "", 1, "2026.12.1.7") == 0
-        && pick(CH_TEST, 1, "2026.12.1", 1, "2026.12.1.7") == 2
-        && pick(CH_TEST, 1, "2026.12.2", 1, "2026.12.1.7") == 1
-        && pick(CH_TEST, 0, "", 1, "2026.12.1.7") == 2
-        && pick(CH_TEST, 1, "2026.12.1", 0, "") == 1
-        && pick(CH_TEST, 0, "", 0, "") == 0)
+    /* the channels: Release never takes a test or dev build however new,
+       Test never a dev build, and each takes the newest believed manifest
+       it allows, falling back when one was not believed */
+    if (pick(CH_RELEASE, 1, "2026.12.1", 1, "2026.12.1.7", 1, "2026.12.1.9") == 1
+        && pick(CH_RELEASE, 0, "", 1, "2026.12.1.7", 1, "2026.12.1.9") == 0
+        && pick(CH_TEST, 1, "2026.12.1", 1, "2026.12.1.7", 1, "2026.12.1.9") == 2
+        && pick(CH_TEST, 1, "2026.12.2", 1, "2026.12.1.7", 0, "") == 1
+        && pick(CH_TEST, 0, "", 1, "2026.12.1.7", 0, "") == 2
+        && pick(CH_TEST, 1, "2026.12.1", 0, "", 1, "2026.12.1.9") == 1
+        && pick(CH_TEST, 0, "", 0, "", 1, "2026.12.1.9") == 0
+        && pick(CH_DEV, 1, "2026.12.1", 1, "2026.12.1.7", 1, "2026.12.1.9") == 3
+        && pick(CH_DEV, 1, "2026.12.1", 1, "2026.12.1.9", 1, "2026.12.1.7") == 2
+        && pick(CH_DEV, 1, "2026.12.2", 1, "2026.12.1.7", 1, "2026.12.1.9") == 1
+        && pick(CH_DEV, 1, "2026.12.1", 1, "2026.12.1.7", 1, "2026.12.1.7") == 2
+        && pick(CH_DEV, 0, "", 0, "", 1, "2026.12.1.9") == 3
+        && pick(CH_DEV, 0, "", 0, "", 0, "") == 0)
         score |= 512;
     /* a test key is built in, and it is not the release key */
     {

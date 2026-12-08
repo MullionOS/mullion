@@ -5,8 +5,9 @@
 #   usage: tools/mkimg.sh OUT KERNEL MODULE...
 #
 #   RELEASE=2026.12.1 says which release the slots hold, in their VERSION
-#   file; without it they say "dev", which the updater never installs
-#   over (see update.h).
+#   file; without it they carry this tree's own number, the last release
+#   and the commits since (tools/buildver.sh), so that the stick sorts
+#   against releases, test builds and dev builds and can be updated.
 #
 #   LOGPART=FILE puts a FAT volume made elsewhere in as partition 4,
 #   at its own size, instead of the 64 MiB one made here - which is how
@@ -99,7 +100,7 @@ mcopy -i "$W/sys.img" /usr/lib/grub/i386-pc/*.mod /usr/lib/grub/i386-pc/*.lst \
     ::/boot/grub/i386-pc/
 mcopy -i "$W/sys.img" /usr/lib/grub/x86_64-efi/*.mod /usr/lib/grub/x86_64-efi/*.lst \
     ::/boot/grub/x86_64-efi/
-sh "$TOOLS/mkslot.sh" "$W/slot" "${RELEASE:-dev}" "$KERNEL" "$@"
+sh "$TOOLS/mkslot.sh" "$W/slot" "${RELEASE:-$(sh "$TOOLS/buildver.sh")}" "$KERNEL" "$@"
 for s in A B; do
     mcopy -i "$W/sys.img" "$W/slot"/* ::/slots/$s/
 done

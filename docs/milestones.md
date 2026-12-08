@@ -20547,3 +20547,38 @@ the API with, left Accessories too; it is a check, not an accessory.
 
 `docs/screenshots/25-restart.png` is the File menu on a public image,
 with Accessories behind it short of the three.
+
+## 24.7: a dev channel, and a disk that could not say how old it was
+
+The EliteBook, installed from a builder's image the morning release
+2026.12.2 came out, said in its Updates applet that the latest release
+was 2026.12.2 and did nothing about it. That was the rule 24.4 wrote: a
+slot whose VERSION says "dev" is never installed over, because it cannot
+be compared with anything. The rule was right and the image was wrong - it
+was unnumbered only because `mkimg.sh` wrote "dev" whenever no RELEASE
+was given.
+
+The person whose project this is answered with what they had meant by the
+alpha and beta of 24.6: a separate channel for dev builds. Decided with
+it: dev builds come from a public `dev` branch, where work now lands
+first, and the test key signs them as it signs test builds - the channel
+setting is what decides which a machine believes.
+
+**Three channels, each taking what the ones before it take.** `pick`
+grew a third manifest: the newest believed of release, test build and dev
+build that the channel allows, a tie going to the steadier, and the
+self-check holds that Release never answers a test or dev build and Test
+never a dev build. `make test-update` adds two boots: Test with a dev
+build served asks for the dev manifest zero times, and Dev installs
+2026.12.2.5 over the test build 2026.12.2.3 and confirms it.
+
+**And every build is numbered.** `tools/buildver.sh` is the last release
+tag and the commits since, which `mkimg.sh` now uses when no RELEASE is
+given and `mktestbuild.sh` uses for both kinds - refusing a test build
+off any branch but main and a dev build off any but dev. A builder's
+image starts on the Dev channel, by an UPDATE.INI on its C:; a public one
+has none and takes releases only.
+
+The EliteBook's own disk cannot be fixed from inside - its kernel is the
+one doing the refusing - so it takes one reinstall from a numbered image,
+after which it follows the dev builds.

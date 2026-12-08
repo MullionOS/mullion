@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""pubtest.py - a test build onto GitHub's `test` pre-release, 24.6.
+"""pubtest.py - a test or dev build onto its GitHub pre-release, 24.6.
 
-    python tools/pubtest.py [DIR]
+    python tools/pubtest.py [test|dev] [DIR]
 
-DIR is what `make testbuild` made, build/testrel unless it is given. This
+`test` (the default) publishes what `make testbuild` made, build/testrel,
+onto the `test` pre-release; `dev` publishes what `make devbuild` made,
+build/devrel, onto the `dev` pre-release, December 2026. DIR overrides
+the folder. This
 PUBLISHES - it is the builder's action, run by them or with their go-ahead
 - through the GitHub CLI (`gh`), signed in as somebody who may write to
 MullionOS/mullion.
@@ -29,13 +32,24 @@ import subprocess
 import sys
 
 REPO = 'MullionOS/mullion'
+CHANNELS = {
+    'test': ('Test builds', 'main', (
+        'Builds between releases, for machines whose Control Panel → '
+        'Updates is set to **Releases and test builds** or to **Releases, '
+        'test and dev builds**. They are signed with the test key '
+        '(`keys/test.pub`), which a machine set to Releases only never '
+        'believes.\n\nThis release is replaced by every test build. '
+        'Download a full release instead unless you are testing.\n\n')),
+    'dev': ('Dev builds', 'dev', (
+        'Builds of the `dev` branch, for machines whose Control Panel → '
+        'Updates is set to **Releases, test and dev builds**. Signed with '
+        'the test key (`keys/test.pub`); a machine on either of the other '
+        'settings never asks for them.\n\nThis release is replaced by every '
+        'dev build, and the work in it is the newest and least tried. '
+        'Download a full release instead unless you are developing.\n\n')),
+}
 TAG = 'test'
-NOTES = (
-    'Builds between releases, for machines whose Control Panel → Updates '
-    'is set to **Releases and test builds**. They are signed with the test '
-    'key (`keys/test.pub`), which a machine set to Releases only never '
-    'believes.\n\nThis release is replaced by every test build. Download a '
-    'full release instead unless you are testing.\n\n')
+NOTES = CHANNELS['test'][2]
 
 
 def gh(*args, capture=False):
@@ -49,16 +63,21 @@ def gh(*args, capture=False):
 
 
 def main():
-    d = sys.argv[1] if len(sys.argv) > 1 else os.path.join('build', 'testrel')
+    global TAG, NOTES
+    args = sys.argv[1:]
+    if args and args[0] in CHANNELS:
+        TAG = args.pop(0)
+    title, branch, NOTES = CHANNELS[TAG]
+    d = args[0] if args else os.path.join('build', TAG + 'rel')
     man = os.path.join(d, 'MANIFEST.TXT')
     if not os.path.isfile(man):
-        sys.exit('pubtest: no %s - run make testbuild first' % man)
+        sys.exit('pubtest: no %s - run make %sbuild first' % (man, TAG))
     text = open(man, encoding='ascii').read()
     version = next((l.split()[1] for l in text.splitlines()
                     if l.startswith('version ')), '')
     if version.count('.') != 3:
-        sys.exit('pubtest: %s is %s, which is not a test build number'
-                 % (man, version or 'unnumbered'))
+        sys.exit('pubtest: %s is %s, which is not a %s build number'
+                 % (man, version or 'unnumbered', TAG))
     listed = [l.split()[1] for l in text.splitlines() if l.startswith('file ')]
     missing = [n for n in listed if not os.path.isfile(os.path.join(d, n))]
     if missing:
@@ -71,15 +90,15 @@ def main():
     if have.returncode != 0:
         print('pubtest: making the %s pre-release' % TAG)
         gh('release', 'create', TAG, '-R', REPO, '--prerelease',
-           '--title', 'Test builds', '--notes', NOTES + 'Empty so far.',
-           '--target', 'main')
+           '--title', title, '--notes', NOTES + 'Empty so far.',
+           '--target', branch)
         assets = []
     else:
         info = json.loads(have.stdout)
         if not info.get('isPrerelease'):
             sys.exit('pubtest: the %s release is not a pre-release - refusing '
-                     'to put a test build where the Release channel looks'
-                     % TAG)
+                     'to put a %s build where the Release channel looks'
+                     % (TAG, TAG))
         assets = [a['name'] for a in info.get('assets', [])]
 
     files = [os.path.join(d, n) for n in listed]
@@ -90,7 +109,7 @@ def main():
     for a in stale:
         gh('release', 'delete-asset', TAG, a, '-R', REPO, '--yes')
     gh('release', 'edit', TAG, '-R', REPO, '--notes',
-       NOTES + 'Holds test build **%s**.' % version)
+       NOTES + 'Holds %s build **%s**.' % (TAG, version))
     print('pubtest: the test channel now offers %s%s'
           % (version, ', %d old files removed' % len(stale) if stale else ''))
 

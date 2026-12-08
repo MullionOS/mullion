@@ -56,14 +56,27 @@
  *   Delay=seconds                   after the network is up; default 300
  *   Interval=hours                  between checks; default 24
  *
- * A slot whose VERSION says "dev" - any build that is not a release -
- * is checked and reported on and never installed over.
+ * THREE CHANNELS, December 2026. "Dev builds" asks a third manifest,
+ * UPDATE_DEV_SOURCE - the `dev` pre-release, built from the `dev` branch -
+ * also believed only with the test key, and takes the newest believed of
+ * the three. Each channel takes everything the ones before it take: Test
+ * never asks for the dev manifest, as Release never asks for either.
+ *   Channel=Dev                     and DevSource=URL, UPDATE_DEV_SOURCE
+ *
+ * A slot is numbered whenever it is built from this repository - after
+ * the last release tag, with the commits since (tools/buildver.sh) - so
+ * every build sorts. A slot whose VERSION says "dev" is one built where
+ * that could not be worked out: it is checked and reported on and never
+ * installed over, except on the dev channel, which exists to follow the
+ * dev builds.
  */
 
 #define UPDATE_SOURCE \
     "https://github.com/MullionOS/mullion/releases/latest/download/MANIFEST.TXT"
 #define UPDATE_TEST_SOURCE \
     "https://github.com/MullionOS/mullion/releases/download/test/MANIFEST.TXT"
+#define UPDATE_DEV_SOURCE \
+    "https://github.com/MullionOS/mullion/releases/download/dev/MANIFEST.TXT"
 
 void        update_boot(void);      /* the desktop is up: read the settings,
                                        start the thread */
