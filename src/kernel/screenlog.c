@@ -38,6 +38,7 @@
 #include "serial.h"
 #include "user.h"
 #include "bootlog.h"
+#include "errrep.h"
 
 #define COLS        104
 #define RING        64
@@ -294,6 +295,7 @@ void screenlog_tick(const struct regs *r)
     }
     if (++g_quiet_ticks == 1500 && !g_dumped) {
         g_dumped = 1;
+        errrep_mark("a stall: nothing happened for 15 seconds");
         screenlog_dump("STALL: no log line, message or system call for 15 seconds", r);
     }
 }

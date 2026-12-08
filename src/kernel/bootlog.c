@@ -40,6 +40,7 @@
 #include "timer.h"
 #include "serial.h"
 #include "rtc.h"
+#include "errrep.h"
 
 #define RING        (1u << 20)              /* a boot is about 160K */
 #define KEEP        40                      /* boots kept on the stick */
@@ -164,8 +165,8 @@ void bootlog_init(void)
     struct vfs_mount *m = 0;
     struct vfs_file *f;
     struct vfs_dirent de;
-    char root[4], path[24];
-    int i, hi = 0, count = 0, v;
+    char root[4], path[24], prev83[16], prevshown[64];
+    int i, hi = 0, count = 0, v, have = 0;
     char letter;
 
     for (letter = 'C'; letter <= 'Z'; letter++) {
@@ -183,6 +184,16 @@ void bootlog_init(void)
         v = log_number(&de);
         if (v < 0) continue;
         count++;
+        /* and which file the last boot wrote, for errrep.c */
+        if (v > hi || !have) {
+            const char *s = de.long_name[0] ? de.long_name : de.name;
+            int k;
+            for (k = 0; de.name[k] && k < 15; k++) prev83[k] = de.name[k];
+            prev83[k] = 0;
+            for (k = 0; s[k] && k < 63; k++) prevshown[k] = s[k];
+            prevshown[k] = 0;
+            have = 1;
+        }
         if (v > hi) hi = v;
     }
 
@@ -215,6 +226,7 @@ void bootlog_init(void)
         return;
     }
     vfs_close(f);
+    if (have) errrep_previous(m->letter, prev83, prevshown);
     g_ready = 1;
     kprintf("bootlog: writing %s, %d earlier boots kept\n", g_path,
             count < KEEP ? count : KEEP - 1);

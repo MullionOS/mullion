@@ -105,6 +105,7 @@
 #include "elf.h"
 #include "acpi.h"
 #include "sysexit.h"
+#include "errrep.h"
 
 #define MB2_BOOTLOADER_MAGIC 0x36D76289u
 
@@ -363,6 +364,7 @@ static void message_loop(void)
     ab_confirm();
     update_boot();
     install_boot();
+    errrep_boot();
     splash_done();
 
     /* The live log has done its job once the shell is up: from here it
@@ -1505,6 +1507,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
         toolhelp_selftest();
         lz_selftest();
         ver_selftest();
+        errrep_selftest();
     }
 
     /* TCP keeps a thread for its retransmission timer, so it cannot be

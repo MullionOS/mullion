@@ -20,6 +20,7 @@
 #include "signal.h"
 #include "mem.h"
 #include "seg.h"
+#include "errrep.h"
 
 #define IDT_ENTRIES  256
 #define IRQ_BASE     32
@@ -306,6 +307,7 @@ static void panic_dump(struct regs *r)
         while (*a && n < 62) why[n++] = *a++;
         while (*name && n < 62) why[n++] = *name++;
         why[n] = 0;
+        errrep_mark(why);           /* in the log, before the flush */
         screenlog_dump(why, r);
     }
     for (;;) __asm__ volatile ("cli; hlt");

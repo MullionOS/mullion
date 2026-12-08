@@ -20582,3 +20582,57 @@ has none and takes releases only.
 The EliteBook's own disk cannot be fixed from inside - its kernel is the
 one doing the refusing - so it takes one reinstall from a numbered image,
 after which it follows the dev builds.
+
+## 26: error reports, and a scrub that goes by shape
+
+Decided in December 2026 by the person whose project this is, who had
+wondered about filing reports on GitHub automatically: a no-server
+version first, grown bit by bit, and nothing ever sent - the updater's
+rule stands.
+
+The log was already there. Every boot writes BOOTnnnn to the stick's
+MULLIONLOG or the installed disk's C:, and a kernel fault and a stall
+each flush it. What was missing was a boot afterwards that noticed. So
+the fault reporter and the stall watchdog now print one line, the MARK,
+just before their flush; bootlog_init, which already walks the logs to
+number the next one, hands the newest to errrep_previous; and once the
+desktop is up errrep_boot reads that file - the whole of it, or its
+first 192K and its last 832K - and looks for the mark at the start of a
+line. The mark is the only state there is, so the report is offered
+exactly once without anything to clear.
+
+Program Manager's timer asks, the way it says the updater's and Print
+Manager's sentences. Yes builds the report: who wrote the log and how it
+ended, the boot's identity lines, the hardware lines - PCI, the CPU, the
+display, the disks, sound, the network card, USB devices - and the last
+250 lines. It is shown in a list box, wrapped to the width because a
+list box does not wrap - a multi-line edit has no scroll bars of its own
+here - and Save writes REPORTnnnn beside BOOTnnnn, with the volume's
+label in the message because on another machine the letter means
+nothing.
+
+**The scrub goes by shape.** A log carries Wi-Fi network names, the
+routers' hardware addresses (which public Wi-Fi maps turn into a
+street), IP addresses, printer names on the network and the names of
+documents. Rather than a list of who prints those, errrep_scrub hides
+anything quoted, six hex pairs, a dotted quad whose parts are octets, a
+".local" name, a URL's host other than the project's own, and every
+folder and document name in a path - keeping programs, the system's own
+folders and files directly in the Windows directory. Loopback and
+0.0.0.0 stay; versions stay, because 2026 is no octet; PCI's 00:1f.3 and
+8086:1c20 are no MACs.
+
+The first version hid every quote, and the first report read back was
+full of `usr: class "(hidden)"`. Class, thread and module names identify
+nobody and are half of what a report is for, so quotes are kept on those
+lines - with paths and addresses inside them still scrubbed - and a
+window's caption, which can be a document's name, stays hidden.
+
+Seventeen bits of arithmetic in `errrep_selftest`, and `make test-report`:
+three boots of a copy of mullion.img, the first planting a network name,
+a MAC, two IPs, a .local printer and a document path in one line before a
+`ud2` on purpose, the second saving the report unattended, the third
+asking nothing. The report is read back with mtools and searched for
+every planted value and for what each became. A wrong-direction run with
+dotted quads copied through cost exactly the three bits whose cases hold
+one - 121853 of 131071 - and named each line.

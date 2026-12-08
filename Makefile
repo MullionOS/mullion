@@ -284,7 +284,7 @@ OBJS += build/gdt.o build/ldt.o build/win16.o build/win16api.o
 OBJS += build/win16user.o build/win16gdi.o build/win16kernel.o build/win16misc.o
 OBJS += build/compat.o
 OBJS += build/dosint.o build/neres.o build/wintimer.o build/profile.o
-OBJS += build/winexec.o build/task.o build/winsetup.o build/install.o build/control.o build/dialog.o
+OBJS += build/winexec.o build/task.o build/winsetup.o build/install.o build/errrep.o build/control.o build/dialog.o
 OBJS += build/dbwin.o
 OBJS += build/printman.o build/pmglyph_data.o
 OBJS += build/win87em.o build/dib.o build/voice.o build/keyboard.o
@@ -1151,6 +1151,12 @@ devbuild: kernel.elf $(RELEASE_MODULES)
 test-img: img
 	sh tools/abtest.sh
 
+# An error report end to end: a boot that faults on purpose, the next one
+# saving the report, and the report searched for what it must not hold -
+# tools/reptest.sh, on a COPY of mullion.img.
+test-report: img
+	sh tools/reptest.sh
+
 # Install Mullion end to end, milestone 25: the stick installing itself
 # onto an empty disk, the disk checked from outside, and booted alone
 # under both firmwares and beside the stick. NVME=1 for an NVMe target.
@@ -1418,4 +1424,4 @@ clean:
 # plainly declares.
 -include $(OBJS:.o=.d)
 
-.PHONY: fmglyph pmglyph helps wav opltab win16names all iso img test-img release testbuild devbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks icons splash hello watcom clean
+.PHONY: fmglyph pmglyph helps wav opltab win16names all iso img test-img test-report release testbuild devbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks icons splash hello watcom clean

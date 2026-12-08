@@ -2806,6 +2806,15 @@ tools/biosboot.py     GRUB's BIOS boot code into an image, which is what
                       grub-bios-setup does and is not installed here -
                       and --pieces, the same two things as files, which
                       is how a slot carries them for the installer
+src/kernel/errrep.c   ERROR REPORT, 26: a boot that stopped on a fault
+                      or a stall marks its own log; the next boot finds
+                      the mark, asks, scrubs the log by SHAPE - quotes,
+                      MACs, dotted quads, .local names, URL hosts, folder
+                      and document names - shows all of it and saves it
+                      beside the log. Nothing is ever sent
+tools/reptest.sh      `make test-report`: a boot that faults on purpose
+                      with private values planted, the next one saving
+                      the report, and the report searched for every one
 src/kernel/install.c  INSTALL MULLION, 25: the stick's system onto a whole
                       disk - a GPT, three FAT32 volumes formatted here,
                       GRUB's core raw at LBA 2048, the booted slot into
@@ -3923,6 +3932,10 @@ make img        # mullion.img - the updatable stick, 24.3. The ISO stays
                 # format=raw - and under OVMF for UEFI.
 make test-img   # the slots booted and counted, tools/abtest.sh - on a
                 # COPY of mullion.img, which stays as make img made it
+make test-report
+                # an error report end to end, tools/reptest.sh, on a COPY
+                # of mullion.img: a fault on purpose, a report saved by the
+                # next boot, and nothing planted surviving the scrub
 make test-install
                 # the stick installing itself onto an empty disk, then
                 # that disk booted three ways - tools/insttest.sh, on a
@@ -6196,6 +6209,13 @@ Tutorial, those being Microsoft's, and showed three dead icons and a
 dead menu item. Mullion Skeleton, winapp.exe, left Accessories with them. The test is WinExec's own search, `winexec_exists`, and
 only for a program named without a drive or folder.
 `docs/screenshots/25-restart.png` and `25-shutdown.png`.
+
+**AND A BOOT THAT STOPPED IS WRITTEN UP BY THE NEXT ONE**, as of
+milestone 26: a kernel fault or a stall marks the log, and the boot after
+it asks once whether to make an error report - scrubbed, shown in full,
+saved as REPORTnnnn beside BOOTnnnn for the person to attach to an issue
+by hand. Nothing is sent. `docs/screenshots/26-report-ask.png`,
+`26-report.png` and `26-report-saved.png`.
 
 ### Still missing in USER
 
@@ -10180,6 +10200,19 @@ movable entries.
     are above 4 GB - every 64-bit BAR under OVMF - and an installed NVMe
     disk booted under UEFI mounted nothing. `make test-install`, on AHCI
     and NVMe. See "25: the installer, and a disk that mounted nothing".
+
+26. ~~**Error reports, the no-server version.**~~ Done, December 2026,
+    decided by the person whose project this is: grow it bit by bit, and
+    never send anything. `errrep.c`. A boot that stops on a kernel fault
+    or a stall prints one mark line before the flush; bootlog_init hands
+    the last boot's log to errrep_previous; once the desktop is up the log
+    is read, and a mark makes Program Manager's timer ask. Yes builds the
+    report - the boot's identity, the hardware lines and the last 250 -
+    scrubbed by shape, shown in a list box, saved beside the log. The mark
+    is the only state, so a report is offered once. `make test-report`
+    plants a network name, a MAC, IPs, a .local printer and a document's
+    path before a fault on purpose, and none reaches the report. See "26:
+    error reports, and a scrub that goes by shape".
 
 ## Gotchas already paid for
 
@@ -17504,6 +17537,26 @@ observation with a number attached, which is worth more than a theory.
   both the last tag plus the commits since, on their own branch, so a dev
   build and a test build of one commit carry one number and either is
   "up to date" with the other - which is true.
+
+### Error reports, paid for in 26
+
+- **SCRUB BY SHAPE, NOT BY WHO PRINTED IT.** A list of the subsystems
+  that log private things goes stale with the next driver; quotes, six
+  hex pairs, dotted quads, ".local" names, URL hosts and path components
+  do not. And the report is shown in full before it is saved, because a
+  rule written by shape will one day miss a shape.
+- **HIDING EVERY QUOTE HID THE CLASS NAMES**, which a report needs and
+  which identify nobody. Quotes are kept on the lines that name the
+  system's own things - a class, a thread, a module - with paths and
+  addresses inside them still scrubbed. A window's caption stays hidden:
+  "Notepad - LETTER.TXT" is one.
+- **A DOTTED QUAD IS NOT A VERSION**: 2026.12.2.1 has a first part over
+  255, so it is no address, and a run longer than four parts is no
+  address either. PCI's `00:1f.3` and `8086:1c20` are not MACs.
+- **THE MARK IS THE ONLY STATE.** No flag file to clear: the boot after
+  the one that stopped reads a log with a mark, and the boot after that
+  reads one without.
+- **A heredoc halved backslashes in a Python edit again.** The Write tool.
 
 ### The installer, paid for in 25
 
