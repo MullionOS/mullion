@@ -1116,7 +1116,7 @@ iso: kernel.elf $(MODULES) $(HELPS)
 # IMGOUT and LOGPART are for a builder's own image: another name, and a
 # C: volume made elsewhere as partition 4.
 IMGOUT ?= mullion.img
-img: kernel.elf $(MODULES) $(HELPS)
+img: kernel.elf $(MODULES) $(HELPS) build/wmain.cpl
 	LOGPART="$(LOGPART)" sh tools/mkimg.sh $(IMGOUT) kernel.elf $(MODULES)
 
 # A release, milestone 24.4: one slot's files and MANIFEST.TXT, signed
@@ -1124,7 +1124,7 @@ img: kernel.elf $(MODULES) $(HELPS)
 # own copies of Microsoft's programs are left out here, as FOREIGN_MODULES
 # above says, and refused again there (decision 9).
 RELEASE_MODULES = $(filter-out $(addprefix build/,$(FOREIGN_MODULES)),$(MODULES))
-release: kernel.elf $(RELEASE_MODULES)
+release: kernel.elf $(RELEASE_MODULES) $(HELPS) build/wmain.cpl
 	sh tools/mkrelease.sh build/release "$(RELEASE)" "$(RELEASE_EXPIRES)" \
 	    "$(SIGNKEY)" "$(RELEASE_BASE)" kernel.elf $(RELEASE_MODULES)
 
@@ -1134,7 +1134,7 @@ release: kernel.elf $(RELEASE_MODULES)
 # puts it on the `test` pre-release.
 TESTKEY  ?= $(HOME)/.mullion/test.key
 TESTBASE ?= https://github.com/MullionOS/mullion/releases/download/test/
-testbuild: kernel.elf $(RELEASE_MODULES)
+testbuild: kernel.elf $(RELEASE_MODULES) $(HELPS) build/wmain.cpl
 	sh tools/mktestbuild.sh "$(TESTKEY)" "$(TESTVERSION)" "$(TESTBASE)" \
 	    kernel.elf $(RELEASE_MODULES)
 
@@ -1142,7 +1142,7 @@ testbuild: kernel.elf $(RELEASE_MODULES)
 # build/devrel, for the `dev` pre-release - `python tools/pubtest.py dev`.
 # The test key signs it; the Dev channel is what believes it from there.
 DEVBASE ?= https://github.com/MullionOS/mullion/releases/download/dev/
-devbuild: kernel.elf $(RELEASE_MODULES)
+devbuild: kernel.elf $(RELEASE_MODULES) $(HELPS) build/wmain.cpl
 	CHANNEL=dev sh tools/mktestbuild.sh "$(TESTKEY)" "$(DEVVERSION)" "$(DEVBASE)" \
 	    kernel.elf $(RELEASE_MODULES)
 

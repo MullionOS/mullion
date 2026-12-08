@@ -2847,7 +2847,10 @@ src/kernel/update.c   THE UPDATER, 24.4: a thread that waits for the
                       telemetry: the request carries the path, the host
                       and "Mullion"
 tools/mkslot.sh       what a slot holds - kernel, modules, modules.cfg,
-                      VERSION, licences - for mullion.img and a release
+                      VERSION, licences - for mullion.img and a release;
+                      and since December 2026 the help files and
+                      WMAIN.CPL, which update.c's `system_files` copies
+                      onto C: at each boot when they differ
 tools/relsign.py      the release key (genkey, check) and the manifest it
                       signs; Ed25519 in Python, checked against RFC 8032
                       before it signs, and refusing to write a secret
@@ -17561,6 +17564,15 @@ observation with a number attached, which is worth more than a theory.
   and the self-check holds it there; check() on that channel does not
   even fetch the test manifest, and `make test-update` counts that it
   asked zero times.
+
+### What lives on C:, paid for in December 2026
+
+- **AN UPDATE WRITES THE SLOTS AND NOTHING ON C:**, so whatever the system
+  reads from C: - Control Panel's WMAIN.CPL, the help files - stayed as
+  the image first made it, and new applets never reached an updated
+  machine. A slot carries them now and each boot copies any that differ
+  out of the slot that booted. Anything new the system reads from C:
+  belongs on that list.
 
 ### The dev channel, paid for in 24.7
 

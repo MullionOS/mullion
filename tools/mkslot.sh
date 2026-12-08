@@ -47,6 +47,15 @@ for m in "$@"; do
     printf 'module2 /slots/${slot}/%s %s\n' "$b" "$b" >> "$DIR/modules.cfg"
 done
 printf '%s\n' "$VERSION" > "$DIR/VERSION"
+# The system's own files that live on C: - Control Panel's applets and
+# the help - which the kernel copies out of the slot that booted, so that
+# an update brings them as it brings the kernel (update.c, system_files).
+# Not modules: GRUB loads only what modules.cfg names.
+for h in build/help/*.hlp; do
+    [ -f "$h" ] || continue
+    cp "$h" "$DIR/$(basename "$h" .hlp | tr a-z A-Z).HLP"
+done
+[ -f build/wmain.cpl ] && cp build/wmain.cpl "$DIR/WMAIN.CPL"
 cp LICENSE "$DIR/LICENSE.TXT"
 cp fonts/LICENSE-DejaVu.txt "$DIR/LICENSE-DEJAVU.TXT"
 cp fonts/LICENSE-Liberation.txt "$DIR/LICENSE-LIBERATION.TXT"

@@ -1008,6 +1008,96 @@ static void start_thread(void)
     else kprintf("update: no thread to check with\n");
 }
 
+/*
+ * **THE SYSTEM'S OWN FILES ON C:, FROM THE SLOT THAT BOOTED.** Control
+ * Panel's applets (WMAIN.CPL, in the system directory, where Control
+ * Panel scans) and the help files (in the Windows directory, where Help
+ * looks) are read off C:, which an update does not write - so until
+ * December 2026 a machine that had updated kept the applets and the help
+ * its image was first made with, and the Passwords applet and the
+ * Updates applet's dev channel never reached it. A slot carries them now
+ * (tools/mkslot.sh), and each boot copies any that differ out of the
+ * slot it booted - so they follow the system, back again too if a tried
+ * slot falls back. Only onto a volume that may be written.
+ */
+static int same_file(const char *a, const char *b)
+{
+    uint32_t na = 0, nb = 0, i;
+    uint8_t *x = vfs_read_all(a, 4u << 20, &na, 0);
+    uint8_t *y = x ? vfs_read_all(b, 4u << 20, &nb, 0) : 0;
+    int same = x && y && na == nb;
+
+    for (i = 0; same && i < na; i++) if (x[i] != y[i]) same = 0;
+    if (x) kfree(x);
+    if (y) kfree(y);
+    return same;
+}
+
+static int copy_file(const char *from, const char *to)
+{
+    uint32_t n = 0;
+    uint8_t *b = vfs_read_all(from, 4u << 20, &n, 0);
+    struct vfs_file *f;
+    int ok;
+
+    if (!b) return -1;
+    vfs_unlink(to);
+    if (vfs_create(to, &f) != 0) { kfree(b); return -1; }
+    ok = vfs_write(f, b, n) == (int)n;
+    vfs_close(f);
+    kfree(b);
+    return ok ? 0 : -1;
+}
+
+static int ends_with(const char *s, const char *tail)
+{
+    int n = slen(s), k = slen(tail), i;
+
+    if (n < k) return 0;
+    for (i = 0; i < k; i++) {
+        char c = s[n - k + i];
+        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+        if (c != tail[i]) return 0;
+    }
+    return 1;
+}
+
+static void system_files(void)
+{
+    const char *d = vfs_system_dir();
+    char dir[24], from[64], to[80];
+    struct vfs_dirent de;
+    int i, n, copied = 0, failed = 0;
+
+    if (!d || !d[0]) return;
+    dir[0] = g_sys;
+    scopy(dir + 1, ":\\SLOTS\\?\\", 16);
+    dir[9] = ab_booted();
+    for (i = 0; vfs_readdir(dir, i, &de) == 0; i++) {
+        int cpl = ends_with(de.name, ".CPL"), hlp = ends_with(de.name, ".HLP");
+
+        if (!cpl && !hlp) continue;
+        scopy(from, dir, sizeof from);
+        scopy(from + slen(from), de.name, sizeof from - slen(from));
+        scopy(to, d, sizeof to);
+        n = slen(to);
+        if (cpl) {
+            scopy(to + n, "\\SYSTEM", sizeof to - n);
+            vfs_mkdir(to);
+            n = slen(to);
+        }
+        to[n++] = '\\';
+        scopy(to + n, de.name, sizeof to - n);
+        if (!vfs_writable(to) || same_file(from, to)) continue;
+        if (copy_file(from, to) == 0) copied++;
+        else failed++;
+    }
+    if (copied || failed)
+        kprintf("update: %d of the system's files brought up to date from "
+                "slot %c%s\n", copied, ab_booted(),
+                failed ? ", and some would not be written" : "");
+}
+
 void update_boot(void)
 {
     if (!ab_booted()) {
@@ -1022,6 +1112,7 @@ void update_boot(void)
         return;
     }
     g_spare = ab_booted() == 'A' ? 'B' : 'A';
+    system_files();
     read_version();
     read_settings();
 

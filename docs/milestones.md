@@ -20700,3 +20700,14 @@ first characters went nowhere, because the procedure greyed the old
 password's field inside WM_INITDIALOG and returned TRUE, and the default
 focus - worked out before WM_INITDIALOG, which is what its wParam is in
 Windows too - was that field. The procedure places the focus itself now.
+
+**And what an update could not reach.** Checking the dev build that
+carried the Passwords applet found that no release had ever held
+WMAIN.CPL or the help files: they are on C:, put there by the image, and
+an update writes only the slots - so the Updates applet's dev channel
+from 24.7 and this applet would never have reached a machine that
+updates. The slot carries them now, and `system_files` in update.c copies
+any that differ out of the booted slot at each boot, onto a volume that
+may be written. Checked on a copy of mullion.img with CONTROL.HLP
+damaged and WMAIN.CPL removed: the boot put both back, and the help file
+then matched the slot's byte for byte.
