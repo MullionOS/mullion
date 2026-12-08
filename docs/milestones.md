@@ -20711,3 +20711,18 @@ any that differ out of the booted slot at each boot, onto a volume that
 may be written. Checked on a copy of mullion.img with CONTROL.HLP
 damaged and WMAIN.CPL removed: the boot put both back, and the help file
 then matched the slot's byte for byte.
+
+**And a program that stops.** The same day, the next step the record had
+named: a Win16 program ending on a fault had only ever left a log line,
+where 3.1 put up its Application Error box. win16_fault now records the
+program, the exception and the address - it cannot draw anything from
+inside the fault - and once the message loop runs, Program Manager's
+timer says "NOTEPAD has stopped because of an error (a general
+protection fault at 0017:1234)" and offers a report. That report is made
+from this boot's log in memory rather than from a file, and saved beside
+this boot's log with the program's name after it. Faults before the
+message loop are the boot's own checks and only logged; a second fault
+while the first is still to be asked about is logged too. `make
+test-report` grew a fourth boot, a program's fault recorded by a harness
+switch with a document path and an address planted beside it, saved
+unattended and searched like the first.

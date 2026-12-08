@@ -53,9 +53,25 @@ boot "a boot that faults on purpose" "report: this boot stops here" \
 boot "the boot after it, saving the report" "report: saved as\|msg: entering message loop" \
     -fw_cfg name=opt/mullion/autoreport,string=1
 boot "the boot after that" "msg: entering message loop"
+boot "a program that stops" "report: saved as\|report: offered" \
+    -fw_cfg name=opt/mullion/appfaulttest,string=1 \
+    -fw_cfg name=opt/mullion/autoreport,string=1
 
 rm -rf /tmp/reptest.d; mkdir -p /tmp/reptest.d
-REP=$(mdir -b -i "$IMG@@$LOGOFF" :: | grep -i "REPORT" | head -1 | sed 's#^::/##')
+REP=$(mdir -b -i "$IMG@@$LOGOFF" :: | grep -i "REPORT" | grep -vi "TESTAPP" | head -1 | sed 's#^::/##')
+APP=$(mdir -b -i "$IMG@@$LOGOFF" :: | grep -i "REPORT.*TESTAPP" | head -1 | sed 's#^::/##')
+echo "== the program's report: $APP" >> "$OUT"
+if [ -n "$APP" ]; then
+    mcopy -n -i "$IMG@@$LOGOFF" "::/$APP" /tmp/reptest.d/app.txt
+    grep -aqF "TESTAPP stopped: a general protection fault at 0017:1234" /tmp/reptest.d/app.txt \
+        && echo "   has: TESTAPP stopped: a general protection fault at 0017:1234" >> "$OUT" \
+        || { echo "   MISSING: the program's stop"; } >> "$OUT"
+    for bad in LETTERS PRIVATE 192.168.1.77; do
+        grep -aqF "$bad" /tmp/reptest.d/app.txt && echo "   LEAKED: $bad" >> "$OUT"
+    done
+else
+    echo "   MISSING: the program's report" >> "$OUT"
+fi
 echo "== the report: $REP" >> "$OUT"
 [ -n "$REP" ] && mcopy -n -i "$IMG@@$LOGOFF" "::/$REP" /tmp/reptest.d/report.txt
 R=/tmp/reptest.d/report.txt
@@ -74,7 +90,7 @@ for good in '"(hidden)"' xx:xx:xx:xx:xx:xx n.n.n.n '(hidden).local' 'ipp://n.n.n
     fi
 done
 cat "$OUT"
-[ -s "$R" ] && [ $ok = 1 ] \
+! grep -q "MISSING\|LEAKED" "$OUT" && [ -s "$R" ] && [ $ok = 1 ] \
     && grep -q "report: the last boot .* stopped" "$OUT" \
     && [ "$(grep -c 'report: the last boot' "$OUT")" -eq 1 ] \
     && echo "reptest: OK" || { echo "reptest: FAILED"; exit 1; }

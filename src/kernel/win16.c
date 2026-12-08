@@ -15,6 +15,8 @@
  * win16_enter stashes the kernel stack pointer before it goes.
  */
 
+#include "errrep.h"
+#include "task.h"
 #include "timer.h"
 #include "win16.h"
 #include "win16name.h"
@@ -781,6 +783,10 @@ int win16_fault(struct regs *r)
     }
 
     fr_dump("the fault");
+
+    /* and an error report offered, once the program has gone */
+    errrep_app_fault(task_name(task_cur()), (int)r->int_no,
+                     (int)(r->cs & 0xFFFF), (int)(r->rip & 0xFFFF));
 
     ret = win16_return_thunk();
 

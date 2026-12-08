@@ -19,6 +19,9 @@ void errrep_mark(const char *why);      /* the boot stops here, and why */
 /* bootlog.c: the last boot's log, by its 8.3 name and the name shown */
 void errrep_previous(char letter, const char *name83, const char *shown);
 void errrep_boot(void);                 /* once the desktop is up */
+/* win16.c: a program stopped on a fault - offered once the message loop
+   runs, and only one at a time. */
+void errrep_app_fault(const char *program, int exception, int cs, int ip);
 int  errrep_poll(HWND owner);           /* Program Manager's timer: 1 if it
                                            asked, so the timer stops there */
 void errrep_selftest(void);

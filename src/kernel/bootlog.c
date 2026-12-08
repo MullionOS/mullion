@@ -68,6 +68,11 @@ void bootlog_putc(char c)
  * oldest character still held, so it loses the oldest rather than reads
  * a half-overwritten line as new.
  */
+const char *bootlog_path(void)
+{
+    return g_ready ? g_path : "";
+}
+
 uint64_t bootlog_written(void)
 {
     return g_head;

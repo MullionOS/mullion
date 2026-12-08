@@ -6228,8 +6228,12 @@ only for a program named without a drive or folder.
 milestone 26: a kernel fault or a stall marks the log, and the boot after
 it asks once whether to make an error report - scrubbed, shown in full,
 saved as REPORTnnnn beside BOOTnnnn for the person to attach to an issue
-by hand. Nothing is sent. `docs/screenshots/26-report-ask.png`,
-`26-report.png` and `26-report-saved.png`.
+by hand. Nothing is sent. **And a program that stops on a fault** -
+which 3.1 announced with its Application Error box - is said once the
+desktop is running, with the same offer, the report made from this
+boot's log in memory and saved as REPORTnnnn ... PROGRAM.TXT.
+`docs/screenshots/26-report-ask.png`, `26-report.png`,
+`26-report-saved.png` and `26-app-fault.png`.
 
 **AND SAVED PASSWORDS ARE ENCRYPTED**, as of milestone 27: a Wi-Fi
 network's key - not its passphrase - is kept in MULLION.PWL, sealed with
@@ -10235,8 +10239,11 @@ movable entries.
     scrubbed by shape, shown in a list box, saved beside the log. The mark
     is the only state, so a report is offered once. `make test-report`
     plants a network name, a MAC, IPs, a .local printer and a document's
-    path before a fault on purpose, and none reaches the report. See "26:
-    error reports, and a scrub that goes by shape".
+    path before a fault on purpose, and none reaches the report. A Win16
+    program's fault is offered the same way once the message loop runs
+    (win16_fault records it, Program Manager's timer asks), and
+    `make test-report` covers that too. See "26: error reports, and a
+    scrub that goes by shape".
 
 27. ~~**Saved passwords, encrypted.**~~ Done, December 2026, decided by
     the person whose project this is: a logon password, as WfW 3.11
@@ -17623,6 +17630,10 @@ observation with a number attached, which is worth more than a theory.
 - **A DOTTED QUAD IS NOT A VERSION**: 2026.12.2.1 has a first part over
   255, so it is no address, and a run longer than four parts is no
   address either. PCI's `00:1f.3` and `8086:1c20` are not MACs.
+- **A FAULT CAN ONLY RECORD.** A box cannot be drawn from inside the
+  fault that is ending a program, so win16_fault notes the program and
+  the address and Program Manager's timer asks later. Faults before the
+  message loop are the boot's own checks and are only logged.
 - **THE MARK IS THE ONLY STATE.** No flag file to clear: the boot after
   the one that stopped reads a log with a mark, and the boot after that
   reads one without.

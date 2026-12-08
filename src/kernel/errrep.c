@@ -55,6 +55,7 @@
 #include "rtc.h"
 #include "fwcfg.h"
 #include "version.h"
+#include "bootlog.h"
 
 #define MARK        "report: this boot stops here - "
 #define LOG_MAX     (1u << 20)      /* the most of a log read back */
@@ -77,6 +78,10 @@ static uint32_t g_loglen;
 static char    *g_rep;
 static uint32_t g_replen;
 static char     g_saved[80];
+static char     g_suffix[20];       /* " NOTEPAD" for a program's report */
+static int      g_app;              /* the report is about a program */
+static int      g_app_offer, g_live;
+static char     g_app_why[120], g_app_name[16];
 
 /* ------------------------------------------------------------------ */
 /* The mark                                                            */
@@ -544,7 +549,8 @@ static void build(void)
 
     rp_line("Mullion error report");
     rp_line("--------------------");
-    rp_line("This report was made from the log of a boot that stopped.");
+    rp_line(g_app ? "This report was made from the log of a program that stopped."
+                  : "This report was made from the log of a boot that stopped.");
     rp_line("Names, addresses and file names that could identify you or");
     rp_line("your network have been replaced with (hidden). Read it all");
     rp_line("before you share it.");
@@ -609,6 +615,7 @@ static int save(void)
     }
     while (g_shown[i] && n < 50) name[n++] = g_shown[i++];
     if (n >= 4 && eq_ci(name + n - 4, 4, ".LOG")) n -= 4;
+    for (k = 0; g_suffix[k] && n < 58; k++) name[n++] = g_suffix[k];
     for (k = 0; ".TXT"[k]; k++) name[n++] = ".TXT"[k];
     name[n] = 0;
     path_of(g_saved, name);
@@ -762,6 +769,15 @@ static void show(HWND owner)
 
 void errrep_boot(void)
 {
+    g_live = 1;
+
+    /* tools/reptest.sh's: a program's fault, recorded as win16_fault
+       records one, so the report it leads to can be checked. */
+    if (fwcfg_flag("opt/mullion/appfaulttest")) {
+        kprintf("report: a test - a program's fault at "
+                "file C:\\LETTERS\\PRIVATE.WRI, address 192.168.1.77\n");
+        errrep_app_fault("TESTAPP", 13, 0x0017, 0x1234);
+    }
     /*
      * `opt/mullion/crashtest` is tools/reptest.sh's first boot: lines a
      * report must not repeat, then a kernel fault on purpose. Only ever
@@ -791,6 +807,114 @@ void errrep_boot(void)
     }
 }
 
+/* ------------------------------------------------------------------ */
+/* A program that stopped                                              */
+
+static const char *exception_name(int n)
+{
+    switch (n) {
+    case 0:  return "a division by zero";
+    case 6:  return "an instruction the processor does not have";
+    case 12: return "a stack fault";
+    case 13: return "a general protection fault";
+    case 14: return "a page fault";
+    default: return "a fault";
+    }
+}
+
+/*
+ * From the fault itself, so it only records: a box cannot be drawn from
+ * inside a fault, and the program is still being taken down. One at a
+ * time - a second program's fault while the first is still to be asked
+ * about is logged and nothing more. Faults before the message loop runs
+ * are the boot's own checks, and are only logged.
+ */
+void errrep_app_fault(const char *program, int exception, int cs, int ip)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    const char *e = exception_name(exception);
+    int n = 0, k;
+
+    if (!g_live || g_app_offer) return;
+    for (k = 0; program && program[k] && k < (int)sizeof g_app_name - 1; k++)
+        g_app_name[k] = program[k];
+    g_app_name[k] = 0;
+    if (!g_app_name[0]) return;
+    while (*e && n < 80) g_app_why[n++] = *e++;
+    for (e = " at "; *e; ) g_app_why[n++] = *e++;
+    for (k = 12; k >= 0; k -= 4) g_app_why[n++] = hex[(cs >> k) & 15];
+    g_app_why[n++] = ':';
+    for (k = 12; k >= 0; k -= 4) g_app_why[n++] = hex[(ip >> k) & 15];
+    g_app_why[n] = 0;
+    g_app_offer = 1;
+}
+
+/* The report out of this boot's log, which is in memory: the ring holds
+   the whole of a boot, and the file on the stick may be a second behind. */
+static int log_from_ring(void)
+{
+    uint64_t from = 0;
+
+    if (!g_log) g_log = (char *)kalloc(LOG_MAX + 64);
+    if (!g_log) return -1;
+    g_loglen = bootlog_copy(&from, g_log, LOG_MAX);
+    return 0;
+}
+
+static int app_poll(HWND owner)
+{
+    static char msg[320];
+    const char *path = bootlog_path(), *a, *b;
+    int n = 0, k, automatic;
+
+    if (!g_app_offer) return 0;
+    g_app_offer = 0;
+
+    a = " has stopped because of an error (";
+    b = "). Do you want to make an error report? You will see all of it "
+        "before it is saved, and nothing is sent.";
+    for (k = 0; g_app_name[k]; k++) msg[n++] = g_app_name[k];
+    while (*a) msg[n++] = *a++;
+    for (k = 0; g_app_why[k] && n < 200; k++) msg[n++] = g_app_why[k];
+    while (*b && n < (int)sizeof msg - 1) msg[n++] = *b++;
+    msg[n] = 0;
+
+    if (!path[0]) {
+        /* nowhere to save one: said, and nothing offered */
+        kprintf("report: %s stopped, and there is no log volume to keep a "
+                "report on\n", g_app_name);
+        return 0;
+    }
+    automatic = fwcfg_flag("opt/mullion/autoreport");
+    if (!automatic
+        && MessageBox(owner, msg, "Error Report", MB_YESNO) != IDYES) {
+        kprintf("report: offered for %s, and declined\n", g_app_name);
+        return 1;
+    }
+
+    /* this boot's log names the report, with the program after it */
+    g_letter = path[0];
+    for (k = 0; path[3 + k] && k < (int)sizeof g_shown - 1; k++)
+        g_shown[k] = path[3 + k];
+    g_shown[k] = 0;
+    g_suffix[0] = ' ';
+    for (k = 0; g_app_name[k] && k < (int)sizeof g_suffix - 2; k++)
+        g_suffix[1 + k] = g_app_name[k];
+    g_suffix[1 + k] = 0;
+    n = 0;
+    for (k = 0; g_app_name[k]; k++) g_why[n++] = g_app_name[k];
+    for (a = " stopped: "; *a; ) g_why[n++] = *a++;
+    for (k = 0; g_app_why[k] && n < (int)sizeof g_why - 1; k++)
+        g_why[n++] = g_app_why[k];
+    g_why[n] = 0;
+    g_app = 1;
+    if (log_from_ring() != 0) return 1;
+    build();
+    if (automatic) save();
+    else show(owner);
+    return 1;
+}
+
 int errrep_poll(HWND owner)
 {
     static char msg[256];
@@ -800,8 +924,10 @@ int errrep_poll(HWND owner)
                     "all of it before it is saved, and nothing is sent.";
     char why[120];
 
-    if (!g_offer) return 0;
+    if (!g_offer) return app_poll(owner);
     g_offer = 0;
+    g_app = 0;
+    g_suffix[0] = 0;
 
     errrep_scrub(g_why, why, (int)sizeof why);
     while (*a) msg[n++] = *a++;

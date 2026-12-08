@@ -11,6 +11,7 @@ void bootlog_putc(char c);      /* every character kprintf writes */
 void bootlog_init(void);        /* once the volumes are mounted */
 void bootlog_flush(void);       /* write what has not been written */
 void bootlog_tick(void);        /* from PeekMessage: a flush a second */
+const char *bootlog_path(void); /* this boot's file, "" when there is none */
 
 /* The ring, read: characters ever written, and a copy of them from
    *from on, which moves *from - see dbwin.c, which shows it. */
