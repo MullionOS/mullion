@@ -1023,6 +1023,14 @@ static LRESULT inst_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     case WM_CLOSE:
         if (g_state != S_IDLE && g_state != S_DONE && g_state != S_FAILED) return 0;
         break;
+    case WM_QUERYENDSESSION:
+        /* Not while a disk is half written: Shut Down asks every window
+           first, and this one says no until it has finished. */
+        if (g_state != S_IDLE && g_state != S_DONE && g_state != S_FAILED) {
+            kprintf("install: the session may not end during an install\n");
+            return FALSE;
+        }
+        return TRUE;
     case WM_DESTROY:
         win_kill_timer(h, 1);
         g_win = g_list = g_text = g_status = g_warn = g_ok = g_cancel = 0;

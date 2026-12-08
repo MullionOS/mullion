@@ -20513,3 +20513,37 @@ no way to add an NVRAM entry from a kernel with no UEFI runtime services.
 
 `docs/screenshots/25-install.png` is the window, `25-install-progress.png`
 the gauge.
+
+## 25, continued: Restart, Shut Down, and the programs that are not there
+
+The same day the EliteBook ran from its disk, two changes asked for by
+the person whose project this is.
+
+**Restart and Shut Down replace Exit Mullion** on Program Manager's File
+menu - a deliberate step away from 1993, where 3.1 had Exit Windows and a
+dialog. Both go through ExitWindows, so every program is asked with
+WM_QUERYENDSESSION and the registry, the INI cache and the log are
+written; Restart then resets through ACPI. Each first asks "Shut down the
+computer?" or "Restart the computer?" with OK the default: built
+without, and then given one, because Restart is one item below Run and a
+touchpad mis-click is not a reason to switch a machine off. Closing
+Program Manager keeps 3.1's Exit dialog. Checked in QEMU: Shut Down ends
+the emulator, and Restart comes back through GRUB to the desktop, which
+the screenshot harness could not show because it stops QEMU after its
+picture - the second boot was seen by driving the monitor by hand.
+
+**An item whose program is not on the machine is not shown.** The
+EliteBook's Accessories showed MPLAYER's own icon, which raised the
+question: Program Manager takes an item's icon out of its program at run
+time, and a builder's image carries the builder's copies of Microsoft's
+programs. Nothing is in the tree - but a public image, with no such
+programs, showed three dead icons and a Tutorial item on the Help menu
+that started nothing. `winexec_exists` is WinExec's own search without
+the start, factored out of it so that the two cannot disagree, and
+Program Manager drops an item that fails it - only one named by a bare
+name, since an item with a drive or folder is somebody's own and its disk
+may be elsewhere today. Mullion Skeleton, the SDK skeleton 16 measured
+the API with, left Accessories too; it is a check, not an accessory.
+
+`docs/screenshots/25-restart.png` is the File menu on a public image,
+with Accessories behind it short of the three.

@@ -13,6 +13,11 @@
  */
 int WinExec(const char *file, int show);
 
+/* Whether WinExec would find the program a command line names - a boot
+   module or a file, by the same search - without starting it. What
+   Program Manager hides an item by, December 2026. */
+int winexec_exists(const char *cmdline);
+
 /* A boot module by name, from main.c. */
 const uint8_t *mod_image(const char *name, uint32_t *size);
 

@@ -286,6 +286,46 @@ static void body(void *arg)
     finish(j, ne_run(&j->mod, j->task));
 }
 
+/*
+ * A boot module by its own name, or by the name a person types: any
+ * case, and with the .EXE left off - which is how File - Run finds a
+ * program on a disk too. "WCONTROL" is wcontrol.exe.
+ */
+static const uint8_t *boot_module(const char *file, uint32_t *size)
+{
+    const uint8_t *image = mod_image(file, size);
+    char low[VFS_MAX_PATH];
+    int k, ext = 0, sep = 0;
+
+    if (image) return image;
+    for (k = 0; file[k] && k < (int)sizeof(low) - 5; k++) {
+        char ch = file[k];
+        if (ch == '.') ext = 1;
+        if (ch == '\\' || ch == ':' || ch == '/') sep = 1;
+        low[k] = (ch >= 'A' && ch <= 'Z') ? (char)(ch + 32) : ch;
+    }
+    low[k] = 0;
+    if (sep) return 0;
+    if (!ext) { low[k++] = '.'; low[k++] = 'e'; low[k++] = 'x'; low[k++] = 'e'; low[k] = 0; }
+    return mod_image(low, size);
+}
+
+int winexec_exists(const char *cmdline)
+{
+    char file[VFS_MAX_PATH], path[VFS_MAX_PATH];
+    uint32_t size;
+    int n = 0;
+
+    if (!cmdline) return 0;
+    while (cmdline[n] && cmdline[n] != ' ' && n < (int)sizeof(file) - 1) {
+        file[n] = cmdline[n];
+        n++;
+    }
+    file[n] = 0;
+    if (!file[0]) return 0;
+    return boot_module(file, &size) || exec_find(file, path, (int)sizeof(path));
+}
+
 int WinExec(const char *cmdline, int show)
 {
     const uint8_t *image;
@@ -323,28 +363,7 @@ int WinExec(const char *cmdline, int show)
     sync = ctx_cur() == 0 && task_cur() != 0;
 
     path[0] = 0;
-    image = mod_image(file, &size);
-    if (!image) {
-        /*
-         * A boot module by the name a person types: any case, and with
-         * the .EXE left off - which is how File - Run finds a program on
-         * a disk too. "WCONTROL" is wcontrol.exe.
-         */
-        char low[VFS_MAX_PATH];
-        int k, ext = 0, sep = 0;
-
-        for (k = 0; file[k] && k < (int)sizeof(low) - 5; k++) {
-            char ch = file[k];
-            if (ch == '.') ext = 1;
-            if (ch == '\\' || ch == ':' || ch == '/') sep = 1;
-            low[k] = (ch >= 'A' && ch <= 'Z') ? (char)(ch + 32) : ch;
-        }
-        low[k] = 0;
-        if (!sep) {
-            if (!ext) { low[k++] = '.'; low[k++] = 'e'; low[k++] = 'x'; low[k++] = 'e'; low[k] = 0; }
-            image = mod_image(low, &size);
-        }
-    }
+    image = boot_module(file, &size);
     if (!image && exec_find(file, path, (int)sizeof(path)))
         image = owned = exec_read(path, &size);
     if (!image) {

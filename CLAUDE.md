@@ -6182,6 +6182,17 @@ MULLION - and the disk then starts without the stick and updates itself
 as the stick does. A stick left plugged in beside it is never taken for
 its own. `docs/screenshots/25-install.png` and `25-install-progress.png`.
 
+**AND RESTART AND SHUT DOWN ARE ON PROGRAM MANAGER'S FILE MENU**, where
+Exit Windows was - decided in December 2026 by the person whose project
+this is, knowing that 3.1 had no such items. Each asks once, "Shut down
+the computer?", and then every program, as Exit did; closing Program Manager keeps 3.1's Exit dialog.
+**And an item whose program is not on the machine is not shown**: a
+public image has no Media Player, Sound Recorder, Object Packager or
+Tutorial, those being Microsoft's, and showed three dead icons and a
+dead menu item. Mullion Skeleton, winapp.exe, left Accessories with them. The test is WinExec's own search, `winexec_exists`, and
+only for a program named without a drive or folder.
+`docs/screenshots/25-restart.png` and `25-shutdown.png`.
+
 ### Still missing in USER
 
 A multi-line edit's OWN scroll bars - which nothing that runs here asks
@@ -17491,6 +17502,12 @@ observation with a number attached, which is worth more than a theory.
   string in `first`, and the fsck loop below reused `first` for a sector
   number, so every boot after the install exited in a second. The test
   failed rather than passed, which is the direction to want.
+- **A PICTURE OF A MICROSOFT PROGRAM'S ICON IN A BUILDER'S IMAGE IS NOT
+  IN THE TREE.** Program Manager takes an item's icon out of its program
+  at run time, and a plain `make img` carries the builder's own copies of
+  Microsoft's programs - so the EliteBook showed MPLAYER's icon, from
+  MPLAYER.EXE on that stick. A public image has neither the programs nor,
+  since this milestone, their items.
 - **And a heredoc ate `\n` in a C string again**, in progman.c's
   kprintf, and python3 cannot read a script from stdin on this Windows
   side. The Edit tool, and scripts written to the scratchpad.

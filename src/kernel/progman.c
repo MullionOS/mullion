@@ -82,7 +82,9 @@
 #define IDM_DELETE     104
 #define IDM_PROPS      105
 #define IDM_RUN        106
-#define IDM_EXIT       107
+#define IDM_EXIT       107      /* the Exit dialog, now Close only */
+#define IDM_RESTART    108
+#define IDM_SHUTDOWN   109
 
 #define IDM_AUTOARR    120
 #define IDM_MINUSE     121
@@ -222,7 +224,7 @@ static struct proggroup g_groups[MAX_GROUPS] = {
          * SDK's DBWIN.EXE - see dbwin.c. Native, so it has no module.
          */
         { .name = "Debug Messages", .icon = IDI_APP } } },
-    { .name = "Accessories", .count = 13, .items = {
+    { .name = "Accessories", .count = 12, .items = {
         /*
          * **OURS AS OF 17.8**, on the terms Paintbrush records below:
          * `wwrite.exe` is written here and ships. Microsoft's has had a
@@ -312,8 +314,14 @@ static struct proggroup g_groups[MAX_GROUPS] = {
          * and the whole of TOOLHELP - the notification pair, which it
          * uses to notice the server it launched going away.
          */
-        { .name = "Object Packager", .icon = IDI_APP, .file = "packager.exe" },
-        { .name = "Mullion Skeleton", .icon = IDI_APP, .file = "winapp.exe" } } },
+        /*
+         * **NOT "Mullion Skeleton"**, which stood here: winapp.exe, the
+         * SDK skeleton milestone 16 measured the API with, is a check
+         * rather than an accessory, and it left the group in December
+         * 2026. It is still a boot module, and File - Run still starts
+         * it by name.
+         */
+        { .name = "Object Packager", .icon = IDI_APP, .file = "packager.exe" } } },
     { .name = "Games", .count = 2, .items = {
         /* 17.5's, and ours, on the terms the other four are. */
         { .name = "Solitaire", .icon = IDI_APP, .file = "wsol.exe" },
@@ -2891,6 +2899,17 @@ static LRESULT progman_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         case IDM_EXIT:
             exit_windows(hwnd);
             return 0;
+        case IDM_RESTART:
+        case IDM_SHUTDOWN:
+            if (MessageBox(hwnd, wp == IDM_RESTART ? "Restart the computer?"
+                                                   : "Shut down the computer?",
+                           wp == IDM_RESTART ? "Restart" : "Shut Down",
+                           MB_OKCANCEL) != IDOK)
+                return 0;
+            kprintf("pm: %s\n", wp == IDM_RESTART ? "Restart" : "Shut Down");
+            if (!ExitWindows(wp == IDM_RESTART ? EW_REBOOTSYSTEM : 0, 0))
+                kprintf("pm: a program would not let the session end\n");
+            return 0;
 
         /* The three Help items, over 17.10's viewer and PROGMAN.HLP,
            which is written here as every application's help is. */
@@ -3354,6 +3373,43 @@ static void pm_own_icons(void)
     }
 }
 
+/*
+ * **AN ITEM WHOSE PROGRAM IS NOT ON THE MACHINE IS NOT SHOWN**, December
+ * 2026, asked for by the person whose project this is. Media Player,
+ * Sound Recorder and Object Packager are Microsoft's own programs, which
+ * a builder's image carries and a public one does not - and there they
+ * were three dead icons. The test is WinExec's own search
+ * (winexec_exists), so an item is shown exactly when a double click
+ * would start something.
+ *
+ * Only an item that names its program by a BARE name: one with a drive
+ * or a folder in it is somebody's choice, perhaps on a disk that is not
+ * attached today, and dropping it would let Save Settings delete it.
+ */
+static void pm_drop_absent(void)
+{
+    int i, j, k;
+
+    for (i = 0; i < GROUP_COUNT; i++) {
+        struct proggroup *g = &g_groups[i];
+
+        for (j = 0; j < g->count; ) {
+            struct progitem *it = &g->items[j];
+            int bare = it->file[0] != 0;
+
+            for (k = 0; it->file[k] && it->file[k] != ' '; k++)
+                if (it->file[k] == ':' || it->file[k] == '\\'
+                    || it->file[k] == '/') bare = 0;
+            if (!bare || winexec_exists(it->file)) { j++; continue; }
+            kprintf("pm: \"%s\" hidden, %s is not on this machine\n",
+                    it->name, it->file);
+            for (k = j; k + 1 < g->count; k++) g->items[k] = g->items[k + 1];
+            g->count--;
+        }
+        if (g->sel >= g->count) g->sel = g->count ? g->count - 1 : 0;
+    }
+}
+
 static void pm_load(void)
 {
     char path[64], sec[32], line[PM_LINE_MAX], key[16];
@@ -3627,7 +3683,18 @@ static HMENU build_menu(void)
     AppendMenu(file, MF_SEPARATOR, 0, NULL);
     AppendMenu(file, MF_STRING, IDM_RUN,               "&Run...");
     AppendMenu(file, MF_SEPARATOR, 0, NULL);
-    AppendMenu(file, MF_STRING, IDM_EXIT,               "E&xit Mullion...");
+    /*
+     * **RESTART AND SHUT DOWN WHERE 3.x HAD EXIT WINDOWS**, decided by
+     * the person whose project this is in December 2026, knowing it is
+     * not 1993: a way off and a way round, each the one thing it says.
+     * Each asks once - one click from Run, on a touchpad, is too near
+     * to switch a machine off unasked - and then every program is
+     * asked, so unsaved work is still offered its prompt. Closing
+     * Program Manager keeps 3.x's Exit dialog. The letters are the two
+     * the File menu leaves free.
+     */
+    AppendMenu(file, MF_STRING, IDM_RESTART,            "Res&tart");
+    AppendMenu(file, MF_STRING, IDM_SHUTDOWN,           "Sh&ut Down");
 
     /*
      * **AUTO ARRANGE IS TICKED AND GREYED, AND THAT IS THE EXACT
@@ -3673,7 +3740,10 @@ static HMENU build_menu(void)
      * the separator. Putting it in a group would have been the easy
      * thing and the unfaithful one.
      */
-    AppendMenu(help, MF_STRING, IDM_TUTOR, "&Tutorial");
+    /* Only where the tutorial is: WINTUTOR.EXE is Microsoft's, so a
+       public image has none - see pm_drop_absent. */
+    if (winexec_exists("wintutor.exe"))
+        AppendMenu(help, MF_STRING, IDM_TUTOR, "&Tutorial");
     AppendMenu(help, MF_SEPARATOR, 0, NULL);
     AppendMenu(help, MF_STRING, IDM_ABOUT, "&About Program Manager...");
 
@@ -3741,6 +3811,7 @@ void progman_init(void)
      * lists the groups and the frame has to exist to carry the menu.
      */
     pm_load();
+    pm_drop_absent();
     pm_own_icons();
     pm_rebuild_menu();
 

@@ -93,11 +93,19 @@ When **Save Settings on Exit** is checked on the Options menu, the
 groups and the items in them are kept for the next time you start.
 
 = exit | Ending Your Session
-keywords: Exit Mullion; ending a session; quitting
+keywords: Shut Down; Restart; ending a session; quitting
 
-## To end your session
-1. From the File menu, choose Exit Mullion.
-2. Choose OK. Each program is asked whether it has work to save.
+## To switch the computer off
+1. From the File menu, choose Shut Down.
+2. Choose OK.
+
+## To start the computer again
+1. From the File menu, choose Restart.
+2. Choose OK.
+
+Each program is asked first whether it has work to save, and can stop
+the computer from going off until you have dealt with it. Closing
+Program Manager also ends your session, after asking you.
 
 = filemenu | File Menu Commands
 **New** creates a program item or a group.
@@ -112,7 +120,9 @@ keywords: Exit Mullion; ending a session; quitting
 
 **Run** starts a program by name.
 
-**Exit Mullion** ends your session.
+**Restart** ends your session and starts the computer again.
+
+**Shut Down** ends your session and switches the computer off.
 
 = optmenu | Options Menu Commands
 **Auto Arrange** lines up icons whenever a group changes.
