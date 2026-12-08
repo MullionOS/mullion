@@ -20726,3 +20726,69 @@ while the first is still to be asked about is logged too. `make
 test-report` grew a fourth boot, a program's fault recorded by a harness
 switch with a document path and an address planted beside it, saved
 unattended and searched like the first.
+
+## 28: Windows Sockets, and a handshake that finished too soon
+
+December 2026, the second Win16 category the backlog names after Office:
+the Internet programs of the era - Netscape, Trumpet's tools, Eudora -
+called WINSOCK.DLL, which a TCP/IP vendor supplied. Here the vendor is
+the kernel. `winsock.c` is Windows Sockets 1.1 as a built-in module,
+forty-seven entry points at the ordinals Open Watcom's winsock.lib gives
+them (added to WIN16LIBS, so the name table names them), over the BSD
+sockets `sock.c` has given POSIX programs since 12.17.
+
+**The design is one rule: a Win16 task never waits in the kernel.**
+Tasks hand the processor to each other at GetMessage, WaitMessage,
+an empty PeekMessage and Yield, so a task asleep in `recv` would freeze
+every other program on the desktop. So every kernel socket is made
+non-blocking, and a call the program made blocking is a non-blocking
+attempt with a message pump round it - which is exactly what the
+specification's default blocking hook was, a PeekMessage loop. While it
+pumps, WSAIsBlocking is TRUE, a second blocking call is WSAEINPROGRESS
+and WSACancelBlockingCall ends the first with WSAEINTR. A program's own
+hook is accepted and handed back; the default is what runs.
+
+WSAAsyncSelect is answered from `winsock_tick`, which the message loop
+calls: each registered socket is asked its state and one message posted
+per condition, re-armed by the call that consumes it. The database is
+DNS for gethostbyname, localhost and dotted quads answered directly, no
+reverse lookup, and a short table of services and protocols; what it
+hands back lives in a 512-byte block of the task's own global memory,
+valid until the task's next call of the kind, as the specification says.
+An asynchronous lookup is done at once and posted. A task that ends is
+swept by `winsock_task_ended`, from the window sweep.
+
+**The check is `apitest.exe`'s thirty-fourth pass**, fourteen bits over
+loopback: started at version 1.1, a listener named by getsockname, a
+BLOCKING connect - the pump, not a kernel wait - an accept naming
+127.0.0.1, five bytes sent, select and FD_ISSET agreeing the accepted
+socket is readable, the five received, the same socket non-blocking and
+empty answering WSAEWOULDBLOCK, inet_addr and inet_ntoa, gethostbyname
+of localhost, getservbyname of http, the byte order, every socket closed
+and a second close refused, and a socket after the cleanup refused as
+not started. 16383 of 16383. With FD_ISSET made never true it answers
+16351 - exactly the one bit predicted - and APITEST WRONG.
+
+**What it found was in TCP rather than in Winsock.** The pass's blocking
+connect sat in SYN_SENT until the boot deadline, on a loopback that had
+passed every check since 12.17. Over loopback the whole handshake happens
+inside `tcp_out`: the SYN is delivered, the listener answers, and the
+SYN-ACK arrives before `tcp_out` returns - and `snd_nxt` was advanced
+after it, so the SYN-ACK acknowledged a number not yet sent and was
+refused. The retransmit thread resent the SYN a second later, by which
+time the count had moved, and the connection came up; `hellonet.c`, which
+connects from a thread once the scheduler runs, would have paid that
+second without anybody seeing it. Boot
+modules run before `sched_init` and `tcp_init`, so for a Win16 program
+there was no thread to rescue it. The SYN is counted first now, and
+`tcp_connect` is split into `tcp_connect_begin` and `tcp_connect_state`
+so that `sock.c` can have a real non-blocking connect: EINPROGRESS,
+finished by `sock_poll`, with SO_ERROR telling the truth.
+
+**And an accepted socket is blocking whatever its listener was**, so the
+first non-blocking recv on one slept in the kernel for fifteen seconds
+until the boot deadline ended the task. Winsock makes every accepted
+socket non-blocking through `sock_set_nonblock`.
+
+Not yet run with a real 16-bit Internet program, and UDP's half has no
+check beyond what `hellonet.c` gives the kernel's own sockets.

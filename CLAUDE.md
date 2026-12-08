@@ -2822,6 +2822,12 @@ src/kernel/pwl.c      THE PASSWORD LIST, 27: MULLION.PWL in the Windows
 src/kernel/logon.c    the logon box at startup, WfW's in shape, and the
                       box that makes a list - when a password is first
                       saved, or plain-text ones are found in WIFI.INI
+spec/winsock.spec     WINSOCK, 28: Windows Sockets 1.1 for 16-bit
+                      programs, ordinals from Open Watcom's winsock.lib
+src/kernel/winsock.c  its entry points over sock.c: no kernel socket is
+                      ever blocking, a blocking call pumps messages, and
+                      WSAAsyncSelect is served by `winsock_tick` from the
+                      message loop
 spec/pwlist.spec      PWLIST, the kernel's module for Control Panel's
                       Passwords applet: the list's state, a new password
                       (the old one asked for even when open), one made,
@@ -6244,6 +6250,13 @@ into the list the first time it is open. **Control Panel's Passwords
 applet** changes the list's password, makes a list, or deletes one - the
 way out of a forgotten password. `docs/screenshots/27-logon.png`,
 `27-passwords.png` and `27-passwords-made.png`.
+
+**AND A 16-BIT INTERNET PROGRAM HAS SOCKETS**, as of milestone 28: WINSOCK
+is a module of the kernel's own, Windows Sockets 1.1 over the kernel's
+TCP and UDP, with blocking calls that pump messages rather than wait, so
+a program waiting on the network leaves every other program running.
+Not yet run with a real 16-bit Internet program; the backlog names
+Netscape, Trumpet's tools and Eudora.
 
 ### Still missing in USER
 
@@ -10259,6 +10272,21 @@ movable entries.
     module) changes, makes or deletes the list. Not yet run on a machine
     with a Wi-Fi card. See "27: saved
     passwords, and a logon box from 1993".
+
+28. ~~**Windows Sockets.**~~ Done, December 2026, the second of the
+    Win16 categories Office does not cover: WINSOCK as a module of the
+    kernel's own (`winsock.c`, `spec/winsock.spec`), Windows Sockets 1.1
+    ordinal for ordinal out of Open Watcom's winsock.lib, over the
+    sockets `sock.c` already gives POSIX programs. **A Win16 task never
+    waits in the kernel**: every kernel socket is non-blocking and a
+    blocking call is an attempt and a message pump round it, which is
+    what the specification's own default blocking hook was. Select,
+    WSAAsyncSelect from the message loop, the database over DNS, and
+    the asynchronous lookups done at once and posted. `apitest.exe`'s
+    thirty-fourth pass, fourteen bits over loopback, 16383 - and it
+    found that TCP refused its own SYN-ACK over loopback, which the
+    retransmit thread had been rescuing ever since 12.17. See "28:
+    Windows Sockets, and a handshake that finished too soon".
 
 ## Gotchas already paid for
 
@@ -17676,6 +17704,29 @@ observation with a number attached, which is worth more than a theory.
 - **And a heredoc ate `\n` in a C string again**, in progman.c's
   kprintf, and python3 cannot read a script from stdin on this Windows
   side. The Edit tool, and scripts written to the scratchpad.
+
+### Windows Sockets, paid for in 28
+
+- **A WIN16 TASK MAY NEVER WAIT IN THE KERNEL**, because tasks hand the
+  processor over at GetMessage and its relatives: a task asleep in a
+  socket call freezes every program on the screen. Kernel sockets are
+  non-blocking and a blocking call pumps messages, as Winsock 1.1's
+  default blocking hook did.
+- **AN ACCEPTED SOCKET IS BLOCKING WHATEVER ITS LISTENER WAS**, so the
+  first non-blocking recv on one slept in the kernel until the boot
+  deadline ended the task. `sock_set_nonblock` after every accept.
+- **OVER LOOPBACK A HANDSHAKE FINISHES INSIDE THE CALL THAT SENT THE
+  SYN**, so the SYN has to be counted BEFORE `tcp_out`: counted after,
+  the SYN-ACK acknowledged a number not yet sent and was refused. The
+  retransmit thread resent the SYN a second later and the connection
+  came up, which is why the loopback checks since 12.17 passed -
+  and boot modules run before `sched_init`, with no thread to rescue
+  it, so a Win16 program's connect sat in SYN_SENT for ever.
+- **A NON-BLOCKING CONNECT IS EINPROGRESS AND SO_ERROR**, finished by
+  poll; `sock.c` had only the blocking one, and `tcp_recv`'s own codes
+  reached a caller as numbers nobody could read.
+- **A boot module that pumps for a reply has a quit posted at it**, so
+  the pump reposts WM_QUIT for the program and then only sleeps.
 
 ## Conventions
 

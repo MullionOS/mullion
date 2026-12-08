@@ -69,6 +69,11 @@ int64_t sock_shutdown(int s, int how);
 int64_t sock_name(int s, struct sockaddr_in *out, int peer);
 /* What this socket could do right now, in poll's own bits. */
 int64_t sock_poll(int s);
+/* Bytes a read would take now: a stream's buffer, or the next datagram. */
+int64_t sock_pending(int s);
+/* A socket made non-blocking or blocking after the fact - an accepted
+   one, which is blocking whatever its listener was. */
+void    sock_set_nonblock(int s, int on);
 
 int64_t sock_setopt(int s, int level, int opt, const void *val, uint32_t len);
 int64_t sock_getopt(int s, int level, int opt, void *val, uint32_t *len);

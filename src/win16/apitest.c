@@ -6734,6 +6734,158 @@ static int find_next(void)
  * firmly: a bit that would be scored for the wrong reason is exactly
  * the thing a census exists to stop.
  */
+/* ------------------------------------------------------------------ */
+/*
+ * **PASS 34: WINSOCK**, Windows Sockets 1.1 for 16-bit programs, over the
+ * kernel's own sockets (winsock.c). The imports carry a W in front of the
+ * names a C runtime would also define - socket, bind, send - because this
+ * module declares its own, and Watcom's PASCAL names are upper case; the
+ * link script maps each to the specification's ordinal.
+ *
+ * Everything over loopback: a listening socket, a client connecting to
+ * it with a BLOCKING connect - which is the default blocking hook pumping
+ * messages rather than the task waiting in the kernel - an accept, a
+ * send, select and recv, then the same socket non-blocking and empty,
+ * then the database and the byte order.
+ */
+#pragma pack(1)
+typedef struct {
+    WORD  wVersion, wHighVersion;
+    char  desc[257], status[129];
+    WORD  maxsock, maxdg;
+    DWORD vendor;
+} WSKDATA;
+typedef struct { short fam; WORD port; DWORD addr; char zero[8]; } WSKADDR;
+typedef struct { WORD count; WORD s[64]; } WSKSET;
+typedef struct { long sec, usec; } WSKTIME;
+typedef struct {
+    char __far *name; char __far * __far *aliases; short type, len;
+    char __far * __far *addrs;
+} WSKHOST;
+typedef struct {
+    char __far *name; char __far * __far *aliases; short port;
+    char __far *proto;
+} WSKSERV;
+#pragma pack()
+
+extern int   __far __pascal WSASTARTUP(WORD v, WSKDATA __far *d);
+extern int   __far __pascal WSACLEANUP(void);
+extern int   __far __pascal WSAGETLASTERROR(void);
+extern WORD  __far __pascal WSOCKET(int af, int type, int proto);
+extern int   __far __pascal WBIND(WORD s, WSKADDR __far *a, int len);
+extern int   __far __pascal WLISTEN(WORD s, int n);
+extern WORD  __far __pascal WACCEPT(WORD s, WSKADDR __far *a, int __far *len);
+extern int   __far __pascal WCONNECT(WORD s, WSKADDR __far *a, int len);
+extern int   __far __pascal WSEND(WORD s, const char __far *b, int n, int f);
+extern int   __far __pascal WRECV(WORD s, char __far *b, int n, int f);
+extern int   __far __pascal WSELECT(int n, WSKSET __far *r, WSKSET __far *w,
+                                    WSKSET __far *e, WSKTIME __far *t);
+extern int   __far __pascal WCLOSESOCKET(WORD s);
+extern int   __far __pascal WGETSOCKNAME(WORD s, WSKADDR __far *a,
+                                         int __far *len);
+extern int   __far __pascal WIOCTLSOCKET(WORD s, long cmd, DWORD __far *arg);
+extern DWORD __far __pascal WINET_ADDR(const char __far *s);
+extern char __far * __far __pascal WINET_NTOA(DWORD in);
+extern WSKHOST __far * __far __pascal WGETHOSTBYNAME(const char __far *n);
+extern WSKSERV __far * __far __pascal WGETSERVBYNAME(const char __far *n,
+                                                     const char __far *p);
+extern WORD  __far __pascal WHTONS(WORD v);
+extern int   __far __pascal WWSAFDISSET(WORD s, WSKSET __far *set);
+
+int __far __pascal ApiTestWskProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
+{
+    static WSKDATA data;
+    static WSKADDR a, b;
+    static WSKSET rd;
+    static WSKTIME tv;
+    static char buf[16];
+    static DWORD arg;
+    static int len;
+    WSKHOST __far *h;
+    WSKSERV __far *sv;
+    char __far *ip;
+    WORD ls, cs, as;
+    int score = 0;
+
+    (void)wp; (void)lp;
+    if (msg != WM_INITDIALOG) return 0;
+
+    /* 1. Started, at the version this stack is */
+    if (WSASTARTUP(0x0101, &data) == 0 && data.wVersion == 0x0101) score += 1;
+
+    /* 2. A stream socket, listening on loopback at a port of the
+          kernel's choosing, which getsockname then names */
+    ls = WSOCKET(2, 1, 0);
+    a.fam = 2; a.port = 0; a.addr = 0x0100007FL;
+    len = sizeof b;
+    if (ls != 0xFFFF && WBIND(ls, &a, sizeof a) == 0 && WLISTEN(ls, 2) == 0
+        && WGETSOCKNAME(ls, &b, &len) == 0 && b.port != 0)
+        score += 2;
+
+    /* 3. A blocking connect to it */
+    cs = WSOCKET(2, 1, 0);
+    a.port = b.port;
+    if (cs != 0xFFFF && WCONNECT(cs, &a, sizeof a) == 0) score += 4;
+
+    /* 4. Accepted */
+    len = sizeof b;
+    as = WACCEPT(ls, &b, &len);
+    if (as != 0xFFFF && len == 16 && b.addr == 0x0100007FL) score += 8;
+
+    /* 5. Five bytes sent */
+    if (WSEND(cs, "hello", 5, 0) == 5) score += 16;
+
+    /* 6. select says the accepted socket is readable, and FD_ISSET agrees */
+    rd.count = 1; rd.s[0] = as;
+    tv.sec = 2; tv.usec = 0;
+    if (WSELECT(0, &rd, 0, 0, &tv) == 1 && WWSAFDISSET(as, &rd)) score += 32;
+
+    /* 7. Received */
+    buf[0] = 0;
+    if (WRECV(as, buf, sizeof buf, 0) == 5 && buf[0] == 'h' && buf[4] == 'o')
+        score += 64;
+
+    /* 8. Non-blocking and empty: WSAEWOULDBLOCK, not a wait */
+    arg = 1;
+    if (WIOCTLSOCKET(as, 0x8004667EL, &arg) == 0
+        && WRECV(as, buf, sizeof buf, 0) == -1
+        && WSAGETLASTERROR() == 10035)
+        score += 128;
+
+    /* 9. inet_addr, and inet_ntoa back */
+    ip = WINET_NTOA(WINET_ADDR("127.0.0.1"));
+    if (WINET_ADDR("127.0.0.1") == 0x0100007FL && ip && ip[0] == '1'
+        && ip[3] == '.' && ip[8] == '1' && ip[9] == 0)
+        score += 256;
+
+    /* 10. gethostbyname of localhost, in a structure of the task's own */
+    h = WGETHOSTBYNAME("localhost");
+    if (h && h->len == 4 && h->type == 2 && h->addrs && h->addrs[0]
+        && *(DWORD __far *)h->addrs[0] == 0x0100007FL)
+        score += 512;
+
+    /* 11. A service by name, its port in network order */
+    sv = WGETSERVBYNAME("http", "tcp");
+    if (sv && sv->port == (short)WHTONS(80) && sv->proto && sv->proto[0] == 't')
+        score += 1024;
+
+    /* 12. The byte order itself */
+    if (WHTONS(0x1234) == 0x3412) score += 2048;
+
+    /* 13. Closed, and cleaned up */
+    if (WCLOSESOCKET(as) == 0 && WCLOSESOCKET(cs) == 0
+        && WCLOSESOCKET(ls) == 0 && WCLOSESOCKET(ls) == -1
+        && WSAGETLASTERROR() == 10038 && WSACLEANUP() == 0)
+        score += 4096;
+
+    /* 14. And after the cleanup, refused as not started */
+    if (WSOCKET(2, 1, 0) == 0xFFFF && WSAGETLASTERROR() == 10093)
+        score += 8192;
+
+    ENDDIALOG(hdlg, score);
+    return 1;
+}
+
 int __far __pascal ApiTestFindProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
 {
     if (msg == WM_INITDIALOG) {
@@ -7326,6 +7478,8 @@ DWORD __far __pascal apitest_main(void)
                                  (void __far *)ApiTestObmProc, inst);
             void __far *fd = MAKEPROCINSTANCE(
                                  (void __far *)ApiTestFindProc, inst);
+            void __far *ws = MAKEPROCINSTANCE(
+                                 (void __far *)ApiTestWskProc, inst);
 
             /*
              * **WHAT THE WAVE PASS ANSWERS DEPENDS ON THE MACHINE**, and
@@ -7442,6 +7596,8 @@ DWORD __far __pascal apitest_main(void)
                 && DIALOGBOXPARAM(inst, dlgname, 0, ob, 32L) == 511
                 && fd
                 && DIALOGBOXPARAM(inst, dlgname, 0, fd, 33L) == findwant
+                && ws
+                && DIALOGBOXPARAM(inst, dlgname, 0, ws, 34L) == 16383
                 && si
                 && DIALOGBOXPARAM(inst, dlgname, 0, si, 31L) == 4095
                 && gp

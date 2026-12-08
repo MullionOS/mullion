@@ -229,6 +229,26 @@ import GETTEMPFILENAME       KERNEL.97
 import DOS3CALL              KERNEL.102
 # The census pass 33 takes: is there a volume to search at all?
 import GETDRIVETYPE          KERNEL.136
+import WSASTARTUP            WINSOCK.115
+import WSACLEANUP            WINSOCK.116
+import WSAGETLASTERROR       WINSOCK.111
+import WSOCKET               WINSOCK.23
+import WBIND                 WINSOCK.2
+import WLISTEN               WINSOCK.13
+import WACCEPT               WINSOCK.1
+import WCONNECT              WINSOCK.4
+import WSEND                 WINSOCK.19
+import WRECV                 WINSOCK.16
+import WSELECT               WINSOCK.18
+import WCLOSESOCKET          WINSOCK.3
+import WGETSOCKNAME          WINSOCK.6
+import WIOCTLSOCKET          WINSOCK.12
+import WINET_ADDR            WINSOCK.10
+import WINET_NTOA            WINSOCK.11
+import WGETHOSTBYNAME        WINSOCK.52
+import WGETSERVBYNAME        WINSOCK.55
+import WHTONS                WINSOCK.9
+import WWSAFDISSET           WINSOCK.151
 
 # Milestone 16.22. Regions - the thing eight of the twenty-four want and
 # milestone 4 deferred.

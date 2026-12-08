@@ -41,6 +41,8 @@ struct sock {
     uint32_t peer_ip;
     uint16_t peer_port;
     int      connected;
+    int      connecting;                /* a non-blocking connect */
+    int      error;                     /* what SO_ERROR answers */
 
     /*
      * UDP has no per-socket buffering underneath: udp_bind hands a
@@ -316,8 +318,28 @@ int64_t sock_connect(int s, const struct sockaddr_in *sa)
     }
 
     if (k->connected) return -106;              /* EISCONN */
+    if (k->connecting) return -114;             /* EALREADY */
 
-    k->tcp = tcp_connect(ip, port, k->nonblock ? 1 : 15000);
+    /*
+     * **A NON-BLOCKING CONNECT RETURNS AT ONCE**, which it did not until
+     * December 2026: it waited a millisecond and gave up, so one to any
+     * machine but this one always failed. The SYN goes, EINPROGRESS comes
+     * back, and sock_poll finishes it - POLLOUT when it is made, and
+     * SO_ERROR says whether it was.
+     */
+    if (k->nonblock) {
+        k->tcp = tcp_connect_begin(ip, port);
+        if (k->tcp < 0) return -111;
+        k->peer_ip = ip;
+        k->peer_port = port;
+        k->connecting = 1;
+        k->error = 0;
+        k->local_port = (uint16_t)tcp_local_port(k->tcp);
+        k->bound = 1;
+        return -115;                            /* EINPROGRESS */
+    }
+
+    k->tcp = tcp_connect(ip, port, 15000);
     if (k->tcp < 0) return -111;                /* ECONNREFUSED */
 
     k->peer_ip = ip;
@@ -337,6 +359,8 @@ int64_t sock_send(int s, const void *buf, uint64_t len, int flags,
     if (!k) return -9;
 
     if (k->type == SOCK_STREAM) {
+        if (k->connecting) sock_poll(s);
+        if (k->connecting) return -11;          /* EAGAIN, still connecting */
         if (!k->connected || k->tcp < 0) return -107;   /* ENOTCONN */
         return tcp_send(k->tcp, buf, (uint32_t)len, 10000);
     }
@@ -384,8 +408,15 @@ int64_t sock_recv(int s, void *buf, uint64_t len, int flags,
     if (!k) return -9;
 
     if (k->type == SOCK_STREAM) {
+        int r;
+
+        if (k->connecting) sock_poll(s);
+        if (k->connecting) return -11;          /* EAGAIN, still connecting */
         if (!k->connected || k->tcp < 0) return -107;
-        return tcp_recv(k->tcp, buf, (uint32_t)len, k->nonblock ? 1 : 15000);
+        r = tcp_recv(k->tcp, buf, (uint32_t)len, k->nonblock ? 0 : 15000);
+        /* tcp.c's own codes are not errnos: -3 is "nothing yet" and -2 a
+           connection that has gone */
+        return r >= 0 ? r : r == -3 ? -11 : r == -2 ? -104 : -9;
     }
 
     {
@@ -437,6 +468,18 @@ int64_t sock_poll(int s)
          * an unconnected socket reports nothing, a closed one reports
          * the hangup.
          */
+        if (k->connecting) {
+            int r = tcp_connect_state(k->tcp);
+
+            if (r == 0) return 0;
+            k->connecting = 0;
+            if (r < 0) {
+                k->tcp = -1;
+                k->error = 111;                 /* ECONNREFUSED */
+                return POLLOUT | POLLERR | POLLHUP;
+            }
+            k->connected = 1;
+        }
         if (k->tcp < 0) return k->connected ? (POLLIN | POLLHUP) : 0;
         return tcp_poll(k->tcp);
     }
@@ -448,6 +491,22 @@ int64_t sock_poll(int s)
         if (k->qhead != k->qtail) r |= POLLIN;
         return r;
     }
+}
+
+void sock_set_nonblock(int s, int on)
+{
+    struct sock *k = get(s);
+
+    if (k) k->nonblock = on ? 1 : 0;
+}
+
+int64_t sock_pending(int s)
+{
+    struct sock *k = get(s);
+
+    if (!k) return -9;
+    if (k->type == SOCK_STREAM) return k->tcp >= 0 ? tcp_pending(k->tcp) : 0;
+    return k->qhead != k->qtail ? k->q[k->qtail].len : 0;
 }
 
 int64_t sock_shutdown(int s, int how)
@@ -510,7 +569,13 @@ int64_t sock_getopt(int s, int level, int opt, void *val, uint32_t *len)
 
     /* SO_ERROR is the one that has to be answered truthfully, because a
        non-blocking connect is finished by asking it. */
-    *(int *)val = (level == SOL_SOCKET && opt == SO_ERROR) ? 0 : 0;
+    if (level == SOL_SOCKET && opt == SO_ERROR) {
+        sock_poll(s);                           /* a connect finishes here */
+        *(int *)val = k->error;
+        k->error = 0;
+    } else {
+        *(int *)val = 0;
+    }
     *len = 4;
     return 0;
 }

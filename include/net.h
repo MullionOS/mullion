@@ -99,6 +99,8 @@ int  dns_resolve(const char *name, uint32_t *out, uint32_t timeout_ms);
  */
 int  tcp_init(void);
 int  tcp_connect(uint32_t ip, uint16_t port, uint32_t timeout_ms);
+int  tcp_connect_begin(uint32_t ip, uint16_t port);     /* a handle, at once */
+int  tcp_connect_state(int handle);     /* 1 made, 0 not yet, -1 failed */
 int  tcp_send(int handle, const void *data, uint32_t len, uint32_t timeout_ms);
 int  tcp_recv(int handle, void *buf, uint32_t len, uint32_t timeout_ms);
 int  tcp_close(int handle);
@@ -127,6 +129,7 @@ int  tcp_accept(int handle, uint32_t *peer_ip, uint16_t *peer_port,
  * to translate them - see poll.h.
  */
 int  tcp_poll(int handle);
+int  tcp_pending(int handle);        /* bytes waiting to be read */
 
 int  tcp_local_port(int handle);
 int  tcp_peer(int handle, uint32_t *ip, uint16_t *port);

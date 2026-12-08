@@ -37,6 +37,7 @@
 #include "wlan.h"
 #include "update.h"
 #include "pwl.h"
+#include "winsock16.h"
 #include "prdlg.h"
 
 static WORD rd16(const uint8_t *p)
@@ -880,6 +881,53 @@ extern WORD Win16GetDriveType(WORD);
 extern WORD Win16LCreat(DWORD, WORD);
 extern WORD Win16LWrite(WORD, DWORD, WORD);
 extern void Win16FPMath(struct regs *r);
+extern WORD W16WskAccept(WORD, DWORD, DWORD);
+extern int W16WskBind(WORD, DWORD, int);
+extern int W16WskCloseSocket(WORD);
+extern int W16WskConnect(WORD, DWORD, int);
+extern int W16WskGetPeerName(WORD, DWORD, DWORD);
+extern int W16WskGetSockName(WORD, DWORD, DWORD);
+extern int W16WskGetSockOpt(WORD, int, int, DWORD, DWORD);
+extern DWORD W16WskHtonl(DWORD);
+extern WORD W16WskHtons(WORD);
+extern DWORD W16WskInetAddr(DWORD);
+extern DWORD W16WskInetNtoa(DWORD);
+extern int W16WskIoctlSocket(WORD, LONG, DWORD);
+extern int W16WskListen(WORD, int);
+extern DWORD W16WskNtohl(DWORD);
+extern WORD W16WskNtohs(WORD);
+extern int W16WskRecv(WORD, DWORD, int, int);
+extern int W16WskRecvFrom(WORD, DWORD, int, int, DWORD, DWORD);
+extern int W16WskSelect(int, DWORD, DWORD, DWORD, DWORD);
+extern int W16WskSend(WORD, DWORD, int, int);
+extern int W16WskSendTo(WORD, DWORD, int, int, DWORD, int);
+extern int W16WskSetSockOpt(WORD, int, int, DWORD, int);
+extern int W16WskShutdown(WORD, int);
+extern WORD W16WskSocket(int, int, int);
+extern DWORD W16WskGetHostByAddr(DWORD, int, int);
+extern DWORD W16WskGetHostByName(DWORD);
+extern DWORD W16WskGetProtoByName(DWORD);
+extern DWORD W16WskGetProtoByNumber(int);
+extern DWORD W16WskGetServByName(DWORD, DWORD);
+extern DWORD W16WskGetServByPort(int, DWORD);
+extern int W16WskGetHostName(DWORD, int);
+extern int W16WskAsyncSelect(WORD, WORD, WORD, LONG);
+extern WORD W16WskAsyncGetHostByAddr(WORD, WORD, DWORD, int, int, DWORD, int);
+extern WORD W16WskAsyncGetHostByName(WORD, WORD, DWORD, DWORD, int);
+extern WORD W16WskAsyncGetProtoByNumber(WORD, WORD, int, DWORD, int);
+extern WORD W16WskAsyncGetProtoByName(WORD, WORD, DWORD, DWORD, int);
+extern WORD W16WskAsyncGetServByPort(WORD, WORD, int, DWORD, DWORD, int);
+extern WORD W16WskAsyncGetServByName(WORD, WORD, DWORD, DWORD, DWORD, int);
+extern int W16WskCancelAsyncRequest(WORD);
+extern DWORD W16WskSetBlockingHook(DWORD);
+extern int W16WskUnhookBlockingHook(void);
+extern int W16WskGetLastError(void);
+extern void W16WskSetLastError(int);
+extern int W16WskCancelBlockingCall(void);
+extern BOOL W16WskIsBlocking(void);
+extern int W16WskStartup(WORD, DWORD);
+extern int W16WskCleanup(void);
+extern int W16WskFDIsSet(WORD, DWORD);
 extern WORD W16WlanGetStatus(DWORD);
 extern WORD W16WlanGetNetworks(DWORD, WORD);
 extern BOOL W16WlanConnect(DWORD, DWORD);
@@ -8009,6 +8057,418 @@ static DWORD fwd_WIN87EM_1(struct regs *r, const uint8_t *a)
     return 0;
 }
 
+static DWORD fwd_WINSOCK_1(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    DWORD a1 = rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)W16WskAccept(a0, a1, a2);
+}
+
+static DWORD fwd_WINSOCK_2(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    int a2 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskBind(a0, a1, a2);
+}
+
+static DWORD fwd_WINSOCK_3(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16WskCloseSocket(a0);
+}
+
+static DWORD fwd_WINSOCK_4(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    int a2 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskConnect(a0, a1, a2);
+}
+
+static DWORD fwd_WINSOCK_5(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    DWORD a1 = rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)W16WskGetPeerName(a0, a1, a2);
+}
+
+static DWORD fwd_WINSOCK_6(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    DWORD a1 = rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)W16WskGetSockName(a0, a1, a2);
+}
+
+static DWORD fwd_WINSOCK_7(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 12);
+    int a1 = (int)(int16_t)rd16(a + 10);
+    int a2 = (int)(int16_t)rd16(a + 8);
+    DWORD a3 = rd32(a + 4);
+    DWORD a4 = rd32(a + 0);
+    return (DWORD)W16WskGetSockOpt(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_WINSOCK_8(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16WskHtonl(a0);
+}
+
+static DWORD fwd_WINSOCK_9(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16WskHtons(a0);
+}
+
+static DWORD fwd_WINSOCK_10(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16WskInetAddr(a0);
+}
+
+static DWORD fwd_WINSOCK_11(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16WskInetNtoa(a0);
+}
+
+static DWORD fwd_WINSOCK_12(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    LONG a1 = (LONG)rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)W16WskIoctlSocket(a0, a1, a2);
+}
+
+static DWORD fwd_WINSOCK_13(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    int a1 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskListen(a0, a1);
+}
+
+static DWORD fwd_WINSOCK_14(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16WskNtohl(a0);
+}
+
+static DWORD fwd_WINSOCK_15(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16WskNtohs(a0);
+}
+
+static DWORD fwd_WINSOCK_16(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    DWORD a1 = rd32(a + 4);
+    int a2 = (int)(int16_t)rd16(a + 2);
+    int a3 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskRecv(a0, a1, a2, a3);
+}
+
+static DWORD fwd_WINSOCK_17(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 16);
+    DWORD a1 = rd32(a + 12);
+    int a2 = (int)(int16_t)rd16(a + 10);
+    int a3 = (int)(int16_t)rd16(a + 8);
+    DWORD a4 = rd32(a + 4);
+    DWORD a5 = rd32(a + 0);
+    return (DWORD)W16WskRecvFrom(a0, a1, a2, a3, a4, a5);
+}
+
+static DWORD fwd_WINSOCK_18(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    int a0 = (int)(int16_t)rd16(a + 16);
+    DWORD a1 = rd32(a + 12);
+    DWORD a2 = rd32(a + 8);
+    DWORD a3 = rd32(a + 4);
+    DWORD a4 = rd32(a + 0);
+    return (DWORD)W16WskSelect(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_WINSOCK_19(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    DWORD a1 = rd32(a + 4);
+    int a2 = (int)(int16_t)rd16(a + 2);
+    int a3 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskSend(a0, a1, a2, a3);
+}
+
+static DWORD fwd_WINSOCK_20(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 14);
+    DWORD a1 = rd32(a + 10);
+    int a2 = (int)(int16_t)rd16(a + 8);
+    int a3 = (int)(int16_t)rd16(a + 6);
+    DWORD a4 = rd32(a + 2);
+    int a5 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskSendTo(a0, a1, a2, a3, a4, a5);
+}
+
+static DWORD fwd_WINSOCK_21(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 10);
+    int a1 = (int)(int16_t)rd16(a + 8);
+    int a2 = (int)(int16_t)rd16(a + 6);
+    DWORD a3 = rd32(a + 2);
+    int a4 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskSetSockOpt(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_WINSOCK_22(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    int a1 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskShutdown(a0, a1);
+}
+
+static DWORD fwd_WINSOCK_23(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    int a0 = (int)(int16_t)rd16(a + 4);
+    int a1 = (int)(int16_t)rd16(a + 2);
+    int a2 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskSocket(a0, a1, a2);
+}
+
+static DWORD fwd_WINSOCK_51(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    int a1 = (int)(int16_t)rd16(a + 2);
+    int a2 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskGetHostByAddr(a0, a1, a2);
+}
+
+static DWORD fwd_WINSOCK_52(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16WskGetHostByName(a0);
+}
+
+static DWORD fwd_WINSOCK_53(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16WskGetProtoByName(a0);
+}
+
+static DWORD fwd_WINSOCK_54(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    int a0 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskGetProtoByNumber(a0);
+}
+
+static DWORD fwd_WINSOCK_55(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16WskGetServByName(a0, a1);
+}
+
+static DWORD fwd_WINSOCK_56(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    int a0 = (int)(int16_t)rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16WskGetServByPort(a0, a1);
+}
+
+static DWORD fwd_WINSOCK_57(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 2);
+    int a1 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskGetHostName(a0, a1);
+}
+
+static DWORD fwd_WINSOCK_101(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    LONG a3 = (LONG)rd32(a + 0);
+    return (DWORD)W16WskAsyncSelect(a0, a1, a2, a3);
+}
+
+static DWORD fwd_WINSOCK_102(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 16);
+    WORD a1 = rd16(a + 14);
+    DWORD a2 = rd32(a + 10);
+    int a3 = (int)(int16_t)rd16(a + 8);
+    int a4 = (int)(int16_t)rd16(a + 6);
+    DWORD a5 = rd32(a + 2);
+    int a6 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskAsyncGetHostByAddr(a0, a1, a2, a3, a4, a5, a6);
+}
+
+static DWORD fwd_WINSOCK_103(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 12);
+    WORD a1 = rd16(a + 10);
+    DWORD a2 = rd32(a + 6);
+    DWORD a3 = rd32(a + 2);
+    int a4 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskAsyncGetHostByName(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_WINSOCK_104(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 10);
+    WORD a1 = rd16(a + 8);
+    int a2 = (int)(int16_t)rd16(a + 6);
+    DWORD a3 = rd32(a + 2);
+    int a4 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskAsyncGetProtoByNumber(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_WINSOCK_105(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 12);
+    WORD a1 = rd16(a + 10);
+    DWORD a2 = rd32(a + 6);
+    DWORD a3 = rd32(a + 2);
+    int a4 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskAsyncGetProtoByName(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_WINSOCK_106(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 14);
+    WORD a1 = rd16(a + 12);
+    int a2 = (int)(int16_t)rd16(a + 10);
+    DWORD a3 = rd32(a + 6);
+    DWORD a4 = rd32(a + 2);
+    int a5 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskAsyncGetServByPort(a0, a1, a2, a3, a4, a5);
+}
+
+static DWORD fwd_WINSOCK_107(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 16);
+    WORD a1 = rd16(a + 14);
+    DWORD a2 = rd32(a + 10);
+    DWORD a3 = rd32(a + 6);
+    DWORD a4 = rd32(a + 2);
+    int a5 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WskAsyncGetServByName(a0, a1, a2, a3, a4, a5);
+}
+
+static DWORD fwd_WINSOCK_108(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16WskCancelAsyncRequest(a0);
+}
+
+static DWORD fwd_WINSOCK_109(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16WskSetBlockingHook(a0);
+}
+
+static DWORD fwd_WINSOCK_110(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)W16WskUnhookBlockingHook();
+}
+
+static DWORD fwd_WINSOCK_111(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)W16WskGetLastError();
+}
+
+static DWORD fwd_WINSOCK_112(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    int a0 = (int)(int16_t)rd16(a + 0);
+    W16WskSetLastError(a0);
+    return 0;
+}
+
+static DWORD fwd_WINSOCK_113(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)W16WskCancelBlockingCall();
+}
+
+static DWORD fwd_WINSOCK_114(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)W16WskIsBlocking();
+}
+
+static DWORD fwd_WINSOCK_115(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16WskStartup(a0, a1);
+}
+
+static DWORD fwd_WINSOCK_116(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)W16WskCleanup();
+}
+
+static DWORD fwd_WINSOCK_151(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16WskFDIsSet(a0, a1);
+}
+
 static DWORD fwd_WLAN_1(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -8903,6 +9363,53 @@ extern char thunk_WIN311_11[];
 extern char thunk_WIN311_12[];
 extern char thunk_WIN311_13[];
 extern char thunk_WIN87EM_1[];
+extern char thunk_WINSOCK_1[];
+extern char thunk_WINSOCK_2[];
+extern char thunk_WINSOCK_3[];
+extern char thunk_WINSOCK_4[];
+extern char thunk_WINSOCK_5[];
+extern char thunk_WINSOCK_6[];
+extern char thunk_WINSOCK_7[];
+extern char thunk_WINSOCK_8[];
+extern char thunk_WINSOCK_9[];
+extern char thunk_WINSOCK_10[];
+extern char thunk_WINSOCK_11[];
+extern char thunk_WINSOCK_12[];
+extern char thunk_WINSOCK_13[];
+extern char thunk_WINSOCK_14[];
+extern char thunk_WINSOCK_15[];
+extern char thunk_WINSOCK_16[];
+extern char thunk_WINSOCK_17[];
+extern char thunk_WINSOCK_18[];
+extern char thunk_WINSOCK_19[];
+extern char thunk_WINSOCK_20[];
+extern char thunk_WINSOCK_21[];
+extern char thunk_WINSOCK_22[];
+extern char thunk_WINSOCK_23[];
+extern char thunk_WINSOCK_51[];
+extern char thunk_WINSOCK_52[];
+extern char thunk_WINSOCK_53[];
+extern char thunk_WINSOCK_54[];
+extern char thunk_WINSOCK_55[];
+extern char thunk_WINSOCK_56[];
+extern char thunk_WINSOCK_57[];
+extern char thunk_WINSOCK_101[];
+extern char thunk_WINSOCK_102[];
+extern char thunk_WINSOCK_103[];
+extern char thunk_WINSOCK_104[];
+extern char thunk_WINSOCK_105[];
+extern char thunk_WINSOCK_106[];
+extern char thunk_WINSOCK_107[];
+extern char thunk_WINSOCK_108[];
+extern char thunk_WINSOCK_109[];
+extern char thunk_WINSOCK_110[];
+extern char thunk_WINSOCK_111[];
+extern char thunk_WINSOCK_112[];
+extern char thunk_WINSOCK_113[];
+extern char thunk_WINSOCK_114[];
+extern char thunk_WINSOCK_115[];
+extern char thunk_WINSOCK_116[];
+extern char thunk_WINSOCK_151[];
 extern char thunk_WLAN_1[];
 extern char thunk_WLAN_2[];
 extern char thunk_WLAN_3[];
@@ -9743,6 +10250,53 @@ const struct win16_entry g_win16_entries[] = {
     { "WIN311", 12, "LCREAT", 6, 1, fwd_WIN311_12, thunk_WIN311_12 },
     { "WIN311", 13, "LWRITE", 8, 1, fwd_WIN311_13, thunk_WIN311_13 },
     { "WIN87EM", 1, "__FPMATH", 0, 3, fwd_WIN87EM_1, thunk_WIN87EM_1 },
+    { "WINSOCK", 1, "ACCEPT", 10, 1, fwd_WINSOCK_1, thunk_WINSOCK_1 },
+    { "WINSOCK", 2, "BIND", 8, 1, fwd_WINSOCK_2, thunk_WINSOCK_2 },
+    { "WINSOCK", 3, "CLOSESOCKET", 2, 1, fwd_WINSOCK_3, thunk_WINSOCK_3 },
+    { "WINSOCK", 4, "CONNECT", 8, 1, fwd_WINSOCK_4, thunk_WINSOCK_4 },
+    { "WINSOCK", 5, "GETPEERNAME", 10, 1, fwd_WINSOCK_5, thunk_WINSOCK_5 },
+    { "WINSOCK", 6, "GETSOCKNAME", 10, 1, fwd_WINSOCK_6, thunk_WINSOCK_6 },
+    { "WINSOCK", 7, "GETSOCKOPT", 14, 1, fwd_WINSOCK_7, thunk_WINSOCK_7 },
+    { "WINSOCK", 8, "HTONL", 4, 2, fwd_WINSOCK_8, thunk_WINSOCK_8 },
+    { "WINSOCK", 9, "HTONS", 2, 1, fwd_WINSOCK_9, thunk_WINSOCK_9 },
+    { "WINSOCK", 10, "INET_ADDR", 4, 2, fwd_WINSOCK_10, thunk_WINSOCK_10 },
+    { "WINSOCK", 11, "INET_NTOA", 4, 2, fwd_WINSOCK_11, thunk_WINSOCK_11 },
+    { "WINSOCK", 12, "IOCTLSOCKET", 10, 1, fwd_WINSOCK_12, thunk_WINSOCK_12 },
+    { "WINSOCK", 13, "LISTEN", 4, 1, fwd_WINSOCK_13, thunk_WINSOCK_13 },
+    { "WINSOCK", 14, "NTOHL", 4, 2, fwd_WINSOCK_14, thunk_WINSOCK_14 },
+    { "WINSOCK", 15, "NTOHS", 2, 1, fwd_WINSOCK_15, thunk_WINSOCK_15 },
+    { "WINSOCK", 16, "RECV", 10, 1, fwd_WINSOCK_16, thunk_WINSOCK_16 },
+    { "WINSOCK", 17, "RECVFROM", 18, 1, fwd_WINSOCK_17, thunk_WINSOCK_17 },
+    { "WINSOCK", 18, "SELECT", 18, 1, fwd_WINSOCK_18, thunk_WINSOCK_18 },
+    { "WINSOCK", 19, "SEND", 10, 1, fwd_WINSOCK_19, thunk_WINSOCK_19 },
+    { "WINSOCK", 20, "SENDTO", 16, 1, fwd_WINSOCK_20, thunk_WINSOCK_20 },
+    { "WINSOCK", 21, "SETSOCKOPT", 12, 1, fwd_WINSOCK_21, thunk_WINSOCK_21 },
+    { "WINSOCK", 22, "SHUTDOWN", 4, 1, fwd_WINSOCK_22, thunk_WINSOCK_22 },
+    { "WINSOCK", 23, "SOCKET", 6, 1, fwd_WINSOCK_23, thunk_WINSOCK_23 },
+    { "WINSOCK", 51, "GETHOSTBYADDR", 8, 2, fwd_WINSOCK_51, thunk_WINSOCK_51 },
+    { "WINSOCK", 52, "GETHOSTBYNAME", 4, 2, fwd_WINSOCK_52, thunk_WINSOCK_52 },
+    { "WINSOCK", 53, "GETPROTOBYNAME", 4, 2, fwd_WINSOCK_53, thunk_WINSOCK_53 },
+    { "WINSOCK", 54, "GETPROTOBYNUMBER", 2, 2, fwd_WINSOCK_54, thunk_WINSOCK_54 },
+    { "WINSOCK", 55, "GETSERVBYNAME", 8, 2, fwd_WINSOCK_55, thunk_WINSOCK_55 },
+    { "WINSOCK", 56, "GETSERVBYPORT", 6, 2, fwd_WINSOCK_56, thunk_WINSOCK_56 },
+    { "WINSOCK", 57, "GETHOSTNAME", 6, 1, fwd_WINSOCK_57, thunk_WINSOCK_57 },
+    { "WINSOCK", 101, "WSAASYNCSELECT", 10, 1, fwd_WINSOCK_101, thunk_WINSOCK_101 },
+    { "WINSOCK", 102, "WSAASYNCGETHOSTBYADDR", 18, 1, fwd_WINSOCK_102, thunk_WINSOCK_102 },
+    { "WINSOCK", 103, "WSAASYNCGETHOSTBYNAME", 14, 1, fwd_WINSOCK_103, thunk_WINSOCK_103 },
+    { "WINSOCK", 104, "WSAASYNCGETPROTOBYNUMBER", 12, 1, fwd_WINSOCK_104, thunk_WINSOCK_104 },
+    { "WINSOCK", 105, "WSAASYNCGETPROTOBYNAME", 14, 1, fwd_WINSOCK_105, thunk_WINSOCK_105 },
+    { "WINSOCK", 106, "WSAASYNCGETSERVBYPORT", 16, 1, fwd_WINSOCK_106, thunk_WINSOCK_106 },
+    { "WINSOCK", 107, "WSAASYNCGETSERVBYNAME", 18, 1, fwd_WINSOCK_107, thunk_WINSOCK_107 },
+    { "WINSOCK", 108, "WSACANCELASYNCREQUEST", 2, 1, fwd_WINSOCK_108, thunk_WINSOCK_108 },
+    { "WINSOCK", 109, "WSASETBLOCKINGHOOK", 4, 2, fwd_WINSOCK_109, thunk_WINSOCK_109 },
+    { "WINSOCK", 110, "WSAUNHOOKBLOCKINGHOOK", 0, 1, fwd_WINSOCK_110, thunk_WINSOCK_110 },
+    { "WINSOCK", 111, "WSAGETLASTERROR", 0, 1, fwd_WINSOCK_111, thunk_WINSOCK_111 },
+    { "WINSOCK", 112, "WSASETLASTERROR", 2, 0, fwd_WINSOCK_112, thunk_WINSOCK_112 },
+    { "WINSOCK", 113, "WSACANCELBLOCKINGCALL", 0, 1, fwd_WINSOCK_113, thunk_WINSOCK_113 },
+    { "WINSOCK", 114, "WSAISBLOCKING", 0, 1, fwd_WINSOCK_114, thunk_WINSOCK_114 },
+    { "WINSOCK", 115, "WSASTARTUP", 6, 1, fwd_WINSOCK_115, thunk_WINSOCK_115 },
+    { "WINSOCK", 116, "WSACLEANUP", 0, 1, fwd_WINSOCK_116, thunk_WINSOCK_116 },
+    { "WINSOCK", 151, "__WSAFDISSET", 6, 1, fwd_WINSOCK_151, thunk_WINSOCK_151 },
     { "WLAN", 1, "WLANGETSTATUS", 4, 1, fwd_WLAN_1, thunk_WLAN_1 },
     { "WLAN", 2, "WLANGETNETWORKS", 6, 1, fwd_WLAN_2, thunk_WLAN_2 },
     { "WLAN", 3, "WLANCONNECT", 8, 1, fwd_WLAN_3, thunk_WLAN_3 },
@@ -9753,4 +10307,4 @@ const struct win16_entry g_win16_entries[] = {
     { "WLAN", 8, "WLANFORGETKEY", 4, 0, fwd_WLAN_8, thunk_WLAN_8 },
 };
 
-const int g_win16_count = 838;
+const int g_win16_count = 885;

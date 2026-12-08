@@ -284,7 +284,7 @@ OBJS += build/gdt.o build/ldt.o build/win16.o build/win16api.o
 OBJS += build/win16user.o build/win16gdi.o build/win16kernel.o build/win16misc.o
 OBJS += build/compat.o
 OBJS += build/dosint.o build/neres.o build/wintimer.o build/profile.o
-OBJS += build/winexec.o build/task.o build/winsetup.o build/install.o build/errrep.o build/pwl.o build/logon.o build/control.o build/dialog.o
+OBJS += build/winexec.o build/task.o build/winsetup.o build/install.o build/errrep.o build/pwl.o build/logon.o build/winsock.o build/control.o build/dialog.o
 OBJS += build/dbwin.o
 OBJS += build/printman.o build/pmglyph_data.o
 OBJS += build/win87em.o build/dib.o build/voice.o build/keyboard.o
@@ -1045,7 +1045,7 @@ ctlmsgs:
 # library, which is to say a published mapping from an API name to a
 # module and an ordinal. Nothing is transcribed.
 WIN16LIBS = windows commdlg shell toolhelp ver mmsystem ddeml \
-            olecli olesvr lzexpand
+            olecli olesvr lzexpand winsock
 
 # AND THE MODULES OPEN WATCOM HAS NO IMPORT LIBRARY FOR, which is the
 # hole 16.28 found: COMMCTRL and SCONFIG are real modules that PRINTMAN,

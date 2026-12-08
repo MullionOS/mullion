@@ -14,6 +14,7 @@
  * could invalidate freely in a tight loop without drowning.
  */
 
+#include "winsock16.h"
 #include "task.h"
 #include "profile.h"
 #include "mci.h"
@@ -952,6 +953,7 @@ BOOL PeekMessage(MSG *m, HWND hwnd, UINT first, UINT last, UINT flags)
     sys_poll();
     bootlog_tick();
     update_tick();
+    winsock_tick();
     reg_tick();
     profile_tick();
 

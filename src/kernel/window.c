@@ -15,6 +15,7 @@
  * is exactly the cost the y-sorted band list in CLAUDE.md would remove.
  */
 
+#include "winsock16.h"
 #include "task.h"
 #include "mci.h"
 #include "mmio.h"
@@ -899,6 +900,10 @@ void win_task_ended(int task)
      * other end of the wire.
      */
     comm_task_ended(task);
+
+    /* And its sockets, which would otherwise hold a port and a connection
+       for a program that is not there to read them. */
+    winsock_task_ended(task);
 
     /*
      * And any waveform device it opened. This one matters more than

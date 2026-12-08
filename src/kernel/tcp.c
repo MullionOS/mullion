@@ -1059,12 +1059,18 @@ static uint16_t pick_port(void)
     return 0;
 }
 
-int tcp_connect(uint32_t ip, uint16_t port, uint32_t timeout_ms)
+/*
+ * **A CONNECT IN TWO HALVES**, since December 2026: the SYN sent and the
+ * handle back at once, and the state asked about afterwards. A caller
+ * that may not wait - a Win16 task, which would freeze every other
+ * program while it slept here, or a non-blocking socket - begins the
+ * connect and asks; tcp_connect is the two with a wait between them.
+ */
+int tcp_connect_begin(uint32_t ip, uint16_t port)
 {
     uint8_t mac[ETH_ALEN];
     struct tcb *t = NULL;
     uint64_t flags;
-    DWORD deadline;
     int handle = 0;
     int i;
 
@@ -1110,33 +1116,58 @@ int tcp_connect(uint32_t ip, uint16_t port, uint32_t timeout_ms)
     t->rtt_started = timer_ms();
     t->rtt_seq     = t->snd_nxt;
 
-    tcp_out(t, F_SYN, t->snd_nxt, NULL, 0, 1);
-    t->snd_nxt++;               /* the SYN occupies a sequence number */
-    t->snd_max = t->snd_nxt;
-    t->rto_at = timer_ms() + t->rto;
+    /*
+     * **THE SYN IS COUNTED BEFORE IT IS SENT.** Over loopback the whole
+     * handshake happens inside tcp_out - the looped SYN is delivered, the
+     * listener answers, and that answer is delivered too, all before
+     * tcp_out returns - so a SYN-ACK acknowledging the SYN arrived while
+     * snd_nxt still said it had not been sent, and was refused. The
+     * retransmission thread rescued it by sending the SYN again a moment
+     * later, which is why loopback connects worked slowly; before that
+     * thread starts - the boot's Win16 checks - they never finished.
+     */
+    {
+        uint32_t iss = t->snd_nxt;
+
+        t->snd_nxt++;           /* the SYN occupies a sequence number */
+        t->snd_max = t->snd_nxt;
+        t->rto_at = timer_ms() + t->rto;
+        tcp_out(t, F_SYN, iss, NULL, 0, 1);
+    }
 
     irq_restore(flags);
+    return handle;
+}
 
-    deadline = timer_ms() + timeout_ms;
+/* 1 established, 0 still being made, -1 refused or failed - and then the
+   handle has been closed. */
+int tcp_connect_state(int handle)
+{
+    uint64_t flags = irq_save();
+    struct tcb *t = tcb_by_handle(handle);
+    enum tcp_state st = t ? t->state : ST_CLOSED;
+    int err = t ? t->error : -1;
+
+    irq_restore(flags);
+    if (st == ST_SYN_SENT && !err) return 0;
+    if (st == ST_CLOSED || err) { tcp_close(handle); return -1; }
+    return 1;
+}
+
+int tcp_connect(uint32_t ip, uint16_t port, uint32_t timeout_ms)
+{
+    int handle = tcp_connect_begin(ip, port), r;
+    DWORD deadline = timer_ms() + timeout_ms;
+
+    if (handle < 0) return handle;
     for (;;) {
-        enum tcp_state st;
-        int err;
-
-        flags = irq_save();
-        t   = tcb_by_handle(handle);
-        st  = t ? t->state : ST_CLOSED;
-        err = t ? t->error : -1;
-        irq_restore(flags);
-
-        if (st == ST_ESTABLISHED) return handle;
-
-        if (st == ST_CLOSED || err) { tcp_close(handle); return -4; }
-
+        r = tcp_connect_state(handle);
+        if (r > 0) return handle;
+        if (r < 0) return -4;
         if ((int32_t)(timer_ms() - deadline) >= 0) {
             tcp_close(handle);
             return -5;
         }
-
         thread_sleep(5);
     }
 }
@@ -1227,6 +1258,17 @@ void tcp_rx(uint32_t src_ip, uint32_t dst_ip, const uint8_t *seg, uint32_t len)
  * it. Everything here is a question about the tcb as it stands, which
  * is what makes it impossible for a readiness answer to go stale.
  */
+/* Bytes received and not yet read: what Winsock's FIONREAD answers. */
+int tcp_pending(int handle)
+{
+    uint64_t flags = irq_save();
+    struct tcb *t = tcb_by_handle(handle);
+    int n = t && !t->is_listener ? (int)t->rcv_len : 0;
+
+    irq_restore(flags);
+    return n;
+}
+
 int tcp_poll(int handle)
 {
     uint64_t flags = irq_save();
