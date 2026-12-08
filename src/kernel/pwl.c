@@ -32,6 +32,8 @@
 #include "serial.h"
 #include "timer.h"
 #include "fwcfg.h"
+#include "win16seg.h"
+#include "ldt.h"
 
 /*
  * 600,000 rounds is what OWASP asks of PBKDF2-HMAC-SHA256: about half a
@@ -535,13 +537,125 @@ void pwl_disktest(void)
         && same(out, secret))
         score |= 16;
     if (pwl_exists() && !file_has(secret) && !file_has("test:entry")) score |= 32;
-    if (pwl_set("test:entry", NULL) == 0 && !pwl_get("test:entry", out, sizeof out))
+    /* a new password: refused with a wrong old one, taken with the
+       right one, and the entry still there under the new one only */
+    if (pwl_change("wrong horse", "battery staple") == -1
+        && pwl_change("correct horse", "battery staple") == 0)
         score |= 64;
     pwl_lock();
+    if (pwl_unlock("correct horse") == -1
+        && pwl_unlock("battery staple") == 0
+        && pwl_get("test:entry", out, sizeof out) && same(out, secret))
+        score |= 128;
+    if (pwl_set("test:entry", NULL) == 0 && !pwl_get("test:entry", out, sizeof out))
+        score |= 256;
     g_test_rounds = 0;
+    if (pwl_delete() == 0 && !pwl_exists() && !pwl_unlocked()) score |= 512;
+    (void)path;
+    kprintf("pwl: disk check %s, %u of 1023\n", score == 1023 ? "OK" : "WRONG",
+            score);
+}
+
+/* ------------------------------------------------------------------ */
+/* Changing the password, and taking the list away                     */
+
+/*
+ * The old password is asked for even when the list is open: whoever is
+ * at the machine while somebody is away from it must not be able to
+ * take the list over. A new salt with the new password, the same
+ * entries, sealed again.
+ */
+int pwl_change(const char *old_password, const char *new_password)
+{
+    uint8_t check[32];
+    uint32_t len = 0;
+    int r, i, diff = 0;
+
+    if (!pwl_exists()) return -2;
+    if (!g_open) {
+        r = pwl_unlock(old_password);
+        if (r != 0) return r == -1 ? -1 : -2;
+    } else {
+        while (old_password[len]) len++;
+        pbkdf2_sha256((const uint8_t *)old_password, len, g_salt,
+                      sizeof g_salt, g_rounds, check, 32);
+        for (i = 0; i < 32; i++) diff |= check[i] ^ g_key[i];
+        wipe(check, sizeof check);
+        if (diff) return -1;
+    }
+    len = 0;
+    while (new_password[len]) len++;
+    g_rounds = rounds_wanted();
+    crypto_random(g_salt, sizeof g_salt);
+    pbkdf2_sha256((const uint8_t *)new_password, len, g_salt, sizeof g_salt,
+                  g_rounds, g_key, 32);
+    if (save() != 0) return -4;
+    kprintf("pwl: the password list has a new password\n");
+    return 0;
+}
+
+int pwl_delete(void)
+{
+    char path[64];
+
+    pwl_lock();
     if (path_of("MULLION.PWL", path, sizeof path)) vfs_unlink(path);
     if (path_of("MULLION.NEW", path, sizeof path)) vfs_unlink(path);
-    if (!pwl_exists()) score |= 128;
-    kprintf("pwl: disk check %s, %u of 255\n", score == 255 ? "OK" : "WRONG",
-            score);
+    kprintf("pwl: the password list was deleted\n");
+    return pwl_exists() ? -1 : 0;
+}
+
+int pwl_count(void) { return g_open ? g_count : 0; }
+
+/* A string out of a far pointer, bounded by its segment. */
+static int far_str(DWORD fp, char *out, int max)
+{
+    const char *s = (const char *)w16_ptr(fp);
+    uint16_t sel = (uint16_t)(fp >> 16), off = (uint16_t)fp;
+    uint32_t lim = ldt_limit(sel), room = off > lim ? 0 : lim - off + 1;
+    int i;
+
+    if (!s) return 0;
+    for (i = 0; i < max - 1 && (uint32_t)i < room && s[i]; i++) out[i] = s[i];
+    out[i] = 0;
+    return 1;
+}
+
+WORD W16PwlGetState(void)
+{
+    return g_open ? 2 : pwl_exists() ? 1 : 0;
+}
+
+WORD W16PwlCount(void) { return (WORD)pwl_count(); }
+
+/* 0 changed; 1 the old password is wrong; 2 no list; 3 the new one is
+   empty; 4 not written. */
+WORD W16PwlChange(DWORD old_password, DWORD new_password)
+{
+    char a[128], b[128];
+    int r;
+
+    if (!far_str(old_password, a, sizeof a) || !far_str(new_password, b, sizeof b))
+        return 2;
+    if (!b[0]) { wipe(a, sizeof a); return 3; }
+    r = pwl_change(a, b);
+    wipe(a, sizeof a);
+    wipe(b, sizeof b);
+    return r == 0 ? 0 : r == -1 ? 1 : r == -2 ? 2 : 4;
+}
+
+WORD W16PwlCreate(DWORD password)
+{
+    char a[128];
+    int r;
+
+    if (!far_str(password, a, sizeof a) || !a[0] || pwl_exists()) return 4;
+    r = pwl_create(a);
+    wipe(a, sizeof a);
+    return r == 0 ? 0 : 4;
+}
+
+BOOL W16PwlDelete(void)
+{
+    return pwl_delete() == 0;
 }

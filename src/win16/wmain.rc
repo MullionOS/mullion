@@ -85,11 +85,22 @@
 #define ID_U_RELEASE    807
 #define ID_U_TEST       808
 #define ID_U_DEV        809
+#define ICO_PASSWD      14
+#define STR_PW_NAME     108
+#define STR_PW_INFO     109
+#define DLG_PASSWD      204
+#define ID_P_STATUS     820
+#define ID_P_OLD        821
+#define ID_P_NEW        822
+#define ID_P_CONFIRM    823
+#define ID_P_CHANGE     824
+#define ID_P_DELETE     825
 
 ICO_INTL  ICON cpintl.ico
 ICO_TIME  ICON cptime.ico
 ICO_MOUSE ICON cpmouse.ico
 ICO_UPDATE ICON cpupdate.ico
+ICO_PASSWD ICON cppasswd.ico
 
 /*
  * The names carry their ampersands because the shell puts them on its
@@ -106,6 +117,8 @@ BEGIN
     STR_MOUSE_INFO, "Sets how the mouse behaves."
     STR_UPD_NAME,   "&Updates"
     STR_UPD_INFO,   "Checks for new releases of Mullion and installs them."
+    STR_PW_NAME,    "&Passwords"
+    STR_PW_INFO,    "Changes the password that protects saved passwords."
 END
 
 /* ------------------------------------------------------------------ */
@@ -306,4 +319,34 @@ BEGIN
     PUSHBUTTON    "Cancel",               IDCANCEL,  176,  24,  50,  14
     PUSHBUTTON    "&Update Now",          ID_U_NOW,  176,  48,  50,  14
     PUSHBUTTON    "&Help",                IDHELP,    176,  66,  50,  14
+END
+
+/* ------------------------------------------------------------------ */
+/* Passwords, 27 - ours: WfW changed its logon password through its
+   network software, which this project does not reproduce. */
+
+DLG_PASSWD DIALOG 10, 10, 232, 150
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+CAPTION "Passwords"
+BEGIN
+    LTEXT        "",                      ID_P_STATUS,   6,   6, 158,  32
+
+    GROUPBOX     "Change Password",       -1,            6,  40, 158,  74
+    LTEXT        "&Old password:",        -1,   12,  55,  66,  10
+    EDITTEXT                              ID_P_OLD,
+                                                80,  53,  78,  14, ES_PASSWORD | ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
+    LTEXT        "&New password:",        -1,   12,  73,  66,  10
+    EDITTEXT                              ID_P_NEW,
+                                                80,  71,  78,  14, ES_PASSWORD | ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
+    LTEXT        "Con&firm password:",    -1,   12,  91,  66,  10
+    EDITTEXT                              ID_P_CONFIRM,
+                                                80,  89,  78,  14, ES_PASSWORD | ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
+
+    LTEXT        "A forgotten password cannot be recovered; deleting the list is the way out.",
+                                          -1,    6, 120, 220,  20
+
+    DEFPUSHBUTTON "Close",                IDOK,        170,   6,  56,  14
+    PUSHBUTTON    "C&hange",              ID_P_CHANGE, 170,  24,  56,  14
+    PUSHBUTTON    "&Delete List...",      ID_P_DELETE, 170,  48,  56,  14
+    PUSHBUTTON    "&Help",                IDHELP,      170,  66,  56,  14
 END

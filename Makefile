@@ -900,7 +900,7 @@ build/wcontrol.exe: src/win16/control.c src/win16/control.lnk \
 build/wmain.cpl: src/win16/wmain.c src/win16/wmain.lnk \
                  src/win16/wmain.rc src/win16/cpintl.ico \
                  src/win16/cptime.ico src/win16/cpmouse.ico \
-                 src/win16/cpupdate.ico | build
+                 src/win16/cpupdate.ico src/win16/cppasswd.ico | build
 	$(WCC) -ms -zw -zp1 -bt=windows -i=$(WATCOM)/h/win -i=$(WATCOM)/h \
 	    -fo=build/wmain.obj src/win16/wmain.c
 	$(WLINK) libpath $(WATCOM)/lib286 libpath $(WATCOM)/lib286/win \

@@ -25,7 +25,8 @@ from here.
     python3 tools/mkcpico.py src/win16
     python3 tools/mkcpico.py src/win16 --show
 
-Writes control.ico, cpintl.ico, cptime.ico, cpmouse.ico and cpupdate.ico.
+Writes control.ico, cpintl.ico, cptime.ico, cpmouse.ico, cpupdate.ico
+and, since milestone 27, cppasswd.ico.
 """
 import os
 import sys
@@ -255,6 +256,42 @@ def update():
     return rows(g)
 
 
+def passwd():
+    """Passwords, 27: a padlock - a grey shackle, an arch made by
+    distance from a centre and outlined in black, over a yellow body
+    with a highlight along its top and a black keyhole: a round hole
+    and a slot under it."""
+    g = blank()
+    cx, cy = 15.5, 10.5
+
+    # the shackle: a half ring above cy, and its two legs down into the
+    # body, every pixel chosen by its distance from the centre
+    for y in range(0, 17):
+        for x in range(W):
+            dx = x - cx
+            dy = (y - cy) if y < cy else 0.0
+            d = (dx * dx + dy * dy) ** 0.5
+            if 5.0 <= d <= 9.5:
+                edge = d < 6.0 or d > 8.5
+                put(g, x, y, '0' if edge else '7')
+
+    # the body
+    box(g, 3, 15, 28, 30, '0', 'e')
+    hline(g, 4, 27, 16, 'f')
+    vline(g, 4, 16, 29, 'f')
+    hline(g, 4, 27, 29, '6')
+    vline(g, 27, 17, 29, '6')
+
+    # the keyhole
+    for y in range(18, 25):
+        for x in range(12, 20):
+            if (x - 15.5) ** 2 + (y - 21.0) ** 2 <= 5.0:
+                put(g, x, y, '0')
+    fill(g, 15, 23, 16, 27, '0')
+
+    return rows(g)
+
+
 # ---------------------------------------------------------------------
 
 ICONS = (
@@ -263,6 +300,7 @@ ICONS = (
     ('cptime.ico', time_),
     ('cpmouse.ico', mouse),
     ('cpupdate.ico', update),
+    ('cppasswd.ico', passwd),
 )
 
 

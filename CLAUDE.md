@@ -2822,6 +2822,10 @@ src/kernel/pwl.c      THE PASSWORD LIST, 27: MULLION.PWL in the Windows
 src/kernel/logon.c    the logon box at startup, WfW's in shape, and the
                       box that makes a list - when a password is first
                       saved, or plain-text ones are found in WIFI.INI
+spec/pwlist.spec      PWLIST, the kernel's module for Control Panel's
+                      Passwords applet: the list's state, a new password
+                      (the old one asked for even when open), one made,
+                      or the list deleted
 src/kernel/install.c  INSTALL MULLION, 25: the stick's system onto a whole
                       disk - a GPT, three FAT32 volumes formatted here,
                       GRUB's core raw at LBA 2048, the booted slot into
@@ -6229,7 +6233,10 @@ network's key - not its passphrase - is kept in MULLION.PWL, sealed with
 a key only the person's logon password can make, and WIFI.INI says `*`
 for it. The logon box asks at startup; Cancel goes on without the saved
 passwords, as WfW's did. Plain-text passwords left in WIFI.INI are moved
-into the list the first time it is open. `docs/screenshots/27-logon.png`.
+into the list the first time it is open. **Control Panel's Passwords
+applet** changes the list's password, makes a list, or deletes one - the
+way out of a forgotten password. `docs/screenshots/27-logon.png`,
+`27-passwords.png` and `27-passwords-made.png`.
 
 ### Still missing in USER
 
@@ -10237,7 +10244,10 @@ movable entries.
     network whose key is in the list. `pwl_selftest` checks the
     derivation against published vectors and the sealing, and
     `pwl_disktest` a list through the disk on a volume of ours with
-    none. Not yet run on a machine with a Wi-Fi card. See "27: saved
+    none - made, changed, refused, opened and deleted, 1023 of 1023.
+    Control Panel's Passwords applet (`wmain.cpl`, over the PWLIST
+    module) changes, makes or deletes the list. Not yet run on a machine
+    with a Wi-Fi card. See "27: saved
     passwords, and a logon box from 1993".
 
 ## Gotchas already paid for
@@ -17578,6 +17588,10 @@ observation with a number attached, which is worth more than a theory.
 - **A SAVE NEVER LEAVES NO LIST**: written to MULLION.NEW, the old one
   removed, the new renamed - and MULLION.NEW read when MULLION.PWL is
   missing.
+- **THE DEFAULT FOCUS IS WORKED OUT BEFORE WM_INITDIALOG**, as Windows
+  documents it - wParam names it. A procedure that disables that control
+  during WM_INITDIALOG and returns TRUE puts the focus on a disabled
+  field and the first keys go nowhere. Place the focus and return FALSE.
 - **PRINT NO NETWORK NAME CHECKING A TEST DISK**: the builder's own
   WIFI.INI is copied onto the test volumes, so a listing of it is the
   home network's. Mask the names as well as the values.

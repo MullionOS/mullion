@@ -153,11 +153,28 @@ typedef struct {
 #define ID_U_RELEASE    807
 #define ID_U_TEST       808
 #define ID_U_DEV        809
+#define ICO_PASSWD      14
+#define STR_PW_NAME     108
+#define STR_PW_INFO     109
+#define DLG_PASSWD      204
+#define ID_P_STATUS     820
+#define ID_P_OLD        821
+#define ID_P_NEW        822
+#define ID_P_CONFIRM    823
+#define ID_P_CHANGE     824
+#define ID_P_DELETE     825
 
 /* UPDATE, the kernel's own module for this applet (spec/update.spec). */
 WORD FAR PASCAL UpdateGetInfo(LPSTR buf, WORD which, WORD max);
 void FAR PASCAL UpdateReload(void);
 BOOL FAR PASCAL UpdateCheckNow(void);
+
+/* PWLIST, the kernel's own module for the Passwords applet (pwlist.spec). */
+WORD FAR PASCAL PwlGetState(void);
+WORD FAR PASCAL PwlCount(void);
+WORD FAR PASCAL PwlChange(LPSTR old_password, LPSTR new_password);
+WORD FAR PASCAL PwlCreate(LPSTR password);
+BOOL FAR PASCAL PwlDelete(void);
 
 /*
  * `SystemParametersInfo`, `SPI_SETDOUBLECLICKTIME`,
@@ -958,6 +975,137 @@ BOOL FAR PASCAL _export update_proc(HWND dlg, WORD msg, WORD wp, LONG lp)
 }
 
 /* ---------------------------------------------------------------------
+ * Passwords - milestone 27
+ *
+ * The password list the logon box opens (the kernel's pwl.c): its state,
+ * a new password for it, one made here, or the list taken away. Every
+ * buffer handed to the API is static, for 24.5's reason: in a library SS
+ * is the caller's and DS is the library's, so a stack buffer's far
+ * pointer names the wrong segment.
+ * ------------------------------------------------------------------ */
+
+static char g_pw_old[128], g_pw_new[128], g_pw_conf[128], g_pw_text[160];
+
+static void pw_wipe(char *p, int n)
+{
+    while (n--) *p++ = 0;
+}
+
+static void pw_refresh(HWND dlg)
+{
+    WORD state = PwlGetState(), n = PwlCount();
+
+    if (state == 0)
+        lstrcpy(g_pw_text, "There is no password list yet. One is made the "
+                "first time a password is saved, or here: type a password "
+                "twice and choose Create.");
+    else if (state == 1)
+        lstrcpy(g_pw_text, "The password list is shut: it was not opened "
+                "when Mullion started. Its password, as the old one, "
+                "opens it to change it.");
+    else if (n == 1)
+        lstrcpy(g_pw_text, "The password list is open and holds one saved "
+                "password.");
+    else
+        wsprintf(g_pw_text, "The password list is open and holds %u saved "
+                 "passwords.", n);
+    SetDlgItemText(dlg, ID_P_STATUS, g_pw_text);
+    SetDlgItemText(dlg, ID_P_CHANGE, state ? "C&hange" : "C&reate");
+    EnableWindow(GetDlgItem(dlg, ID_P_OLD), state != 0);
+    EnableWindow(GetDlgItem(dlg, ID_P_DELETE), state != 0);
+}
+
+static void pw_clear(HWND dlg)
+{
+    SetDlgItemText(dlg, ID_P_OLD, "");
+    SetDlgItemText(dlg, ID_P_NEW, "");
+    SetDlgItemText(dlg, ID_P_CONFIRM, "");
+    pw_wipe(g_pw_old, sizeof g_pw_old);
+    pw_wipe(g_pw_new, sizeof g_pw_new);
+    pw_wipe(g_pw_conf, sizeof g_pw_conf);
+}
+
+static void pw_change(HWND dlg)
+{
+    WORD state = PwlGetState(), r;
+
+    GetDlgItemText(dlg, ID_P_OLD, g_pw_old, sizeof g_pw_old);
+    GetDlgItemText(dlg, ID_P_NEW, g_pw_new, sizeof g_pw_new);
+    GetDlgItemText(dlg, ID_P_CONFIRM, g_pw_conf, sizeof g_pw_conf);
+    if (!g_pw_new[0]) {
+        MessageBox(dlg, "Type the new password.", "Passwords", MB_OK);
+        SetFocus(GetDlgItem(dlg, ID_P_NEW));
+    } else if (lstrcmp(g_pw_new, g_pw_conf) != 0) {
+        MessageBox(dlg, "The new password and its confirmation are not the "
+                   "same. Type them again.", "Passwords", MB_OK);
+        SetDlgItemText(dlg, ID_P_NEW, "");
+        SetDlgItemText(dlg, ID_P_CONFIRM, "");
+        SetFocus(GetDlgItem(dlg, ID_P_NEW));
+    } else {
+        r = state ? PwlChange(g_pw_old, g_pw_new) : PwlCreate(g_pw_new);
+        if (r == 0) {
+            MessageBox(dlg, state ? "The password list has its new password."
+                                  : "The password list is made.",
+                       "Passwords", MB_OK);
+            pw_clear(dlg);
+        } else if (r == 1) {
+            MessageBox(dlg, "The old password is not the password list's.",
+                       "Passwords", MB_OK);
+            SetDlgItemText(dlg, ID_P_OLD, "");
+            SetFocus(GetDlgItem(dlg, ID_P_OLD));
+        } else {
+            MessageBox(dlg, "The password list could not be written to the "
+                       "disk.", "Passwords", MB_OK);
+        }
+    }
+    pw_wipe(g_pw_old, sizeof g_pw_old);
+    pw_wipe(g_pw_new, sizeof g_pw_new);
+    pw_wipe(g_pw_conf, sizeof g_pw_conf);
+    pw_refresh(dlg);
+}
+
+BOOL FAR PASCAL _export passwd_proc(HWND dlg, WORD msg, WORD wp, LONG lp)
+{
+    (void)lp;
+    switch (msg) {
+    case WM_INITDIALOG:
+        /* The focus placed here and FALSE returned: the default the
+           dialog manager offers was worked out before pw_refresh greyed
+           the old password's field, and would be that field. */
+        pw_refresh(dlg);
+        SetFocus(GetDlgItem(dlg, PwlGetState() ? ID_P_OLD : ID_P_NEW));
+        return FALSE;
+
+    case WM_COMMAND:
+        switch (wp) {
+        case IDOK:
+        case IDCANCEL:
+            pw_clear(dlg);
+            EndDialog(dlg, wp == IDOK);
+            return TRUE;
+        case ID_P_CHANGE:
+            pw_change(dlg);
+            return TRUE;
+        case ID_P_DELETE:
+            if (MessageBox(dlg, "Delete the password list? Every password in "
+                           "it is lost, and saved Wi-Fi networks will ask for "
+                           "their passwords again.", "Passwords",
+                           MB_YESNO) == IDYES)
+                PwlDelete();
+            pw_refresh(dlg);
+            return TRUE;
+        case IDHELP:
+            WinHelp(dlg, "CONTROL.HLP", HELP_INDEX, 0L);
+            return TRUE;
+        }
+        return FALSE;
+
+    default:
+        return FALSE;
+    }
+}
+
+/* ---------------------------------------------------------------------
  * The library
  * ------------------------------------------------------------------ */
 
@@ -974,6 +1122,7 @@ static const struct applet {
     { ICO_TIME,  STR_TIME_NAME,  STR_TIME_INFO,  DLG_TIME,  time_proc  },
     { ICO_MOUSE, STR_MOUSE_NAME, STR_MOUSE_INFO, DLG_MOUSE, mouse_proc },
     { ICO_UPDATE, STR_UPD_NAME,  STR_UPD_INFO,   DLG_UPDATE, update_proc },
+    { ICO_PASSWD, STR_PW_NAME,   STR_PW_INFO,    DLG_PASSWD, passwd_proc },
 };
 
 #define NAPPLETS ((int)(sizeof(APPLETS) / sizeof(APPLETS[0])))

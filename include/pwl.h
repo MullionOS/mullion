@@ -41,6 +41,20 @@ void pbkdf2_sha256(const uint8_t *pass, uint32_t passlen,
                    const uint8_t *salt, uint32_t saltlen, uint32_t rounds,
                    uint8_t *out, uint32_t outlen);
 
+/* A new password for the list, which must be open or opened by the old
+   one: 0; -1 the old one is wrong; -2 no list; -4 not written. And the
+   list gone, files and key; how many entries it holds while open. */
+int  pwl_change(const char *old_password, const char *new_password);
+int  pwl_delete(void);
+int  pwl_count(void);
+
+/* The PWLIST module, for Control Panel's Passwords applet. */
+WORD W16PwlGetState(void);              /* 0 no list, 1 shut, 2 open */
+WORD W16PwlCount(void);
+WORD W16PwlChange(DWORD old_password, DWORD new_password);
+WORD W16PwlCreate(DWORD password);      /* 0, or 4 if not written */
+BOOL W16PwlDelete(void);
+
 void pwl_selftest(void);
 void pwl_disktest(void);      /* on a volume of ours with no list */
 

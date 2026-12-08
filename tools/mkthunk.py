@@ -252,6 +252,7 @@ def emit_table(path, entries):
     out.append('#include "ver.h"')
     out.append('#include "wlan.h"')
     out.append('#include "update.h"')
+    out.append('#include "pwl.h"')
     out.append('#include "prdlg.h"')
     out.append('')
     out.append('static WORD rd16(const uint8_t *p)')

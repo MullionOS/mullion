@@ -11,6 +11,7 @@ opens the settings for one part of the system.
 * [Date/Time](datetime)
 * [Mouse](mouse)
 * [Updates](updates)
+* [Passwords](passwords)
 
 ## How To...
 * [Open a Setting](open)
@@ -79,3 +80,26 @@ at once and installs what it finds, whichever choice is set above.
 A check asks only which release is the latest. Nothing about this
 computer is sent, and a release is installed only when its signature
 proves it came from the project.
+
+= passwords | Passwords
+keywords: Passwords; password list; logon password; saved passwords
+
+Saved passwords, such as those of Wi-Fi networks, are kept in a
+password list. The list is encrypted, and a password of your own opens
+it: Mullion asks for it when it starts. If you choose Cancel then, the
+list stays shut and saved passwords are not used until it is opened.
+
+Passwords shows whether there is a list, and how many passwords it
+holds while it is open.
+
+## Changing the Password
+Type the old password, then the new one twice, and choose Change. The
+old password is asked for even while the list is open, so that nobody
+else at the computer can take the list over.
+
+If there is no list yet, type a password twice and choose Create.
+
+## Deleting the List
+A forgotten password cannot be recovered. Delete List removes the list
+and every password in it; saved Wi-Fi networks then ask for their
+passwords again, and a new list is made the next time one is saved.

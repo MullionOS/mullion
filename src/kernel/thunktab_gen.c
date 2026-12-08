@@ -36,6 +36,7 @@
 #include "ver.h"
 #include "wlan.h"
 #include "update.h"
+#include "pwl.h"
 #include "prdlg.h"
 
 static WORD rd16(const uint8_t *p)
@@ -498,6 +499,11 @@ extern void W16PdfDeviceMode(WORD, WORD, DWORD, DWORD);
 extern int W16PdfExtDeviceMode(WORD, WORD, DWORD, DWORD, DWORD, DWORD, DWORD, WORD);
 extern DWORD W16PdfDeviceCapabilities(DWORD, DWORD, WORD, DWORD, DWORD);
 extern LONG W16PdfAdvancedSetUpDialog(WORD, WORD, DWORD, DWORD);
+extern WORD W16PwlGetState(void);
+extern WORD W16PwlCount(void);
+extern WORD W16PwlChange(DWORD, DWORD);
+extern WORD W16PwlCreate(DWORD);
+extern BOOL W16PwlDelete(void);
 extern void W16DragAcceptFiles(WORD, BOOL);
 extern WORD W16DragQueryFile(WORD, WORD, DWORD, WORD);
 extern void W16DragFinish(WORD);
@@ -4763,6 +4769,42 @@ static DWORD fwd_PDF_93(struct regs *r, const uint8_t *a)
     return (DWORD)W16PdfAdvancedSetUpDialog(a0, a1, a2, a3);
 }
 
+static DWORD fwd_PWLIST_1(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)W16PwlGetState();
+}
+
+static DWORD fwd_PWLIST_2(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)W16PwlCount();
+}
+
+static DWORD fwd_PWLIST_3(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16PwlChange(a0, a1);
+}
+
+static DWORD fwd_PWLIST_4(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16PwlCreate(a0);
+}
+
+static DWORD fwd_PWLIST_5(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)W16PwlDelete();
+}
+
 static DWORD fwd_SHELL_9(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -8480,6 +8522,11 @@ extern char thunk_PDF_13[];
 extern char thunk_PDF_90[];
 extern char thunk_PDF_91[];
 extern char thunk_PDF_93[];
+extern char thunk_PWLIST_1[];
+extern char thunk_PWLIST_2[];
+extern char thunk_PWLIST_3[];
+extern char thunk_PWLIST_4[];
+extern char thunk_PWLIST_5[];
 extern char thunk_SHELL_9[];
 extern char thunk_SHELL_11[];
 extern char thunk_SHELL_12[];
@@ -9315,6 +9362,11 @@ const struct win16_entry g_win16_entries[] = {
     { "PDF", 90, "EXTDEVICEMODE", 26, 1, fwd_PDF_90, thunk_PDF_90 },
     { "PDF", 91, "DEVICECAPABILITIES", 18, 2, fwd_PDF_91, thunk_PDF_91 },
     { "PDF", 93, "ADVANCEDSETUPDIALOG", 12, 2, fwd_PDF_93, thunk_PDF_93 },
+    { "PWLIST", 1, "PWLGETSTATE", 0, 1, fwd_PWLIST_1, thunk_PWLIST_1 },
+    { "PWLIST", 2, "PWLCOUNT", 0, 1, fwd_PWLIST_2, thunk_PWLIST_2 },
+    { "PWLIST", 3, "PWLCHANGE", 8, 1, fwd_PWLIST_3, thunk_PWLIST_3 },
+    { "PWLIST", 4, "PWLCREATE", 4, 1, fwd_PWLIST_4, thunk_PWLIST_4 },
+    { "PWLIST", 5, "PWLDELETE", 0, 1, fwd_PWLIST_5, thunk_PWLIST_5 },
     { "SHELL", 9, "DRAGACCEPTFILES", 4, 0, fwd_SHELL_9, thunk_SHELL_9 },
     { "SHELL", 11, "DRAGQUERYFILE", 10, 1, fwd_SHELL_11, thunk_SHELL_11 },
     { "SHELL", 12, "DRAGFINISH", 2, 0, fwd_SHELL_12, thunk_SHELL_12 },
@@ -9701,4 +9753,4 @@ const struct win16_entry g_win16_entries[] = {
     { "WLAN", 8, "WLANFORGETKEY", 4, 0, fwd_WLAN_8, thunk_WLAN_8 },
 };
 
-const int g_win16_count = 833;
+const int g_win16_count = 838;

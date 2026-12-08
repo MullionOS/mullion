@@ -20683,3 +20683,20 @@ the list, and the three plain-text passwords on the test disk's WIFI.INI
 were moved - the builder's passphrase then found nowhere in either file.
 QEMU has no Wi-Fi card, so the join with a saved key waits for a real
 machine.
+
+**And Control Panel's Passwords applet**, the same day, because a
+forgotten password otherwise meant deleting MULLION.PWL by hand in File
+Manager. It shows whether there is a list and how many passwords it
+holds, changes its password - asking for the old one even while the list
+is open, so that whoever is at the machine cannot take the list over -
+makes one, or deletes it. It reaches the kernel through PWLIST, a module
+of this project's own on UPDATE's terms, and its icon is a padlock
+computed in mkcpico.py. `pwl_disktest` grew a change refused with the
+wrong old password and taken with the right one, the old one then
+refused and the new one opening the entry, and the delete: 1023 of 1023.
+
+Typing into it found one thing about dialogs rather than passwords: the
+first characters went nowhere, because the procedure greyed the old
+password's field inside WM_INITDIALOG and returned TRUE, and the default
+focus - worked out before WM_INITDIALOG, which is what its wParam is in
+Windows too - was that field. The procedure places the focus itself now.
