@@ -42,7 +42,6 @@
 #include "rtc.h"
 
 #define RING        (1u << 20)              /* a boot is about 160K */
-#define LOG_LABEL   "MULLIONLOG"
 #define KEEP        40                      /* boots kept on the stick */
 
 static char              g_ring[RING];
@@ -88,8 +87,10 @@ static int is_log_volume(const struct vfs_mount *m)
 {
     int i;
 
-    /* And WIN311LOG, which a stick made before milestone 22 carries. */
-    const char *want = m->label[0] == 'W' ? "WIN311LOG" : LOG_LABEL;
+    /* And WIN311LOG, which a stick made before milestone 22 carries. The
+       rest is this boot's own C: - MULLIONLOG on a stick, MULLION on an
+       installed disk (milestone 25, see vfs.h). */
+    const char *want = m->label[0] == 'W' ? "WIN311LOG" : vfs_home_label();
 
     for (i = 0; want[i]; i++)
         if (m->label[i] != want[i]) return 0;
@@ -173,7 +174,7 @@ void bootlog_init(void)
     }
     if (!m) {
         kprintf("bootlog: no writable %s volume, the log stays in memory\n",
-                LOG_LABEL);
+                vfs_home_label());
         return;
     }
 

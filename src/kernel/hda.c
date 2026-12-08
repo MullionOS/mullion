@@ -36,6 +36,7 @@
 #include "pci.h"
 #include "idt.h"
 #include "mem.h"
+#include "vm.h"
 #include "io.h"
 #include "serial.h"
 
@@ -678,13 +679,13 @@ int hda_init(struct snd_driver **out)
         g_pci = NULL;
         return -1;
     }
-    if (!g_pci->bar[0] || g_pci->bar_is_io[0] ||
-        g_pci->bar[0] >= DIRECT_SIZE) {
+    g_r = (!g_pci->bar[0] || g_pci->bar_is_io[0]) ? 0
+        : (volatile uint8_t *)vm_mmio(g_pci->bar[0], 0x4000);
+    if (!g_r) {
         kprintf("hda: no usable BAR\n");
         return -1;
     }
     pci_enable(g_pci);
-    g_r = (volatile uint8_t *)phys_to_virt(g_pci->bar[0]);
 
     /* Through reset and out of it, then time for the codecs to say they
        are there - 521 microseconds by the specification. */

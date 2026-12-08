@@ -221,6 +221,20 @@ int  vfs_foreign_writes(void);
 int vfs_label_is_ours(const char *label);
 
 /*
+ * **WHICH OF OUR VOLUMES ARE THIS BOOT'S OWN**, milestone 25: the system
+ * partition GRUB booted from and the volume that is C: and takes the boot
+ * logs. A stick's are MULLIONSYS and MULLIONLOG, and its GRUB says
+ * nothing; an installed disk's GRUB says `sys=MULLIONDSK home=MULLION` on
+ * the command line - so with the stick and the disk both attached, each
+ * boot takes its own pair whichever was lettered first. Set from the
+ * command line before anything mounts; a label longer than eleven
+ * characters, which FAT cannot hold, is ignored.
+ */
+void        vfs_set_boot_labels(const char *sys, const char *home);
+const char *vfs_sys_label(void);
+const char *vfs_home_label(void);
+
+/*
  * **THE WINDOWS DIRECTORY**, `C:\MULLION` - or `C:\WIN311` on a volume of
  * ours made before milestone 22 that holds only that, so that what was
  * installed into it is still found. Chosen once, when the volumes are

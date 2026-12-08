@@ -184,6 +184,53 @@ int vm_unmap(uint64_t virt, uint64_t bytes)
     return vm_unmap_in(as_kernel(), virt, bytes);
 }
 
+/*
+ * A device's registers where the direct map would put them, whether or
+ * not it reaches them - milestone 25, found by an installed disk that
+ * booted under OVMF and mounted nothing. A 64-bit BAR may sit above 4 GB,
+ * which OVMF does with every one and newer firmware may, and the direct
+ * map stops there; six drivers refused such a device as having "no
+ * usable BAR". Below 4 GB this is phys_to_virt. Above, the pages are
+ * mapped at DIRECT_BASE + phys - slot 256, shared by every address
+ * space, so the mapping is the same whatever CR3 holds - uncached, and
+ * left mapped: a driver keeps its registers for the life of the machine.
+ */
+void *vm_mmio(uint64_t phys, uint64_t bytes)
+{
+    uint64_t *root = root_of(as_kernel());
+    uint64_t p = phys & ~(uint64_t)(PAGE_SIZE - 1);
+    uint64_t end = phys + bytes;
+
+    /*
+     * Past slot 256 is fine for the same reason - OVMF put QEMU's NVMe
+     * registers at 768 GB, in slot 257 - as long as the mapping is made
+     * before any process copies the upper half, which a driver's at boot
+     * is. Slot 511 is the kernel image, so stop well short of it.
+     */
+    if (end <= DIRECT_SIZE) return phys_to_virt(phys);
+    if (end > (254ull << 39)) {
+        kprintf("vm: registers at 0x%lx are past where the direct map can reach\n", phys);
+        return 0;
+    }
+    for (; p < end; p += PAGE_SIZE) {
+        uint64_t v = DIRECT_BASE + p;
+        uint64_t *pdpt = table_down(root, (unsigned)((v >> 39) & 511), 1);
+        uint64_t *pd, *pt;
+
+        if (!pdpt) return 0;
+        pd = table_down(pdpt, (unsigned)((v >> 30) & 511), 1);
+        if (!pd || (pd[(v >> 21) & 511] & PTE_HUGE)) return 0;
+        pt = table_down(pd, (unsigned)((v >> 21) & 511), 1);
+        if (!pt) return 0;
+        if (!(pt[(v >> 12) & 511] & PTE_PRESENT)) g_mapped += PAGE_SIZE;
+        pt[(v >> 12) & 511] = p | PTE_PRESENT | PTE_WRITE | 0x008ull | 0x010ull
+                            | (cpu_has(CPU_NX) ? PTE_NX : 0);
+    }
+    flush_tlb();
+    kprintf("vm: device registers at 0x%lx mapped above the 4 GB direct map\n", phys);
+    return phys_to_virt(phys);
+}
+
 uint64_t vm_lookup_in(struct addrspace *as, uint64_t virt)
 {
     uint64_t *root = root_of(as);

@@ -32,6 +32,7 @@
 #include "blk.h"
 #include "pci.h"
 #include "mem.h"
+#include "vm.h"
 #include "kalloc.h"
 #include "io.h"
 #include "serial.h"
@@ -557,13 +558,14 @@ static void ahci_probe_all(void)
     }
 
     /* ABAR is BAR5 and is a 32-bit memory BAR by the specification. */
-    if (!dev->bar[5] || dev->bar_is_io[5] || dev->bar[5] >= DIRECT_SIZE) {
+    g_abar = (!dev->bar[5] || dev->bar_is_io[5]) ? 0
+           : (volatile uint8_t *)vm_mmio(dev->bar[5], 0x2000);
+    if (!g_abar) {
         kprintf("ahci: no usable ABAR\n");
         return;
     }
 
     pci_enable(dev);
-    g_abar = (volatile uint8_t *)phys_to_virt(dev->bar[5]);
 
     bios_handoff();
     wr(HBA_GHC, (rd(HBA_GHC) | GHC_AE) & ~GHC_IE);

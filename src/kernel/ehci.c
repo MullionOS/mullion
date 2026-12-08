@@ -42,6 +42,7 @@
 #include "usbhid.h"
 #include "pci.h"
 #include "mem.h"
+#include "vm.h"
 #include "serial.h"
 
 /* Capability registers. */
@@ -581,14 +582,15 @@ static void controller(struct pci_dev *dev)
     int n;
 
     if (g_nhc >= MAX_HC) return;
-    if (!dev->bar[0] || dev->bar_is_io[0] || dev->bar[0] >= DIRECT_SIZE) {
+    cap = (!dev->bar[0] || dev->bar_is_io[0]) ? 0
+        : (volatile uint8_t *)vm_mmio(dev->bar[0], 0x1000);
+    if (!cap) {
         kprintf("usb: EHCI controller has no usable BAR\n");
         return;
     }
     pci_enable(dev);
 
     c = &g_hc[g_nhc];
-    cap = (volatile uint8_t *)phys_to_virt(dev->bar[0]);
     c->op = cap + (*(volatile uint32_t *)cap & 0xFF);
     hcs = *(volatile uint32_t *)(cap + CAP_HCSPARAMS);
     hcc = *(volatile uint32_t *)(cap + CAP_HCCPARAMS);

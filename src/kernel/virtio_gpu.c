@@ -30,6 +30,7 @@
 #include "fb.h"
 #include "pci.h"
 #include "mem.h"
+#include "vm.h"
 #include "io.h"
 #include "serial.h"
 
@@ -136,10 +137,9 @@ static volatile uint8_t *cap_window(struct pci_dev *dev, uint8_t cap)
     uint8_t  bar = pci_read8(dev, (uint8_t)(cap + 4));
     uint32_t off = pci_read32(dev, (uint8_t)(cap + 8));
 
-    if (bar > 5 || !dev->bar[bar] || dev->bar_is_io[bar] ||
-        dev->bar[bar] + off >= DIRECT_SIZE)
+    if (bar > 5 || !dev->bar[bar] || dev->bar_is_io[bar])
         return 0;
-    return (volatile uint8_t *)phys_to_virt(dev->bar[bar] + off);
+    return (volatile uint8_t *)vm_mmio(dev->bar[bar] + off, 0x1000);
 }
 
 /*

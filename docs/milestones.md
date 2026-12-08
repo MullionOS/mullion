@@ -20452,3 +20452,64 @@ mismatch and asks again in an hour. It uses `gh`, installed and signed in
 on the builder's machine this day.
 
 The applet's second group is `docs/screenshots/24-channels.png`.
+
+## 25: the installer, and a disk that mounted nothing
+
+Asked for in December 2026 so that the EliteBook 820 G3, a test machine,
+could run Mullion from its own disk. Decided with it: the whole disk is
+taken, and C: is FAT32 - exFAT can come with a reinstall.
+
+**The layout is the stick's, with the disk's own labels.** A GPT: a 1 MiB
+BIOS boot partition at 2048 holding GRUB's core image raw, a 100 MiB EFI
+system partition MULLIONEFI, a 2 GiB MULLIONDSK with GRUB, its
+environment block and slots A and B, and the rest as C:, labelled
+MULLION. The labels are the design: the disk's GRUB searches for
+MULLIONDSK, and its menu passes `sys=MULLIONDSK home=MULLION`, which
+`vfs_set_boot_labels` hands to ab.c, bootlog.c and the C: rule - so with
+the stick still plugged in, the disk boots its own slots, writes its own
+logs and calls its own volume C:. `find_system` prefers the home label
+for exactly that case, measured with both attached.
+
+**Nothing on the disk is built by the kernel except the file systems.**
+The core image already pointed at LBA 2048, the 440 bytes of MBR code that
+load it (`biosboot.py --pieces`), GRUB for UEFI and the disk's menu are
+files in every slot, made by mkslot.sh, so an update carries the
+installer's half and a stick of any release installs that release. A slot
+from before this milestone has none of them, and `prepare` refuses it
+before the disk is touched. The FAT32 formatter is about a hundred lines:
+Microsoft's FAT-size formula, a cluster size halved until fat.c's own
+count says FAT32, the boot sector written last so that a format cut short
+is not a volume.
+
+**The work is a state machine on WM_TIMER**, because the VFS has no lock
+and kernel threads are preemptive - the updater's reason. The first
+photograph of it running showed a desktop with no Program Manager groups
+and no installer: PeekMessage hands out a due timer before a paint, and a
+tick that takes longer than its interval is always due, so nothing
+repainted until the install ended. 3.1 ordered WM_TIMER below WM_PAINT;
+this kernel does not, and rather than reorder the queue for everybody
+each step flushes the paints first. The second photograph has the gauge at
+35 per cent, formatting MULLIONDSK.
+
+**The finding is under the installer.** `make test-install` installs from
+a copy of mullion.img onto an empty 8 GB disk on q35's AHCI, checks it
+with `sgdisk -v` and `fsck.vfat` on every volume, and boots it alone
+under SeaBIOS and OVMF and then beside the stick - all of which passed on
+the first run. With the target on NVMe, the OVMF boot reached the desktop
+having mounted nothing: `nvme: controller 1b36:0010 has no usable BAR`.
+OVMF places every 64-bit BAR above 4 GB, and NVMe, xHCI, EHCI, AHCI, HD
+Audio and virtio-gpu each refused a register block the direct map does not
+reach. `vm_mmio` maps one at DIRECT_BASE plus its address, uncached; the
+first version stopped at slot 256's 512 GB and OVMF had put the registers
+at 768 GB, so it maps any slot short of the kernel image's, before any
+process exists to have copied the upper half without it. Under OVMF the
+NVMe disk mounts and a USB keyboard and mouse enumerate, neither of which
+had been tried there before.
+
+On the target's own machine: the EliteBook's disk is AHCI and its BARs are
+low, so it needed none of that - and its firmware boots the fallback path
+`\EFI\BOOT\BOOTX64.EFI`, which is what the installer writes, there being
+no way to add an NVRAM entry from a kernel with no UEFI runtime services.
+
+`docs/screenshots/25-install.png` is the window, `25-install-progress.png`
+the gauge.

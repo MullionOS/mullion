@@ -99,6 +99,38 @@ static int label_is_ours(const struct vfs_mount *m)
     return vfs_label_is_ours(m->label);
 }
 
+/* This boot's own system and C: volumes, by label; see vfs.h. */
+static char g_sys_label[12]  = "MULLIONSYS";
+static char g_home_label[12] = "MULLIONLOG";
+
+static void set_label(char *dst, const char *src)
+{
+    int i;
+
+    for (i = 0; src[i] && src[i] != ' '; i++)
+        if (i >= 11) return;                    /* not a FAT label */
+    if (!i) return;
+    for (i = 0; src[i] && src[i] != ' '; i++) dst[i] = src[i];
+    dst[i] = 0;
+}
+
+void vfs_set_boot_labels(const char *sys, const char *home)
+{
+    if (sys) set_label(g_sys_label, sys);
+    if (home) set_label(g_home_label, home);
+}
+
+const char *vfs_sys_label(void)  { return g_sys_label; }
+const char *vfs_home_label(void) { return g_home_label; }
+
+static int label_is(const struct vfs_mount *m, const char *want)
+{
+    int i;
+
+    for (i = 0; want[i]; i++) if (m->label[i] != want[i]) return 0;
+    return m->label[i] == 0;
+}
+
 /* The Windows directory's name, and the whole path; see vfs.h. */
 static const char *g_sysname = "MULLION";
 static char g_sysdir[12] = "C:\\MULLION";
@@ -153,16 +185,30 @@ static int holds(const struct vfs_mount *m, const char *name)
     return vfs_stat(path, &d) == 0 && (d.attr & VFS_ATTR_DIRECTORY);
 }
 
+/*
+ * **THIS BOOT'S OWN C: FIRST**, milestone 25: the volume labelled as the
+ * command line's `home=` says - MULLIONLOG on a stick, MULLION on an
+ * installed disk - when one holds the directory, and only then the
+ * lowest-lettered of ours. The internal disk is lettered before a USB
+ * stick, so without this a stick booted on a machine Mullion is installed
+ * on would take the disk's C:, settings and all.
+ */
 static int find_system(const char *name)
 {
-    int i, sys = -1;
+    int i, sys = -1, own = 0;
 
     for (i = 0; i < VFS_MAX_MOUNTS; i++) {
         struct vfs_mount *m = &g_mounts[i];
+        int mine;
 
         if (!m->in_use || m->read_only || !label_is_ours(m)) continue;
         if (!holds(m, name)) continue;
-        if (sys < 0 || m->letter < g_mounts[sys].letter) sys = i;
+        mine = label_is(m, g_home_label);
+        if (sys < 0 || (mine && !own)
+            || (mine == own && m->letter < g_mounts[sys].letter)) {
+            sys = i;
+            own = mine;
+        }
     }
     return sys;
 }

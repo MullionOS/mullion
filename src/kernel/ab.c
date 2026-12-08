@@ -151,7 +151,9 @@ char ab_sys_letter(void)
     for (l = 'A'; l <= 'Z'; l++) {
         struct vfs_mount *m = vfs_by_letter(l);
 
-        if (m && same_label(m->label, "MULLIONSYS")) return l;
+        /* MULLIONSYS on a stick, MULLIONDSK on an installed disk: the
+           one this boot's GRUB named, milestone 25 - see vfs.h. */
+        if (m && same_label(m->label, vfs_sys_label())) return l;
     }
     return 0;
 }
@@ -164,7 +166,7 @@ static int env_open(char env[AB_ENV_LEN], struct vfs_file **f)
 
     path[0] = ab_sys_letter();
     if (!path[0]) {
-        kprintf("ab: no MULLIONSYS volume\n");
+        kprintf("ab: no %s volume\n", vfs_sys_label());
         return -1;
     }
     if (vfs_open_rw(path, f) != 0) {

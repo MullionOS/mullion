@@ -35,6 +35,7 @@
 #include "blk.h"
 #include "pci.h"
 #include "mem.h"
+#include "vm.h"
 #include "io.h"
 #include "serial.h"
 
@@ -339,7 +340,8 @@ static void controller(struct pci_dev *dev)
     char name[BLK_NAME_LEN];
 
     if (g_nctrl >= MAX_CTRL) return;
-    if (!dev->bar[0] || dev->bar_is_io[0] || dev->bar[0] >= DIRECT_SIZE) {
+    v = (!dev->bar[0] || dev->bar_is_io[0]) ? 0 : vm_mmio(dev->bar[0], 0x10000);
+    if (!v) {
         kprintf("nvme: controller %04x:%04x has no usable BAR\n",
                 dev->vendor, dev->device);
         return;
@@ -347,7 +349,7 @@ static void controller(struct pci_dev *dev)
     pci_enable(dev);
 
     c = &g_ctrl[g_nctrl];
-    c->regs = (volatile uint8_t *)phys_to_virt(dev->bar[0]);
+    c->regs = (volatile uint8_t *)v;
 
     cap = rd64(c, REG_CAP);
     stride = 4u << ((cap >> 32) & 0xF);

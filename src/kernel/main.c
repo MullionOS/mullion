@@ -8,6 +8,7 @@
  */
 
 #include "winsetup.h"
+#include "install.h"
 #include "dbwin.h"
 #include "printman.h"
 #include "nedll.h"
@@ -361,6 +362,7 @@ static void message_loop(void)
     kprintf("msg: entering message loop\n");
     ab_confirm();
     update_boot();
+    install_boot();
     splash_done();
 
     /* The live log has done its job once the shell is up: from here it
@@ -793,6 +795,14 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
                 if (m[0] == 's' && m[1] == 'l' && m[2] == 'o' &&
                     m[3] == 't' && m[4] == '=')
                     ab_set_booted(m[5]);
+                /* `sys=LABEL home=LABEL`: an installed disk's GRUB naming
+                   its own system and C: volumes, so that a stick plugged
+                   in beside it is not taken for them - see vfs.h. */
+                if (m[0] == 's' && m[1] == 'y' && m[2] == 's' && m[3] == '=')
+                    vfs_set_boot_labels(m + 4, 0);
+                if (m[0] == 'h' && m[1] == 'o' && m[2] == 'm' &&
+                    m[3] == 'e' && m[4] == '=')
+                    vfs_set_boot_labels(0, m + 5);
                 /* `nowatermark`: no build stamp in the corner - see
                    fb_set_stamp. */
                 if (m[0] == 'n' && m[1] == 'o' && m[2] == 'w' &&
@@ -1000,6 +1010,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     winhelp_init();
     dosprompt_init();
     winsetup_init();
+    install_init();
     dbwin_init();
     printman_init();
     mark(27);

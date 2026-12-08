@@ -43,6 +43,7 @@
 #include "usbhid.h"
 #include "pci.h"
 #include "mem.h"
+#include "vm.h"
 #include "io.h"
 #include "serial.h"
 
@@ -776,7 +777,9 @@ void xhci_init(void)
             p->prog_if == 0x30) { dev = p; break; }
     }
     if (!dev) { kprintf("usb: no xHCI controller\n"); return; }
-    if (!dev->bar[0] || dev->bar_is_io[0] || dev->bar[0] >= DIRECT_SIZE) {
+    g_base = (!dev->bar[0] || dev->bar_is_io[0]) ? 0
+           : (volatile uint8_t *)vm_mmio(dev->bar[0], 0x10000);
+    if (!g_base) {
         kprintf("usb: xHCI controller has no usable BAR\n");
         return;
     }
@@ -784,7 +787,6 @@ void xhci_init(void)
     pci_enable(dev);
     intel_route(dev);
 
-    g_base = (volatile uint8_t *)phys_to_virt(dev->bar[0]);
     g_op   = g_base + (rd(g_base, CAP_LENGTH) & 0xFF);
     g_rt   = g_base + (rd(g_base, CAP_RTSOFF) & ~0x1Fu);
     g_db   = (volatile uint32_t *)(g_base + (rd(g_base, CAP_DBOFF) & ~3u));

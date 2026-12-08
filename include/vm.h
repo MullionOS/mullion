@@ -39,6 +39,9 @@ struct addrspace;
 
 int      vm_map(uint64_t virt, uint64_t phys, uint64_t bytes, uint32_t flags);
 int      vm_unmap(uint64_t virt, uint64_t bytes);
+/* A device's registers, at DIRECT_BASE + phys even above 4 GB, uncached;
+   NULL if they cannot be mapped. See vm.c. */
+void    *vm_mmio(uint64_t phys, uint64_t bytes);
 
 /* The same, in a named address space rather than the kernel's. */
 int      vm_map_in(struct addrspace *as, uint64_t virt, uint64_t phys,

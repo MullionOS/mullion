@@ -25,6 +25,7 @@
  */
 
 #include "winsetup.h"
+#include "install.h"
 #include "dbwin.h"
 #include "printman.h"
 #include "seg.h"
@@ -169,7 +170,7 @@ struct proggroup {
  * carries one.
  */
 static struct proggroup g_groups[MAX_GROUPS] = {
-    { .name = "Main", .count = 9, .items = {
+    { .name = "Main", .count = 10, .items = {
         { .name = "File Manager", .icon = IDI_APP },
         /*
          * **WRITTEN HERE SINCE 17.6**, so the item names ours rather
@@ -196,6 +197,12 @@ static struct proggroup g_groups[MAX_GROUPS] = {
           .file = "wclipbrd.exe" },
         { .name = "MS-DOS Prompt", .icon = IDI_DOS },
         { .name = "Mullion Setup", .icon = IDI_APP },
+        /*
+         * **NOT A 3.11 ITEM**: the system on the stick written onto a
+         * disk, milestone 25 - see install.c. Beside Setup, which is
+         * where 3.1 kept what put Windows on a machine.
+         */
+        { .name = "Install Mullion", .icon = IDI_APP },
         /*
          * **OURS AS OF 17.9**, on Control Panel's terms just above. The
          * real PIFEDIT.EXE off somebody's own media is what measured
@@ -557,6 +564,13 @@ static void launch(const struct progitem *item)
          name_is(item->name, "Windows Setup")) && !item->file[0]) {
         kprintf("pm: start \"%s\"\n", item->name);
         winsetup_open();
+        return;
+    }
+
+    /* And Install Mullion - see install.c. */
+    if (name_is(item->name, "Install Mullion") && !item->file[0]) {
+        kprintf("pm: start \"%s\"\n", item->name);
+        install_open();
         return;
     }
 

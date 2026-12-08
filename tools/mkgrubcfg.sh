@@ -39,6 +39,10 @@ shift
 if [ "${SLOTS:-0}" = 1 ]; then
     BOOTDIR='/slots/${slot}'
     SLOTARG='slot=${slot} '
+    # DISK=1 is the menu an installed disk boots, milestone 25: the same,
+    # telling the kernel which volumes are its own (see vfs.h), so that a
+    # stick plugged in beside the disk is not taken for them.
+    [ "${DISK:-0}" = 1 ] && SLOTARG='slot=${slot} sys=MULLIONDSK home=MULLION '
 else
     BOOTDIR=/boot
     SLOTARG=

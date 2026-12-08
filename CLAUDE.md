@@ -559,6 +559,11 @@ had been guessed in 9.4:
   Connect and Disconnect Disk Image**: their place and letters are WfW's
   network items', and their dialogs WfW's network ones in shape, but the
   wording, the "Next free" entry and the sizes are ours.
+- **Install Mullion, all of it**, as of milestone 25: 3.1 installed
+  from DOS, so nothing measures a window that installs from the desktop.
+  Its layout and wording are ours; the gauge is 3.1 Setup's blue bar with
+  its figure in two colours, from memory of the documentation rather than
+  a capture.
 - **Printing, as of 19.2, in the parts no capture or binary settles.**
   Where a header and footer sit - centred in the top and bottom
   margins, the real Notepad's own output fitting no rule over its
@@ -2798,7 +2803,19 @@ tools/mkimg.sh        mullion.img, 24.3: the updatable stick - BIOS boot,
 tools/abtest.sh       the A/B scenario, `make test-img`: both firmwares, a
                       confirmed try and a power-cut one - on a COPY
 tools/biosboot.py     GRUB's BIOS boot code into an image, which is what
-                      grub-bios-setup does and is not installed here
+                      grub-bios-setup does and is not installed here -
+                      and --pieces, the same two things as files, which
+                      is how a slot carries them for the installer
+src/kernel/install.c  INSTALL MULLION, 25: the stick's system onto a whole
+                      disk - a GPT, three FAT32 volumes formatted here,
+                      GRUB's core raw at LBA 2048, the booted slot into
+                      both of the disk's slots and the stick's C: into
+                      its own - as a state machine on WM_TIMER, a tenth
+                      of a second a tick, for the updater's reason
+tools/insttest.sh     `make test-install`: an unattended install onto an
+                      empty disk, checked by sgdisk and fsck.vfat, then
+                      the disk booted alone under both firmwares and
+                      beside the stick. NVME=1 for an NVMe target
 src/kernel/ab.c       which slot booted, and confirming a tried one once
                       the desktop is up - GRUB's environment block
                       rewritten in place, 1024 bytes
@@ -3906,6 +3923,10 @@ make img        # mullion.img - the updatable stick, 24.3. The ISO stays
                 # format=raw - and under OVMF for UEFI.
 make test-img   # the slots booted and counted, tools/abtest.sh - on a
                 # COPY of mullion.img, which stays as make img made it
+make test-install
+                # the stick installing itself onto an empty disk, then
+                # that disk booted three ways - tools/insttest.sh, on a
+                # COPY of mullion.img. NVME=1 puts the target on NVMe
 make release RELEASE=2026.12.2 SIGNKEY=/mnt/e/mullion-release.key
                 # build/release: every file to attach to a GitHub
                 # release, MANIFEST.TXT signed with the offline key.
@@ -6153,6 +6174,13 @@ registry signature are all read. `docs/screenshots/22-exit.png`,
 or SD card mounts as a drive, writable when it is one of ours, and an
 image past 4 GB may live on it as on NTFS. `docs/screenshots/
 23-exfat.png` is the MS-DOS Prompt listing one and writing to it.
+
+**AND IT INSTALLS ONTO A DISK**, as of milestone 25: Install Mullion in
+Main writes the system it is running onto a whole disk inside the machine
+- a GPT, BIOS and UEFI boot, slots A and B on MULLIONDSK and C: as
+MULLION - and the disk then starts without the stick and updates itself
+as the stick does. A stick left plugged in beside it is never taken for
+its own. `docs/screenshots/25-install.png` and `25-install-progress.png`.
 
 ### Still missing in USER
 
@@ -10108,6 +10136,20 @@ movable entries.
           puts it on the `test` pre-release through `gh`. `make
           test-update` covers both channels. See "24.6: the update
           channels, and a key that stays on this PC".
+
+25. ~~**Install Mullion, onto a disk.**~~ Done, December 2026: an item in
+    Main that takes a whole disk - a GPT, a BIOS boot partition holding
+    GRUB's core, an EFI system partition, MULLIONDSK with slots A and B,
+    and the rest as C: labelled MULLION, all FAT32 and formatted by the
+    kernel - and copies the running slot into both slots and the stick's
+    C: into the disk's. The disk's GRUB finds MULLIONDSK and tells the
+    kernel `sys=MULLIONDSK home=MULLION` (vfs_set_boot_labels), so a
+    stick beside it is never its own; every piece of GRUB it writes is a
+    file in the slot (tools/mkslot.sh), so a release installs itself.
+    And `vm_mmio`, because six drivers refused a device whose registers
+    are above 4 GB - every 64-bit BAR under OVMF - and an installed NVMe
+    disk booted under UEFI mounted nothing. `make test-install`, on AHCI
+    and NVMe. See "25: the installer, and a disk that mounted nothing".
 
 ## Gotchas already paid for
 
@@ -17420,6 +17462,38 @@ observation with a number attached, which is worth more than a theory.
   and the self-check holds it there; check() on that channel does not
   even fetch the test manifest, and `make test-update` counts that it
   asked zero times.
+
+### The installer, paid for in 25
+
+- **A TIMER THAT IS ALWAYS DUE STARVES THE PAINT.** PeekMessage hands
+  out a due WM_TIMER before a WM_PAINT - 3.1 did the opposite - so work
+  done a tick at a time, each tick longer than its interval, never let
+  the desktop repaint: the confirmation box left a hole and the gauge
+  drew into nothing. `msg_flush_paints()` at the top of each step.
+- **THE DIRECT MAP STOPS AT 4 GB AND A BAR NEED NOT.** Six drivers took
+  a device whose registers were above it for one with "no usable BAR".
+  OVMF puts every 64-bit BAR high - QEMU's NVMe at 768 GB, in PML4 slot
+  257 - so an installed NVMe disk booted under UEFI mounted nothing.
+  `vm_mmio` maps them at DIRECT_BASE + phys, uncached, and must do it
+  before any process copies the upper half, which a driver at boot does.
+- **WHICH SYSTEM OWNS A VOLUME IS ITS LABEL, SO THE DISK HAS ITS OWN.**
+  MULLIONDSK and MULLION rather than the stick's MULLIONSYS and
+  MULLIONLOG, named to the kernel by the disk's own GRUB menu, and
+  find_system prefers the home label. A disk installed with the stick's
+  labels would have booted the stick's slots whenever both were there.
+- **WHAT A DISK NEEDS IS IN THE SLOT**: the core image already pointed at
+  LBA 2048, the MBR code, GRUB for UEFI and the menu, made by mkslot.sh.
+  A slot from before milestone 25 has none of them and is refused before
+  the disk is touched.
+- **THE INSTALLER COPIES THE STICK'S C:**, so an image built without
+  PUBLIC=1 installs the builder's fixtures onto the disk.
+- **A SHELL VARIABLE REUSED IN A LOOP**: insttest.sh held a QEMU device
+  string in `first`, and the fsck loop below reused `first` for a sector
+  number, so every boot after the install exited in a second. The test
+  failed rather than passed, which is the direction to want.
+- **And a heredoc ate `\n` in a C string again**, in progman.c's
+  kprintf, and python3 cannot read a script from stdin on this Windows
+  side. The Edit tool, and scripts written to the scratchpad.
 
 ## Conventions
 

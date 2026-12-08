@@ -16,6 +16,16 @@
 #                  and never installs over it
 #   LICENSE*.TXT   the notices the files above are distributed under
 #
+# And what installing this system on a disk needs, milestone 25 - in the
+# slot rather than beside it, so that an update brings the installer's
+# side along and a stick of any release can install the release it runs:
+#
+#   grub-disk.cfg    the menu an installed disk boots: this one, telling
+#                    the kernel `sys=MULLIONDSK home=MULLION`
+#   core-disk.img    GRUB's BIOS core image, finding MULLIONDSK, already
+#   mbr-disk.bin     pointed at LBA 2048, and the MBR code that loads it
+#   bootx64-disk.efi GRUB for UEFI, finding MULLIONDSK
+#
 # The same script makes both slots of mullion.img (tools/mkimg.sh) and
 # a release (tools/mkrelease.sh), so the two cannot disagree about what
 # a slot is.
@@ -40,3 +50,19 @@ printf '%s\n' "$VERSION" > "$DIR/VERSION"
 cp LICENSE "$DIR/LICENSE.TXT"
 cp fonts/LICENSE-DejaVu.txt "$DIR/LICENSE-DEJAVU.TXT"
 cp fonts/LICENSE-Liberation.txt "$DIR/LICENSE-LIBERATION.TXT"
+
+# The installer's pieces. The early config is the stick's with the
+# installed disk's label; the BIOS core goes at LBA 2048, which is where
+# src/kernel/install.c puts the BIOS boot partition.
+TOOLS=$(cd "$(dirname "$0")" && pwd)
+W=$(mktemp -d)
+printf 'search --no-floppy --label MULLIONDSK --set=root\nset prefix=($root)/boot/grub\n' \
+    > "$W/early.cfg"
+grub-mkimage -O i386-pc -o "$W/core.img" -c "$W/early.cfg" -p /boot/grub \
+    biosdisk part_gpt fat search search_label normal
+grub-mkimage -O x86_64-efi -o "$DIR/bootx64-disk.efi" -c "$W/early.cfg" \
+    -p /boot/grub part_gpt fat search search_label normal
+python3 -I "$TOOLS/biosboot.py" --pieces "$DIR" /usr/lib/grub/i386-pc/boot.img \
+    "$W/core.img" 2048 >/dev/null
+SLOTS=1 DISK=1 sh "$TOOLS/mkgrubcfg.sh" "$DIR/grub-disk.cfg" "$@"
+rm -rf "$W"

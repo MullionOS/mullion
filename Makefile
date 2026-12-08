@@ -284,7 +284,7 @@ OBJS += build/gdt.o build/ldt.o build/win16.o build/win16api.o
 OBJS += build/win16user.o build/win16gdi.o build/win16kernel.o build/win16misc.o
 OBJS += build/compat.o
 OBJS += build/dosint.o build/neres.o build/wintimer.o build/profile.o
-OBJS += build/winexec.o build/task.o build/winsetup.o build/control.o build/dialog.o
+OBJS += build/winexec.o build/task.o build/winsetup.o build/install.o build/control.o build/dialog.o
 OBJS += build/dbwin.o
 OBJS += build/printman.o build/pmglyph_data.o
 OBJS += build/win87em.o build/dib.o build/voice.o build/keyboard.o
@@ -1142,6 +1142,13 @@ testbuild: kernel.elf $(RELEASE_MODULES)
 # mullion.img stays as it was made. See tools/abtest.sh.
 test-img: img
 	sh tools/abtest.sh
+
+# Install Mullion end to end, milestone 25: the stick installing itself
+# onto an empty disk, the disk checked from outside, and booted alone
+# under both firmwares and beside the stick. NVME=1 for an NVMe target.
+# See tools/insttest.sh.
+test-install: img
+	sh tools/insttest.sh
 
 # The updater end to end, against a release served from this machine and
 # signed with a throwaway key in build/ - see tools/updtest.sh.

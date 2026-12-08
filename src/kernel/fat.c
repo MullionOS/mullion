@@ -1795,13 +1795,24 @@ static int fat_space(struct vfs_mount *m, uint32_t *cluster_bytes,
             for (c = 2; c < v->clusters + 2; c++)
                 if (fat_get(v, c) == 0) n++;
         } else {
-            uint8_t s[BLK_SECTOR];
+            /* 64 sectors a read, since milestone 25: an installed C: of
+               240 GB has a 29 MB table, which a sector at a time is 58,000
+               commands on the first File Manager status line. */
+            static uint8_t buf[64 * BLK_SECTOR];
             uint32_t per = BLK_SECTOR / (v->type == FAT16 ? 2 : 4);
-            uint32_t sec, k;
+            uint32_t sec, k, run = 0, at = 0;
 
             if (fat_table_flush(v) < 0) return -1;
             for (sec = 0; c < v->clusters + 2; sec++) {
-                if (blk_read(v->dev, v->fat_start + sec, 1, s) < 0) return -1;
+                const uint8_t *s;
+
+                if (sec - at >= run) {
+                    at = sec;
+                    run = v->fat_sectors - sec < 64 ? v->fat_sectors - sec : 64;
+                    if (!run || blk_read(v->dev, v->fat_start + sec, run, buf) < 0)
+                        return -1;
+                }
+                s = buf + (sec - at) * BLK_SECTOR;
                 for (k = (sec == 0 ? 2 : 0); k < per && c < v->clusters + 2;
                      k++, c++) {
                     uint32_t e = v->type == FAT16 ? rd16(s + k * 2)
