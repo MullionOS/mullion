@@ -5844,5 +5844,26 @@ thunk_WLAN_5:
     int  $0x30
     lret $10
 
+/* WLAN.6 WLANSAVEKEY(p,p), 8 argument bytes */
+.global thunk_WLAN_6
+thunk_WLAN_6:
+    movw $830, %ax
+    int  $0x30
+    lret $8
+
+/* WLAN.7 WLANCONNECTSAVED(p,w), 6 argument bytes */
+.global thunk_WLAN_7
+thunk_WLAN_7:
+    movw $831, %ax
+    int  $0x30
+    lret $6
+
+/* WLAN.8 WLANFORGETKEY(p), 4 argument bytes */
+.global thunk_WLAN_8
+thunk_WLAN_8:
+    movw $832, %ax
+    int  $0x30
+    lret $4
+
 .global thunk16_end
 thunk16_end:

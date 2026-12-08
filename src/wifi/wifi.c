@@ -115,8 +115,12 @@ static int wifi_ioctl(struct ifnet *ifp, u_long cmd, void *data)
     return e;
 }
 
-/* What WIFI.INI said, read by wifi_start on the boot thread. */
+/* What WIFI.INI said, read by wifi_start on the boot thread - or, since
+   the password list (pwl.h), the network's key itself, g_key, when
+   g_haskey says so. */
 static char g_ssid[40], g_pass[80];
+static uint8_t g_key[32];
+static int g_haskey;
 
 /*
  * And, if it names one, the only CHANNEL to join on: `Channel=6`. A router
@@ -359,10 +363,10 @@ static int wifi_configure(struct ieee80211com *ic)
         }
     }
 
-    if (pass[0]) {
+    if (g_haskey || pass[0]) {
         int plen = (int)strlen(pass);
 
-        if (plen < 8 || plen > 63) {
+        if (!g_haskey && (plen < 8 || plen > 63)) {
             printf("%s: a WPA passphrase is 8 to 63 characters, this "
                    "one is %d\n", ifp->if_xname, plen);
             return -1;
@@ -379,8 +383,11 @@ static int wifi_configure(struct ieee80211com *ic)
         memset(&psk, 0, sizeof psk);
         strlcpy(psk.i_name, ifp->if_xname, sizeof psk.i_name);
         psk.i_enabled = 1;
-        wpa_psk(pass, (const uint8_t *)ssid, n, psk.i_psk);
+        if (g_haskey) memcpy(psk.i_psk, g_key, sizeof psk.i_psk);
+        else wpa_psk(pass, (const uint8_t *)ssid, n, psk.i_psk);
         explicit_bzero(g_pass, sizeof g_pass);
+        explicit_bzero(g_key, sizeof g_key);
+        g_haskey = 0;
         wifi_ioctl(ifp, SIOCS80211WPAPSK, &psk);
         explicit_bzero(&psk, sizeof psk);
         printf("%s: joining \"%s\" with WPA2-PSK\n", ifp->if_xname, ssid);
@@ -650,7 +657,8 @@ void wifi_status(struct wk_status *st)
 #define REQ_LEAVE 2
 static volatile int g_req;
 static char g_req_ssid[40], g_req_pass[80];
-static int g_req_chan;
+static uint8_t g_req_key[32];
+static int g_req_chan, g_req_haskey;
 
 int wifi_join(const char *ssid, const char *pass, int channel)
 {
@@ -662,10 +670,42 @@ int wifi_join(const char *ssid, const char *pass, int channel)
     fl = wk_irq_save();
     strlcpy(g_req_ssid, ssid, sizeof g_req_ssid);
     strlcpy(g_req_pass, pass ? pass : "", sizeof g_req_pass);
+    g_req_haskey = 0;
     g_req_chan = channel > 0 && channel < 256 ? channel : 0;
     g_req = REQ_JOIN;
     wk_irq_restore(fl);
     return 1;
+}
+
+/*
+ * A join with the key made already. Asked for before the card has
+ * attached - the password list is unlocked at logon, which may be first
+ * - it waits as a request, and the stack's thread takes it with the
+ * rest.
+ */
+int wifi_join_key(const char *ssid, const uint8_t psk[32], int channel)
+{
+    uint64_t fl;
+    int sl = (int)strlen(ssid);
+
+    if (sl < 1 || sl > IEEE80211_NWID_LEN) return 0;
+    fl = wk_irq_save();
+    strlcpy(g_req_ssid, ssid, sizeof g_req_ssid);
+    g_req_pass[0] = 0;
+    memcpy(g_req_key, psk, sizeof g_req_key);
+    g_req_haskey = 1;
+    g_req_chan = channel > 0 && channel < 256 ? channel : 0;
+    g_req = REQ_JOIN;
+    wk_irq_restore(fl);
+    return 1;
+}
+
+void wifi_psk(const char *pass, const char *ssid, uint8_t out[32])
+{
+    int n = (int)strlen(ssid);
+
+    if (n > IEEE80211_NWID_LEN) n = IEEE80211_NWID_LEN;
+    wpa_psk(pass, (const uint8_t *)ssid, n, out);
 }
 
 void wifi_leave(void)
@@ -687,9 +727,13 @@ static void wifi_request(struct ieee80211com *ic)
     if (req == REQ_JOIN) {
         strlcpy(g_ssid, g_req_ssid, sizeof g_ssid);
         strlcpy(g_pass, g_req_pass, sizeof g_pass);
+        memcpy(g_key, g_req_key, sizeof g_key);
+        g_haskey = g_req_haskey;
         g_chan = g_req_chan;
     }
     explicit_bzero(g_req_pass, sizeof g_req_pass);
+    explicit_bzero(g_req_key, sizeof g_req_key);
+    g_req_haskey = 0;
     wk_irq_restore(fl);
 
     memset(&ifr, 0, sizeof ifr);
@@ -710,6 +754,8 @@ static void wifi_request(struct ieee80211com *ic)
         wifi_wpa_off(ifp);
     }
     explicit_bzero(g_pass, sizeof g_pass);
+    explicit_bzero(g_key, sizeof g_key);
+    g_haskey = 0;
 
     ifp->if_flags |= IFF_UP;
     wifi_ioctl(ifp, SIOCSIFFLAGS, &ifr);
@@ -941,6 +987,23 @@ void wifi_start(void)
     if (!wk_profile_string(WIFI_INI, "Network", "Passphrase", g_pass,
                            sizeof g_pass))
         g_pass[0] = 0;
+    /*
+     * **A KEY IN THE PASSWORD LIST WAITS FOR THE LOGON.** "*" for the
+     * network in [Saved Networks] is how Wireless Networks says its key
+     * is in MULLION.PWL rather than in this file (wlan.c); the boot
+     * cannot open the list, so it scans and wlan_unlocked joins once
+     * the person has typed the password.
+     */
+    if (g_ssid[0] && !g_pass[0]) {
+        char v[8];
+
+        if (wk_profile_string(WIFI_INI, "Saved Networks", g_ssid, v, sizeof v)
+            && v[0] == '*' && !v[1]) {
+            printf("wifi: the key for \"%s\" is in the password list; joining "
+                   "when it is unlocked\n", g_ssid);
+            g_ssid[0] = 0;
+        }
+    }
     {
         char ch[8];
         int i;

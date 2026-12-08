@@ -12,13 +12,17 @@
  *   - WIFI.INI in the Windows directory, through the profile API, for
  *     what is remembered: [Network] is the network joined at startup,
  *     the section the boot has read since the stack arrived, and
- *     [Saved Networks] keeps one key per network name with its
- *     password as the value, empty for an open network;
+ *     [Saved Networks] keeps one key per network name: empty for an
+ *     open network, and "*" for one whose key is in the password list;
  *   - a timer, so the list and the status follow the radio while the
  *     window is open, as Clock follows the time.
  *
- * Passwords are stored as WIFI.INI has always stored them, in the
- * clear: a 1993 INI file had no other way, and the boot reads it.
+ * Passwords are NOT stored in WIFI.INI any more. Until December 2026
+ * they were, in the clear, as a 1993 INI file would; now the WLAN module
+ * keeps each network's key in the password list - encrypted, opened by
+ * the person's logon password - and the file says "*" for it. A
+ * plain-text password left from before is moved into the list by the
+ * kernel when the list is opened.
  *
  * Copyright (c) 2026 the Mullion authors. MIT licence, as the tree.
  */
@@ -69,6 +73,9 @@ WORD FAR PASCAL WlanGetNetworks(WLANNET FAR *nets, WORD max);
 BOOL FAR PASCAL WlanConnect(LPCSTR ssid, LPCSTR pass);
 BOOL FAR PASCAL WlanConnectOn(LPCSTR ssid, LPCSTR pass, WORD channel);
 void FAR PASCAL WlanDisconnect(void);
+WORD FAR PASCAL WlanSaveKey(LPCSTR ssid, LPCSTR pass);
+BOOL FAR PASCAL WlanConnectSaved(LPCSTR ssid, WORD channel);
+void FAR PASCAL WlanForgetKey(LPCSTR ssid);
 
 #define MAX_NETS        32
 #define TIMER_ID        1
@@ -112,21 +119,33 @@ static BOOL saved_pass(LPCSTR ssid, char *pass, int max)
     return TRUE;
 }
 
-static void save_network(LPCSTR ssid, LPCSTR pass)
+/* FALSE when a password was given and the person chose not to make or
+   open the password list, so nothing is saved. */
+static BOOL save_network(LPCSTR ssid, LPCSTR pass)
 {
-    WritePrivateProfileString(SEC_SAVED, ssid, pass, g_ini);
+    if (pass[0]) {
+        if (!WlanSaveKey(ssid, pass)) return FALSE;
+        WritePrivateProfileString(SEC_SAVED, ssid, "*", g_ini);
+    } else {
+        WritePrivateProfileString(SEC_SAVED, ssid, "", g_ini);
+    }
+    return TRUE;
+}
+
+static BOOL in_list(LPCSTR value)
+{
+    return value[0] == '*' && value[1] == 0;
 }
 
 /* The network the boot joins: the one connected to last - and its
    channel when the band was chosen, or the boot would join the name on
    whichever band is louder, which is what it did. */
-static void set_startup(LPCSTR ssid, LPCSTR pass, int channel)
+static void set_startup(LPCSTR ssid, int channel)
 {
     char ch[8];
 
     WritePrivateProfileString(SEC_NETWORK, "SSID", ssid, g_ini);
-    WritePrivateProfileString(SEC_NETWORK, "Passphrase",
-                              pass[0] ? pass : NULL, g_ini);
+    WritePrivateProfileString(SEC_NETWORK, "Passphrase", NULL, g_ini);
     wsprintf(ch, "%d", channel);
     WritePrivateProfileString(SEC_NETWORK, "Channel",
                               channel ? (LPSTR)ch : NULL, g_ini);
@@ -147,7 +166,11 @@ static void adopt_startup(void)
     if (!ssid[0] || saved_pass(ssid, pass, sizeof pass)) return;
     GetPrivateProfileString(SEC_NETWORK, "Passphrase", "", pass,
                             sizeof pass, g_ini);
-    save_network(ssid, pass);
+    /* An open network is saved here; one with a password is left for
+       the kernel, which moves it into the password list when the list
+       is opened - asking for a list as the program starts would be a
+       box nobody asked for. */
+    if (!pass[0]) save_network(ssid, pass);
     _fmemset(pass, 0, sizeof pass);
 }
 
@@ -156,6 +179,7 @@ static void forget_network(LPCSTR ssid)
     char cur[40];
 
     WritePrivateProfileString(SEC_SAVED, ssid, NULL, g_ini);
+    WlanForgetKey(ssid);
     GetPrivateProfileString(SEC_NETWORK, "SSID", "", cur, sizeof cur, g_ini);
     if (lstrcmp(cur, ssid) == 0) {
         WritePrivateProfileString(SEC_NETWORK, "SSID", NULL, g_ini);
@@ -455,10 +479,21 @@ static void connect(void)
         return;
     }
 
+    /* A name on both bands joins the band chosen; any other joins on
+       whichever channel its network is found. */
+    chan = name_twice(cur) ? n->bChannel : 0;
+
     if (n->bSecurity == SEC_OPEN) {
         pass[0] = 0;
         save = TRUE;
-    } else if (saved_pass(n->szSSID, pass, sizeof pass) && pass[0]) {
+    } else if (saved_pass(n->szSSID, pass, sizeof pass) && in_list(pass)
+               && WlanConnectSaved(n->szSSID, chan)) {
+        /* the key from the password list; asked for again below only
+           when the list stayed shut */
+        set_startup(n->szSSID, chan);
+        refresh();
+        return;
+    } else if (pass[0] && !in_list(pass)) {
         save = TRUE;
     } else {
         lstrcpy(g_pw_ssid, n->szSSID);
@@ -468,16 +503,12 @@ static void connect(void)
         save = g_pw_save;
     }
 
-    /* A name on both bands joins the band chosen; any other joins on
-       whichever channel its network is found. */
-    chan = name_twice(cur) ? n->bChannel : 0;
     if (!WlanConnectOn(n->szSSID, pass, chan)) {
         wsprintf(msg, "Wireless Networks could not connect to \"%s\".",
                  (LPSTR)n->szSSID);
         MessageBox(g_dlg, msg, "Wireless Networks", MB_OK | MB_ICONEXCLAMATION);
-    } else if (save) {
-        save_network(n->szSSID, pass);
-        set_startup(n->szSSID, pass, chan);
+    } else if (save && save_network(n->szSSID, pass)) {
+        set_startup(n->szSSID, chan);
     }
     _fmemset(g_pw_pass, 0, sizeof g_pw_pass);
     _fmemset(pass, 0, sizeof pass);
@@ -515,9 +546,9 @@ BOOL FAR PASCAL _export AddProc(HWND dlg, UINT msg, UINT wParam, LONG lParam)
                 SetFocus(GetDlgItem(dlg, IDC_ADPASS));
                 return TRUE;
             }
-            save_network(name, pass);
+            n = save_network(name, pass);
             _fmemset(pass, 0, sizeof pass);
-            EndDialog(dlg, TRUE);
+            EndDialog(dlg, n);
             return TRUE;
         }
         if (wParam == IDCANCEL) {

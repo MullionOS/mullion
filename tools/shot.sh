@@ -305,7 +305,7 @@ mkdir -p "$(dirname "$OUT")"
         -vga "${VGA:-std}" \
         $DRIVES \
         -audiodev none,id=snd0 -device AC97,audiodev=snd0 \
-        ${SELFTEST:+-fw_cfg name=opt/mullion/selftest,string=1} \
+        ${SELFTEST:+-fw_cfg name=opt/mullion/selftest,string=1} ${QEMU_EXTRA:-} \
         -netdev user,id=n0 -device e1000,netdev=n0 \
         ${EXTRADISK:+-drive file=$EXTRADISK,format=raw,if=ide,index=3} \
         -serial "file:$LOG" -serial "file:build/com2.log" \

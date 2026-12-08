@@ -2815,6 +2815,13 @@ src/kernel/errrep.c   ERROR REPORT, 26: a boot that stopped on a fault
 tools/reptest.sh      `make test-report`: a boot that faults on purpose
                       with private values planted, the next one saving
                       the report, and the report searched for every one
+src/kernel/pwl.c      THE PASSWORD LIST, 27: MULLION.PWL in the Windows
+                      directory, PBKDF2-HMAC-SHA256 (600,000 rounds) and
+                      AES-256-GCM. The password is never stored; the key
+                      stays in memory while the list is open
+src/kernel/logon.c    the logon box at startup, WfW's in shape, and the
+                      box that makes a list - when a password is first
+                      saved, or plain-text ones are found in WIFI.INI
 src/kernel/install.c  INSTALL MULLION, 25: the stick's system onto a whole
                       disk - a GPT, three FAT32 volumes formatted here,
                       GRUB's core raw at LBA 2048, the booted slot into
@@ -6216,6 +6223,13 @@ it asks once whether to make an error report - scrubbed, shown in full,
 saved as REPORTnnnn beside BOOTnnnn for the person to attach to an issue
 by hand. Nothing is sent. `docs/screenshots/26-report-ask.png`,
 `26-report.png` and `26-report-saved.png`.
+
+**AND SAVED PASSWORDS ARE ENCRYPTED**, as of milestone 27: a Wi-Fi
+network's key - not its passphrase - is kept in MULLION.PWL, sealed with
+a key only the person's logon password can make, and WIFI.INI says `*`
+for it. The logon box asks at startup; Cancel goes on without the saved
+passwords, as WfW's did. Plain-text passwords left in WIFI.INI are moved
+into the list the first time it is open. `docs/screenshots/27-logon.png`.
 
 ### Still missing in USER
 
@@ -10213,6 +10227,18 @@ movable entries.
     plants a network name, a MAC, IPs, a .local printer and a document's
     path before a fault on purpose, and none reaches the report. See "26:
     error reports, and a scrub that goes by shape".
+
+27. ~~**Saved passwords, encrypted.**~~ Done, December 2026, decided by
+    the person whose project this is: a logon password, as WfW 3.11
+    had, unlocks a password list; a TPM only ever as an option where a
+    machine has one. `pwl.c` and `logon.c`. Wi-Fi keeps the network's
+    PBKDF2 key rather than the passphrase, through three new WLAN calls
+    (save, connect with, forget); the boot waits for the logon to join a
+    network whose key is in the list. `pwl_selftest` checks the
+    derivation against published vectors and the sealing, and
+    `pwl_disktest` a list through the disk on a volume of ours with
+    none. Not yet run on a machine with a Wi-Fi card. See "27: saved
+    passwords, and a logon box from 1993".
 
 ## Gotchas already paid for
 
@@ -17537,6 +17563,24 @@ observation with a number attached, which is worth more than a theory.
   both the last tag plus the commits since, on their own branch, so a dev
   build and a test build of one commit carry one number and either is
   "up to date" with the other - which is true.
+
+### Saved passwords, paid for in 27
+
+- **A KEY BUILT INTO THE SYSTEM PROTECTS NOTHING WHEN THE SOURCE IS
+  PUBLIC.** The only secret is one the person brings, which is why the
+  list asks for a password rather than encrypting quietly.
+- **KEEP THE NETWORK'S KEY, NOT ITS PASSPHRASE.** WPA2's key joins that
+  network and nothing else; a passphrase is often somebody's password
+  elsewhere too.
+- **A BOX SHOWN BEFORE splash_done IS DRAWN UNSEEN**, because the splash
+  holds the panel: the logon box waited invisibly behind it on its first
+  run. It is asked after the splash has gone.
+- **A SAVE NEVER LEAVES NO LIST**: written to MULLION.NEW, the old one
+  removed, the new renamed - and MULLION.NEW read when MULLION.PWL is
+  missing.
+- **PRINT NO NETWORK NAME CHECKING A TEST DISK**: the builder's own
+  WIFI.INI is copied onto the test volumes, so a listing of it is the
+  home network's. Mask the names as well as the values.
 
 ### Error reports, paid for in 26
 

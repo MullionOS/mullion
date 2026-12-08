@@ -879,6 +879,9 @@ extern WORD W16WlanGetNetworks(DWORD, WORD);
 extern BOOL W16WlanConnect(DWORD, DWORD);
 extern void W16WlanDisconnect(void);
 extern BOOL W16WlanConnectOn(DWORD, DWORD, WORD);
+extern WORD W16WlanSaveKey(DWORD, DWORD);
+extern BOOL W16WlanConnectSaved(DWORD, WORD);
+extern void W16WlanForgetKey(DWORD);
 
 static DWORD fwd_COMMDLG_1(struct regs *r, const uint8_t *a)
 {
@@ -8004,6 +8007,30 @@ static DWORD fwd_WLAN_5(struct regs *r, const uint8_t *a)
     return (DWORD)W16WlanConnectOn(a0, a1, a2);
 }
 
+static DWORD fwd_WLAN_6(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16WlanSaveKey(a0, a1);
+}
+
+static DWORD fwd_WLAN_7(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)W16WlanConnectSaved(a0, a1);
+}
+
+static DWORD fwd_WLAN_8(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    W16WlanForgetKey(a0);
+    return 0;
+}
+
 extern char thunk_COMMDLG_1[];
 extern char thunk_COMMDLG_2[];
 extern char thunk_COMMDLG_26[];
@@ -8834,6 +8861,9 @@ extern char thunk_WLAN_2[];
 extern char thunk_WLAN_3[];
 extern char thunk_WLAN_4[];
 extern char thunk_WLAN_5[];
+extern char thunk_WLAN_6[];
+extern char thunk_WLAN_7[];
+extern char thunk_WLAN_8[];
 
 const struct win16_entry g_win16_entries[] = {
     { "COMMDLG", 1, "GETOPENFILENAME", 4, 1, fwd_COMMDLG_1, thunk_COMMDLG_1 },
@@ -9666,6 +9696,9 @@ const struct win16_entry g_win16_entries[] = {
     { "WLAN", 3, "WLANCONNECT", 8, 1, fwd_WLAN_3, thunk_WLAN_3 },
     { "WLAN", 4, "WLANDISCONNECT", 0, 0, fwd_WLAN_4, thunk_WLAN_4 },
     { "WLAN", 5, "WLANCONNECTON", 10, 1, fwd_WLAN_5, thunk_WLAN_5 },
+    { "WLAN", 6, "WLANSAVEKEY", 8, 1, fwd_WLAN_6, thunk_WLAN_6 },
+    { "WLAN", 7, "WLANCONNECTSAVED", 6, 1, fwd_WLAN_7, thunk_WLAN_7 },
+    { "WLAN", 8, "WLANFORGETKEY", 4, 0, fwd_WLAN_8, thunk_WLAN_8 },
 };
 
-const int g_win16_count = 830;
+const int g_win16_count = 833;

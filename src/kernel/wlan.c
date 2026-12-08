@@ -26,6 +26,13 @@
  * it reads the state it always did.
  * Passphrases go in and never come back out.
  *
+ * **AND SINCE DECEMBER 2026 THEY ARE NOT KEPT IN WIFI.INI.** A saved
+ * network's KEY - PBKDF2 of the passphrase over the name, which joins
+ * that network and nothing else, and does not give back a password
+ * somebody may use elsewhere - goes into the password list (pwl.h), and
+ * [Saved Networks] says "*" for it. A passphrase found in the file from
+ * before is moved into the list the first time the list is open.
+ *
  * Copyright (c) 2026 the Mullion authors. MIT licence, as the tree.
  */
 #include "types.h"
@@ -35,6 +42,11 @@
 #include "ldt.h"
 #include "net.h"
 #include "serial.h"
+#include "pwl.h"
+#include "logon.h"
+#include "profile.h"
+#include "vfs.h"
+#include "user.h"
 
 #define STATUS_SIZE 48
 #define NET_SIZE    44
@@ -147,4 +159,212 @@ BOOL W16WlanConnect(DWORD ssid, DWORD pass)
 void W16WlanDisconnect(void)
 {
     wifi_leave();
+}
+
+/* ------------------------------------------------------------------ */
+/* The password list                                                   */
+
+static const char *ini(char *out, int max)
+{
+    const char *d = vfs_system_dir();
+    const char *t = "\\WIFI.INI";
+    int n = 0;
+
+    if (!d || !d[0]) return 0;
+    while (*d && n < max - 10) out[n++] = *d++;
+    while (*t && n < max - 1) out[n++] = *t++;
+    out[n] = 0;
+    return out;
+}
+
+static void entry(const char *ssid, char *out)
+{
+    const char *p = "wifi:";
+    int n = 0;
+
+    while (*p) out[n++] = *p++;
+    while (*ssid && n < 70) out[n++] = *ssid++;
+    out[n] = 0;
+}
+
+static void wipe(void *p, unsigned n)
+{
+    volatile uint8_t *v = (volatile uint8_t *)p;
+
+    while (n--) *v++ = 0;
+}
+
+/* A network's key into the list, from its passphrase. */
+static int store(const char *ssid, const char *pass)
+{
+    static const char hex[] = "0123456789abcdef";
+    uint8_t k[32];
+    char e[80], h[65];
+    int i, r, n = 0;
+
+    while (pass[n]) n++;
+    if (n < 8 || n > 63) return -1;
+    wifi_psk(pass, ssid, k);
+    for (i = 0; i < 32; i++) {
+        h[2 * i] = hex[k[i] >> 4];
+        h[2 * i + 1] = hex[k[i] & 15];
+    }
+    h[64] = 0;
+    entry(ssid, e);
+    r = pwl_set(e, h);
+    wipe(k, sizeof k);
+    wipe(h, sizeof h);
+    return r;
+}
+
+static int load(const char *ssid, uint8_t k[32])
+{
+    char e[80], h[80];
+    int i;
+
+    entry(ssid, e);
+    if (!pwl_get(e, h, sizeof h)) return 0;
+    for (i = 0; i < 64; i++) {
+        int c = h[i], v = c >= '0' && c <= '9' ? c - '0'
+                        : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+        if (v < 0) { wipe(h, sizeof h); return 0; }
+        if (i & 1) k[i / 2] |= (uint8_t)v;
+        else k[i / 2] = (uint8_t)(v << 4);
+    }
+    wipe(h, sizeof h);
+    return 1;
+}
+
+/* The list open, made first if there is none - asked of the person, as
+   WfW asked when a password was first saved. */
+static int list_open(void)
+{
+    if (pwl_unlocked()) return 1;
+    if (!pwl_exists()) return logon_create(GetActiveWindow(), LOGON_SAVE);
+    return logon_unlock(GetActiveWindow());
+}
+
+/* 1 when the key is in the list; 0 when it is not saved, the person
+   having chosen not to make or open the list. */
+WORD W16WlanSaveKey(DWORD ssid, DWORD pass)
+{
+    char s[40], p[80];
+    int ok = 0;
+
+    if (!get_str(ssid, s, sizeof s) || !s[0]) return 0;
+    if (!get_str(pass, p, sizeof p)) p[0] = 0;
+    if (list_open()) ok = store(s, p) == 0;
+    wipe(p, sizeof p);
+    kprintf("wlan: %s a network's key\n", ok ? "saved" : "did not save");
+    return ok ? 1 : 0;
+}
+
+BOOL W16WlanConnectSaved(DWORD ssid, WORD channel)
+{
+    char s[40];
+    uint8_t k[32];
+    int ok;
+
+    if (!get_str(ssid, s, sizeof s) || !s[0]) return FALSE;
+    if (!pwl_unlocked() && !(pwl_exists() && logon_unlock(GetActiveWindow())))
+        return FALSE;
+    if (!load(s, k)) return FALSE;
+    ok = wifi_join_key(s, k, channel);
+    wipe(k, sizeof k);
+    return ok ? TRUE : FALSE;
+}
+
+void W16WlanForgetKey(DWORD ssid)
+{
+    char s[40], e[80];
+
+    if (!get_str(ssid, s, sizeof s) || !s[0] || !pwl_unlocked()) return;
+    entry(s, e);
+    pwl_set(e, NULL);
+}
+
+static int has_card(void)
+{
+    struct wk_status st;
+
+    wifi_status(&st);
+    return st.state != WK_STATE_NOCARD;
+}
+
+/* A passphrase in WIFI.INI: in [Network], or as a saved network's
+   value that is neither empty - an open network - nor "*". */
+int wlan_plaintext(void)
+{
+    static char keys[1024];
+    char path[48], v[80];
+    const char *k;
+
+    if (!has_card() || !ini(path, sizeof path)) return 0;
+    if (profile_get(path, "Network", "Passphrase", "", v, sizeof v) > 0
+        && v[0]) {
+        wipe(v, sizeof v);
+        return 1;
+    }
+    keys[0] = keys[1] = 0;
+    profile_get(path, "Saved Networks", NULL, "", keys, sizeof keys);
+    for (k = keys; *k; ) {
+        int n = 0;
+        profile_get(path, "Saved Networks", k, "", v, sizeof v);
+        if (v[0] && !(v[0] == '*' && !v[1])) { wipe(v, sizeof v); return 1; }
+        while (k[n]) n++;
+        k += n + 1;
+    }
+    return 0;
+}
+
+void wlan_unlocked(void)
+{
+    static char keys[1024];
+    char path[48], v[80], ssid[40], ch[8];
+    const char *k;
+    int moved = 0, joined_at_boot = 0, chan = 0, i;
+    uint8_t key[32];
+
+    if (!ini(path, sizeof path)) return;
+
+    /* Every saved passphrase into the list, and "*" where it was. */
+    keys[0] = keys[1] = 0;
+    profile_get(path, "Saved Networks", NULL, "", keys, sizeof keys);
+    for (k = keys; *k; ) {
+        int n = 0;
+        profile_get(path, "Saved Networks", k, "", v, sizeof v);
+        if (v[0] && !(v[0] == '*' && !v[1]) && store(k, v) == 0) {
+            profile_write(path, "Saved Networks", k, "*");
+            moved++;
+        }
+        wipe(v, sizeof v);
+        while (k[n]) n++;
+        k += n + 1;
+    }
+
+    /* [Network]'s own, which the boot used if it was there. */
+    profile_get(path, "Network", "SSID", "", ssid, sizeof ssid);
+    if (profile_get(path, "Network", "Passphrase", "", v, sizeof v) > 0 && v[0]) {
+        joined_at_boot = 1;
+        if (ssid[0] && store(ssid, v) == 0) {
+            profile_write(path, "Saved Networks", ssid, "*");
+            profile_write(path, "Network", "Passphrase", NULL);
+            moved++;
+        }
+    }
+    wipe(v, sizeof v);
+    if (moved) {
+        profile_flush();
+        kprintf("wlan: %d passwords moved from WIFI.INI into the password "
+                "list\n", moved);
+    }
+
+    /* And the startup network, if the boot waited for its key. */
+    if (joined_at_boot || !ssid[0] || !has_card() || !load(ssid, key)) return;
+    profile_get(path, "Network", "Channel", "", ch, sizeof ch);
+    for (i = 0; ch[i] >= '0' && ch[i] <= '9' && chan < 1000; i++)
+        chan = chan * 10 + (ch[i] - '0');
+    wifi_join_key(ssid, key, chan);
+    wipe(key, sizeof key);
+    kprintf("wlan: joining the startup network with its saved key\n");
 }

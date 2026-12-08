@@ -20636,3 +20636,50 @@ asking nothing. The report is read back with mtools and searched for
 every planted value and for what each became. A wrong-direction run with
 dotted quads copied through cost exactly the three bits whose cases hold
 one - 121853 of 131071 - and named each line.
+
+## 27: saved passwords, and a logon box from 1993
+
+Asked by the person whose project this is, who called a Wi-Fi password
+in WIFI.INI in plain text as far from safe as it can be. The choices were
+set out plainly: a key built into Mullion would only hide the password
+from a glance, because the source is public; a TPM protects a stolen disk
+but many supported machines have none; a password the person types
+protects everything and costs a box at startup. They chose the last,
+with a TPM only ever an option where one exists - and the box is a thing
+1993 had, WfW 3.11's logon box over its .PWL password lists.
+
+**The list.** MULLION.PWL in the Windows directory: a header with the
+rounds and a random salt, a nonce new at every save, and the entries
+sealed with AES-256-GCM under a key PBKDF2-HMAC-SHA256 makes from the
+password at 600,000 rounds - OWASP's figure, about half a second on the
+oldest machine this targets and 2.7 seconds under emulation. The header
+is the additional data, so a changed salt or round count fails like a
+wrong password. The PBKDF2 here hashes the two pads once rather than per
+round, and its vectors were checked against Python's hashlib before they
+were written into the self-check.
+
+**Wi-Fi keeps the network's key.** WPA2 turns a passphrase into a key by
+PBKDF2-HMAC-SHA1 over the network's name, and that key is what is kept -
+it joins the network and nothing else, where a passphrase is often a
+password used elsewhere too. Three WLAN calls carry it: save a key from
+a passphrase, connect with a saved key, forget one; [Saved Networks]
+says `*` where the key is in the list. The boot cannot open the list, so
+a startup network whose key is there is joined once the logon box has
+opened it. Plain-text passwords from before are moved in the first time
+the list is open, and a machine with a Wi-Fi card that still has some is
+asked once at startup to make a list for them.
+
+**The first picture of the logon box was the boot splash**: the box had
+been asked for before splash_done, and the splash holds the panel, so it
+waited unseen. It is asked after the splash has gone now.
+
+Checked by `pwl_selftest` - three vectors and four sealing cases - and
+`pwl_disktest`, which makes a list on a volume of ours where there is
+none, refuses a wrong password, opens it with the right one, searches
+the file for the stored value in plain text and removes what it made.
+Then the box itself, photographed and typed into under QEMU with a list
+made by a harness switch: a wrong password refused, the right one opened
+the list, and the three plain-text passwords on the test disk's WIFI.INI
+were moved - the builder's passphrase then found nowhere in either file.
+QEMU has no Wi-Fi card, so the join with a saved key waits for a real
+machine.

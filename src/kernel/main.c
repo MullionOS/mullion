@@ -106,6 +106,8 @@
 #include "acpi.h"
 #include "sysexit.h"
 #include "errrep.h"
+#include "pwl.h"
+#include "logon.h"
 
 #define MB2_BOOTLOADER_MAGIC 0x36D76289u
 
@@ -371,6 +373,10 @@ static void message_loop(void)
        is Ctrl+Alt+L, rather than painted over the desktop. */
     screenlog_live(0);
     bootlog_flush();
+
+    /* The logon box, once the desktop can be seen: the splash holds the
+       panel until splash_done, and a box drawn behind it waits unseen. */
+    logon_boot();
 
     /*
      * What is waiting for the shell before it has asked for anything.
@@ -1508,6 +1514,8 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
         lz_selftest();
         ver_selftest();
         errrep_selftest();
+        pwl_selftest();
+        pwl_disktest();
     }
 
     /* TCP keeps a thread for its retransmission timer, so it cannot be

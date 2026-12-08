@@ -146,5 +146,10 @@ void     wifi_status(struct wk_status *st);
    chosen is the band joined. */
 int      wifi_join(const char *ssid, const char *pass, int channel);
 void     wifi_leave(void);
+/* The same with the network's key already made - what the password list
+   keeps instead of the passphrase (pwl.h) - and making one: PBKDF2 over
+   the name, as WPA2 does, so a passphrase need never be kept. */
+int      wifi_join_key(const char *ssid, const uint8_t psk[32], int channel);
+void     wifi_psk(const char *pass, const char *ssid, uint8_t out[32]);
 
 #endif

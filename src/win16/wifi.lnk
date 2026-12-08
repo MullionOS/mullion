@@ -2,7 +2,7 @@
 #
 # Character Map's shape: written against <windows.h> and linked against
 # the vendor's import library - so what it asks of KERNEL, USER and GDI
-# is chosen by the compiler, the runtime and the linker - plus five
+# is chosen by the compiler, the runtime and the linker - plus eight
 # imports from WLAN, this project's own module, by the ordinals
 # spec/wlan.spec gives them.
 format windows
@@ -17,6 +17,9 @@ import WLANGETNETWORKS  WLAN.2
 import WLANCONNECT      WLAN.3
 import WLANDISCONNECT   WLAN.4
 import WLANCONNECTON    WLAN.5
+import WLANSAVEKEY      WLAN.6
+import WLANCONNECTSAVED WLAN.7
+import WLANFORGETKEY    WLAN.8
 
 option quiet
 option heapsize=1024
