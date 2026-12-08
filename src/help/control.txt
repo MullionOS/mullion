@@ -10,6 +10,7 @@ opens the settings for one part of the system.
 * [International](intl)
 * [Date/Time](datetime)
 * [Mouse](mouse)
+* [Updates](updates)
 
 ## How To...
 * [Open a Setting](open)
@@ -39,3 +40,42 @@ keywords: Mouse; double-click speed; swap buttons
 Mouse sets how quickly you must click twice for a double-click, and
 whether the left and right buttons are swapped. Double-click the TEST
 box to try a speed.
+
+= updates | Updates
+keywords: Updates; new releases; installing updates; channels
+
+Updates looks for new releases of Mullion on the project's own release
+page and installs them. The top of the window says which release this
+computer is running and what the last check found. A system started
+from the live image is never updated: to have updates, start from the
+updatable stick image, or put Mullion on a disk with Install Mullion.
+
+## When a New Release Is Found
+**Install it automatically** downloads the release, checks it, and
+copies it beside the system you are running. It is used the next time
+the computer starts. If that start does not reach the desktop, the
+computer goes back to the system it had before by itself.
+
+**Tell me, and wait** shows a message when a release is found, and
+installs nothing until you choose Update Now.
+
+**Do not check** turns checking off.
+
+## Which Updates to Take
+**Releases only** takes finished releases. This is the usual choice.
+
+**Releases and test builds** also takes test builds, which come before
+a release and may still have faults in them.
+
+**Releases, test and dev builds** also takes dev builds, which are made
+as the work is done and are the least tried of the three.
+
+The computer takes whichever allowed build is the newest.
+
+## Checking
+Check every sets how many hours pass between checks. Update Now checks
+at once and installs what it finds, whichever choice is set above.
+
+A check asks only which release is the latest. Nothing about this
+computer is sent, and a release is installed only when its signature
+proves it came from the project.
