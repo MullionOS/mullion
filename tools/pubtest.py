@@ -110,8 +110,8 @@ def main():
         gh('release', 'delete-asset', TAG, a, '-R', REPO, '--yes')
     gh('release', 'edit', TAG, '-R', REPO, '--notes',
        NOTES + 'Holds %s build **%s**.' % (TAG, version))
-    print('pubtest: the test channel now offers %s%s'
-          % (version, ', %d old files removed' % len(stale) if stale else ''))
+    print('pubtest: the %s channel now offers %s%s'
+          % (TAG, version, ', %d old files removed' % len(stale) if stale else ''))
 
 
 if __name__ == '__main__':
