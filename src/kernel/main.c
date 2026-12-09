@@ -921,9 +921,18 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     /* And `trace=NAME` the same way. */
     if (!g_trace_module[0])
         fwcfg_str("opt/mullion/trace", g_trace_module, sizeof g_trace_module);
+    /* `trace=!NAME` is the quiet trace: only the calls that answered
+       zero or an error, which is what a long-running program needs. */
+    if (g_trace_module[0] == '!') {
+        int k;
+
+        for (k = 0; g_trace_module[k]; k++)
+            g_trace_module[k] = g_trace_module[k + 1];
+        g_trace_quiet = 1;
+    }
     if (g_trace_module[0])
-        kprintf("boot: tracing every call the module \"%s\" makes\n",
-                g_trace_module);
+        kprintf("boot: tracing %s call the module \"%s\" makes\n",
+                g_trace_quiet ? "each failing" : "every", g_trace_module);
     kprintf(g_selftest ? "boot: a self-test boot - every check and every "
                          "boot module runs\n"
                        : "boot: a normal boot - no self-checks and no boot "

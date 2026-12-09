@@ -371,6 +371,25 @@ LRESULT DispatchMessage(const MSG *m)
         return 0;
     }
 
+    /*
+     * **A TIMER WITH A PROCEDURE IS DISPATCHED TO THE PROCEDURE**, not to
+     * the window, and may have no window at all - which is what
+     * SetTimer's last argument is for. The procedure was recorded and
+     * handed over in lParam from 16.6 on, and nothing called it: Office
+     * 4.3's Setup shows MSCAH.DLL's "Updating multimedia system files"
+     * box, whose procedure sets a 6.5 second timer with a TIMERPROC that
+     * ends the dialog, and it stayed up for ever. A TIMERPROC has a
+     * window procedure's shape - (HWND, UINT, UINT, DWORD time) - so it
+     * is called the same way, and the timer was taken by its own task's
+     * queue, so this is that task's stack.
+     */
+    if (m->message == WM_TIMER && m->lParam) {
+        win16_wndproc((DWORD)m->lParam, (HANDLE16)m->hwnd, WM_TIMER,
+                      (WORD)m->wParam, (LONG)timer_ms());
+        msg_present();
+        return 0;
+    }
+
     w = win_get(m->hwnd);
     if (!w) return 0;
 

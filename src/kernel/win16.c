@@ -221,6 +221,31 @@ static int name_prefix(const char *pat, const char *name, int cap)
     return 1;
 }
 
+/*
+ * Entry points whose zero is an ordinary answer, kept out of the quiet
+ * trace: Office 4.3's ACMSETUP asks IsDBCSLeadByte eighty thousand times
+ * before its first dialog, and PeekMessage's empty queue and a string
+ * compare's "equal" say nothing about why a program stopped.
+ */
+static int str_eq(const char *a, const char *b);
+
+static int trace_zero_is_normal(const char *name)
+{
+    static const char *const normal[] = {
+        "ISDBCSLEADBYTE", "PEEKMESSAGE", "LSTRCMP", "LSTRCMPI", "LSTRLEN",
+        "GETPROP", "CALLWINDOWPROC", "DISPATCHMESSAGE", "TRANSLATEMESSAGE",
+        "SENDMESSAGE", "ISDIALOGMESSAGE", "SETTEXTCOLOR", "SETBKCOLOR",
+        "DEFWINDOWPROC", "DEFDLGPROC", "SETERRORMODE", "GETKEYSTATE",
+        "GETASYNCKEYSTATE", "ISWINDOWVISIBLE", "ISICONIC", "ISZOOMED",
+        "GETPARENT", "SETBKMODE", "SELECTOBJECT",
+    };
+    unsigned i;
+
+    for (i = 0; i < sizeof normal / sizeof normal[0]; i++)
+        if (str_eq(normal[i], name)) return 1;
+    return 0;
+}
+
 int w16_trace_wanted(const char *module_name)
 {
     return name_prefix(g_trace_module, module_name,
@@ -695,7 +720,8 @@ void win16_dispatch(struct regs *r)
          */
         if (g_trace == 2 && e->ret != W16_RET_REGS
             && (result == 0 || result == 0xFFFFFFFFu || result == 0xFFFFu
-                || result == 0x8000u || result == 0x80000000u))
+                || result == 0x8000u || result == 0x80000000u)
+            && !trace_zero_is_normal(e->name))
             kprintf("w16zero: %s.%s from %04x:%04x\n", e->module, e->name,
                     ra ? (uint32_t)(ra[2] | (ra[3] << 8)) : 0,
                     ra ? (uint32_t)(ra[0] | (ra[1] << 8)) : 0);
