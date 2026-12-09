@@ -788,6 +788,21 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
                 if (m[0] == 'h' && m[1] == 'd' && m[2] == 'a' &&
                     m[3] == '=' && m[4] == 'o' && m[5] == 'f')
                     hda_disable();
+                /* `trace=NAME`: the dispatch trace armed on one Win16
+                   module, which says every call it makes and what it
+                   was answered - the instrument for a program that will
+                   not run, on a machine as well as under QEMU. */
+                if (m[0] == 't' && m[1] == 'r' && m[2] == 'a' &&
+                    m[3] == 'c' && m[4] == 'e' && m[5] == '=') {
+                    int k = 0;
+
+                    while (m[6 + k] && m[6 + k] != ' ' &&
+                           k < (int)sizeof g_trace_module - 1) {
+                        g_trace_module[k] = m[6 + k];
+                        k++;
+                    }
+                    g_trace_module[k] = 0;
+                }
                 /* `netdrop=N`: every Nth TCP segment with data thrown
                    away on the way out - see net_set_drop. */
                 if (m[0] == 'n' && m[1] == 'e' && m[2] == 't' &&
@@ -903,6 +918,12 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
 
         if (every > 1) net_set_drop(every);
     }
+    /* And `trace=NAME` the same way. */
+    if (!g_trace_module[0])
+        fwcfg_str("opt/mullion/trace", g_trace_module, sizeof g_trace_module);
+    if (g_trace_module[0])
+        kprintf("boot: tracing every call the module \"%s\" makes\n",
+                g_trace_module);
     kprintf(g_selftest ? "boot: a self-test boot - every check and every "
                          "boot module runs\n"
                        : "boot: a normal boot - no self-checks and no boot "

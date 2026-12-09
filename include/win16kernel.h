@@ -104,6 +104,13 @@ BOOL  W16GlobalUnlock(WORD handle);
 DWORD W16GlobalSize(WORD handle);
 WORD  W16GlobalFree(WORD handle);
 void  w16_export_rombios(void);
+
+/* The generic thunks a 1994 Setup probes for - see win16misc.c. */
+DWORD W16LoadLibraryEx32W(DWORD lpname, DWORD hfile, DWORD flags);
+DWORD W16FreeLibrary32W(DWORD hmod);
+DWORD W16GetProcAddress32W(DWORD hmod, DWORD lpname);
+DWORD W16GetVDMPointer32W(DWORD lp, WORD mode);
+DWORD W16CallProc32W(DWORD a, DWORD b, DWORD c);
 WORD  W16GlobalReAlloc(WORD handle, DWORD bytes, WORD flags);
 WORD  W16GlobalFlags(WORD handle);
 

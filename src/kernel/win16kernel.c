@@ -911,9 +911,15 @@ BOOL W16LocalUnlock(WORD handle) { (void)handle; return 0; }
  * that is why GetInstanceData and the module database could be reached
  * from one.
  */
+/* The event every task starts with set - see Win16WaitEvent. */
+static uint8_t g_start_event[TASK_MAX + 1];
+
 void Win16InitTask(struct regs *r)
 {
     struct win16_ctx c;
+    int me = task_cur();
+
+    if (me >= 0 && me <= TASK_MAX) g_start_event[me] = 1;
 
     if (!win16_context(&c)) {
         kprintf("w16: InitTask with no 16-bit caller\n");
@@ -986,12 +992,25 @@ void Win16WaitEvent(WORD task)
 {
     /*
      * A YIELD RATHER THAN A WAIT, because the one place a program calls
-     * this is its startup - InitTask, WaitEvent(0), InitApp - and 3.1
-     * started every task with its event already set. Waiting here for
-     * work would wait for ever: a task that has no window yet has no
-     * queue anything can arrive in.
+     * this is its startup - InitTask, WaitEvent(0), InitApp - and a task
+     * that has no window yet has no queue anything can arrive in.
+     *
+     * **AND THE FIRST ONE DOES NOT EVEN YIELD**, because 3.1 started
+     * every task with its event already set: the startup WaitEvent took
+     * it and returned, and the new task ran on to its first real yield -
+     * GetMessage, after it had made its main window. WinExec returns to
+     * the parent then. Yielding here handed the processor back before
+     * the child had a window, and Office 4.3's Setup bootstrap, which
+     * asks FindWindow whether ACMSETUP is still running the moment
+     * WinExec returns, was told no and deleted every file it had staged.
      */
+    int me = task_cur();
+
     (void)task;
+    if (me >= 0 && me <= TASK_MAX && g_start_event[me]) {
+        g_start_event[me] = 0;
+        return;
+    }
     ctx_yield();
 }
 

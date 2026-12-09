@@ -284,5 +284,21 @@
 185 GLOBALDOSFREE       w     word   W16GlobalDosFree
 130 FILECDR             p     bool   W16FileCDR
 
+# ---- installers: the generic thunks a 1994 Setup probes for ----------
+#
+# Office 4.3's MSSETUP.DLL imports these four from KERNEL, BY NAME, to
+# find out whether it runs under Windows NT's WOW or Windows 95, where a
+# 16-bit program could call a 32-bit DLL. 3.1 had none of them, so this
+# kernel refused the DLL as one import short and the Setup that loads it
+# said "insufficient memory". The answer here is 3.1's in substance: no
+# 32-bit library loads. The numbers only have to be unique - nothing on
+# hand imports them by ordinal - and are where Windows 95 kept them, as
+# recalled rather than measured. See win16misc.c.
+513 LOADLIBRARYEX32W    pdd   dword  W16LoadLibraryEx32W
+514 FREELIBRARY32W      d     dword  W16FreeLibrary32W
+515 GETPROCADDRESS32W   dp    dword  W16GetProcAddress32W
+516 GETVDMPOINTER32W    pw    dword  W16GetVDMPointer32W
+517 CALLPROC32W         ddd   dword  W16CallProc32W
+
 # ---- the real Print Manager, run as an instrument --------------------
 76  DELETEPATHNAME      p     word   W16DeletePathname

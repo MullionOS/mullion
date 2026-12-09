@@ -32,3 +32,5 @@
 
 # Word 6 asks which module a task is; see win16misc.c.
 65  TASKFINDHANDLE   pw   bool  W16TaskFindHandle
+# Acrobat 2.0's SETUP.EXE asks whether a module is there by name.
+61  MODULEFINDNAME   pp   word  W16ModuleFindName

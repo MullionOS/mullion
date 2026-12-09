@@ -353,6 +353,11 @@ extern void W16LongPtrAdd(DWORD, DWORD);
 extern DWORD W16GlobalDosAlloc(DWORD);
 extern WORD W16GlobalDosFree(WORD);
 extern BOOL W16FileCDR(DWORD);
+extern DWORD W16LoadLibraryEx32W(DWORD, DWORD, DWORD);
+extern DWORD W16FreeLibrary32W(DWORD);
+extern DWORD W16GetProcAddress32W(DWORD, DWORD);
+extern DWORD W16GetVDMPointer32W(DWORD, WORD);
+extern DWORD W16CallProc32W(DWORD, DWORD, DWORD);
 extern WORD W16DeletePathname(DWORD);
 extern int W16AnsiToOem(DWORD, DWORD);
 extern int W16OemToAnsi(DWORD, DWORD);
@@ -551,6 +556,7 @@ extern int W16DoBeep(void);
 extern BOOL W16NotifyRegister(WORD, DWORD, WORD);
 extern BOOL W16NotifyUnregister(WORD);
 extern BOOL W16TaskFindHandle(DWORD, WORD);
+extern WORD W16ModuleFindName(DWORD, DWORD);
 extern WORD W16UpdateGetInfo(DWORD, WORD, WORD);
 extern void W16UpdateReload(void);
 extern BOOL W16UpdateCheckNow(void);
@@ -3549,6 +3555,47 @@ static DWORD fwd_KERNEL_130(struct regs *r, const uint8_t *a)
     return (DWORD)W16FileCDR(a0);
 }
 
+static DWORD fwd_KERNEL_513(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 8);
+    DWORD a1 = rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)W16LoadLibraryEx32W(a0, a1, a2);
+}
+
+static DWORD fwd_KERNEL_514(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16FreeLibrary32W(a0);
+}
+
+static DWORD fwd_KERNEL_515(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16GetProcAddress32W(a0, a1);
+}
+
+static DWORD fwd_KERNEL_516(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)W16GetVDMPointer32W(a0, a1);
+}
+
+static DWORD fwd_KERNEL_517(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 8);
+    DWORD a1 = rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)W16CallProc32W(a0, a1, a2);
+}
+
 static DWORD fwd_KERNEL_76(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -5265,6 +5312,14 @@ static DWORD fwd_TOOLHELP_65(struct regs *r, const uint8_t *a)
     DWORD a0 = rd32(a + 2);
     WORD a1 = rd16(a + 0);
     return (DWORD)W16TaskFindHandle(a0, a1);
+}
+
+static DWORD fwd_TOOLHELP_61(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16ModuleFindName(a0, a1);
 }
 
 static DWORD fwd_UPDATE_1(struct regs *r, const uint8_t *a)
@@ -9012,6 +9067,11 @@ extern char thunk_KERNEL_180[];
 extern char thunk_KERNEL_184[];
 extern char thunk_KERNEL_185[];
 extern char thunk_KERNEL_130[];
+extern char thunk_KERNEL_513[];
+extern char thunk_KERNEL_514[];
+extern char thunk_KERNEL_515[];
+extern char thunk_KERNEL_516[];
+extern char thunk_KERNEL_517[];
 extern char thunk_KERNEL_76[];
 extern char thunk_KEYBOARD_5[];
 extern char thunk_KEYBOARD_6[];
@@ -9210,6 +9270,7 @@ extern char thunk_SOUND_17[];
 extern char thunk_TOOLHELP_73[];
 extern char thunk_TOOLHELP_74[];
 extern char thunk_TOOLHELP_65[];
+extern char thunk_TOOLHELP_61[];
 extern char thunk_UPDATE_1[];
 extern char thunk_UPDATE_2[];
 extern char thunk_UPDATE_3[];
@@ -9917,6 +9978,11 @@ const struct win16_entry g_win16_entries[] = {
     { "KERNEL", 184, "GLOBALDOSALLOC", 4, 2, fwd_KERNEL_184, thunk_KERNEL_184 },
     { "KERNEL", 185, "GLOBALDOSFREE", 2, 1, fwd_KERNEL_185, thunk_KERNEL_185 },
     { "KERNEL", 130, "FILECDR", 4, 1, fwd_KERNEL_130, thunk_KERNEL_130 },
+    { "KERNEL", 513, "LOADLIBRARYEX32W", 12, 2, fwd_KERNEL_513, thunk_KERNEL_513 },
+    { "KERNEL", 514, "FREELIBRARY32W", 4, 2, fwd_KERNEL_514, thunk_KERNEL_514 },
+    { "KERNEL", 515, "GETPROCADDRESS32W", 8, 2, fwd_KERNEL_515, thunk_KERNEL_515 },
+    { "KERNEL", 516, "GETVDMPOINTER32W", 6, 2, fwd_KERNEL_516, thunk_KERNEL_516 },
+    { "KERNEL", 517, "CALLPROC32W", 12, 2, fwd_KERNEL_517, thunk_KERNEL_517 },
     { "KERNEL", 76, "DELETEPATHNAME", 4, 1, fwd_KERNEL_76, thunk_KERNEL_76 },
     { "KEYBOARD", 5, "ANSITOOEM", 8, 1, fwd_KEYBOARD_5, thunk_KEYBOARD_5 },
     { "KEYBOARD", 6, "OEMTOANSI", 8, 1, fwd_KEYBOARD_6, thunk_KEYBOARD_6 },
@@ -10115,6 +10181,7 @@ const struct win16_entry g_win16_entries[] = {
     { "TOOLHELP", 73, "NOTIFYREGISTER", 8, 1, fwd_TOOLHELP_73, thunk_TOOLHELP_73 },
     { "TOOLHELP", 74, "NOTIFYUNREGISTER", 2, 1, fwd_TOOLHELP_74, thunk_TOOLHELP_74 },
     { "TOOLHELP", 65, "TASKFINDHANDLE", 6, 1, fwd_TOOLHELP_65, thunk_TOOLHELP_65 },
+    { "TOOLHELP", 61, "MODULEFINDNAME", 8, 1, fwd_TOOLHELP_61, thunk_TOOLHELP_61 },
     { "UPDATE", 1, "UPDATEGETINFO", 8, 1, fwd_UPDATE_1, thunk_UPDATE_1 },
     { "UPDATE", 2, "UPDATERELOAD", 0, 0, fwd_UPDATE_2, thunk_UPDATE_2 },
     { "UPDATE", 3, "UPDATECHECKNOW", 0, 1, fwd_UPDATE_3, thunk_UPDATE_3 },
@@ -10521,4 +10588,4 @@ const struct win16_entry g_win16_entries[] = {
     { "WLAN", 8, "WLANFORGETKEY", 4, 0, fwd_WLAN_8, thunk_WLAN_8 },
 };
 
-const int g_win16_count = 903;
+const int g_win16_count = 909;
