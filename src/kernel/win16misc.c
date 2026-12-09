@@ -1405,6 +1405,59 @@ WORD W16AllocSelector(WORD sel)
     return sel;
 }
 
+/*
+ * **AN ALIAS IS A SECOND SELECTOR OVER THE SAME MEMORY, AS THE OTHER
+ * KIND**: AllocDStoCSAlias makes code out of data - how a program runs
+ * instructions it wrote, Office 4.3's ACMSETUP among them, which faulted
+ * on the zero its stub answered - and AllocCStoDSAlias data out of code,
+ * how one patches itself. One descriptor, freed with FreeSelector.
+ */
+static WORD alias_of(WORD sel, int code)
+{
+    WORD a;
+
+    if (!ldt_valid(sel)) return 0;
+    a = ldt_alloc_desc();
+    if (!a) return 0;
+    ldt_set16(a, ldt_base(sel), ldt_limit(sel) + 1, code);
+    return a;
+}
+
+WORD W16AllocDStoCSAlias(WORD sel)
+{
+    return alias_of(sel, 1);
+}
+
+WORD W16AllocCStoDSAlias(WORD sel)
+{
+    return alias_of(sel, 0);
+}
+
+DWORD W16GetSelectorBase(WORD sel)
+{
+    return ldt_valid(sel) ? ldt_base(sel) : 0;
+}
+
+/* The selector back, or nought when it is not one. */
+WORD W16SetSelectorBase(WORD sel, DWORD base)
+{
+    if (!ldt_valid(sel)) return 0;
+    ldt_set16(sel, base, ldt_limit(sel) + 1, -1);
+    return sel;
+}
+
+DWORD W16GetSelectorLimit(WORD sel)
+{
+    return ldt_valid(sel) ? ldt_limit(sel) : 0;
+}
+
+/* Nought, which is what 3.1 answered whatever happened. */
+WORD W16SetSelectorLimit(WORD sel, DWORD limit)
+{
+    if (ldt_valid(sel)) ldt_set16(sel, ldt_base(sel), limit + 1, -1);
+    return 0;
+}
+
 /* Nought on success, the selector back on failure, as 3.1 answered. */
 WORD W16FreeSelector(WORD sel)
 {

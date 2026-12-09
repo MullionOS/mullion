@@ -350,6 +350,12 @@ extern void Win16Throw(struct regs *r);
 extern WORD W16PrestoChangoSelector(WORD, WORD);
 extern WORD W16AllocSelector(WORD);
 extern WORD W16FreeSelector(WORD);
+extern WORD W16AllocCStoDSAlias(WORD);
+extern WORD W16AllocDStoCSAlias(WORD);
+extern DWORD W16GetSelectorBase(WORD);
+extern WORD W16SetSelectorBase(WORD, DWORD);
+extern DWORD W16GetSelectorLimit(WORD);
+extern WORD W16SetSelectorLimit(WORD, DWORD);
 extern void W16LongPtrAdd(DWORD, DWORD);
 extern DWORD W16GlobalDosAlloc(DWORD);
 extern WORD W16GlobalDosFree(WORD);
@@ -582,11 +588,6 @@ extern void Stub_KERNEL_104(DWORD, DWORD);
 extern void Stub_KERNEL_108(WORD, WORD, WORD);
 extern void Stub_KERNEL_109(void);
 extern void Stub_KERNEL_156(DWORD);
-extern WORD Stub_KERNEL_171(WORD);
-extern DWORD Stub_KERNEL_186(WORD);
-extern WORD Stub_KERNEL_187(WORD, DWORD);
-extern DWORD Stub_KERNEL_188(WORD);
-extern WORD Stub_KERNEL_189(WORD, DWORD);
 extern WORD Stub_KERNEL_191(WORD);
 extern WORD Stub_KERNEL_192(WORD);
 extern void Stub_KERNEL_197(WORD);
@@ -3673,6 +3674,50 @@ static DWORD fwd_KERNEL_176(struct regs *r, const uint8_t *a)
     return (DWORD)W16FreeSelector(a0);
 }
 
+static DWORD fwd_KERNEL_170(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16AllocCStoDSAlias(a0);
+}
+
+static DWORD fwd_KERNEL_171(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16AllocDStoCSAlias(a0);
+}
+
+static DWORD fwd_KERNEL_186(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16GetSelectorBase(a0);
+}
+
+static DWORD fwd_KERNEL_187(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16SetSelectorBase(a0, a1);
+}
+
+static DWORD fwd_KERNEL_188(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16GetSelectorLimit(a0);
+}
+
+static DWORD fwd_KERNEL_189(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16SetSelectorLimit(a0, a1);
+}
+
 static DWORD fwd_KERNEL_180(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -5668,43 +5713,6 @@ static DWORD fwd_KERNEL_156(struct regs *r, const uint8_t *a)
     DWORD a0 = rd32(a + 0);
     Stub_KERNEL_156(a0);
     return 0;
-}
-
-static DWORD fwd_KERNEL_171(struct regs *r, const uint8_t *a)
-{
-    (void)r;
-    WORD a0 = rd16(a + 0);
-    return (DWORD)Stub_KERNEL_171(a0);
-}
-
-static DWORD fwd_KERNEL_186(struct regs *r, const uint8_t *a)
-{
-    (void)r;
-    WORD a0 = rd16(a + 0);
-    return (DWORD)Stub_KERNEL_186(a0);
-}
-
-static DWORD fwd_KERNEL_187(struct regs *r, const uint8_t *a)
-{
-    (void)r;
-    WORD a0 = rd16(a + 4);
-    DWORD a1 = rd32(a + 0);
-    return (DWORD)Stub_KERNEL_187(a0, a1);
-}
-
-static DWORD fwd_KERNEL_188(struct regs *r, const uint8_t *a)
-{
-    (void)r;
-    WORD a0 = rd16(a + 0);
-    return (DWORD)Stub_KERNEL_188(a0);
-}
-
-static DWORD fwd_KERNEL_189(struct regs *r, const uint8_t *a)
-{
-    (void)r;
-    WORD a0 = rd16(a + 4);
-    DWORD a1 = rd32(a + 0);
-    return (DWORD)Stub_KERNEL_189(a0, a1);
 }
 
 static DWORD fwd_KERNEL_191(struct regs *r, const uint8_t *a)
@@ -10420,6 +10428,12 @@ extern char thunk_KERNEL_56[];
 extern char thunk_KERNEL_177[];
 extern char thunk_KERNEL_175[];
 extern char thunk_KERNEL_176[];
+extern char thunk_KERNEL_170[];
+extern char thunk_KERNEL_171[];
+extern char thunk_KERNEL_186[];
+extern char thunk_KERNEL_187[];
+extern char thunk_KERNEL_188[];
+extern char thunk_KERNEL_189[];
 extern char thunk_KERNEL_180[];
 extern char thunk_KERNEL_184[];
 extern char thunk_KERNEL_185[];
@@ -10652,11 +10666,6 @@ extern char thunk_KERNEL_104[];
 extern char thunk_KERNEL_108[];
 extern char thunk_KERNEL_109[];
 extern char thunk_KERNEL_156[];
-extern char thunk_KERNEL_171[];
-extern char thunk_KERNEL_186[];
-extern char thunk_KERNEL_187[];
-extern char thunk_KERNEL_188[];
-extern char thunk_KERNEL_189[];
 extern char thunk_KERNEL_191[];
 extern char thunk_KERNEL_192[];
 extern char thunk_KERNEL_197[];
@@ -11478,6 +11487,12 @@ const struct win16_entry g_win16_entries[] = {
     { "KERNEL", 177, "PRESTOCHANGOSELECTOR", 4, 1, fwd_KERNEL_177, thunk_KERNEL_177 },
     { "KERNEL", 175, "ALLOCSELECTOR", 2, 1, fwd_KERNEL_175, thunk_KERNEL_175 },
     { "KERNEL", 176, "FREESELECTOR", 2, 1, fwd_KERNEL_176, thunk_KERNEL_176 },
+    { "KERNEL", 170, "ALLOCCSTODSALIAS", 2, 1, fwd_KERNEL_170, thunk_KERNEL_170 },
+    { "KERNEL", 171, "ALLOCDSTOCSALIAS", 2, 1, fwd_KERNEL_171, thunk_KERNEL_171 },
+    { "KERNEL", 186, "GETSELECTORBASE", 2, 2, fwd_KERNEL_186, thunk_KERNEL_186 },
+    { "KERNEL", 187, "SETSELECTORBASE", 6, 1, fwd_KERNEL_187, thunk_KERNEL_187 },
+    { "KERNEL", 188, "GETSELECTORLIMIT", 2, 2, fwd_KERNEL_188, thunk_KERNEL_188 },
+    { "KERNEL", 189, "SETSELECTORLIMIT", 6, 1, fwd_KERNEL_189, thunk_KERNEL_189 },
     { "KERNEL", 180, "LONGPTRADD", 8, 0, fwd_KERNEL_180, thunk_KERNEL_180 },
     { "KERNEL", 184, "GLOBALDOSALLOC", 4, 2, fwd_KERNEL_184, thunk_KERNEL_184 },
     { "KERNEL", 185, "GLOBALDOSFREE", 2, 1, fwd_KERNEL_185, thunk_KERNEL_185 },
@@ -11710,11 +11725,6 @@ const struct win16_entry g_win16_entries[] = {
     { "KERNEL", 108, "SWITCHSTACKTO", 6, 0, fwd_KERNEL_108, thunk_KERNEL_108 },
     { "KERNEL", 109, "SWITCHSTACKBACK", 0, 0, fwd_KERNEL_109, thunk_KERNEL_109 },
     { "KERNEL", 156, "LIMITEMSPAGES", 4, 0, fwd_KERNEL_156, thunk_KERNEL_156 },
-    { "KERNEL", 171, "ALLOCDSTOCSALIAS", 2, 1, fwd_KERNEL_171, thunk_KERNEL_171 },
-    { "KERNEL", 186, "GETSELECTORBASE", 2, 2, fwd_KERNEL_186, thunk_KERNEL_186 },
-    { "KERNEL", 187, "SETSELECTORBASE", 6, 1, fwd_KERNEL_187, thunk_KERNEL_187 },
-    { "KERNEL", 188, "GETSELECTORLIMIT", 2, 2, fwd_KERNEL_188, thunk_KERNEL_188 },
-    { "KERNEL", 189, "SETSELECTORLIMIT", 6, 1, fwd_KERNEL_189, thunk_KERNEL_189 },
     { "KERNEL", 191, "GLOBALPAGELOCK", 2, 1, fwd_KERNEL_191, thunk_KERNEL_191 },
     { "KERNEL", 192, "GLOBALPAGEUNLOCK", 2, 1, fwd_KERNEL_192, thunk_KERNEL_192 },
     { "KERNEL", 197, "GLOBALFIX", 2, 0, fwd_KERNEL_197, thunk_KERNEL_197 },
@@ -12239,4 +12249,4 @@ const struct win16_entry g_win16_entries[] = {
     { "WLAN", 8, "WLANFORGETKEY", 4, 0, fwd_WLAN_8, thunk_WLAN_8 },
 };
 
-const int g_win16_count = 1056;
+const int g_win16_count = 1057;

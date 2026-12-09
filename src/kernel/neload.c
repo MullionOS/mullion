@@ -1299,7 +1299,7 @@ DWORD ne_run(struct ne_module *m, int task)
     dc_task_ended(task);
     task_set(outer);
 
-    dos_task_ended();
+    dos_task_ended(task);
     dos_set_curdir(curdir);
     return result;
 }

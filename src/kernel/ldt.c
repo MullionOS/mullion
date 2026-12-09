@@ -314,6 +314,28 @@ int ldt_move(uint16_t sel, uint32_t base, uint32_t bytes)
     return 1;
 }
 
+/*
+ * One descriptor rewritten in place - base, size and whether it is code -
+ * for KERNEL's selector calls: AllocDStoCSAlias, SetSelectorBase and
+ * their kind, which aim a selector a program already holds. `code` of -1
+ * keeps what it was. No page grant: a program aiming a selector at memory
+ * ring 3 was never given reaches it no more than before, the paging says
+ * no, which is decision 1's backstop rather than a new rule.
+ */
+int ldt_set16(uint16_t sel, uint32_t base, uint32_t bytes, int code)
+{
+    int i = (int)SEL_INDEX(sel);
+    uint8_t access;
+
+    if (!sel_ok(sel)) return 0;
+    if (bytes == 0) bytes = 1;
+    access = (uint8_t)(g_ldt[i] >> 40);
+    if (code == 1)      access = ACC_CODE16;
+    else if (code == 0) access = ACC_DATA16;
+    g_ldt[i] = tile_desc(base, bytes, access);
+    return 1;
+}
+
 uint32_t ldt_base(uint16_t sel)
 {
     uint64_t d;

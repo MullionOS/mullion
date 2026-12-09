@@ -279,6 +279,12 @@
 # See win16misc.c. __ROMBIOS is data, exported at init.
 175 ALLOCSELECTOR       w     word   W16AllocSelector
 176 FREESELECTOR        w     word   W16FreeSelector
+170 ALLOCCSTODSALIAS    w     word   W16AllocCStoDSAlias
+171 ALLOCDSTOCSALIAS    w     word   W16AllocDStoCSAlias
+186 GETSELECTORBASE     w     dword  W16GetSelectorBase
+187 SETSELECTORBASE     wd    word   W16SetSelectorBase
+188 GETSELECTORLIMIT    w     dword  W16GetSelectorLimit
+189 SETSELECTORLIMIT    wd    word   W16SetSelectorLimit
 180 LONGPTRADD          dd    void   W16LongPtrAdd
 184 GLOBALDOSALLOC      d     dword  W16GlobalDosAlloc
 185 GLOBALDOSFREE       w     word   W16GlobalDosFree

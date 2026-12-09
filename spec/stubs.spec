@@ -41,11 +41,6 @@
 108   SWITCHSTACKTO            www        void   Stub_KERNEL_108
 109   SWITCHSTACKBACK          -          void   Stub_KERNEL_109
 156   LIMITEMSPAGES            d          void   Stub_KERNEL_156
-171   ALLOCDSTOCSALIAS         w          word   Stub_KERNEL_171
-186   GETSELECTORBASE          w          dword  Stub_KERNEL_186
-187   SETSELECTORBASE          wd         word   Stub_KERNEL_187
-188   GETSELECTORLIMIT         w          dword  Stub_KERNEL_188
-189   SETSELECTORLIMIT         wd         word   Stub_KERNEL_189
 191   GLOBALPAGELOCK           w          word   Stub_KERNEL_191
 192   GLOBALPAGEUNLOCK         w          word   Stub_KERNEL_192
 197   GLOBALFIX                w          void   Stub_KERNEL_197
@@ -338,7 +333,6 @@
 #   KERNEL.162 LOCALHEAPSIZE - no prototype in the SDK
 #   KERNEL.165 A20PROC - no prototype in the SDK
 #   KERNEL.167 GETEXPWINVER - no prototype in the SDK
-#   KERNEL.170 ALLOCCSTODSALIAS - no prototype in the SDK
 #   KERNEL.172 ALLOCALIAS - no prototype in the SDK
 #   KERNEL.196 SELECTORACCESSRIGHTS - no prototype in the SDK
 #   KERNEL.201 REPLACEINST - no prototype in the SDK

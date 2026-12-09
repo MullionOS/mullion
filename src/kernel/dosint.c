@@ -46,6 +46,7 @@
 #include "dosfs.h"
 #include "kalloc.h"
 #include "serial.h"
+#include "task.h"
 
 /*
  * There is no DOS under this and there never will be - see the non-goals
@@ -145,7 +146,16 @@ static void report_once(int fn)
 #define DTA_SIZE       0x1A
 #define DTA_NAME       0x1E     /* thirteen bytes: 8.3, a dot, a NUL */
 
-#define DTA_SEARCHES   8
+/*
+ * **AND DOS HAS NO FindClose**, so a program never says it has finished
+ * with a search: the state lived in its own DTA and an abandoned search
+ * cost nothing. A table here therefore cannot wait to be told - when it is
+ * full the search used least recently gives way, which is what DOS's
+ * amounted to. Office 4.3's ACMSETUP abandons searches by the dozen, in
+ * DTAs at different places on its stack, and with eight slots and a
+ * refusal it was handed failures it then followed into garbage pointers.
+ */
+#define DTA_SEARCHES   32
 
 struct dta_search {
     uint64_t dta;                   /* the linear address; 0 is free */
@@ -153,7 +163,11 @@ struct dta_search {
     char     pat[VFS_NAME_LEN];     /* the 8.3 pattern, uppercased */
     uint8_t  attr;                  /* the mask CX carried */
     int      next;                  /* the index `vfs_readdir` wants */
+    uint32_t used;                  /* when it was last asked, for eviction */
+    int      task;                  /* whose, given back when it ends */
 };
+
+static uint32_t g_search_clock;
 
 static struct dta_search g_search[DTA_SEARCHES];
 static int               g_search_peak;
@@ -166,7 +180,10 @@ static struct dta_search *search_find(uint64_t dta)
 
     if (!dta) return NULL;
     for (i = 0; i < DTA_SEARCHES; i++)
-        if (g_search[i].dta == dta) return &g_search[i];
+        if (g_search[i].dta == dta) {
+            g_search[i].used = ++g_search_clock;
+            return &g_search[i];
+        }
     return NULL;
 }
 
@@ -223,11 +240,14 @@ void dos_dta_set(uint64_t dta, DWORD far)
     g_dta_far = far;
 }
 
-void dos_task_ended(void)
+void dos_task_ended(int task)
 {
     int i;
 
-    for (i = 0; i < DTA_SEARCHES; i++) g_search[i].dta = 0;
+    /* Only that task's: tasks run side by side, and Office's Setup
+       bootstrap waits while the program it started searches. */
+    for (i = 0; i < DTA_SEARCHES; i++)
+        if (g_search[i].task == task) g_search[i].dta = 0;
     g_dta = 0;
     g_dta_far = 0;
 }
@@ -257,9 +277,15 @@ static struct dta_search *search_begin(const char *pat, uint8_t attr)
         for (i = 0; i < DTA_SEARCHES; i++)
             if (!g_search[i].dta) { s = &g_search[i]; break; }
         if (!s) {
-            kprintf("dos: all %d directory searches are open, "
-                    "FindFirst refused\n", DTA_SEARCHES);
-            return NULL;
+            static int said;
+
+            s = &g_search[0];
+            for (i = 1; i < DTA_SEARCHES; i++)
+                if (g_search[i].used < s->used) s = &g_search[i];
+            if (!said++)
+                kprintf("dos: all %d directory searches are open; the "
+                        "oldest gives way, as an abandoned one did in "
+                        "DOS\n", DTA_SEARCHES);
         }
     }
 
@@ -280,6 +306,8 @@ static struct dta_search *search_begin(const char *pat, uint8_t attr)
     s->dta  = g_dta;
     s->attr = attr;
     s->next = 0;
+    s->used = ++g_search_clock;
+    s->task = task_cur();
 
     for (i = 0; i < DTA_SEARCHES; i++) if (g_search[i].dta) live++;
     if (live > g_search_peak) g_search_peak = live;
