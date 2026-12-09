@@ -259,6 +259,7 @@ OBJS += build/move.o build/menu.o build/icon.o build/icon_data.o
 OBJS += build/scroll.o build/filemgr.o build/fmglyph_data.o build/obm.o
 OBJS += build/rtc.o build/wave.o build/riff.o build/mci.o
 OBJS += build/midi.o build/fmsynth.o build/fmbank_gen.o build/seq.o
+OBJS += build/stubs_gen.o
 OBJS += build/mmio.o build/olesvr.o build/olecli.o
 OBJS += build/shellexec.o build/toolhelp.o
 OBJS += build/hlp.o build/winhelp.o build/dosprompt.o build/le.o build/dpmi.o
@@ -1393,6 +1394,11 @@ font:
 thunks:
 	python3 tools/mkthunk.py spec/*.spec
 
+# Logging stubs for every entry point no spec file answers, sized from
+# the vendor SDK headers - then make thunks. See tools/mkstubs.py.
+stubs:
+	python3 tools/mkstubs.py
+
 splash:
 	python3 tools/mksplash.py src/kernel/splash_data.c
 
@@ -1434,4 +1440,4 @@ clean:
 # plainly declares.
 -include $(OBJS:.o=.d)
 
-.PHONY: fmglyph pmglyph helps wav opltab win16names all iso img test-img test-report release testbuild devbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks icons splash hello watcom clean
+.PHONY: fmglyph pmglyph helps wav opltab win16names all iso img test-img test-report release testbuild devbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks stubs icons splash hello watcom clean

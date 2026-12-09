@@ -478,7 +478,7 @@ extern int  __far __pascal DELETEDC(WORD hdc);
  */
 extern WORD __far __pascal LOADICON(WORD inst, DWORD name);
 extern int  __far __pascal DRAWICON(WORD hdc, int x, int y, WORD icon);
-extern WORD __far __pascal COPYICON(WORD icon);
+extern WORD __far __pascal COPYICON(WORD inst, WORD icon);
 extern int  __far __pascal DESTROYICON(WORD icon);
 
 /*
@@ -3314,7 +3314,7 @@ int __far __pascal ApiTestIconProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
 
         /* CopyIcon is a second object rather than a second name for the
            first, which is the whole of what it promises. */
-        copy = COPYICON(ico);
+        copy = COPYICON(inst, ico);
         if (copy && copy != ico) score += 16;
 
         hdc = GETDC(hdlg);

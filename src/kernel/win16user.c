@@ -947,8 +947,16 @@ BOOL W16DestroyIcon(HICON icon)
     return DestroyIcon(icon);
 }
 
-HICON W16CopyIcon(HICON icon)
+/*
+ * 3.1's CopyIcon takes the instance first - `CopyIcon(HINSTANCE, HICON)`,
+ * the one-argument form is Win32's - which mkstubs.py's check against the
+ * vendor's headers found: the spec cleaned two bytes where the caller
+ * pushed four. The copy belongs to whoever is running, as any icon made
+ * here does, so the instance names nothing more.
+ */
+HICON W16CopyIcon(WORD inst, HICON icon)
 {
+    (void)inst;
     return CopyIcon(icon);
 }
 

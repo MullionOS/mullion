@@ -523,7 +523,7 @@
 # LoadIcon has been a spec line since 16.2 and answered nothing for a
 # resource, because an HICON was an index into a two-entry table. It is
 # an object now - see icon.c - so these two mean something.
-368 COPYICON       w   word  W16CopyIcon
+368 COPYICON       ww  word  W16CopyIcon
 457 DESTROYICON    w   bool  W16DestroyIcon
 
 # ---- what Paintbrush asks USER, milestone 16.33 ---------------------

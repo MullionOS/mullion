@@ -48,6 +48,23 @@ void ldt_init(void)
 }
 
 /*
+ * **EVERY TILE REACHES TO THE END OF THE BLOCK**, which is what Windows
+ * did and what huge-pointer code relies on: a word read at offset FFFF of
+ * a tile takes its second byte from the next 64K, and with a limit that
+ * stopped at the tile it is a general protection fault. MS Test's
+ * interpreter, which Photoshop 3's Setup runs, did exactly that. Byte
+ * granularity up to a megabyte; whole pages beyond, rounded DOWN so a
+ * tile never reaches past the allocation - the last bytes of a block over
+ * a megabyte are still reached through its later tiles.
+ */
+static uint64_t tile_desc(uint32_t base, uint32_t left, uint8_t access)
+{
+    if (left <= 0x100000u)
+        return seg_descriptor(base, left - 1, access, FLAG_16BIT);
+    return seg_descriptor(base, (left >> 12) - 1, access, 0x80);
+}
+
+/*
  * The descriptors alone, with no page-table grant. Only the tiling
  * self-test wants this: it builds descriptors over an address that is
  * never dereferenced, and granting ring 3 access to memory nobody is
@@ -73,13 +90,10 @@ uint16_t ldt_alloc_raw(uint32_t base, uint32_t bytes, int code)
     }
 
     for (j = 0; j < (int)tiles; j++) {
-        uint32_t off   = (uint32_t)j * TILE_SIZE;
-        uint32_t left  = bytes - off;
-        uint32_t limit = (left > TILE_SIZE ? TILE_SIZE : left) - 1;
+        uint32_t off = (uint32_t)j * TILE_SIZE;
 
-        g_ldt[start + j] = seg_descriptor(base + off, limit,
-                                          code ? ACC_CODE16 : ACC_DATA16,
-                                          FLAG_16BIT);
+        g_ldt[start + j] = tile_desc(base + off, bytes - off,
+                                     code ? ACC_CODE16 : ACC_DATA16);
         g_used[start + j] = 1;
         g_run[start + j]  = 0;
     }
@@ -254,20 +268,29 @@ int ldt_is_code(uint16_t sel)
  * caller, and 17.9 is why: CARDFILE.EXE grows a moveable block and goes
  * on using the handle it had, as the API promises it may.
  *
- * One tile only, because a run of tiles would have to stay contiguous
- * and a block that outgrows its run cannot be moved this way. A segment
- * register holding the selector keeps the OLD descriptor cached until it
- * is reloaded - and every return to 16-bit code reloads DS and ES from
- * the frame, which is what makes this safe from inside a call.
+ * **A RUN OF TILES MOVES TOO, AND GROWS INTO THE SLOTS AFTER IT**: a
+ * block past 64K is a run of selectors __AHINCR apart, and a program
+ * holds only the first, so the run has to stay contiguous. Growing to
+ * more tiles takes the free slots that follow and is refused when one
+ * of them is in use; shrinking leaves the spare tiles harmless and free.
+ * A segment register holding the selector keeps the OLD descriptor
+ * cached until it is reloaded - and every return to 16-bit code reloads
+ * DS and ES from the frame, which is what makes this safe from inside a
+ * call.
  */
 int ldt_move(uint16_t sel, uint32_t base, uint32_t bytes)
 {
     int i = (int)SEL_INDEX(sel);
+    int n, t, j;
     uint8_t access;
 
-    if (!sel_ok(sel) || g_run[i] != 1) return 0;
+    if (!sel_ok(sel) || g_run[i] < 1) return 0;
     if (bytes == 0) bytes = 1;
-    if (bytes > TILE_SIZE) return 0;
+    n = g_run[i];
+    t = (int)((bytes + TILE_SIZE - 1) / TILE_SIZE);
+    if (i + t > LDT_ENTRIES) return 0;
+    for (j = n; j < t; j++)
+        if (g_used[i + j]) return 0;
 
     if (vm_protect((uint64_t)base, bytes, VM_USER | VM_WRITE) != 0) {
         kprintf("ldt: could not grant ring 3 access to 0x%08x+%u\n",
@@ -276,7 +299,18 @@ int ldt_move(uint16_t sel, uint32_t base, uint32_t bytes)
     }
 
     access = (uint8_t)(g_ldt[i] >> 40);
-    g_ldt[i] = seg_descriptor(base, bytes - 1, access, FLAG_16BIT);
+    for (j = 0; j < t; j++) {
+        uint32_t off = (uint32_t)j * TILE_SIZE;
+
+        g_ldt[i + j]  = tile_desc(base + off, bytes - off, access);
+        g_used[i + j] = 1;
+        if (j) g_run[i + j] = 0;
+    }
+    for (j = t; j < n; j++) {
+        g_ldt[i + j]  = seg_descriptor(0, 0, ACC_DATA16_RO, FLAG_16BIT);
+        g_used[i + j] = 0;
+    }
+    g_run[i] = (uint16_t)t;
     return 1;
 }
 
@@ -299,7 +333,11 @@ uint32_t ldt_limit(uint16_t sel)
 
     if (!sel_ok(sel)) return 0;
     d = g_ldt[i];
-    /* G is 0 on every descriptor we make, so the limit is in bytes. */
+    /* In bytes, or in pages when G is set - a huge block's first tiles
+       past a megabyte, and a DOS extender's flat segment. */
+    if ((d >> 55) & 1)
+        return (uint32_t)(((d & 0xFFFF) | (((d >> 48) & 0x0F) << 16)) << 12)
+               | 0xFFFu;
     return (uint32_t)((d & 0xFFFF) | (((d >> 48) & 0x0F) << 16));
 }
 
@@ -340,8 +378,7 @@ void ldt_selftest(void)
     for (i = 0; i < tiles; i++) {
         uint16_t s = (uint16_t)(sel + (i << 3));
         uint32_t want_base = base + (uint32_t)i * TILE_SIZE;
-        uint32_t left = size - (uint32_t)i * TILE_SIZE;
-        uint32_t want_limit = (left > TILE_SIZE ? TILE_SIZE : left) - 1;
+        uint32_t want_limit = size - (uint32_t)i * TILE_SIZE - 1;
 
         if (ldt_base(s) != want_base || ldt_limit(s) != want_limit) {
             kprintf("ldt: tile %d is 0x%08x/0x%05x, expected 0x%08x/0x%05x\n",

@@ -72,7 +72,7 @@
 # and the reason is structural rather than a shortcut.
 51  MAKEPROCINSTANCE pw   dword  W16MakeProcInstance
 52  FREEPROCINSTANCE p    void   W16FreeProcInstance
-54  GETINSTANCEDATA wpw   word   W16GetInstanceData
+54  GETINSTANCEDATA www   word   W16GetInstanceData
 57  GETPROFILEINT   ppi   word   W16GetProfileInt
 58  GETPROFILESTRING ppppi int   W16GetProfileString
 59  WRITEPROFILESTRING ppp bool  W16WriteProfileString

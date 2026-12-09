@@ -171,9 +171,20 @@ void w16_kernel_init(void)
     }
 
     /*
-     * __WinFlags is the same value GetWinFlags returns, in memory a
-     * program can import the address of. Two spellings of one fact, so
-     * they are written from one place.
+     * __WinFlags is the same value GetWinFlags returns. Two spellings of
+     * one fact, so they are written from one place.
+     *
+     * **IT IS A CONSTANT, NOT A VARIABLE, AND SO ARE __AHSHIFT AND
+     * __AHINCR BELOW.** 3.1's KERNEL keeps all three in segment 0xFE of
+     * its entry table, where an entry's "offset" IS its value, and the
+     * SDK reads them as `(WORD)&__WinFlags`: the program takes the
+     * ADDRESS, and the address is the number. So what an offset fixup
+     * writes is the value itself. Until the installers these were
+     * exported as the address of a word holding the value, so MS Test's
+     * interpreter - which Photoshop 3's Setup runs - patched 0x0144 into
+     * `mov cx, __AHSHIFT`, shifted a huge pointer by four rather than
+     * three, stepped two tiles at a time and faulted. The words in
+     * g_kdata stay, harmless, for anybody reading them through a pointer.
      */
     {
         DWORD f = W16GetWinFlags();
@@ -182,8 +193,7 @@ void w16_kernel_init(void)
         for (i = 0; i < 4; i++)
             g_kdata[KD_WINFLAGS + i] = (uint8_t)((f >> (8 * i)) & 0xFF);
 
-        win16_export_data("KERNEL", 178, "__WINFLAGS",
-                          ((DWORD)g_kdata_sel << 16) | KD_WINFLAGS);
+        win16_export_data("KERNEL", 178, "__WINFLAGS", f & 0xFFFFu);
     }
 
     /*
@@ -206,11 +216,8 @@ void w16_kernel_init(void)
      * retrofitting tiling later is miserable") and this is the first
      * thing to depend on it from outside.
      *
-     * A program importing these still cannot make a huge pointer
-     * arithmetic work unless GlobalAlloc gave it one, and 16.5 records
-     * that an allocation over 64K is refused rather than truncated. So
-     * these are true about the selectors that exist rather than a
-     * promise about ones that do not.
+     * And GlobalAlloc gives out blocks past 64K since the installers,
+     * as runs of those consecutive descriptors - see the global heap.
      */
     {
         int i;
@@ -220,10 +227,8 @@ void w16_kernel_init(void)
             g_kdata[KD_AHINCR + i]  = (uint8_t)((8u >> (8 * i)) & 0xFF);
         }
 
-        win16_export_data("KERNEL", 113, "__AHSHIFT",
-                          ((DWORD)g_kdata_sel << 16) | KD_AHSHIFT);
-        win16_export_data("KERNEL", 114, "__AHINCR",
-                          ((DWORD)g_kdata_sel << 16) | KD_AHINCR);
+        win16_export_data("KERNEL", 113, "__AHSHIFT", 3u);
+        win16_export_data("KERNEL", 114, "__AHINCR", 8u);
     }
 
     w16_export_rombios();
@@ -1218,10 +1223,12 @@ WORD W16UnlockSegment(WORD segment)
  * It is also why a Win16 program could use more than 64K at all, and why
  * the limit on a single allocation was one segment: a selector describes
  * at most 64K, so anything larger needed the huge-pointer convention and
- * a run of consecutive selectors. That is not here - see the refusal in
- * GlobalAlloc - because nothing has asked and getting __AHINCR wrong
- * gives a pointer that works for the first 64K and then silently reads
- * somebody else's memory.
+ * a run of consecutive selectors, __AHINCR apart. **That is here as of
+ * the installers**: MS Test's interpreter, which Photoshop 3's Setup
+ * runs its script in, grows a block to 82K before it has read the
+ * script, and was refused with nothing on the screen. ldt_alloc has
+ * tiled a run from the start, so a large block is one call; and the
+ * handle is the first selector of the run.
  *
  * **THE HANDLE IS THE SELECTOR.** Windows made a moveable handle
  * something else - an entry in a table it could rewrite when it shuffled
@@ -1242,7 +1249,8 @@ WORD W16UnlockSegment(WORD segment)
 
 /* Word and Excel each hold hundreds, and run at once since tasks do. */
 #define GLOBAL_MAX   2048
-#define GLOBAL_LIMIT 65536u
+#define GLOBAL_LIMIT 65536u             /* one selector's worth */
+#define GLOBAL_HUGE  (16u << 20)        /* the most one block may be */
 
 struct global_block {
     uint16_t sel;               /* 0 when the slot is free; also the handle */
@@ -1305,14 +1313,13 @@ WORD W16GlobalAlloc(WORD flags, DWORD bytes)
 
     if (bytes == 0) bytes = 1;
 
-    if (bytes > GLOBAL_LIMIT) {
+    if (bytes > GLOBAL_HUGE) {
         /*
-         * Refused rather than truncated. A selector describes 64K, and a
-         * caller handed a handle covering less than it asked for writes
-         * off the end of it - which on a segmented machine is a fault at
-         * best and somebody else's data at worst.
+         * Refused rather than truncated: a caller handed a handle
+         * covering less than it asked for writes off the end of it.
          */
-        kprintf("w16: GlobalAlloc of %u bytes needs huge pointers\n", bytes);
+        kprintf("w16: GlobalAlloc of %u bytes is past the %u one block "
+                "may be\n", bytes, GLOBAL_HUGE);
         return 0;
     }
 
@@ -1559,9 +1566,9 @@ WORD W16GlobalReAlloc(WORD handle, DWORD bytes, WORD flags)
     if (flags & GMEM_MODIFY) return handle;
 
     if (bytes == 0) bytes = 1;
-    if (bytes > GLOBAL_LIMIT) {
-        kprintf("w16: GlobalReAlloc to %lu bytes needs huge pointers\n",
-                (unsigned long)bytes);
+    if (bytes > GLOBAL_HUGE) {
+        kprintf("w16: GlobalReAlloc to %lu bytes is past the %u one block "
+                "may be\n", (unsigned long)bytes, GLOBAL_HUGE);
         return 0;
     }
 
@@ -1608,10 +1615,31 @@ WORD W16GlobalReAlloc(WORD handle, DWORD bytes, WORD flags)
             for (k = keep; k < bytes; k++) ((uint8_t *)mem)[k] = 0;
 
         if (!ldt_move(b->sel, seg_linear(mem), bytes)) {
-            kprintf("w16: could not move 0x%04x to %lu bytes\n",
-                    (uint32_t)handle, (unsigned long)bytes);
-            kfree(mem);
-            return 0;
+            /*
+             * The run cannot grow where it is, because the selectors after
+             * it are in use. Then the handle changes, which the API allows
+             * a block to do - every caller of the era but the one 17.9
+             * found assigns the result - and the old run is given back.
+             */
+            uint16_t sel = ldt_alloc(seg_linear(mem), bytes, 0);
+
+            if (!sel || (flags & 0x0002) == 0 || b->lock) {
+                if (sel) ldt_free(sel);
+                kprintf("w16: could not move 0x%04x to %lu bytes\n",
+                        (uint32_t)handle, (unsigned long)bytes);
+                kfree(mem);
+                return 0;
+            }
+            kprintf("w16: global block 0x%04x grown to %lu bytes as 0x%04x\n",
+                    (uint32_t)handle, (unsigned long)bytes, (uint32_t)sel);
+            w16_heap_release(b->sel);
+            ldt_free(b->sel);
+            if (!b->borrowed) kfree(b->mem);
+            b->sel      = sel;
+            b->mem      = mem;
+            b->size     = bytes;
+            b->borrowed = 0;
+            return sel;
         }
         if (!b->borrowed) kfree(b->mem);
         b->mem      = mem;
@@ -1682,21 +1710,51 @@ void global_selftest(void)
     W16GlobalUnlock(h);
     W16GlobalFree(h);
 
-    kprintf("w16: global selftest %s, %d of 255\n",
-            score == 255 ? "OK" : "WRONG", score);
+    /*
+     * A HUGE BLOCK, at the 82,331 bytes MS Test's interpreter asked for.
+     * The second tile is __AHINCR (8) above the first and starts 64K into
+     * the block, and each tile's limit reaches the block's end - which is
+     * what a huge pointer's arithmetic relies on.
+     */
+    h = W16GlobalAlloc(0x0002, 82331ul);
+    if (h) {
+        uint32_t base = ldt_base(h);
+
+        /* 9. Two tiles, the second where a huge pointer looks for it. */
+        if (W16GlobalSize(h) == 82331ul && ldt_limit(h) == 82331u - 1
+            && ldt_base((uint16_t)(h + 8)) == base + 65536u
+            && ldt_limit((uint16_t)(h + 8)) == 82331u - 65536u - 1)
+            score |= 256;
+        /* 10. Grown to three tiles with the handle kept, the third tile
+               at 128K into the moved block. */
+        if (W16GlobalReAlloc(h, 150000ul, 0x0002) == h
+            && ldt_base((uint16_t)(h + 16)) == ldt_base(h) + 131072u
+            && ldt_limit((uint16_t)(h + 16)) == 150000u - 131072u - 1)
+            score |= 512;
+        W16GlobalFree(h);
+    }
+
+    /* 11. What a fixup to __AHINCR and __AHSHIFT writes is 8 and 3, the
+          values themselves - not where they are kept. */
+    if ((win16_thunk_by_ordinal("KERNEL", 114) & 0xFFFFu) == 8
+        && (win16_thunk_by_name("KERNEL", "__AHSHIFT") & 0xFFFFu) == 3)
+        score |= 1024;
+
+    kprintf("w16: global selftest %s, %d of 2047\n",
+            score == 2047 ? "OK" : "WRONG", score);
 }
 
 /*
  * GlobalCompact asks how large a block could be made available by
  * shuffling. Nothing here shuffles, so the honest answer is how large a
- * block can still be allocated outright - and that is the segment limit,
- * because the low arena has far more than one segment's worth left on
- * any machine this kernel will boot on.
+ * block can still be allocated outright - and that is GLOBAL_HUGE, the
+ * most one block may be, which the low arena has room for on any
+ * machine this kernel will boot on.
  */
 DWORD W16GlobalCompact(DWORD wanted)
 {
     (void)wanted;
-    return GLOBAL_LIMIT;
+    return GLOBAL_HUGE;
 }
 
 /* The handle behind a selector, which here is the selector. */
@@ -2074,10 +2132,15 @@ DWORD W16SizeofResource(WORD inst, WORD res)
  * which is how a second copy inherited the first one's settings. There
  * is only ever one instance here - hPrevInstance is zero, see InitTask -
  * so there is nothing to copy from and zero is the true answer.
+ *
+ * **THE POINTER IS NEAR**, `BYTE NEAR *` in the SDK: an offset that means
+ * the same place in both instances' data segments. The spec had it as a
+ * far pointer until mkstubs.py's check compared every spec line with the
+ * vendor's headers, so a caller's stack was cleaned two bytes too far.
  */
-WORD W16GetInstanceData(WORD inst, DWORD lpdata, WORD count)
+WORD W16GetInstanceData(WORD inst, WORD off, WORD count)
 {
-    (void)inst; (void)lpdata; (void)count;
+    (void)inst; (void)off; (void)count;
     return 0;
 }
 
