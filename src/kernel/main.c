@@ -1454,6 +1454,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
         msg_paint_selftest();
         pm_format_selftest();
         lb_geom_selftest();
+        lb_multi_selftest();
         ed_clip_selftest();
         clip_selftest();
         stack_guard_report("the boot checks");

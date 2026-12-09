@@ -44,6 +44,7 @@ int  listbox_text(HWND lb, int index, char *buf, int max);
  * than a window for exactly that reason - see listbox.c.
  */
 int  lb_geom_selftest(void);
+int  lb_multi_selftest(void);
 
 /*
  * The COMBOBOX, which is a list box with a window round it - see

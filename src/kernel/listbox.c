@@ -64,6 +64,7 @@
 #include "seg.h"
 #include "serial.h"
 #include "dialog.h"
+#include "keyboard.h"
 
 /*
  * **A POINTER IN AN lParam IS A WIN16 FAR POINTER**, and that is not a
@@ -175,6 +176,21 @@ struct listbox {
      * the status line kept saying "Applies font size".
      */
     int     combo;
+
+    /*
+     * **MULTIPLE SELECTION, WHICH 16.16 REFUSED ON A COUNT OF TWO.** Two
+     * of the shipped desktop's 59 list boxes ask for it; then Office
+     * 4.3's Setup did, for the options list every ACME installer shows,
+     * where each selected component is drawn checked from
+     * OBM_CHECKBOXES - so with the refusal nothing was checked, a click
+     * checked only the row it selected, and Space did nothing. One flag
+     * per item; `cursel` is then the CARET, the row with the focus
+     * rectangle, which is what 3.1's LB_GETCURSEL answered for such a
+     * list. `multi` is 1 for LBS_MULTIPLESEL, 2 for LBS_EXTENDEDSEL.
+     */
+    uint8_t *sel;
+    int      multi;
+    int      anchor;            /* where a Shift range starts */
 };
 
 static struct listbox g_lb[MAX_LISTBOX];
@@ -209,21 +225,22 @@ static struct listbox *lb_alloc(HWND h)
     int i;
 
     for (i = 0; i < MAX_LISTBOX; i++) {
+        uint8_t *p;
+        unsigned k;
+
         if (g_lb[i].hwnd) continue;
+        /*
+         * **THE SLOT IS CLEARED, NOT LISTED FIELD BY FIELD** - 16.43's
+         * rule for a window slot. The list had already missed `nostr`,
+         * so a list box made in a slot an owner-drawn one had used kept
+         * reading its items as DWORDs; and multiple selection added
+         * three more fields to forget.
+         */
+        p = (uint8_t *)&g_lb[i];
+        for (k = 0; k < sizeof g_lb[i]; k++) p[k] = 0;
         g_lb[i].hwnd   = h;
-        g_lb[i].item   = NULL;
-        g_lb[i].data   = NULL;
-        g_lb[i].count  = 0;
-        g_lb[i].room   = 0;
         g_lb[i].cursel = LB_ERR;
-        g_lb[i].top    = 0;
-        g_lb[i].told   = 0;
         g_lb[i].itemh  = LB_ROW;
-        g_lb[i].colw   = 0;
-        g_lb[i].ntabs  = 0;
-        g_lb[i].owner  = 0;
-        g_lb[i].notify = 0;
-        g_lb[i].combo = 0;
         return &g_lb[i];
     }
     kprintf("usr: no room for another list box, all %d in use\n",
@@ -239,6 +256,9 @@ static void lb_free(struct listbox *lb)
     for (i = 0; i < lb->count; i++) kfree(lb->item[i]);
     kfree(lb->item);
     kfree(lb->data);
+    kfree(lb->sel);
+    lb->sel   = NULL;
+    lb->multi = 0;
     lb->item  = NULL;
     lb->data  = NULL;
     lb->count = 0;
@@ -290,25 +310,34 @@ static int lb_grow(struct listbox *lb)
     int want = lb->room ? lb->room * 2 : 16;
     char **ni;
     DWORD *nd;
+    uint8_t *ns;
     int i;
 
     if (lb->count < lb->room) return 1;
 
     ni = (char **)kalloc((size_t)want * sizeof(char *));
     nd = (DWORD *)kalloc((size_t)want * sizeof(DWORD));
-    if (!ni || !nd) {
+    ns = (uint8_t *)kalloc((size_t)want);
+    if (!ni || !nd || !ns) {
         kfree(ni);
         kfree(nd);
+        kfree(ns);
         return 0;
     }
 
-    for (i = 0; i < lb->count; i++) { ni[i] = lb->item[i]; nd[i] = lb->data[i]; }
-    for (; i < want; i++) { ni[i] = NULL; nd[i] = 0; }
+    for (i = 0; i < lb->count; i++) {
+        ni[i] = lb->item[i];
+        nd[i] = lb->data[i];
+        ns[i] = lb->sel ? lb->sel[i] : 0;
+    }
+    for (; i < want; i++) { ni[i] = NULL; nd[i] = 0; ns[i] = 0; }
 
     kfree(lb->item);
     kfree(lb->data);
+    kfree(lb->sel);
     lb->item = ni;
     lb->data = nd;
+    lb->sel  = ns;
     lb->room = want;
     return 1;
 }
@@ -558,6 +587,53 @@ static void lb_select(HWND h, struct listbox *lb, int i, int notify)
     if (notify) lb_notify(h, LBN_SELCHANGE);
 }
 
+/* Move the caret alone - a multiple selection's focus rectangle. */
+static void lb_caret(HWND h, struct listbox *lb, int i)
+{
+    if (i < 0 || i >= lb->count) return;
+    lb->cursel = i;
+    lb_show(h, lb, i);
+    InvalidateRect(h, NULL, 0);
+}
+
+/*
+ * An extended selection's move: the row alone, or with Shift every row
+ * from the anchor to it, or with Ctrl (a click's) the row toggled and
+ * the rest kept - which is what LBS_EXTENDEDSEL means.
+ */
+static void lb_extend(HWND h, struct listbox *lb, int i, int shift, int ctrl)
+{
+    int k, a, b;
+
+    if (ctrl) {
+        lb->sel[i] = (uint8_t)!lb->sel[i];
+        lb->anchor = i;
+    } else if (shift) {
+        a = lb->anchor < i ? lb->anchor : i;
+        b = lb->anchor < i ? i : lb->anchor;
+        for (k = 0; k < lb->count; k++) lb->sel[k] = (uint8_t)(k >= a && k <= b);
+    } else {
+        for (k = 0; k < lb->count; k++) lb->sel[k] = (uint8_t)(k == i);
+        lb->anchor = i;
+    }
+    lb_caret(h, lb, i);
+    lb_notify(h, LBN_SELCHANGE);
+}
+
+/* A click, or Space, on row i of a multiple selection. */
+static void lb_multi_click(HWND h, struct listbox *lb, int i, int mouse)
+{
+    if (lb->multi == 2 && mouse) {
+        lb_extend(h, lb, i, GetKeyState(VK_SHIFT) < 0,
+                  GetKeyState(VK_CONTROL) < 0);
+        return;
+    }
+    lb->sel[i] = (uint8_t)!lb->sel[i];
+    lb->anchor = i;
+    lb_caret(h, lb, i);
+    lb_notify(h, LBN_SELCHANGE);
+}
+
 /* ------------------------------------------------------------------ */
 
 static int lb_insert(HWND h, struct listbox *lb, int at, const char *s)
@@ -575,9 +651,11 @@ static int lb_insert(HWND h, struct listbox *lb, int at, const char *s)
     for (i = lb->count; i > at; i--) {
         lb->item[i] = lb->item[i - 1];
         lb->data[i] = lb->data[i - 1];
+        lb->sel[i]  = lb->sel[i - 1];
     }
     lb->item[at] = copy;
     lb->data[at] = 0;
+    lb->sel[at]  = 0;
     lb->count++;
 
     /* The selection is an index, so anything inserted before it moves
@@ -618,6 +696,7 @@ static int lb_delete(HWND h, struct listbox *lb, int at)
     for (i = at; i < lb->count - 1; i++) {
         lb->item[i] = lb->item[i + 1];
         lb->data[i] = lb->data[i + 1];
+        lb->sel[i]  = lb->sel[i + 1];
     }
     lb->count--;
 
@@ -634,7 +713,7 @@ static void lb_reset(HWND h, struct listbox *lb)
     int i;
 
     for (i = 0; i < lb->count; i++) lb_deleting(h, lb, i);
-    for (i = 0; i < lb->count; i++) kfree(lb->item[i]);
+    for (i = 0; i < lb->count; i++) { kfree(lb->item[i]); lb->sel[i] = 0; }
     lb->count  = 0;
     lb->cursel = LB_ERR;
     lb->top    = 0;
@@ -836,7 +915,8 @@ static void lb_paint(HWND h, HDC hdc, struct listbox *lb)
     lb_geom(h, lb, &g);
 
     for (i = lb->top; i < lb->count; i++) {
-        int selected = (i == lb->cursel);
+        int selected = lb->multi ? lb->sel[i] : (i == lb->cursel);
+        int caret = (i == lb->cursel) && focus;
 
         if (!lb_cell(&g, i, &r)) {
             /*
@@ -865,9 +945,9 @@ static void lb_paint(HWND h, HDC hdc, struct listbox *lb)
             d.itemID     = (UINT)i;
             d.itemAction = ODA_DRAWENTIRE
                            | (selected ? ODA_SELECT : 0)
-                           | ((selected && focus) ? ODA_FOCUS : 0);
+                           | (caret ? ODA_FOCUS : 0);
             d.itemState  = (selected ? ODS_SELECTED : 0)
-                           | ((selected && focus) ? ODS_FOCUS : 0);
+                           | (caret ? ODS_FOCUS : 0);
             d.hwndItem   = h;
             d.hDC        = hdc;
             d.rcItem     = r;
@@ -903,7 +983,7 @@ static void lb_paint(HWND h, HDC hdc, struct listbox *lb)
 
         /* The dotted rectangle that says which row the keyboard would
            move from. 3.x drew it only when the list had the focus. */
-        if (selected && focus) DrawFocusRect(hdc, &r);
+        if (caret) DrawFocusRect(hdc, &r);
     }
 }
 
@@ -927,15 +1007,10 @@ static void lb_refuse(HWND h, struct listbox *lb, struct window *w)
     if (!w || lb->told) return;
     s = w->style;
 
-    if (s & (LBS_MULTIPLESEL | LBS_EXTENDEDSEL | LBS_OWNERDRAWVARIABLE)) {
+    if (s & LBS_OWNERDRAWVARIABLE) {
         lb->told = 1;
-        kprintf("usr: LISTBOX %d asked for%s%s%s, drawn without it\n",
-                (int)GetWindowWord(h, GWW_ID),
-                (s & (LBS_MULTIPLESEL | LBS_EXTENDEDSEL))
-                    ? " multiple selection" : "",
-                "",
-                (s & LBS_OWNERDRAWVARIABLE)
-                    ? " rows of its own heights" : "");
+        kprintf("usr: LISTBOX %d asked for rows of its own heights, drawn "
+                "without them\n", (int)GetWindowWord(h, GWW_ID));
     }
 }
 
@@ -983,6 +1058,11 @@ static LRESULT listbox_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             lb->owner = 1;
         if (lb->owner && !(w->style & LBS_HASSTRINGS))
             lb->nostr = 1;
+        if (w && (w->style & LBS_EXTENDEDSEL))
+            lb->multi = 2;
+        else if (w && (w->style & LBS_MULTIPLESEL))
+            lb->multi = 1;
+        lb->anchor = 0;
         if (w && (w->style & LBS_MULTICOLUMN)) {
             RECT c;
 
@@ -1041,7 +1121,8 @@ static LRESULT listbox_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                        (int)(short)HIWORD(lp));
 
         if (!lb->combo) SetFocus(hwnd);
-        if (i != LB_ERR) lb_select(hwnd, lb, i, 1);
+        if (i != LB_ERR && lb->multi) lb_multi_click(hwnd, lb, i, 1);
+        else if (i != LB_ERR) lb_select(hwnd, lb, i, 1);
         return 0;
     }
 
@@ -1050,7 +1131,7 @@ static LRESULT listbox_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                        (int)(short)HIWORD(lp));
 
         if (i != LB_ERR) {
-            lb_select(hwnd, lb, i, 1);
+            if (!lb->multi) lb_select(hwnd, lb, i, 1);
             /*
              * **A DOUBLE CLICK IS HOW A LIST BOX IS USED**, not an
              * extra: it is what opens a file in File Open and starts a
@@ -1122,11 +1203,24 @@ static LRESULT listbox_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         case VK_NEXT:  i = (i == LB_ERR) ? 0 : i + rows;     break;
         case VK_HOME:  i = 0;                                break;
         case VK_END:   i = lb->count - 1;                    break;
+        case VK_SPACE:
+            /* Space toggles the caret's row, which is how a multiple
+               selection is made from the keyboard. */
+            if (lb->multi == 1 && lb->cursel != LB_ERR)
+                lb_multi_click(hwnd, lb, lb->cursel, 0);
+            return 0;
         default:       return 0;
         }
         if (i < 0) i = 0;
         if (i >= lb->count) i = lb->count - 1;
-        if (lb->count) lb_select(hwnd, lb, i, 1);
+        if (!lb->count) return 0;
+        if (lb->multi == 1) {
+            lb_caret(hwnd, lb, i);              /* moves; selects nothing */
+        } else if (lb->multi == 2) {
+            lb_extend(hwnd, lb, i, GetKeyState(VK_SHIFT) < 0, 0);
+        } else {
+            lb_select(hwnd, lb, i, 1);
+        }
         return 0;
     }
 
@@ -1135,6 +1229,7 @@ static LRESULT listbox_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         int i;
 
         if (wp < ' ' || wp > '~') return 0;
+        if (wp == ' ' && lb->multi) return 0;  /* VK_SPACE toggled it */
         s[0] = (char)wp;
         s[1] = 0;
         i = lb_find(lb, lb->cursel, s, 0);
@@ -1313,17 +1408,67 @@ static LRESULT listbox_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     }
 
     /*
-     * The multiple-selection calls, which two controls in the whole
-     * shipped desktop would use. They answer LB_ERR rather than
-     * pretending, because a program told its selection was set and then
-     * reading it back as empty is worse off than one told plainly.
+     * The multiple-selection calls. On a single-selection list the
+     * three that change or count a selection answer LB_ERR, as 3.1's
+     * did; LB_GETSEL answers for either.
      */
-    case LB_SETSEL:
-    case LB_GETSEL:
-    case LB_GETSELCOUNT:
-    case LB_GETSELITEMS:
-    case LB_SELITEMRANGE:
-        return (LRESULT)LB_ERR;
+    case LB_SETSEL: {
+        int i = (int)(short)LOWORD(lp), k;
+
+        if (!lb->multi || i < -1 || i >= lb->count) return (LRESULT)LB_ERR;
+        for (k = 0; k < lb->count; k++)
+            if (i == -1 || k == i) lb->sel[k] = wp ? 1 : 0;
+        if (i >= 0) lb->cursel = i;
+        InvalidateRect(hwnd, NULL, 0);
+        return 0;
+    }
+    case LB_GETSEL: {
+        int i = (int)(short)wp;
+
+        if (i < 0 || i >= lb->count) return (LRESULT)LB_ERR;
+        return (LRESULT)(lb->multi ? (lb->sel[i] != 0) : (i == lb->cursel));
+    }
+    case LB_GETSELCOUNT: {
+        int k, n = 0;
+
+        if (!lb->multi) return (LRESULT)LB_ERR;
+        for (k = 0; k < lb->count; k++) n += lb->sel[k] != 0;
+        return (LRESULT)n;
+    }
+    case LB_GETSELITEMS: {
+        uint8_t *out = (uint8_t *)w16_ptr((DWORD)lp);
+        int k, n = 0;
+
+        /* An array of sixteen-bit ints, in the caller's memory. */
+        if (!lb->multi || !out) return (LRESULT)LB_ERR;
+        for (k = 0; k < lb->count && n < (int)wp; k++)
+            if (lb->sel[k]) {
+                out[n * 2]     = (uint8_t)k;
+                out[n * 2 + 1] = (uint8_t)(k >> 8);
+                n++;
+            }
+        return (LRESULT)n;
+    }
+    case LB_SELITEMRANGE: {
+        int a = (int)(short)LOWORD(lp), b = (int)(short)HIWORD(lp), k;
+
+        if (!lb->multi) return (LRESULT)LB_ERR;
+        if (a > b) { k = a; a = b; b = k; }
+        for (k = a < 0 ? 0 : a; k <= b && k < lb->count; k++)
+            lb->sel[k] = wp ? 1 : 0;
+        InvalidateRect(hwnd, NULL, 0);
+        return 0;
+    }
+    case LB_SETCARETINDEX: {
+        int i = (int)(short)wp;
+
+        if (i < 0 || i >= lb->count) return (LRESULT)LB_ERR;
+        if (lb->multi) lb_caret(hwnd, lb, i);
+        else lb_select(hwnd, lb, i, 0);
+        return 0;
+    }
+    case LB_GETCARETINDEX:
+        return (LRESULT)lb->cursel;
     }
 
     return DefWindowProc(hwnd, msg, wp, lp);
@@ -1410,6 +1555,52 @@ int listbox_text(HWND h, int i, char *buf, int max)
  *
  * Twelve bits, so a full pass is 4095.
  */
+/*
+ * **MULTIPLE SELECTION, BY ITS MESSAGES**, because nothing at boot opens
+ * an ACME options list: two selected out of four, the count, a row read
+ * both ways, all cleared, a range, the flags moving with a deletion, and
+ * the single-selection list's refusal - 3.1's LB_ERR.
+ */
+int lb_multi_selftest(void)
+{
+    HWND m = CreateWindow("LISTBOX", "", WS_POPUP | LBS_MULTIPLESEL,
+                          0, 0, 100, 100, 0, 0, 0, NULL);
+    HWND s = CreateWindow("LISTBOX", "", WS_POPUP, 0, 0, 100, 100,
+                          0, 0, 0, NULL);
+    int score = 0, i;
+
+    if (!m || !s) {
+        kprintf("usr: multiple selection selftest WRONG, no list box\n");
+        return 0;
+    }
+    for (i = 0; i < 4; i++) listbox_add(m, "x");
+    listbox_add(s, "x");
+
+    SendMessage(m, LB_SETSEL, 1, 1);
+    SendMessage(m, LB_SETSEL, 1, 3);
+    if (SendMessage(m, LB_GETSELCOUNT, 0, 0) == 2) score |= 1;
+    if (SendMessage(m, LB_GETSEL, 1, 0) == 1 &&
+        SendMessage(m, LB_GETSEL, 0, 0) == 0) score |= 2;
+    SendMessage(m, LB_SETSEL, 0, (LPARAM)-1);
+    if (SendMessage(m, LB_GETSELCOUNT, 0, 0) == 0) score |= 4;
+    SendMessage(m, LB_SELITEMRANGE, 1, MAKELONG(0, 2));
+    if (SendMessage(m, LB_GETSELCOUNT, 0, 0) == 3) score |= 8;
+    /* Delete row 0: rows 1 and 2, still selected, become 0 and 1, and
+       row 3, not selected, becomes 2. */
+    SendMessage(m, LB_DELETESTRING, 0, 0);
+    if (SendMessage(m, LB_GETSEL, 0, 0) == 1 &&
+        SendMessage(m, LB_GETSEL, 1, 0) == 1 &&
+        SendMessage(m, LB_GETSEL, 2, 0) == 0) score |= 16;
+    if (SendMessage(s, LB_SETSEL, 1, 0) == LB_ERR &&
+        SendMessage(s, LB_GETSELCOUNT, 0, 0) == LB_ERR) score |= 32;
+
+    DestroyWindow(m);
+    DestroyWindow(s);
+    kprintf("usr: multiple selection selftest %s, %d of 63\n",
+            score == 63 ? "OK" : "WRONG", score);
+    return score == 63;
+}
+
 int lb_geom_selftest(void)
 {
     struct lb_geom g;
