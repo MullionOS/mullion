@@ -63,8 +63,12 @@ entry() {
         echo "    multiboot2 $BOOTDIR/kernel.elf $SLOTARG$arg"
         echo "    source $BOOTDIR/modules.cfg"
     else
+        # A public live image is a release's, and a release has no build
+        # stamp; a slot decides that from its own VERSION (update.c).
+        pub=
+        [ "${PUBLIC:-0}" = 1 ] && pub=" nowatermark"
         echo "    echo \"Mullion: loading the kernel and $(echo $MODS | wc -w) modules...\""
-        echo "    multiboot2 $BOOTDIR/kernel.elf $SLOTARG$arg"
+        echo "    multiboot2 $BOOTDIR/kernel.elf $SLOTARG$arg$pub"
         for m in $MODS; do
             b=$(basename "$m")
             echo "    module2 $BOOTDIR/$b $b"

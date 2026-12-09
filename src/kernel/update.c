@@ -17,6 +17,7 @@
 #include "kalloc.h"
 #include "win16seg.h"
 #include "ldt.h"
+#include "fb.h"
 
 #include "../../build/relkey_gen.h"
 #include "../../build/testkey_gen.h"
@@ -1005,6 +1006,26 @@ void update_tick(void)
 /* At boot                                                             */
 /* ------------------------------------------------------------------ */
 
+/* Three numbers and two dots: a release, as against a test or dev build's
+   four or an unnumbered build's "dev". */
+static int is_release(const char *v)
+{
+    int dots = 0, digits = 0;
+
+    for (; *v; v++) {
+        if (*v == '.') {
+            if (!digits) return 0;
+            dots++;
+            digits = 0;
+        } else if (*v >= '0' && *v <= '9') {
+            digits++;
+        } else {
+            return 0;
+        }
+    }
+    return dots == 2 && digits > 0;
+}
+
 static void read_version(void)
 {
     static char path[32] = "?:\\SLOTS\\?\\VERSION";
@@ -1167,6 +1188,22 @@ void update_boot(void)
     system_files();
     read_version();
     read_settings();
+
+    /*
+     * **A RELEASE HAS NO STAMP IN THE CORNER**, decided December 2026 by
+     * the person whose project this is: the build stamp is for test and
+     * dev builds, which a photograph has to tell apart, and a release
+     * says what it is in the Updates applet and in an error report. So
+     * the slot's own VERSION decides, at every boot - a release is three
+     * numbers, 2026.12.3, a test or dev build four - and a machine that
+     * moves between channels gets the stamp that fits what it runs. The
+     * live image says the same through `nowatermark` on its boot line,
+     * which a PUBLIC=1 ISO's menu carries (tools/mkgrubcfg.sh).
+     */
+    if (is_release(g_installed)) {
+        kprintf("update: %s is a release, so no build stamp\n", g_installed);
+        fb_set_stamp(0);
+    }
 
     if (g_mode == MODE_OFF) {
         kprintf("update: slot %c holds %s; checking is off\n", ab_booted(),
