@@ -6,3 +6,4 @@
 1   UPDATEGETINFO    pww   word   W16UpdateGetInfo
 2   UPDATERELOAD     -     void   W16UpdateReload
 3   UPDATECHECKNOW   -     bool   W16UpdateCheckNow
+4   UPDATEPROGRESS   -     word   W16UpdateProgress

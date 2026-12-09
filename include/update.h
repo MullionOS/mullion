@@ -90,6 +90,7 @@ int         update_take_alert(char *out, int max);
 WORD W16UpdateGetInfo(DWORD buf, WORD which, WORD max);
 void W16UpdateReload(void);
 BOOL W16UpdateCheckNow(void);
+WORD W16UpdateProgress(void);
 void        update_selftest(void);
 
 #endif

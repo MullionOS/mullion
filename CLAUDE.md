@@ -17578,6 +17578,26 @@ observation with a number attached, which is worth more than a theory.
   buffer a library hands the API is static.
 - **WinExec finds a boot module by the name typed**: any case, .EXE
   left off, as it finds one on a disk.
+- **AN UPDATE SAYS HOW FAR IT HAS GOT**, decided December 2026 after the
+  EliteBook's first real update said it was updating and nothing
+  more: the bytes of the whole release, counted by the thread as they
+  arrive and by update_tick as they are written, give the status line
+  ("Downloading 2026.12.3: 4.1 of 9.8 MB", "Installing ... into slot B:
+  62%"), a line in the log each quarter, and 3.1 Setup's gauge in the
+  Updates applet through UPDATE.4. `docs/screenshots/24-update-progress.png`.
+- **A CONTROL A TEMPLATE LEAVES HIDDEN STAYS HIDDEN.** The dialog builder
+  forced WS_VISIBLE on every control, and 72 of the media's 6475 ship
+  without it, in COMMDLG, WINFILE and PBRUSH among fifteen files. And a
+  resource compiler sets the bit by DEFAULT, even on a CONTROL statement
+  whose style names WS_CHILD alone - so a placeholder written here is
+  visible unless it says NOT WS_VISIBLE, which is what hid the gauge
+  behind an empty static on its first photograph.
+- **A MENU ITEM THAT ONLY FLIPS A TICK LOOKS LIKE ONE THAT WORKS.** The
+  Clock's No Title and Always on Top saved their settings and changed
+  nothing, since 17.1. No Title takes the caption and the menu bar away,
+  a double click on the face gives them back, and the face drags the
+  window while they are gone (SC_MOVE with HTCAPTION) - because routing
+  never sends WM_NCHITTEST, so a program's own hit test is not asked.
 - **WinExec IS WHERE A DOS PROGRAM IS RECOGNISED**, as in 3.1: a .BAT,
   .COM, .PIF or an MZ with no NE or PE header goes to a DOS box
   (`dosprompt_run`), so File Manager, Program Manager and File - Run all

@@ -1094,8 +1094,15 @@ static HWND dlg_build(WORD inst, WORD id, const char *name, HWND owner,
 
         if (!cls[0]) continue;
 
+        /*
+         * **A CONTROL THE TEMPLATE LEAVES HIDDEN STAYS HIDDEN.** WS_VISIBLE
+         * was forced here, and 72 of the 6475 controls in the media's
+         * templates ship without it - COMMDLG's, WINFILE's, PBRUSH's -
+         * for a program to show when it wants them. A resource compiler
+         * sets the bit by default, so everything written here has it.
+         */
         ctl = CreateWindow(cls, text,
-                           istyle | WS_CHILD | WS_VISIBLE,
+                           istyle | WS_CHILD,
                            du_x(ix), du_y(iy), du_x(icx), du_y(icy),
                            dlg, (HMENU)(UINT)iid, inst, NULL);
 

@@ -168,6 +168,7 @@ typedef struct {
 WORD FAR PASCAL UpdateGetInfo(LPSTR buf, WORD which, WORD max);
 void FAR PASCAL UpdateReload(void);
 BOOL FAR PASCAL UpdateCheckNow(void);
+WORD FAR PASCAL UpdateProgress(void);
 
 /* PWLIST, the kernel's own module for the Passwords applet (pwlist.spec). */
 WORD FAR PASCAL PwlGetState(void);
@@ -859,6 +860,61 @@ static void upd_ini(char *out)
     lstrcat(out, "\\UPDATE.INI");
 }
 
+/* The per cent the gauge last drew, 0xFFFF when it is not shown. */
+static WORD g_upd_pc = 0xFFFF;
+
+/*
+ * The gauge, while an update downloads or writes: 3.1 Setup's, which is
+ * what Install Mullion draws too - blue to the left with the figure in
+ * white, white to the right with the figure in blue - between the status
+ * line and the first group box, which DLG_UPDATE leaves room for.
+ */
+static void upd_gauge_rect(HWND dlg, RECT FAR *r)
+{
+    r->left = 6; r->top = 44; r->right = 6 + 164; r->bottom = 44 + 12;
+    MapDialogRect(dlg, r);
+}
+
+static void upd_gauge(HWND dlg)
+{
+    static RECT r, f, b;
+    static char t[8];
+    HDC dc;
+    HBRUSH navy;
+    DWORD ext;
+    int w, n, x, y;
+
+    if (g_upd_pc == 0xFFFF) return;
+    upd_gauge_rect(dlg, &r);
+    dc = GetDC(dlg);
+    navy = CreateSolidBrush(RGB(0, 0, 128));
+    FrameRect(dc, &r, GetStockObject(BLACK_BRUSH));
+    f = r; f.left++; f.top++; f.right--; f.bottom--;
+    w = (int)((long)(f.right - f.left) * g_upd_pc / 100);
+    n = wsprintf(t, "%u%%", g_upd_pc);
+    ext = GetTextExtent(dc, t, n);
+    x = (r.left + r.right) / 2 - (int)LOWORD(ext) / 2;
+    y = (r.top + r.bottom) / 2 - (int)HIWORD(ext) / 2;
+    SetBkMode(dc, TRANSPARENT);
+
+    SaveDC(dc);
+    IntersectClipRect(dc, f.left, f.top, f.left + w, f.bottom);
+    b = f; b.right = f.left + w;
+    FillRect(dc, &b, navy);
+    SetTextColor(dc, RGB(255, 255, 255));
+    TextOut(dc, x, y, t, n);
+    RestoreDC(dc, -1);
+    SaveDC(dc);
+    IntersectClipRect(dc, f.left + w, f.top, f.right, f.bottom);
+    b = f; b.left = f.left + w;
+    FillRect(dc, &b, GetStockObject(WHITE_BRUSH));
+    SetTextColor(dc, RGB(0, 0, 128));
+    TextOut(dc, x, y, t, n);
+    RestoreDC(dc, -1);
+    DeleteObject(navy);
+    ReleaseDC(dlg, dc);
+}
+
 static void upd_refresh(HWND dlg)
 {
     static char ver[32], slot[4], status[100], line[120];
@@ -877,6 +933,24 @@ static void upd_refresh(HWND dlg)
     SetDlgItemText(dlg, ID_U_VERSION, line);
     SetDlgItemText(dlg, ID_U_STATUS, on ? status : "");
     EnableWindow(GetDlgItem(dlg, ID_U_NOW), state == 1);
+
+    {
+        WORD pc = on ? UpdateProgress() : 0xFFFF;
+
+        if (pc != g_upd_pc) {
+            static RECT r;
+            WORD was = g_upd_pc;
+
+            g_upd_pc = pc;
+            if (pc == 0xFFFF && was != 0xFFFF) {
+                /* gone: let the dialog's background cover where it was */
+                upd_gauge_rect(dlg, &r);
+                InvalidateRect(dlg, &r, TRUE);
+            } else {
+                upd_gauge(dlg);
+            }
+        }
+    }
 }
 
 static void upd_load(HWND dlg)
@@ -936,9 +1010,19 @@ BOOL FAR PASCAL _export update_proc(HWND dlg, WORD msg, WORD wp, LONG lp)
     (void)lp;
     switch (msg) {
     case WM_INITDIALOG:
+        g_upd_pc = 0xFFFF;
         upd_load(dlg);
-        SetTimer(dlg, UPD_TIMER, 1000, NULL);
+        SetTimer(dlg, UPD_TIMER, 500, NULL);
         return TRUE;
+
+    case WM_PAINT: {
+        static PAINTSTRUCT ps;  /* static: a library's SS is not its DS */
+
+        BeginPaint(dlg, &ps);
+        EndPaint(dlg, &ps);
+        upd_gauge(dlg);
+        return FALSE;
+    }
 
     case WM_TIMER:
         upd_refresh(dlg);

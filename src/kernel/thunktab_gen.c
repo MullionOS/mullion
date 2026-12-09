@@ -536,6 +536,7 @@ extern BOOL W16TaskFindHandle(DWORD, WORD);
 extern WORD W16UpdateGetInfo(DWORD, WORD, WORD);
 extern void W16UpdateReload(void);
 extern BOOL W16UpdateCheckNow(void);
+extern WORD W16UpdateProgress(void);
 extern void PostQuitMessage(int);
 extern BOOL ExitWindows(LONG, WORD);
 extern WORD SetCapture(WORD);
@@ -5120,6 +5121,13 @@ static DWORD fwd_UPDATE_3(struct regs *r, const uint8_t *a)
     return (DWORD)W16UpdateCheckNow();
 }
 
+static DWORD fwd_UPDATE_4(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)W16UpdateProgress();
+}
+
 static DWORD fwd_USER_6(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -9018,6 +9026,7 @@ extern char thunk_TOOLHELP_65[];
 extern char thunk_UPDATE_1[];
 extern char thunk_UPDATE_2[];
 extern char thunk_UPDATE_3[];
+extern char thunk_UPDATE_4[];
 extern char thunk_USER_6[];
 extern char thunk_USER_7[];
 extern char thunk_USER_18[];
@@ -9905,6 +9914,7 @@ const struct win16_entry g_win16_entries[] = {
     { "UPDATE", 1, "UPDATEGETINFO", 8, 1, fwd_UPDATE_1, thunk_UPDATE_1 },
     { "UPDATE", 2, "UPDATERELOAD", 0, 0, fwd_UPDATE_2, thunk_UPDATE_2 },
     { "UPDATE", 3, "UPDATECHECKNOW", 0, 1, fwd_UPDATE_3, thunk_UPDATE_3 },
+    { "UPDATE", 4, "UPDATEPROGRESS", 0, 1, fwd_UPDATE_4, thunk_UPDATE_4 },
     { "USER", 6, "POSTQUITMESSAGE", 2, 0, fwd_USER_6, thunk_USER_6 },
     { "USER", 7, "EXITWINDOWS", 6, 1, fwd_USER_7, thunk_USER_7 },
     { "USER", 18, "SETCAPTURE", 2, 1, fwd_USER_18, thunk_USER_18 },
@@ -10307,4 +10317,4 @@ const struct win16_entry g_win16_entries[] = {
     { "WLAN", 8, "WLANFORGETKEY", 4, 0, fwd_WLAN_8, thunk_WLAN_8 },
 };
 
-const int g_win16_count = 885;
+const int g_win16_count = 886;

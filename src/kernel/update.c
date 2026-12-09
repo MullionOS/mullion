@@ -66,6 +66,31 @@ static char  g_spare;               /* the slot an update goes into */
 static char  g_sys;                 /* MULLIONSYS's letter */
 static char  g_status[96] = "The updater has not run.";
 
+/*
+ * How far an update has got, for the Updates applet's gauge: bytes of the
+ * whole release, counted by the thread while it downloads and by
+ * update_tick while it writes the slot. `g_phase` is 0 when neither is
+ * under way, and then the status line is g_status as it stands.
+ */
+enum { PH_NONE, PH_DOWNLOAD, PH_WRITE };
+static volatile int      g_phase;
+static volatile uint32_t g_prog_total, g_prog_done, g_prog_base;
+static int g_prog_said;             /* the last quarter the log was told */
+
+static int progress_pc(void);
+
+/* A line in the log at each quarter, which is what a machine with no
+   screen to look at - and the boot log on a stick - has of the gauge. */
+static void progress_note(void)
+{
+    int pc = progress_pc();
+
+    if (pc < 0 || pc / 25 <= g_prog_said / 25) return;
+    g_prog_said = pc;
+    kprintf("update: %s %d%%\n",
+            g_phase == PH_DOWNLOAD ? "downloaded" : "written", pc / 25 * 25);
+}
+
 static struct manifest g_man;       /* the thread's; the message loop's
                                        once g_state is S_READY */
 static struct manifest g_tman;      /* the test channel's, 24.6 */
@@ -572,6 +597,10 @@ static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
             }
             if (r < 0) { xclose(h); kprintf("update: the transfer from %s broke off\n", u.host); return -1; }
             body += (uint32_t)r;
+            if (g_phase == PH_DOWNLOAD) {
+                g_prog_done = g_prog_base + body;
+                progress_note();
+            }
         }
         xclose(h);
         if (has_len && body != claimed) {
@@ -738,6 +767,11 @@ static int check(void)
     kprintf("update: %s is newer than %s - %d files into slot %c\n",
             M->version, g_installed, M->n, g_spare);
     set_status("Downloading ", M->version);
+    g_prog_total = 0;
+    for (i = 0; i < M->n; i++) g_prog_total += M->f[i].size;
+    g_prog_base = g_prog_done = 0;
+    g_prog_said = 0;
+    g_phase = PH_DOWNLOAD;
     for (i = 0; i < M->n; i++) {
         struct mfile *f = &M->f[i];
         uint8_t h[SHA256_LEN];
@@ -748,6 +782,7 @@ static int check(void)
         if (!f->data) {
             kprintf("update: no memory for %s (%u bytes)\n", f->name, f->size);
             free_files(M);
+            g_phase = PH_NONE;
             return C_RETRY;
         }
         file_url(M, g_pick_src, f->name, url);
@@ -756,6 +791,7 @@ static int check(void)
             kprintf("update: %s did not download (%u of %u bytes)\n",
                     f->name, got, f->size);
             free_files(M);
+            g_phase = PH_NONE;
             set_status("The last download did not finish.", 0);
             return C_RETRY;
         }
@@ -765,14 +801,19 @@ static int check(void)
             kprintf("update: %s REFUSED - its SHA-256 is not the manifest's\n",
                     f->name);
             free_files(M);
+            g_phase = PH_NONE;
             set_status("The last download did not match its release.", 0);
             return C_RETRY;
         }
+        g_prog_base += f->size;
+        g_prog_done = g_prog_base;
+        progress_note();
     }
     kprintf("update: all %d files downloaded and verified\n", M->n);
 
     g_state = S_READY;
     while (g_state == S_READY || g_state == S_WRITING) thread_sleep(500);
+    g_phase = PH_NONE;
     free_files(M);
     if (g_state == S_DONE) return C_INSTALLED;
     g_state = S_IDLE;
@@ -860,6 +901,7 @@ static void fail_write(const char *what)
     kprintf("update: writing slot %c FAILED - %s; nothing is asked of the "
             "next boot\n", g_spare, what);
     set_status("The last update could not be written.", 0);
+    g_phase = PH_NONE;
     g_state = S_FAILED;
 }
 
@@ -877,6 +919,13 @@ void update_tick(void)
     uint32_t budget = 128u << 10;
 
     if (g_state == S_READY) {
+        int i;
+
+        g_prog_total = 0;
+        for (i = 0; i < g_pick->n; i++) g_prog_total += g_pick->f[i].size;
+        g_prog_done = 0;
+        g_prog_said = 0;
+        g_phase = PH_WRITE;
         g_state = S_WRITING;
         file = 0;
         done = 0;
@@ -913,6 +962,8 @@ void update_tick(void)
         }
         done += chunk;
         budget -= chunk;
+        g_prog_done += chunk;
+        progress_note();
         if (done == m->size) {
             vfs_close(f);
             f = 0;
@@ -944,6 +995,7 @@ void update_tick(void)
     kprintf("update: %s is in slot %c and will be tried at the next start\n",
             g_pick->version, g_spare);
     set_status("Restart to finish installing ", g_pick->version);
+    g_phase = PH_NONE;
     alert("Mullion ", g_pick->version, " has been installed. It will be used "
           "the next time you start Mullion.");
     g_state = S_DONE;
@@ -1143,6 +1195,79 @@ static uint32_t room(DWORD fp)
     return off > lim ? 0 : lim - off + 1;
 }
 
+/* Megabytes to one decimal, "12.3", at OUT. */
+static char *put_mb(char *out, uint32_t bytes)
+{
+    uint32_t tenths = (uint32_t)(((uint64_t)bytes * 10 + 524288) >> 20);
+    char d[12];
+    int q = 11, n = 0;
+
+    d[11] = 0;
+    d[--q] = (char)('0' + tenths % 10);
+    d[--q] = '.';
+    tenths /= 10;
+    do { d[--q] = (char)('0' + tenths % 10); tenths /= 10; } while (tenths);
+    while (d[q]) out[n++] = d[q++];
+    out[n] = 0;
+    return out + n;
+}
+
+/* How far, in per cent, or -1 when no download or write is under way. */
+static int progress_pc(void)
+{
+    uint32_t t = g_prog_total, d = g_prog_done;
+
+    if (g_phase == PH_NONE) return -1;
+    if (!t) return 0;
+    if (d > t) d = t;
+    return (int)((uint64_t)d * 100 / t);
+}
+
+/*
+ * The status line, with the progress in it while there is any:
+ * "Downloading 2026.12.3: 4.1 of 9.8 MB" and "Installing 2026.12.3
+ * into slot B: 62%". Built on demand from the counts, which the thread
+ * and update_tick only ever add to.
+ */
+static const char *progress_line(void)
+{
+    static char line[96];
+    char *p = line;
+    const char *v = g_pick->version;
+    int pc = progress_pc();
+
+    if (pc < 0) return g_status;
+    if (g_phase == PH_DOWNLOAD) {
+        scopy(p, "Downloading ", 16); p += slen(p);
+        scopy(p, v, 24); p += slen(p);
+        *p++ = ':'; *p++ = ' ';
+        p = put_mb(p, g_prog_done > g_prog_total ? g_prog_total : g_prog_done);
+        scopy(p, " of ", 8); p += slen(p);
+        p = put_mb(p, g_prog_total);
+        scopy(p, " MB", 8);
+    } else {
+        scopy(p, "Installing ", 16); p += slen(p);
+        scopy(p, v, 24); p += slen(p);
+        scopy(p, " into slot ", 16); p += slen(p);
+        *p++ = g_spare; *p++ = ':'; *p++ = ' ';
+        if (pc >= 100) *p++ = '1';
+        if (pc >= 10) *p++ = (char)('0' + pc / 10 % 10);
+        *p++ = (char)('0' + pc % 10);
+        *p++ = '%';
+        *p = 0;
+    }
+    return line;
+}
+
+/* What the gauge shows: per cent, or 0xFFFF when there is nothing to
+   show. */
+WORD W16UpdateProgress(void)
+{
+    int pc = progress_pc();
+
+    return pc < 0 ? 0xFFFF : (WORD)pc;
+}
+
 /*
  * One of four strings into BUF - 0 the status line, 1 the release this
  * slot holds, 2 the slot, 3 the release last seen on the server - and
@@ -1162,7 +1287,7 @@ WORD W16UpdateGetInfo(DWORD buf, WORD which, WORD max)
           : g_state == S_DONE ? 3
           : g_busy || g_state == S_READY || g_state == S_WRITING ? 2 : 1;
     switch (which) {
-    case 0: s = g_status; break;
+    case 0: s = progress_line(); break;
     case 1: s = ab_booted() ? g_installed : ""; break;
     case 2: s = slot; break;
     case 3: s = g_pick->version; break;

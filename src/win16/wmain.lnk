@@ -37,6 +37,7 @@ file build/wmain.obj
 import UPDATEGETINFO    UPDATE.1
 import UPDATERELOAD     UPDATE.2
 import UPDATECHECKNOW   UPDATE.3
+import UPDATEPROGRESS   UPDATE.4
 
 # PWLIST, the kernel's own module for the Passwords applet (27).
 import PWLGETSTATE      PWLIST.1

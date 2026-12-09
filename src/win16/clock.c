@@ -353,9 +353,46 @@ static void now(int *y, int *mo, int *d, int *h, int *m, int *s)
     *y = dt.year; *mo = dt.month; *d = dt.day;
 }
 
+#ifndef HWND_TOPMOST
+#define HWND_TOPMOST    ((HWND)-1)
+#define HWND_NOTOPMOST  ((HWND)-2)
+#endif
+
+/* The menu bar, kept while No Title has taken it off the window. */
+static HMENU g_menu;
+
+/*
+ * **NO TITLE TAKES THE CAPTION AND THE MENU BAR AWAY**, and the sizing
+ * border stays, so the face fills what is left. Getting them back is a
+ * double click anywhere on the clock, and while they are gone the face
+ * is what the window is dragged by - see WM_LBUTTONDOWN. Until December
+ * 2026 the item only flipped a tick and wrote the setting.
+ */
+static void title_apply(HWND hwnd)
+{
+    DWORD style = (DWORD)GetWindowLong(hwnd, GWL_STYLE);
+    DWORD bits = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+
+    if (!g_menu) g_menu = GetMenu(hwnd);
+    if (g_notitle) {
+        SetWindowLong(hwnd, GWL_STYLE, (LONG)(style & ~bits));
+        SetMenu(hwnd, NULL);
+    } else {
+        SetWindowLong(hwnd, GWL_STYLE, (LONG)(style | bits));
+        SetMenu(hwnd, g_menu);
+    }
+}
+
+/* Always on Top, which until December 2026 was a tick and nothing else. */
+static void ontop_apply(HWND hwnd)
+{
+    SetWindowPos(hwnd, g_ontop ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
 static void menu_sync(HWND hwnd)
 {
-    HMENU bar = GetMenu(hwnd);
+    HMENU bar = g_menu ? g_menu : GetMenu(hwnd);
     HMENU sys = GetSystemMenu(hwnd, FALSE);
 
     CheckMenuItem(bar, IDM_ANALOG,
@@ -432,7 +469,7 @@ long FAR PASCAL _export ClockWndProc(HWND hwnd, UINT msg, UINT wParam,
         case IDM_DIGITAL: g_analog = 0;  break;
         case IDM_SECONDS: g_seconds = !g_seconds; break;
         case IDM_DATE:    g_showdate = !g_showdate; break;
-        case IDM_NOTITLE: g_notitle = !g_notitle; break;
+        case IDM_NOTITLE: g_notitle = !g_notitle; title_apply(hwnd); break;
         case IDM_ABOUT:
             MessageBox(hwnd,
                        "Clock\n\nMullion - a clean-room desktop",
@@ -449,11 +486,36 @@ long FAR PASCAL _export ClockWndProc(HWND hwnd, UINT msg, UINT wParam,
     case WM_SYSCOMMAND:
         if ((wParam & 0xFFF0) == IDM_ONTOP) {
             g_ontop = !g_ontop;
+            ontop_apply(hwnd);
             settings_save();
             menu_sync(hwnd);
             return 0;
         }
         return DefWindowProc(hwnd, msg, wParam, lParam);
+
+    case WM_LBUTTONDOWN:
+        /* With no caption, the face is the caption: SC_MOVE with the
+           caption's hit code is a drag from where the press was. */
+        if (g_notitle) {
+            POINT pt;
+
+            pt.x = LOWORD(lParam);
+            pt.y = HIWORD(lParam);
+            ClientToScreen(hwnd, &pt);
+            SendMessage(hwnd, WM_SYSCOMMAND, SC_MOVE | HTCAPTION,
+                        MAKELONG(pt.x, pt.y));
+        }
+        return 0;
+
+    case WM_LBUTTONDBLCLK:
+        /* a double click on the face brings the title back, and takes it
+           away again, as 3.1's did */
+        g_notitle = !g_notitle;
+        title_apply(hwnd);
+        settings_save();
+        menu_sync(hwnd);
+        InvalidateRect(hwnd, NULL, TRUE);
+        return 0;
 
     case WM_DESTROY:
         KillTimer(hwnd, TIMER_ID);
@@ -472,7 +534,7 @@ int PASCAL WinMain(HANDLE inst, HANDLE prev, LPSTR cmdline, int show)
     settings_load();
 
     if (!prev) {
-        wc.style         = CS_HREDRAW | CS_VREDRAW;
+        wc.style         = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
         wc.lpfnWndProc   = ClockWndProc;
         wc.cbClsExtra    = 0;
         wc.cbWndExtra    = 0;
@@ -489,6 +551,8 @@ int PASCAL WinMain(HANDLE inst, HANDLE prev, LPSTR cmdline, int show)
                         CW_USEDEFAULT, 0, 200, 200,
                         NULL, NULL, inst, NULL);
     if (!hwnd) return 0;
+    if (g_notitle) title_apply(hwnd);
+    if (g_ontop) ontop_apply(hwnd);
 
     ShowWindow(hwnd, show);
     UpdateWindow(hwnd);
