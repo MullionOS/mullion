@@ -38,7 +38,10 @@ if [ -z "$VERSION" ]; then
         echo "mktestbuild: the tree has uncommitted changes - commit first" >&2
         exit 1; }
     WANT=main; [ "$CHANNEL" = dev ] && WANT=dev
-    BRANCH=$(git rev-parse --abbrev-ref HEAD)
+    # symbolic-ref rather than rev-parse --abbrev-ref: the dev
+    # pre-release's tag is also called `dev`, and with a tag and a branch
+    # of one name rev-parse answers "heads/dev" to keep them apart.
+    BRANCH=$(git symbolic-ref --short HEAD 2>/dev/null)
     [ "$BRANCH" = "$WANT" ] || {
         echo "mktestbuild: a $CHANNEL build is made from $WANT, and this is $BRANCH" >&2
         exit 1; }
