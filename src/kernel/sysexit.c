@@ -41,6 +41,11 @@
 #include "user.h"
 #include "vk.h"
 #include "window.h"
+#include "win16.h"
+#include "win16seg.h"
+#include "vfs.h"
+#include "dosprompt.h"
+#include "task.h"
 
 /* ------------------------------------------------------------------ */
 /* Off, or round again                                                 */
@@ -71,20 +76,25 @@ static void sys_end(int restart)
     for (;;) __asm__ volatile ("cli; hlt");
 }
 
-BOOL ExitWindows(LONG code, WORD reserved)
+/* Every top-level window asked whether the session may end, then told
+   it does; FALSE, and nothing told, when one refuses. */
+static BOOL session_end(void)
 {
     HWND order[MAX_WINDOWS];
-    int n = win_paint_order(order, MAX_WINDOWS), i;
+    int n = win_paint_order(order, MAX_WINDOWS), i, me = task_cur();
 
-    (void)reserved;
-    kprintf("sys: ExitWindows(0x%x)\n", code);
-
-    /* Asked first, all of them, before any is told: one refusal leaves
-       every program exactly as it was. */
+    /*
+     * Asked first, all of them, before any is told: one refusal leaves
+     * every program exactly as it was. **The task that asked is not
+     * asked** - it has decided, and a program that calls ExitWindowsExec
+     * cannot mean to refuse it: Office 4.3's Setup answers its own
+     * WM_QUERYENDSESSION with "Please exit the Program normally".
+     */
     for (i = n - 1; i >= 0; i--) {
         struct window *w = win_get(order[i]);
 
         if (!w || (w->style & WS_CHILD)) continue;
+        if (me && w->task == me) continue;
         if (!SendMessage(order[i], WM_QUERYENDSESSION, 0, 0)) {
             kprintf("sys: window %u would not let the session end\n",
                     (uint32_t)order[i]);
@@ -95,11 +105,73 @@ BOOL ExitWindows(LONG code, WORD reserved)
     for (i = n - 1; i >= 0; i--) {
         struct window *w = win_get(order[i]);
 
-        if (w && !(w->style & WS_CHILD))
+        if (w && !(w->style & WS_CHILD) && !(me && w->task == me))
             SendMessage(order[i], WM_ENDSESSION, TRUE, 0);
     }
+    return TRUE;
+}
 
+BOOL ExitWindows(LONG code, WORD reserved)
+{
+    (void)reserved;
+    kprintf("sys: ExitWindows(0x%x)\n", code);
+    if (!session_end()) return FALSE;
     sys_end(code == EW_RESTARTWINDOWS || code == EW_REBOOTSYSTEM);
+    return FALSE;                       /* not reached */
+}
+
+/*
+ * **ExitWindowsExec: LEAVE, RUN A DOS PROGRAM, COME BACK.** 3.1 ended
+ * every program, ran the one named under DOS - a Setup program's helper,
+ * to put back files that were in use - and started Windows again. There
+ * is no DOS to leave to here, so the session ends the same way, the
+ * program runs in a DOS box of its own from the Windows directory, and
+ * when it has finished the machine restarts, which is what "restart
+ * Windows" means on this system. Like 3.1's it does not return once it
+ * has begun. Office 4.3's Setup ends with it: _MSRSTRT.EXE and a batch
+ * file of the temporary files to delete.
+ */
+BOOL W16ExitWindowsExec(DWORD exe, DWORD params)
+{
+    const char *e = exe ? (const char *)w16_ptr(exe) : NULL;
+    const char *p = params ? (const char *)w16_ptr(params) : NULL;
+    const char *sys = vfs_system_dir();
+    char path[160], name[32];
+    int i, k, before, base = 0;
+
+    if (!e || !*e) return FALSE;
+    kprintf("sys: ExitWindowsExec(\"%s\", \"%s\")\n", e, p ? p : "");
+    if (!session_end()) return FALSE;
+
+    /* A bare name is in the Windows directory, where Setup put it. */
+    k = 0;
+    if (!(e[0] && e[1] == ':') && e[0] != '\\') {
+        for (i = 0; sys && sys[i] && k < (int)sizeof path - 2; i++)
+            path[k++] = sys[i];
+        path[k++] = '\\';
+    }
+    for (i = 0; e[i] && k < (int)sizeof path - 1; i++) path[k++] = e[i];
+    path[k] = 0;
+    for (i = 0; path[i]; i++)
+        if (path[i] == '\\' || path[i] == ':') base = i + 1;
+    for (i = 0; path[base + i] && i < (int)sizeof name - 1; i++)
+        name[i] = path[base + i];
+    name[i] = 0;
+
+    before = dosprompt_open_count();
+    if (dosprompt_run(path, p ? p : "", sys, name, 1) == 0) {
+        MSG m;
+
+        while (dosprompt_open_count() > before) {
+            if (PeekMessage(&m, 0, 0, 0, PM_REMOVE)) {
+                TranslateMessage(&m);
+                DispatchMessage(&m);
+            } else {
+                ctx_yield();
+            }
+        }
+    }
+    sys_end(1);
     return FALSE;                       /* not reached */
 }
 

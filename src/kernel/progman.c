@@ -3797,7 +3797,12 @@ void progman_init(void)
        group's client area, not the button face behind it. */
     wc.hbrBackground = (HBRUSH)GetStockObject(WHITE_BRUSH);
     wc.lpszMenuName  = NULL;
-    wc.lpszClassName = "PMApplication";
+    /*
+     * **"Progman", 3.1's OWN FRAME CLASS**, which a Setup program may
+     * look Program Manager up by - MSSETUP.DLL's FindWindow does - where
+     * PMApplication was a name of this project's.
+     */
+    wc.lpszClassName = "Progman";
     if (!RegisterClass(&wc)) return;
 
     /* The group class asks for double clicks, because a click selects an
@@ -3809,7 +3814,7 @@ void progman_init(void)
     wc.lpszClassName = "PMGroup";
     if (!RegisterClass(&wc)) return;
 
-    g_progman = CreateWindow("PMApplication", "Program Manager",
+    g_progman = CreateWindow("Progman", "Program Manager",
                              WS_OVERLAPPEDWINDOW | WS_VISIBLE
                              | WS_VSCROLL | WS_HSCROLL,
                              40, 40, 560, 400, 0, build_menu(), 0, NULL);

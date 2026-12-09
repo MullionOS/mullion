@@ -4111,13 +4111,6 @@ int W16ExcludeUpdateRgn(WORD hdc, WORD hwnd)
  * which is the answer the API gives when an application would not let
  * Windows close.
  */
-BOOL W16ExitWindowsExec(DWORD exe, DWORD params)
-{
-    kprintf("usr: ExitWindowsExec(\"%s\") refused - there is no DOS to "
-            "leave to\n", exe ? (const char *)w16_ptr(exe) : "");
-    (void)params;
-    return FALSE;
-}
 
 /*
  * The three network calls Office's setup imports. WNetGetCaps has said
