@@ -665,20 +665,27 @@ static int pick(int channel, int rel_ok, const char *rel_ver,
     int best = rel_ok ? 1 : 0;
     const char *v = rel_ver;
 
+    /*
+     * **THE DEV CHANNEL TAKES DEV BUILDS AND NOTHING ELSE**, decided
+     * December 2026 by the person whose project this is, after a machine
+     * on it installed a release over its dev build. The other two
+     * channels both come from main, so the newest of them is right;
+     * dev is another branch. Leaving it needs no rule of its own: on
+     * Releases only a machine installs the first release NEWER than what
+     * it runs, which for a dev build is the next release.
+     */
+    if (channel == CH_DEV) return dev_ok ? 3 : 0;
     if (channel >= CH_TEST && test_ok
         && (!best || vcompare(test_ver, v) == 1)) {
         best = 2;
         v = test_ver;
     }
-    if (channel >= CH_DEV && dev_ok
-        && (!best || vcompare(dev_ver, v) == 1))
-        best = 3;
     return best;
 }
 
 static const char *channel_name(void)
 {
-    return g_channel == CH_DEV ? "release, test and dev builds"
+    return g_channel == CH_DEV ? "dev builds"
          : g_channel == CH_TEST ? "release and test builds" : "releases";
 }
 
@@ -691,15 +698,20 @@ static int check(void)
     int i, r, rt = 1, rd = 1, cmp, which;
     struct manifest *M;
 
-    kprintf("update: asking %s\n", g_source);
-    r = http_get(g_source, text, MAN_MAX, &len);
-    why = r ? "unreachable"
-        : man_parse((const char *)text, len, rtc_unix_time(), &g_man);
-    if (why && !r) kprintf("update: manifest REFUSED - %s\n", why);
+    /* the release manifest, which the dev channel never asks */
+    r = 1;
+    why = "not asked";
+    if (g_channel != CH_DEV) {
+        kprintf("update: asking %s\n", g_source);
+        r = http_get(g_source, text, MAN_MAX, &len);
+        why = r ? "unreachable"
+            : man_parse((const char *)text, len, rtc_unix_time(), &g_man);
+        if (why && !r) kprintf("update: manifest REFUSED - %s\n", why);
+    }
 
     /* the test channel asks a second manifest, believed with the test key
        alone - and the release channel never asks it at all */
-    if (g_channel >= CH_TEST) {
+    if (g_channel == CH_TEST) {
         kprintf("update: asking %s\n", g_test_source);
         rt = http_get(g_test_source, text, MAN_MAX, &len);
         twhy = rt ? "unreachable"
@@ -707,8 +719,8 @@ static int check(void)
                              rtc_unix_time(), &g_tman);
         if (twhy && !rt) kprintf("update: test manifest REFUSED - %s\n", twhy);
     }
-    /* and the dev channel a third, believed with the test key too */
-    if (g_channel >= CH_DEV) {
+    /* and the dev channel its own, believed with the test key too */
+    if (g_channel == CH_DEV) {
         kprintf("update: asking %s\n", g_dev_source);
         rd = http_get(g_dev_source, text, MAN_MAX, &len);
         dwhy = rd ? "unreachable"
@@ -1472,9 +1484,9 @@ void update_selftest(void)
         && pick(CH_TEST, 1, "2026.12.1", 0, "", 1, "2026.12.1.9") == 1
         && pick(CH_TEST, 0, "", 0, "", 1, "2026.12.1.9") == 0
         && pick(CH_DEV, 1, "2026.12.1", 1, "2026.12.1.7", 1, "2026.12.1.9") == 3
-        && pick(CH_DEV, 1, "2026.12.1", 1, "2026.12.1.9", 1, "2026.12.1.7") == 2
-        && pick(CH_DEV, 1, "2026.12.2", 1, "2026.12.1.7", 1, "2026.12.1.9") == 1
-        && pick(CH_DEV, 1, "2026.12.1", 1, "2026.12.1.7", 1, "2026.12.1.7") == 2
+        && pick(CH_DEV, 1, "2026.12.1", 1, "2026.12.1.9", 1, "2026.12.1.7") == 3
+        && pick(CH_DEV, 1, "2026.12.2", 1, "2026.12.1.7", 1, "2026.12.1.9") == 3
+        && pick(CH_DEV, 1, "2026.12.2", 1, "2026.12.1.7", 0, "") == 0
         && pick(CH_DEV, 0, "", 0, "", 1, "2026.12.1.9") == 3
         && pick(CH_DEV, 0, "", 0, "", 0, "") == 0)
         score |= 512;

@@ -131,13 +131,15 @@ boot "the boot after the test build" "is the latest release\|REFUSED\|FAILED"
 echo "== slot A holds: $(mtype -i "$IMG@@$SYSOFF" ::/slots/A/VERSION)" >> "$OUT"
 
 # The dev channel, December 2026: Test never asks for the dev manifest,
-# and Dev takes the dev build when it is the newest of the three.
+# and Dev takes dev builds alone, never asking the other two.
 serve build/release build/testrel build/devrel
 boot "Test builds, a dev build served" "is the latest release\|REFUSED\|FAILED"
 TESTONLY=$(grep -ac "asking http://10.0.2.2:8000/dev/" build/updtest.log || true)
 echo "== Test builds asked the dev channel $TESTONLY times" >> "$OUT"
 ini Dev
 boot "Dev builds" "will be tried at the next start\|FAILED"
+DEVONLY=$(grep -ac "asking http://10.0.2.2:8000/MANIFEST.TXT\|asking http://10.0.2.2:8000/test/" build/updtest.log || true)
+echo "== Dev builds asked the release and test channels $DEVONLY times" >> "$OUT"
 boot "the boot after the dev build" "is the latest release\|REFUSED\|FAILED"
 echo "== slot B holds: $(mtype -i "$IMG@@$SYSOFF" ::/slots/B/VERSION)" >> "$OUT"
 
@@ -153,6 +155,7 @@ grep -q "signature does not verify" "$OUT" \
     && grep -q "the test build 2026.12.2.3 is the newest" "$OUT" \
     && grep -q "2026.12.2.3 is in slot A and will be tried" "$OUT" \
     && [ "$TESTONLY" -eq 0 ] \
+    && [ "$DEVONLY" -eq 0 ] \
     && grep -q "the dev build 2026.12.2.5 is the newest" "$OUT" \
     && grep -q "2026.12.2.5 is in slot B and will be tried" "$OUT" \
     && grep -q "2026.12.2.5 is the latest release, and this is 2026.12.2.5" "$OUT" \

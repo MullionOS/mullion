@@ -305,7 +305,7 @@ BEGIN
     CONTROL      "Releases and test &builds", ID_U_TEST, "BUTTON",
                  BS_AUTORADIOBUTTON | WS_CHILD | WS_VISIBLE,
                                                 12, 140, 150,  12
-    CONTROL      "Releases, test and d&ev builds", ID_U_DEV, "BUTTON",
+    CONTROL      "D&ev builds only", ID_U_DEV, "BUTTON",
                  BS_AUTORADIOBUTTON | WS_CHILD | WS_VISIBLE,
                                                 12, 152, 150,  12
 
