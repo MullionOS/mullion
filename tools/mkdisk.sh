@@ -190,13 +190,14 @@ mkdir -p "$WORK/mullion"
     # plays a .WAV" lives on the disk, exactly as CONTROL.EXE's applets
     # and WINHELP's own help file do.
     #
-    # It names `waveaudio` and nothing else, because that is the one
-    # device this kernel provides - on the same terms the [boot] section
-    # below names svga.drv. A line for `mid` would be a claim that a
-    # sequencer exists.
+    # It names the two devices this kernel provides - on the same terms
+    # the [boot] section below names svga.drv: `waveaudio`, and since
+    # milestone 29 the MIDI `sequencer`, which plays .MID and .RMI.
     #
     printf '[MCI Extensions]\015\012'
     printf 'wav=waveaudio\015\012'
+    printf 'mid=sequencer\015\012'
+    printf 'rmi=sequencer\015\012'
     printf '\015\012'
     # And what sndPlaySound looks a NAME up in before it falls back to
     # treating it as a filename. The entry is ours: there is no system
@@ -236,6 +237,7 @@ mkdir -p "$WORK/mullion"
     #
     printf '[mci]\015\012'
     printf 'waveaudio=mciwave.drv\015\012'
+    printf 'sequencer=mciseq.drv\015\012'
 } > "$WORK/mullion/SYSTEM.INI"
 
 #
@@ -260,6 +262,7 @@ mkdir -p "$WORK/mullion"
     printf '\015\012'
     printf '[Devices]\015\012'
     printf 'waveaudio=16,Sound\015\012'
+    printf 'sequencer=16,MIDI Sequencer\015\012'
 } > "$WORK/mullion/MPLAYER.INI"
 
 # The dynamic linker, at the path a binary's PT_INTERP actually names.
@@ -339,6 +342,11 @@ put_system() {
     # Microsoft's and MCI cannot be checked without an element.
     if [ -f src/win16/check.wav ]; then
         mcopy -i "$img" src/win16/check.wav   ::/MULLION/CHECK.WAV
+    fi
+    # And the MIDI file milestone 29's sequencer checks itself against,
+    # from tools/mkmid.py, for the same reason: CANYON.MID is Microsoft's.
+    if [ -f src/win16/check.mid ]; then
+        mcopy -i "$img" src/win16/check.mid   ::/MULLION/CHECK.MID
     fi
 
     #

@@ -21,6 +21,7 @@
 #include "ver.h"
 #include "mmsys.h"
 #include "midi.h"
+#include "seq.h"
 #include "riff.h"
 #include "comm.h"
 #include "types.h"
@@ -1487,6 +1488,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
          */
         wave_selftest();
         midi_selftest();
+        seq_selftest();
 
         /*
          * The reader first and the dispatcher after it, because the second
@@ -1497,6 +1499,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
          */
         riff_selftest();
         mci_selftest();
+        mci_seq_selftest();
 
         /*
          * And MMSYSTEM's chunked I/O, which is checked on a MEMORY file

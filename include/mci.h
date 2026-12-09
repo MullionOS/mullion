@@ -279,5 +279,6 @@ void mci_deliver(void);
 void mci_task_ended(int task);
 
 void mci_selftest(void);
+void mci_seq_selftest(void);
 
 #endif

@@ -258,7 +258,7 @@ OBJS += build/shell.o build/progman.o
 OBJS += build/move.o build/menu.o build/icon.o build/icon_data.o
 OBJS += build/scroll.o build/filemgr.o build/fmglyph_data.o build/obm.o
 OBJS += build/rtc.o build/wave.o build/riff.o build/mci.o
-OBJS += build/midi.o build/fmsynth.o build/fmbank_gen.o
+OBJS += build/midi.o build/fmsynth.o build/fmbank_gen.o build/seq.o
 OBJS += build/mmio.o build/olesvr.o build/olecli.o
 OBJS += build/shellexec.o build/toolhelp.o
 OBJS += build/hlp.o build/winhelp.o build/dosprompt.o build/le.o build/dpmi.o
@@ -1012,6 +1012,11 @@ cur:
 # onto every volume this project builds.
 wav:
 	python3 tools/mkwav.py src/win16/check.wav
+
+# And the MIDI file the sequencer checks itself against (milestone 29),
+# CANYON.MID being Microsoft's - see tools/mkmid.py.
+mid:
+	python3 tools/mkmid.py src/win16/check.mid
 
 # The control message numbers - BM_, EM_, LB_ and CB_ - out of the
 # vendor's own Win16 header. Run by hand for the same reason as

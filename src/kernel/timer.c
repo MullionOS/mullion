@@ -9,6 +9,7 @@
 
 #include "mmsys.h"
 #include "midi.h"
+#include "seq.h"
 #include "timer.h"
 #include "signal.h"
 #include "idt.h"
@@ -68,6 +69,7 @@ static void timer_irq(struct regs *r)
 
     /* And the MIDI synthesiser, which goes on sounding a held note
        while nobody sends it anything - see midi.c. */
+    seq_tick();
     midi_tick();
 
     /* And a USB keyboard and mouse, which report into a ring the

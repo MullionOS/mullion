@@ -3774,8 +3774,9 @@ int __far __pascal ApiTestMciProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
         /*
          * 3. SYSINFO is asked of the SYSTEM rather than of a device,
          *    which is why it is the one command here that goes to no
-         *    device id at all - and this machine has exactly one
-         *    waveform driver whatever else is true of it.
+         *    device id at all. The first is the waveform driver, and
+         *    the sequencer is installed beside it exactly when there is
+         *    a card to play it on (milestone 29).
          */
         yp.dwCallback = 0;
         yp.lpstrReturn = mci_buf;
@@ -3785,7 +3786,8 @@ int __far __pascal ApiTestMciProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
         yp.wReserved0 = 0;
         mci_buf[0] = 0;
         if (MCISENDCOMMAND(0, MCI_SYSINFO, MCI_SYSINFO_QUANTITY, &yp) == 0
-            && yp.dwNumber == 1
+            && yp.dwNumber == 1 + (DWORD)MIDIOUTGETNUMDEVS()
+            && (yp.dwNumber = 1) != 0
             && MCISENDCOMMAND(0, MCI_SYSINFO, MCI_SYSINFO_NAME, &yp) == 0
             && mci_buf[0] == 'w' && mci_buf[4] == 'a')
             score += 4;

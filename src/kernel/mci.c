@@ -29,6 +29,8 @@
 #include "mmsys.h"
 #include "profile.h"
 #include "riff.h"
+#include "seq.h"
+#include "midi.h"
 #include "serial.h"
 #include "user.h"
 #include "vfs.h"
@@ -74,6 +76,15 @@ struct mci_dev {
     int      mode;
 
     DWORD    notify;            /* the window MCI_NOTIFY named         */
+
+    /*
+     * **A SEQUENCER COUNTS IN MILLISECONDS AND NOTHING ELSE** (milestone
+     * 29): its `len` and `pos` are milliseconds, the conversions below
+     * are the identity for it, and its events are here rather than in
+     * `data`. `to` is where the current play stops, for a resume.
+     */
+    struct seq seq;
+    uint32_t to;
 };
 
 static struct mci_dev g_dev[MCI_DEVS];
@@ -181,6 +192,7 @@ static uint32_t bytes_per_sec(const struct mci_dev *d)
 
 static uint32_t to_bytes(const struct mci_dev *d, uint32_t v)
 {
+    if (d->devtype == MCI_DEVTYPE_SEQUENCER) return v;
     switch (d->time_format) {
     case MCI_FORMAT_BYTES:   return v;
     case MCI_FORMAT_SAMPLES: return v * d->fmt.align;
@@ -191,6 +203,7 @@ static uint32_t to_bytes(const struct mci_dev *d, uint32_t v)
 
 static uint32_t from_bytes(const struct mci_dev *d, uint32_t v)
 {
+    if (d->devtype == MCI_DEVTYPE_SEQUENCER) return v;
     switch (d->time_format) {
     case MCI_FORMAT_BYTES:   return v;
     case MCI_FORMAT_SAMPLES: return d->fmt.align ? v / d->fmt.align : v;
@@ -272,6 +285,18 @@ static DWORD load_file(struct mci_dev *d, const char *path)
     }
     vfs_close(f);
 
+    if (d->devtype == MCI_DEVTYPE_SEQUENCER) {
+        err = seq_parse(img, size, &d->seq);
+        kfree(img);
+        if (err != SEQ_OK) {
+            kprintf("mci: \"%s\" is %s\n", path, seq_error(err));
+            return err == SEQ_NOMEM ? MCIERR_OUT_OF_MEMORY : MCIERR_INVALID_FILE;
+        }
+        d->data = 0;
+        d->len = d->seq.len_ms;
+        return 0;
+    }
+
     err = riff_wave_parse(img, size, &d->fmt);
     if (err != RIFF_OK) {
         kprintf("mci: \"%s\" is %s\n", path, riff_error(err));
@@ -293,6 +318,15 @@ static DWORD load_file(struct mci_dev *d, const char *path)
 
 static void stop_playing(struct mci_dev *d)
 {
+    if (d->devtype == MCI_DEVTYPE_SEQUENCER) {
+        if (d->mode == MCI_MODE_PLAY) {
+            d->pos = seq_position(&d->seq);
+            seq_stop(&d->seq);
+        }
+        if (d->mode == MCI_MODE_PLAY || d->mode == MCI_MODE_PAUSE)
+            d->mode = MCI_MODE_STOP;
+        return;
+    }
     if (!d->wave) return;
 
     /* Where it actually got to, before the queue is thrown away. */
@@ -312,6 +346,7 @@ static void release(struct mci_dev *d)
     uint8_t *img;
 
     stop_playing(d);
+    if (d->devtype == MCI_DEVTYPE_SEQUENCER) seq_free(&d->seq);
 
     /* The allocation is the file image; `data` points into it. */
     img = d->data ? d->data - d->fmt.data_off : 0;
@@ -348,8 +383,9 @@ static DWORD open_element(const char *elem, const char *type,
      * extension, which is the ordinary case: a program opens
      * "C:\SOUND.WAV" and WIN.INI says what plays one.
      */
+    WORD want = type ? type_from_name(type) : type_for_file(elem);
+
     {
-        WORD want = type ? type_from_name(type) : type_for_file(elem);
 
         if (!want) {
             if (type) {
@@ -360,7 +396,11 @@ static DWORD open_element(const char *elem, const char *type,
                     elem);
             return MCIERR_DEVICE_TYPE_REQUIRED;
         }
-        if (want != MCI_DEVTYPE_WAVEFORM_AUDIO) {
+        if (want == MCI_DEVTYPE_SEQUENCER && !W16MidiOutGetNumDevs()) {
+            kprintf("mci: a sequencer needs a sound card, and there is none\n");
+            return MCIERR_DEVICE_NOT_INSTALLED;
+        }
+        if (want != MCI_DEVTYPE_WAVEFORM_AUDIO && want != MCI_DEVTYPE_SEQUENCER) {
             /* The type is one MCI defines and this kernel has no driver
                for, which is a different answer from "no such type". */
             kprintf("mci: device type %u has no driver here\n",
@@ -388,6 +428,15 @@ static DWORD open_element(const char *elem, const char *type,
     d->time_format = MCI_FORMAT_MILLISECONDS;
     d->mode = MCI_MODE_STOP;
     d->data = 0;
+    d->devtype = want;
+    {
+        uint8_t *z = (uint8_t *)&d->fmt;
+        uint32_t k;
+        for (k = 0; k < sizeof d->fmt; k++) z[k] = 0;
+    }
+    d->seq.ev = 0;
+    d->seq.n = 0;
+    d->to = 0;
     copy_str(d->file, elem, MCI_PATH_MAX);
 
     /*
@@ -402,6 +451,11 @@ static DWORD open_element(const char *elem, const char *type,
 
     if (out_id) *out_id = id_of(d);
 
+    if (d->devtype == MCI_DEVTYPE_SEQUENCER)
+        kprintf("mci: device %u open, \"%s\" as \"%s\", a sequence of %u "
+                "events in %u tracks, %u ms\n", (unsigned)id_of(d), d->file,
+                d->alias, d->seq.n, (unsigned)d->seq.tracks, d->len);
+    else
     kprintf("mci: device %u open, \"%s\" as \"%s\", %u Hz %u ch %u bit, "
             "%u bytes\n",
             (unsigned)id_of(d), d->file, d->alias,
@@ -431,9 +485,9 @@ static DWORD do_open(DWORD flags, struct mci_open16 *p)
         if (flags & MCI_OPEN_TYPE_ID) {
             WORD t = (WORD)(p->lpstrDeviceType & 0xFFFF);
 
-            if (t != MCI_DEVTYPE_WAVEFORM_AUDIO)
-                return MCIERR_DEVICE_NOT_INSTALLED;
-            type = "waveaudio";
+            if (t == MCI_DEVTYPE_SEQUENCER) type = "sequencer";
+            else if (t == MCI_DEVTYPE_WAVEFORM_AUDIO) type = "waveaudio";
+            else return MCIERR_DEVICE_NOT_INSTALLED;
         } else {
             type = (const char *)w16_ptr(p->lpstrDeviceType);
         }
@@ -472,6 +526,25 @@ static DWORD do_play(struct mci_dev *d, DWORD flags, struct mci_play16 *p)
     }
 
     if (from > d->len || to > d->len || to < from) return MCIERR_OUTOFRANGE;
+
+    if (d->devtype == MCI_DEVTYPE_SEQUENCER) {
+        if (d->mode == MCI_MODE_PLAY && d->notify) {
+            PostMessage((HWND)(WORD)d->notify, MM_MCINOTIFY,
+                        (WPARAM)MCI_NOTIFY_SUPERSEDED, (LPARAM)id_of(d));
+            d->notify = 0;
+        }
+        stop_playing(d);
+        d->pos = from;
+        if (to == from) { d->mode = MCI_MODE_STOP; return 0; }
+        if (!seq_play(&d->seq, from, to)) {
+            kprintf("mci: the MIDI synthesiser is a program's just now\n");
+            return MCIERR_DEVICE_NOT_READY;
+        }
+        d->to = to;
+        d->mode = MCI_MODE_PLAY;
+        if (flags & MCI_NOTIFY) d->notify = p ? p->dwCallback : 0;
+        return 0;
+    }
 
     /*
      * **A PLAY WHILE PLAYING SUPERSEDES THE LAST ONE**, which is what
@@ -550,7 +623,10 @@ static DWORD do_status(struct mci_dev *d, DWORD flags,
          * here and updating it on a tick would be a second answer that
          * lags.
          */
-        v = d->wave ? d->base + wave_position(d->wave) : d->pos;
+        if (d->devtype == MCI_DEVTYPE_SEQUENCER)
+            v = d->mode == MCI_MODE_PLAY ? seq_position(&d->seq) : d->pos;
+        else
+            v = d->wave ? d->base + wave_position(d->wave) : d->pos;
         if (v > d->len) v = d->len;
         p->dwReturn = from_bytes(d, v);
         return 0;
@@ -615,6 +691,9 @@ static DWORD do_set(struct mci_dev *d, DWORD flags, struct mci_set16 *p)
 {
     if (flags & MCI_SET_TIME_FORMAT) {
         if (!p) return MCIERR_NULL_PARAMETER_BLOCK;
+        if (d->devtype == MCI_DEVTYPE_SEQUENCER
+            && p->dwTimeFormat != MCI_FORMAT_MILLISECONDS)
+            return MCIERR_BAD_TIME_FORMAT;
         switch (p->dwTimeFormat) {
         case MCI_FORMAT_MILLISECONDS:
         case MCI_FORMAT_BYTES:
@@ -684,10 +763,15 @@ static DWORD do_sysinfo(DWORD flags, struct mci_sysinfo16 *p)
                         || p->wDeviceType == g_dev[i].devtype))
                     n++;
         } else {
-            /* How many are INSTALLED, which is one: waveaudio. */
-            n = (p->wDeviceType == 0
-                 || p->wDeviceType == MCI_ALL_DEVICE_ID
-                 || p->wDeviceType == MCI_DEVTYPE_WAVEFORM_AUDIO) ? 1 : 0;
+            /* How many are INSTALLED: waveaudio, and the sequencer
+               where there is a card for it (milestone 29). */
+            int seq = W16MidiOutGetNumDevs() ? 1 : 0;
+
+            if (p->wDeviceType == 0 || p->wDeviceType == MCI_ALL_DEVICE_ID)
+                n = 1 + seq;
+            else if (p->wDeviceType == MCI_DEVTYPE_WAVEFORM_AUDIO) n = 1;
+            else if (p->wDeviceType == MCI_DEVTYPE_SEQUENCER) n = seq;
+            else n = 0;
         }
         p->dwNumber = (DWORD)n;
         return 0;
@@ -708,6 +792,14 @@ static DWORD do_sysinfo(DWORD flags, struct mci_sysinfo16 *p)
             }
             return MCIERR_OUTOFRANGE;
         }
+        if (p->wDeviceType == MCI_DEVTYPE_SEQUENCER) {
+            if (p->dwNumber != 1 || !W16MidiOutGetNumDevs())
+                return MCIERR_OUTOFRANGE;
+            return put_string(p->lpstrReturn, p->dwRetSize, "sequencer");
+        }
+        if (p->dwNumber == 2 && W16MidiOutGetNumDevs()
+            && p->wDeviceType != MCI_DEVTYPE_WAVEFORM_AUDIO)
+            return put_string(p->lpstrReturn, p->dwRetSize, "sequencer");
         if (p->dwNumber != 1) return MCIERR_OUTOFRANGE;
         return put_string(p->lpstrReturn, p->dwRetSize, "waveaudio");
     }
@@ -762,12 +854,26 @@ DWORD W16mciSendCommand(WORD id, WORD msg, DWORD flags, DWORD parms)
         return 0;
 
     case MCI_PAUSE:
+        if (d->devtype == MCI_DEVTYPE_SEQUENCER) {
+            if (d->mode != MCI_MODE_PLAY) return 0;
+            d->pos = seq_position(&d->seq);
+            seq_stop(&d->seq);
+            d->mode = MCI_MODE_PAUSE;
+            return 0;
+        }
         if (!d->wave) return 0;
         W16WaveOutPause(d->wave);
         d->mode = MCI_MODE_PAUSE;
         return 0;
 
     case MCI_RESUME:
+        if (d->devtype == MCI_DEVTYPE_SEQUENCER) {
+            if (d->mode != MCI_MODE_PAUSE) return 0;
+            if (!seq_play(&d->seq, d->pos, d->to))
+                return said(id, msg, flags, MCIERR_DEVICE_NOT_READY);
+            d->mode = MCI_MODE_PLAY;
+            return 0;
+        }
         if (!d->wave) return 0;
         W16WaveOutRestart(d->wave);
         d->mode = MCI_MODE_PLAY;
@@ -1234,6 +1340,21 @@ void mci_deliver(void)
     for (i = 0; i < MCI_DEVS; i++) {
         struct mci_dev *d = &g_dev[i];
 
+        /* A sequence that reached its end: the timer has said so and the
+           notes are let go here, where a message may be posted. */
+        if (d->used && d->devtype == MCI_DEVTYPE_SEQUENCER
+            && d->mode == MCI_MODE_PLAY && seq_finished(&d->seq)) {
+            d->pos = d->to;
+            seq_stop(&d->seq);
+            d->mode = MCI_MODE_STOP;
+            if (d->notify) {
+                PostMessage((HWND)(WORD)d->notify, MM_MCINOTIFY,
+                            (WPARAM)MCI_NOTIFY_SUCCESSFUL, (LPARAM)id_of(d));
+                d->notify = 0;
+            }
+            continue;
+        }
+
         if (!d->used || !d->wave) continue;
         if (d->mode != MCI_MODE_PLAY) continue;
         if (wave_busy(d->wave)) continue;
@@ -1566,4 +1687,86 @@ void mci_selftest(void)
 
     kprintf("mci: selftest %s, %d of 8191\n",
             score == 8191 ? "OK" : "FAILED", score);
+}
+
+/*
+ * The sequencer, end to end (milestone 29): CHECK.MID off the disk -
+ * tools/mkmid.py's two seconds, a scale and a drum - opened by its
+ * extension, measured, and played for its first 500 ms through the
+ * timer into the synthesiser. Five notes start in that time, three of
+ * the scale and two drums, and the play ends where it was told to.
+ */
+void mci_seq_selftest(void)
+{
+    static char path[40];
+    const char *dir = w16_windows_dir(), *t = "\\CHECK.MID";
+    struct mci_dev *d;
+    struct mci_status16 st;
+    struct mci_set16 sp;
+    struct mci_play16 pp;
+    WORD id = 0;
+    uint32_t ok = 0, full = 0, notes;
+    int n = 0, spins;
+    DWORD err;
+
+#define BIT(c) do { full = (full << 1) | 1; ok = (ok << 1) | ((c) ? 1 : 0); } while (0)
+
+    if (!snd_available()) {
+        kprintf("mci: no sound card, sequencer check skipped\n");
+        return;
+    }
+    while (*dir && n < 28) path[n++] = *dir++;
+    while (*t) path[n++] = *t++;
+    path[n] = 0;
+
+    /* 1. opened by its extension, as a sequencer */
+    err = open_element(path, 0, "tune", &id);
+    if (err) {
+        kprintf("mci: sequencer check cannot open %s (%u), skipped\n",
+                path, (unsigned)err);
+        return;
+    }
+    d = dev_of(id);
+    if (!d) return;
+    BIT(d->devtype == MCI_DEVTYPE_SEQUENCER && d->seq.tracks == 3);
+
+    /* 2. two seconds long, in milliseconds */
+    st.dwCallback = 0; st.dwTrack = 0; st.dwItem = MCI_STATUS_LENGTH;
+    BIT(do_status(d, MCI_STATUS_ITEM, &st) == 0 && st.dwReturn == 2000);
+
+    /* 3. milliseconds is the only time format a sequencer counts in */
+    sp.dwCallback = 0; sp.dwAudio = 0; sp.dwTimeFormat = MCI_FORMAT_BYTES;
+    BIT(do_set(d, MCI_SET_TIME_FORMAT, &sp) == MCIERR_BAD_TIME_FORMAT);
+
+    /* 4. a play of the first half second is playing */
+    pp.dwCallback = 0; pp.dwFrom = 0; pp.dwTo = 500;
+    err = do_play(d, MCI_FROM | MCI_TO, &pp);
+    BIT(err == 0 && d->mode == MCI_MODE_PLAY);
+
+    /* 5. and it ends, noticed by mci_deliver, at 500 */
+    for (spins = 0; spins < 400 && d->mode == MCI_MODE_PLAY; spins++) {
+        thread_sleep(5);
+        mci_deliver();
+    }
+    st.dwItem = MCI_STATUS_POSITION;
+    BIT(d->mode == MCI_MODE_STOP && do_status(d, MCI_STATUS_ITEM, &st) == 0
+        && st.dwReturn == 500);
+
+    /* 6. five notes reached the synthesiser in that time */
+    notes = midi_notes();
+    BIT(notes == 5);
+
+    /* 7. a play from the middle, 1750 to the end, ends at the end */
+    pp.dwFrom = 1750; pp.dwTo = 2000;
+    err = do_play(d, MCI_FROM | MCI_TO, &pp);
+    for (spins = 0; spins < 400 && d->mode == MCI_MODE_PLAY; spins++) {
+        thread_sleep(5);
+        mci_deliver();
+    }
+    BIT(err == 0 && d->mode == MCI_MODE_STOP && d->pos == 2000);
+
+    release(d);
+#undef BIT
+    kprintf("mci: sequencer selftest %s, %u of %u (%u notes)\n",
+            ok == full ? "OK" : "WRONG", ok, full, notes);
 }

@@ -60,6 +60,9 @@ int  midi_native_open(void);
 void midi_native_msg(uint32_t msg);
 void midi_native_close(void);
 
+/* Note-ons the synthesiser has started since the device last opened. */
+uint32_t midi_notes(void);
+
 WORD W16MidiOutGetDevCaps(WORD id, DWORD lpcaps, WORD size);
 WORD W16MidiOutGetErrorText(WORD err, DWORD lptext, WORD size);
 WORD W16MidiOutOpen(DWORD lphmo, WORD id, DWORD callback, DWORD instance,

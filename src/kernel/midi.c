@@ -398,6 +398,11 @@ void midi_native_close(void)
     if (g_open == 2) stop();
 }
 
+uint32_t midi_notes(void)
+{
+    return g_fm.notes;
+}
+
 void midi_task_ended(int task)
 {
     if (g_open == 1 && task && g_owner == task) {
