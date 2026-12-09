@@ -125,7 +125,6 @@ WORD W16WaveOutGetNumDevs(void)
  * told zero greys its Record button, which is the right screen.
  */
 WORD W16WaveInGetNumDevs(void)  { return 0; }
-WORD W16MidiOutGetNumDevs(void) { return 0; }
 WORD W16MidiInGetNumDevs(void)  { return 0; }
 WORD W16AuxGetNumDevs(void)     { return 0; }
 

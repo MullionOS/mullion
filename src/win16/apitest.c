@@ -3449,13 +3449,15 @@ int __far __pascal ApiTestWaveProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
         have = WAVEOUTGETNUMDEVS() != 0;
 
         /*
-         * 2. The census. There is at most one output device, and
-         *    nothing else at all - no capture path, no synthesiser, no
-         *    auxiliary line. An input device that answered one would be
-         *    a Record button that does nothing.
+         * 2. The census. At most one waveform output device, and a MIDI
+         *    synthesiser exactly when there is one - it plays through the
+         *    same card (milestone 29). No capture path and no auxiliary
+         *    line: an input device that answered one would be a Record
+         *    button that does nothing.
          */
         if (WAVEOUTGETNUMDEVS() <= 1 && WAVEINGETNUMDEVS() == 0
-            && MIDIOUTGETNUMDEVS() == 0 && MIDIINGETNUMDEVS() == 0
+            && MIDIOUTGETNUMDEVS() == WAVEOUTGETNUMDEVS()
+            && MIDIINGETNUMDEVS() == 0
             && AUXGETNUMDEVS() == 0 && MMSYSTEMGETVERSION() == 0x030A)
             score += 2;
 

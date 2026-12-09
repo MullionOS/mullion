@@ -26,6 +26,30 @@
 # no capture path in ac97.c, no synthesiser and no auxiliary line.
 5   MMSYSTEMGETVERSION  -     word  W16MMSystemGetVersion
 201 MIDIOUTGETNUMDEVS   -     word  W16MidiOutGetNumDevs
+
+# ---- MIDI output, milestone 29 --------------------------------------
+#
+# One device: a General MIDI synthesiser on a YM3812 of its own
+# (fmsynth.c, midi.c), the job 3.1's MSADLIB.DRV did. MIDIOUTCAPS is 50
+# bytes and MIDIHDR 28, the vendor's mmsystem.h measured.
+
+202 MIDIOUTGETDEVCAPS        wpw     word  W16MidiOutGetDevCaps
+203 MIDIOUTGETERRORTEXT      wpw     word  W16MidiOutGetErrorText
+204 MIDIOUTOPEN              pwddd   word  W16MidiOutOpen
+205 MIDIOUTCLOSE             w       word  W16MidiOutClose
+206 MIDIOUTPREPAREHEADER     wpw     word  W16MidiOutPrepareHeader
+207 MIDIOUTUNPREPAREHEADER   wpw     word  W16MidiOutUnprepareHeader
+208 MIDIOUTSHORTMSG          wd      word  W16MidiOutShortMsg
+209 MIDIOUTLONGMSG           wpw     word  W16MidiOutLongMsg
+210 MIDIOUTRESET             w       word  W16MidiOutReset
+211 MIDIOUTGETVOLUME         wp      word  W16MidiOutGetVolume
+212 MIDIOUTSETVOLUME         wd      word  W16MidiOutSetVolume
+213 MIDIOUTCACHEPATCHES      wwpw    word  W16MidiOutCachePatches
+214 MIDIOUTCACHEDRUMPATCHES  wwpw    word  W16MidiOutCacheDrumPatches
+215 MIDIOUTGETID             wp      word  W16MidiOutGetID
+216 MIDIOUTMESSAGE           wwdd    dword W16MidiOutMessage
+302 MIDIINGETDEVCAPS         wpw     word  W16MidiInGetDevCaps
+304 MIDIINOPEN               pwddd   word  W16MidiInOpen
 301 MIDIINGETNUMDEVS    -     word  W16MidiInGetNumDevs
 350 AUXGETNUMDEVS       -     word  W16AuxGetNumDevs
 401 WAVEOUTGETNUMDEVS   -     word  W16WaveOutGetNumDevs

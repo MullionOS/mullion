@@ -22,6 +22,7 @@
 #include "olesvr.h"
 #include "olecli.h"
 #include "mmsys.h"
+#include "midi.h"
 #include "comm.h"
 #include "seg.h"
 #include "kalloc.h"
@@ -914,6 +915,7 @@ void win_task_ended(int task)
      * for ever.
      */
     wave_task_ended(task);
+    midi_task_ended(task);
 
     /* And the MCI devices over it, which hold a file image apiece as
        well as a wave device - so this one gives back memory rather than

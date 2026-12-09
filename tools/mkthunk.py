@@ -241,6 +241,7 @@ def emit_table(path, entries):
     out.append('#include "winexec.h"')
     out.append('#include "dialog.h"')
     out.append('#include "mmsys.h"')
+    out.append('#include "midi.h"')
     out.append('#include "mci.h"')
     out.append('#include "mmio.h"')
     out.append('#include "olesvr.h"')

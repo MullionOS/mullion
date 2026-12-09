@@ -25,6 +25,7 @@
 #include "winexec.h"
 #include "dialog.h"
 #include "mmsys.h"
+#include "midi.h"
 #include "mci.h"
 #include "mmio.h"
 #include "olesvr.h"
@@ -374,6 +375,23 @@ extern void W16LZDone(void);
 extern int W16GetExpandedName(DWORD, DWORD);
 extern WORD W16MMSystemGetVersion(void);
 extern WORD W16MidiOutGetNumDevs(void);
+extern WORD W16MidiOutGetDevCaps(WORD, DWORD, WORD);
+extern WORD W16MidiOutGetErrorText(WORD, DWORD, WORD);
+extern WORD W16MidiOutOpen(DWORD, WORD, DWORD, DWORD, DWORD);
+extern WORD W16MidiOutClose(WORD);
+extern WORD W16MidiOutPrepareHeader(WORD, DWORD, WORD);
+extern WORD W16MidiOutUnprepareHeader(WORD, DWORD, WORD);
+extern WORD W16MidiOutShortMsg(WORD, DWORD);
+extern WORD W16MidiOutLongMsg(WORD, DWORD, WORD);
+extern WORD W16MidiOutReset(WORD);
+extern WORD W16MidiOutGetVolume(WORD, DWORD);
+extern WORD W16MidiOutSetVolume(WORD, DWORD);
+extern WORD W16MidiOutCachePatches(WORD, WORD, DWORD, WORD);
+extern WORD W16MidiOutCacheDrumPatches(WORD, WORD, DWORD, WORD);
+extern WORD W16MidiOutGetID(WORD, DWORD);
+extern DWORD W16MidiOutMessage(WORD, WORD, DWORD, DWORD);
+extern WORD W16MidiInGetDevCaps(WORD, DWORD, WORD);
+extern WORD W16MidiInOpen(DWORD, WORD, DWORD, DWORD, DWORD);
 extern WORD W16MidiInGetNumDevs(void);
 extern WORD W16AuxGetNumDevs(void);
 extern WORD W16WaveOutGetNumDevs(void);
@@ -3707,6 +3725,158 @@ static DWORD fwd_MMSYSTEM_201(struct regs *r, const uint8_t *a)
     (void)a;
     (void)r;
     return (DWORD)W16MidiOutGetNumDevs();
+}
+
+static DWORD fwd_MMSYSTEM_202(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16MidiOutGetDevCaps(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_203(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16MidiOutGetErrorText(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_204(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 14);
+    WORD a1 = rd16(a + 12);
+    DWORD a2 = rd32(a + 8);
+    DWORD a3 = rd32(a + 4);
+    DWORD a4 = rd32(a + 0);
+    return (DWORD)W16MidiOutOpen(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_MMSYSTEM_205(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16MidiOutClose(a0);
+}
+
+static DWORD fwd_MMSYSTEM_206(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16MidiOutPrepareHeader(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_207(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16MidiOutUnprepareHeader(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_208(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16MidiOutShortMsg(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_209(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16MidiOutLongMsg(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_210(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16MidiOutReset(a0);
+}
+
+static DWORD fwd_MMSYSTEM_211(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16MidiOutGetVolume(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_212(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16MidiOutSetVolume(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_213(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    DWORD a2 = rd32(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)W16MidiOutCachePatches(a0, a1, a2, a3);
+}
+
+static DWORD fwd_MMSYSTEM_214(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    DWORD a2 = rd32(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)W16MidiOutCacheDrumPatches(a0, a1, a2, a3);
+}
+
+static DWORD fwd_MMSYSTEM_215(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16MidiOutGetID(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_216(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 10);
+    WORD a1 = rd16(a + 8);
+    DWORD a2 = rd32(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)W16MidiOutMessage(a0, a1, a2, a3);
+}
+
+static DWORD fwd_MMSYSTEM_302(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16MidiInGetDevCaps(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_304(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 14);
+    WORD a1 = rd16(a + 12);
+    DWORD a2 = rd32(a + 8);
+    DWORD a3 = rd32(a + 4);
+    DWORD a4 = rd32(a + 0);
+    return (DWORD)W16MidiInOpen(a0, a1, a2, a3, a4);
 }
 
 static DWORD fwd_MMSYSTEM_301(struct regs *r, const uint8_t *a)
@@ -8864,6 +9034,23 @@ extern char thunk_LZEXPAND_9[];
 extern char thunk_LZEXPAND_10[];
 extern char thunk_MMSYSTEM_5[];
 extern char thunk_MMSYSTEM_201[];
+extern char thunk_MMSYSTEM_202[];
+extern char thunk_MMSYSTEM_203[];
+extern char thunk_MMSYSTEM_204[];
+extern char thunk_MMSYSTEM_205[];
+extern char thunk_MMSYSTEM_206[];
+extern char thunk_MMSYSTEM_207[];
+extern char thunk_MMSYSTEM_208[];
+extern char thunk_MMSYSTEM_209[];
+extern char thunk_MMSYSTEM_210[];
+extern char thunk_MMSYSTEM_211[];
+extern char thunk_MMSYSTEM_212[];
+extern char thunk_MMSYSTEM_213[];
+extern char thunk_MMSYSTEM_214[];
+extern char thunk_MMSYSTEM_215[];
+extern char thunk_MMSYSTEM_216[];
+extern char thunk_MMSYSTEM_302[];
+extern char thunk_MMSYSTEM_304[];
 extern char thunk_MMSYSTEM_301[];
 extern char thunk_MMSYSTEM_350[];
 extern char thunk_MMSYSTEM_401[];
@@ -9752,6 +9939,23 @@ const struct win16_entry g_win16_entries[] = {
     { "LZEXPAND", 10, "GETEXPANDEDNAME", 8, 1, fwd_LZEXPAND_10, thunk_LZEXPAND_10 },
     { "MMSYSTEM", 5, "MMSYSTEMGETVERSION", 0, 1, fwd_MMSYSTEM_5, thunk_MMSYSTEM_5 },
     { "MMSYSTEM", 201, "MIDIOUTGETNUMDEVS", 0, 1, fwd_MMSYSTEM_201, thunk_MMSYSTEM_201 },
+    { "MMSYSTEM", 202, "MIDIOUTGETDEVCAPS", 8, 1, fwd_MMSYSTEM_202, thunk_MMSYSTEM_202 },
+    { "MMSYSTEM", 203, "MIDIOUTGETERRORTEXT", 8, 1, fwd_MMSYSTEM_203, thunk_MMSYSTEM_203 },
+    { "MMSYSTEM", 204, "MIDIOUTOPEN", 18, 1, fwd_MMSYSTEM_204, thunk_MMSYSTEM_204 },
+    { "MMSYSTEM", 205, "MIDIOUTCLOSE", 2, 1, fwd_MMSYSTEM_205, thunk_MMSYSTEM_205 },
+    { "MMSYSTEM", 206, "MIDIOUTPREPAREHEADER", 8, 1, fwd_MMSYSTEM_206, thunk_MMSYSTEM_206 },
+    { "MMSYSTEM", 207, "MIDIOUTUNPREPAREHEADER", 8, 1, fwd_MMSYSTEM_207, thunk_MMSYSTEM_207 },
+    { "MMSYSTEM", 208, "MIDIOUTSHORTMSG", 6, 1, fwd_MMSYSTEM_208, thunk_MMSYSTEM_208 },
+    { "MMSYSTEM", 209, "MIDIOUTLONGMSG", 8, 1, fwd_MMSYSTEM_209, thunk_MMSYSTEM_209 },
+    { "MMSYSTEM", 210, "MIDIOUTRESET", 2, 1, fwd_MMSYSTEM_210, thunk_MMSYSTEM_210 },
+    { "MMSYSTEM", 211, "MIDIOUTGETVOLUME", 6, 1, fwd_MMSYSTEM_211, thunk_MMSYSTEM_211 },
+    { "MMSYSTEM", 212, "MIDIOUTSETVOLUME", 6, 1, fwd_MMSYSTEM_212, thunk_MMSYSTEM_212 },
+    { "MMSYSTEM", 213, "MIDIOUTCACHEPATCHES", 10, 1, fwd_MMSYSTEM_213, thunk_MMSYSTEM_213 },
+    { "MMSYSTEM", 214, "MIDIOUTCACHEDRUMPATCHES", 10, 1, fwd_MMSYSTEM_214, thunk_MMSYSTEM_214 },
+    { "MMSYSTEM", 215, "MIDIOUTGETID", 6, 1, fwd_MMSYSTEM_215, thunk_MMSYSTEM_215 },
+    { "MMSYSTEM", 216, "MIDIOUTMESSAGE", 12, 2, fwd_MMSYSTEM_216, thunk_MMSYSTEM_216 },
+    { "MMSYSTEM", 302, "MIDIINGETDEVCAPS", 8, 1, fwd_MMSYSTEM_302, thunk_MMSYSTEM_302 },
+    { "MMSYSTEM", 304, "MIDIINOPEN", 18, 1, fwd_MMSYSTEM_304, thunk_MMSYSTEM_304 },
     { "MMSYSTEM", 301, "MIDIINGETNUMDEVS", 0, 1, fwd_MMSYSTEM_301, thunk_MMSYSTEM_301 },
     { "MMSYSTEM", 350, "AUXGETNUMDEVS", 0, 1, fwd_MMSYSTEM_350, thunk_MMSYSTEM_350 },
     { "MMSYSTEM", 401, "WAVEOUTGETNUMDEVS", 0, 1, fwd_MMSYSTEM_401, thunk_MMSYSTEM_401 },
@@ -10317,4 +10521,4 @@ const struct win16_entry g_win16_entries[] = {
     { "WLAN", 8, "WLANFORGETKEY", 4, 0, fwd_WLAN_8, thunk_WLAN_8 },
 };
 
-const int g_win16_count = 886;
+const int g_win16_count = 903;

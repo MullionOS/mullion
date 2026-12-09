@@ -258,6 +258,7 @@ OBJS += build/shell.o build/progman.o
 OBJS += build/move.o build/menu.o build/icon.o build/icon_data.o
 OBJS += build/scroll.o build/filemgr.o build/fmglyph_data.o build/obm.o
 OBJS += build/rtc.o build/wave.o build/riff.o build/mci.o
+OBJS += build/midi.o build/fmsynth.o build/fmbank_gen.o
 OBJS += build/mmio.o build/olesvr.o build/olecli.o
 OBJS += build/shellexec.o build/toolhelp.o
 OBJS += build/hlp.o build/winhelp.o build/dosprompt.o build/le.o build/dpmi.o
@@ -1376,6 +1377,10 @@ build/nedump: tools/ne.c | build
 
 opltab:
 	python3 tools/mkopltab.py src/kernel/opl_tab.c
+
+# The MIDI synthesiser's instruments and tables - see tools/mkfmbank.py.
+fmbank:
+	python3 tools/mkfmbank.py src/kernel/fmbank_gen.c
 
 font:
 	python3 tools/mkfont.py src/kernel/font_data.c

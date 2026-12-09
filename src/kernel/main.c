@@ -20,6 +20,7 @@
 #include "lzexpand.h"
 #include "ver.h"
 #include "mmsys.h"
+#include "midi.h"
 #include "riff.h"
 #include "comm.h"
 #include "types.h"
@@ -1036,6 +1037,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     snd_init();
     voice_init();
     wave_init();
+    midi_init();
 
     /* And the dispatcher over it. What it says at boot is whether the
        disk claims `.WAV` for this device, because that lookup is where
@@ -1484,6 +1486,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
          * would.
          */
         wave_selftest();
+        midi_selftest();
 
         /*
          * The reader first and the dispatcher after it, because the second
