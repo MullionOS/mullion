@@ -63,6 +63,7 @@
 #include "win16.h"
 #include "seg.h"
 #include "serial.h"
+#include "dialog.h"
 
 /*
  * **A POINTER IN AN lParam IS A WIN16 FAR POINTER**, and that is not a
@@ -710,8 +711,18 @@ LRESULT ctl_ask_parent(HWND parent, UINT msg, WPARAM id,
     p = w16_ptr(blk);
     if (!p) { w16_block_free(blk); return 0; }
 
+    /*
+     * **AND A DIALOG'S READER IS ITS PROCEDURE, NOT ITS WINDOW.** A
+     * #32770 window's own procedure is ours, and DefDlgProc hands lParam
+     * on unchanged to the dialog procedure - a 16-bit one for nearly
+     * every program. Office 4.3's ACMSETUP has an owner-drawn list box in
+     * one, and was handed a flat address it read as 08D7:xxxx, faulting
+     * on the load of the selector. 16.53's only caller was Program
+     * Manager, whose dialogs are native through and through.
+     */
     r = SendMessage(parent, msg, id,
-                    pw->proc16 ? (LPARAM)blk : (LPARAM)seg_linear(p));
+                    (pw->proc16 || dlg_proc_is16(parent))
+                        ? (LPARAM)blk : (LPARAM)seg_linear(p));
 
     w16_block_read(blk, s, bytes);
     w16_block_free(blk);

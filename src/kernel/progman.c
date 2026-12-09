@@ -2647,6 +2647,13 @@ static LRESULT pm_dde(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         WORD h;
         uint8_t *p;
 
+        {
+            char nm[64];
+
+            if (!atom_name(1, item, nm, (int)sizeof nm)) nm[0] = 0;
+            kprintf("pm: DDE request for \"%s\", format %u\n", nm,
+                    (uint32_t)LOWORD(lp));
+        }
         if (!dde_is(item, "PROGMAN") && !dde_is(item, "Groups")) {
             PostMessage(client, WM_DDE_ACK, (WPARAM)hwnd, MAKELONG(0, item));
             return 0;

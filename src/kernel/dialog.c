@@ -130,6 +130,15 @@ static struct dlg *dlg_of(HWND hwnd)
     return NULL;
 }
 
+/* Whether a dialog's procedure is 16-bit, which is who reads a pointer
+   in a message sent to it - see ctl_ask_parent. */
+int dlg_proc_is16(HWND hwnd)
+{
+    struct dlg *d = dlg_of(hwnd);
+
+    return d && d->proc16;
+}
+
 static struct dlg *dlg_alloc(void)
 {
     int i;

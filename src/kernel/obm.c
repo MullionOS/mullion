@@ -42,6 +42,7 @@
 #include "gdiobj.h"
 #include "window.h"
 #include "serial.h"
+#include "control.h"
 
 /*
  * What each one DRAWS. The sizes are 16.47's, read out of VGA.DRV, and
@@ -50,7 +51,8 @@
  * question**, which is the distinction 16.47 drew for the four cursors
  * it left.
  */
-enum { OBM_NONE = 0, OBM_ARROW, OBM_CAPTION, OBM_SYSBAR, OBM_CORNER, OBM_DROP };
+enum { OBM_NONE = 0, OBM_ARROW, OBM_CAPTION, OBM_SYSBAR, OBM_CORNER, OBM_DROP,
+       OBM_CHECKS };
 
 /* For OBM_ARROW, `arg` is a WM_TRI_ direction. For OBM_CAPTION it is
    the glyph: one triangle up, one down, or the pair. */
@@ -90,7 +92,7 @@ static const struct obm g_obm[] = {
     { 32756, 25, 19, OBM_NONE,    0, "OBM_OLD_ZOOM"   },
     { 32757, 25, 19, OBM_NONE,    0, "OBM_OLD_REDUCE" },
     { 32758, 30, 10, OBM_NONE,    0, "OBM_BTNCORNERS" },
-    { 32759, 56, 39, OBM_NONE,    0, "OBM_CHECKBOXES" },
+    { 32759, 56, 39, OBM_CHECKS,  0, "OBM_CHECKBOXES" },
     { 32760, 14, 14, OBM_NONE,    0, "OBM_CHECK"      },
     { 32761, 15, 15, OBM_NONE,    0, "OBM_BTSIZE"     },
     { 32762, 15, 15, OBM_NONE,    0, "OBM_OLD_LFARROW" },
@@ -237,6 +239,31 @@ static void draw_corner_bitmap(HDC dc, const struct obm *o)
 }
 
 /*
+ * **OBM_CHECKBOXES, THE SHEET 3.1's BUTTON DREW FROM**: four 13 by 13
+ * cells across, fourteen apart - normal, checked, pushed, pushed and
+ * checked - in three bands thirteen deep: check boxes, radio buttons and
+ * three-state boxes. The geometry and the check-box band are the
+ * driver's, read off its profile; the cells are btn_mark's, which BUTTON
+ * draws with too. Office 4.3's Setup blits from it into its owner-drawn
+ * options list, which showed a dot per row until this was drawn.
+ */
+static void draw_checks_bitmap(HDC dc, const struct obm *o)
+{
+    RECT r;
+    int band, col;
+
+    r.left = 0; r.top = 0; r.right = o->w; r.bottom = o->h;
+    FillRect(dc, &r, (HBRUSH)GetStockObject(WHITE_BRUSH));
+    for (band = 0; band < 3; band++)
+        for (col = 0; col < 4; col++) {
+            int on = col & 1, pushed = col >> 1;
+            int state = on ? (band == 2 ? 2 : 1) : 0;
+
+            btn_mark(dc, col * 14, band * 13, band == 1, state, pushed, 1);
+        }
+}
+
+/*
  * One of USER's own bitmaps, or zero with a line saying which and how
  * big it would be. The caller owns what comes back and deletes it,
  * which is what LoadBitmap promises - so this builds a fresh one every
@@ -276,6 +303,7 @@ WORD obm_load(WORD id)
     case OBM_CAPTION: draw_caption_bitmap(mem, o); break;
     case OBM_CORNER:  draw_corner_bitmap(mem, o);  break;
     case OBM_DROP:    draw_drop_bitmap(mem, o);    break;
+    case OBM_CHECKS:  draw_checks_bitmap(mem, o);  break;
     default:          draw_close_bitmap(mem, o);   break;
     }
     SelectObject(mem, (HGDIOBJ)old);
@@ -287,7 +315,7 @@ WORD obm_load(WORD id)
      * face, black the text colour. Drawn black on white above, it is
      * marked so; a colour bitmap put a white box round every arrow.
      */
-    if (o->kind == OBM_DROP) {
+    if (o->kind == OBM_DROP || o->kind == OBM_CHECKS) {
         struct gdi_obj *bo = obj_get((HGDIOBJ)bm, OBJ_BITMAP);
 
         if (bo) bo->u.bitmap.mono = 1;
@@ -320,7 +348,7 @@ void obm_selftest(void)
           contiguously, which is what 16.47 measured the driver to hold. */
     if (OBM_COUNT == 34 && g_obm[0].id == 32734 &&
         g_obm[OBM_COUNT - 1].id == 32767) score |= 1 << 0;
-    if (drawn == 13) score |= 1 << 1;      /* 9, the three pressed caption boxes and OBM_COMBO Word 6 asks for */
+    if (drawn == 14) score |= 1 << 1;      /* 9, the three pressed caption boxes, OBM_COMBO Word 6 asks for and OBM_CHECKBOXES Office 4.3's Setup does */
 
     /* 2-3. A drawn one comes back, at the driver's own size. */
     bm = obm_load(32753);                       /* OBM_UPARROW */
@@ -436,8 +464,36 @@ void obm_selftest(void)
     if (mem) DeleteDC(mem);
     if (bm) DeleteObject((HGDIOBJ)bm);
 
-    if (score == 8191)
-        kprintf("obm: selftest OK, %d of 8191\n", score);
+    /*
+     * 13. **THE CHECK-BOX BAND IS THE DRIVER'S, ROW FOR ROW**: the ink in
+     *     each of its thirteen rows across all four cells, as the profile
+     *     of VGA.DRV's own OBM_CHECKBOXES counts it. A tick, a twelve-pixel
+     *     box or a one-pixel pushed frame each changes a row.
+     */
+    bm = obm_load(32759);
+    gdi_bitmap_size((HBITMAP)bm, &bw, &bh);
+    screen = GetDC(0);
+    mem = CreateCompatibleDC(screen);
+    ReleaseDC(0, screen);
+    if (bm && mem && bw == 56 && bh == 39) {
+        static const int rows[13] = { 52, 32, 16, 16, 16, 16, 14,
+                                      16, 16, 16, 16, 32, 52 };
+        HBITMAP old = (HBITMAP)SelectObject(mem, (HGDIOBJ)bm);
+        int x, y, n, ok = 1;
+
+        for (y = 0; y < 13; y++) {
+            for (n = 0, x = 0; x < 56; x++)
+                n += GetPixel(mem, x, y) == RGB(0, 0, 0);
+            if (n != rows[y]) ok = 0;
+        }
+        if (ok) score |= 1 << 13;
+        SelectObject(mem, (HGDIOBJ)old);
+    }
+    if (mem) DeleteDC(mem);
+    if (bm) DeleteObject((HGDIOBJ)bm);
+
+    if (score == 16383)
+        kprintf("obm: selftest OK, %d of 16383\n", score);
     else
-        kprintf("obm: SELFTEST WRONG, %d of 8191\n", score);
+        kprintf("obm: SELFTEST WRONG, %d of 16383\n", score);
 }
