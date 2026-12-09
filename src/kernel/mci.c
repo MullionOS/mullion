@@ -376,7 +376,16 @@ static DWORD open_element(const char *elem, const char *type,
     DWORD err;
     int i;
 
-    if (!elem || !*elem) return MCIERR_FILENAME_REQUIRED;
+    /*
+     * **A DEVICE MAY BE OPENED WITH NO ELEMENT, BY ITS TYPE**, to be asked
+     * about rather than played: "open waveaudio". MPLAYER.EXE does that
+     * for every line of SYSTEM.INI's [mci] whenever that section changes,
+     * and writes what GETDEVCAPS answered into its own [Devices] - so a
+     * refusal here made it record every device as "0," and offer none.
+     * With no type either, there is nothing to open.
+     */
+    if (!elem) elem = "";
+    if (!*elem && !type) return MCIERR_FILENAME_REQUIRED;
 
     /*
      * A type the caller did not name is looked up from the element's
@@ -446,8 +455,16 @@ static DWORD open_element(const char *elem, const char *type,
      */
     copy_str(d->alias, (alias && *alias) ? alias : elem, MCI_ALIAS_MAX);
 
-    err = load_file(d, elem);
+    err = *elem ? load_file(d, elem) : 0;
     if (err) { d->used = 0; return err; }
+    if (!*elem) {
+        d->len = 0;
+        copy_str(d->alias, (alias && *alias) ? alias : type, MCI_ALIAS_MAX);
+        if (out_id) *out_id = id_of(d);
+        kprintf("mci: device %u open, a %s with no element\n",
+                (unsigned)id_of(d), type);
+        return 0;
+    }
 
     if (out_id) *out_id = id_of(d);
 
@@ -739,7 +756,8 @@ static DWORD do_info(struct mci_dev *d, DWORD flags, struct mci_info16 *p)
         return put_string(p->lpstrReturn, p->dwRetSize, d->file);
     if (flags & MCI_INFO_PRODUCT)
         return put_string(p->lpstrReturn, p->dwRetSize,
-                          "Mullion Waveform Audio");
+                          d->devtype == MCI_DEVTYPE_SEQUENCER
+                          ? "Mullion MIDI Sequencer" : "Mullion Waveform Audio");
     return MCIERR_MISSING_PARAMETER;
 }
 
@@ -1402,6 +1420,18 @@ void mci_task_ended(int task)
     if (n) kprintf("mci: %d device(s) closed with the task\n", n);
 }
 
+/* A key written where it is missing, and never over one that is there. */
+static void add_if_missing(const char *ini, const char *sec, const char *key,
+                           const char *val)
+{
+    char got[40];
+
+    if (profile_get(ini, sec, key, "", got, sizeof got) > 0) return;
+    if (!vfs_writable(ini)) return;
+    if (profile_write(ini, sec, key, val))
+        kprintf("mci: %s=%s added to [%s] in %s\n", key, val, sec, ini);
+}
+
 void mci_init(void)
 {
     char got[32];
@@ -1417,6 +1447,36 @@ void mci_init(void)
                        got, sizeof(got)) > 0;
     kprintf("mci: waveaudio, and [MCI Extensions] %s\n",
             have ? "maps wav to it" : "does not name it");
+
+    /*
+     * **AN INSTALLED SYSTEM KEEPS THE INI FILES IT WAS FIRST GIVEN**, and
+     * an update writes only the slots - so a machine made before
+     * milestone 29 has no sequencer in them, and a .MID opened by its
+     * extension finds nothing. The keys are added where they are
+     * missing, one at a time, so that a file somebody edited keeps
+     * everything else; only to files that already name waveaudio, which
+     * is what says they are this system's own; and behind the volume
+     * gate, like every other write.
+     */
+    if (have) {
+        static char mplayer[64];
+        const char *dir = w16_windows_dir(), *t = "\\MPLAYER.INI";
+        int n = 0;
+
+        add_if_missing(w16_win_ini(), "MCI Extensions", "mid", "sequencer");
+        add_if_missing(w16_win_ini(), "MCI Extensions", "rmi", "sequencer");
+        if (profile_get(w16_system_ini(), "mci", "waveaudio", "", got,
+                        sizeof got) > 0)
+            add_if_missing(w16_system_ini(), "mci", "sequencer",
+                           "mciseq.drv");
+        while (*dir && n < 50) mplayer[n++] = *dir++;
+        while (*t) mplayer[n++] = *t++;
+        mplayer[n] = 0;
+        if (profile_get(mplayer, "Devices", "waveaudio", "", got,
+                        sizeof got) > 0)
+            add_if_missing(mplayer, "Devices", "sequencer",
+                           "16,MIDI Sequencer");
+    }
 }
 
 /* ------------------------------------------------------------------ */

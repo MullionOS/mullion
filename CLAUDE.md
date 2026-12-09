@@ -378,6 +378,13 @@ had been guessed in 9.4:
   whatever the host's mouse sends, which is not a measurement of a 1993
   mouse. The cursor is not drawn and an event handler is never called;
   version 6.26 and two buttons are what 24h and 00h answer, chosen.
+- **The MIDI synthesiser's instruments, all of them**, as of milestone
+  29: 3.1's MSADLIB.DRV carried a bank of two-operator patches, which
+  is somebody's data, so these are family templates and variations made
+  by `tools/mkfmbank.py`. The pitch, the 40 log10 velocity curve and
+  the voice stealing are arithmetic `midi_selftest` asserts; the
+  timbres are a reading, and a recording of 3.1's AdLib driver playing
+  CANYON.MID would show how far off they are.
 - **Wireless Networks, all of it**, as of November 2026: 3.1 had no
   such program, so nothing measures it. Its shape is Character Map's and
   its controls are 3.1's own; the layout, the four signal bars and their
@@ -2822,6 +2829,16 @@ src/kernel/pwl.c      THE PASSWORD LIST, 27: MULLION.PWL in the Windows
 src/kernel/logon.c    the logon box at startup, WfW's in shape, and the
                       box that makes a list - when a password is first
                       saved, or plain-text ones are found in WIFI.INI
+src/kernel/fmsynth.c  THE MIDI SYNTHESISER, 29: General MIDI on a YM3812,
+                      nine voices, with no kernel in it
+src/kernel/fmbank_gen.c  GENERATED instruments and tables, do not
+                      hand-edit - tools/mkfmbank.py, `make fmbank`
+src/kernel/midi.c     MMSYSTEM's midiOut over it, one device in a stream
+                      of its own, rendered up to each message
+src/kernel/seq.c      MCI's MIDI sequencer: a Standard MIDI File into
+                      milliseconds at open, played by the timer
+tools/mkmid.py        CHECK.MID, two seconds of scale and drum, which the
+                      sequencer checks itself against - `make mid`
 spec/winsock.spec     WINSOCK, 28: Windows Sockets 1.1 for 16-bit
                       programs, ordinals from Open Watcom's winsock.lib
 src/kernel/winsock.c  its entry points over sock.c: no kernel socket is
@@ -6257,6 +6274,12 @@ TCP and UDP, with blocking calls that pump messages rather than wait, so
 a program waiting on the network leaves every other program running.
 Not yet run with a real 16-bit Internet program; the backlog names
 Netscape, Trumpet's tools and Eudora.
+
+**AND IT PLAYS MIDI**, as of milestone 29, with nothing of Microsoft's: a
+General MIDI synthesiser on the YM3812 the DOS games already have, as
+MMSYSTEM's `midiOut`, and an MCI `sequencer` that plays .MID and .RMI.
+Media Player offers it. Instruments are this project's own.
+`docs/screenshots/29-mplayer-devices.png`.
 
 ### Still missing in USER
 
@@ -10287,6 +10310,37 @@ movable entries.
     found that TCP refused its own SYN-ACK over loopback, which the
     retransmit thread had been rescuing ever since 12.17. See "28:
     Windows Sockets, and a handshake that finished too soon".
+
+29. **Multimedia: MIDI, and a sequencer of our own.** December 2026,
+    the third Win16 category after Office. Measured first: the 3.11
+    media's MCISEQ.DRV and MIDIMAP.DRV want `midiOut`, which this
+    kernel did not have, and the Video for Windows runtime Office 4.2
+    installs - MSVIDEO, MCIAVI, AVIFILE and five codecs - wants
+    installable drivers (`OpenDriver`, `SendDriverMessage`,
+    `DefDriverProc`), MCI's driver half and a handful of KERNEL
+    selector calls. WinG has nothing on hand to measure.
+
+    29.1  ~~**MIDI output.**~~ `fmsynth.c`, a General MIDI synthesiser
+          on a YM3812 of its own - nine voices, sixteen channels, channel
+          10 as percussion - with instruments this project made
+          (`tools/mkfmbank.py`), and `midi.c`, MMSYSTEM's `midiOut` over
+          it in a stream of its own, rendered up to each message.
+          `midi_selftest` 511 of 511.
+    29.2  ~~**The sequencer.**~~ `seq.c` reads a Standard MIDI File once
+          into milliseconds and the timer plays it; `mci.c` has a
+          `sequencer` device beside `waveaudio`, and a device may be
+          opened by type with no element. `seq_selftest` 255 of 255,
+          the end-to-end check 127 of 127, and the guest's sound card,
+          recorded by QEMU, plays C4, D4 and C5 at 263, 294 and 525 Hz.
+          `docs/screenshots/29-mplayer-devices.png` is Microsoft's Media
+          Player offering both devices.
+    29.3  **Installable drivers, MCI's driver half, Video for Windows.**
+          Not started: the milestone was closed at MIDI on the user's
+          word, because installers failing blocks all real Win16
+          software and comes first.
+    29.4  **WinG.** Waits for a WinG program to measure.
+
+    See "29: MIDI, and a synthesiser that had to be drawn".
 
 ## Gotchas already paid for
 
@@ -17747,6 +17801,36 @@ observation with a number attached, which is worth more than a theory.
   reached a caller as numbers nobody could read.
 - **A boot module that pumps for a reply has a quit posted at it**, so
   the pump reposts WM_QUIT for the program and then only sleeps.
+
+### MIDI, paid for in 29
+
+- **AN ASSERTION OF THE OLD WORLD HAS COPIES**, and three said "no
+  synthesiser": apitest's census, apitest's sysinfo count and
+  `wave_selftest`'s census. The third was found only because a filter
+  looking for WRONG missed a check that says FAILED - read every word a
+  check uses for failure, or ask the count of OKs.
+- **A QUERY PARAMETER CAN BE AN OUTPUT TOO.** MCI_SYSINFO_QUANTITY writes
+  the count into `dwNumber`, which the next call reads as the device to
+  name - so a count of two named the sequencer.
+- **MEDIA PLAYER REWRITES ITS OWN [Devices] WHEN SYSTEM.INI'S [mci]
+  CHANGES**, by opening each device by type with no element and asking
+  GETDEVCAPS. An open with no element was refused here, so it recorded
+  every device as "0," and offered none - true since 16.29 and hidden by
+  disks rebuilt before each run.
+- **AN INSTALLED SYSTEM KEEPS ITS FIRST INI FILES**, so a key a new
+  feature needs is added where it is missing, per key, behind the gate.
+- **A check that reads "some sound" passes a release that has not
+  finished**: the pedal bit asserted that a held note was audible, and a
+  note let go a quarter second earlier still was. It asserts the keyed
+  level now.
+- **A dev build reads its branch with the full ref**: with a tag and a
+  branch both called `dev`, `rev-parse --abbrev-ref` and `symbolic-ref
+  --short` both answer "heads/dev".
+- **QEMU can record the guest's sound card**: `-audiodev wav,path=...`,
+  closed by SIGTERM, gives a WAV the host can measure - the instrument
+  for a machine nobody inside can hear.
+- **A heredoc ate a backslash in C again**, in an appended self-check,
+  even with the delimiter quoted. The Edit tool.
 
 ## Conventions
 
