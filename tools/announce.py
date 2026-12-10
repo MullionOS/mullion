@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""announce.py - post a release's summary to X, Mastodon and Bluesky.
+"""announce.py - post a release's summary to Mastodon and Bluesky.
 
 Run by .github/workflows/announce.yml when a release - not a pre-release,
 so never a test or dev build - is published, and by hand to try it:
@@ -9,16 +9,16 @@ so never a test or dev build - is published, and by hand to try it:
 The post is the first paragraph of the release notes, the version in
 front and the release's link after it. Where that is too long for a
 network, the first sentence is used instead, and failing that the text is
-cut at a word with an ellipsis. Write the first paragraph to fit 280
-characters with the link and every network gets it whole.
+cut at a word with an ellipsis. Write the first paragraph to fit 300
+characters with the link and both networks get it whole.
+
+X was planned too and left out in December 2026: its API no longer has
+a free tier.
 
 Each network is posted to only if its secrets are set, so they can be
 switched on one at a time; one that fails does not stop the others, and
 the script exits non-zero if any did. Standard library only.
 
-    X         X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET
-              (an app with read and write permission, and the access
-              token generated for the account itself)
     Mastodon  MASTODON_INSTANCE (https://...), MASTODON_TOKEN
               (an application with the write:statuses scope)
     Bluesky   BLUESKY_HANDLE, BLUESKY_APP_PASSWORD (an app password,
@@ -31,23 +31,18 @@ signed with.
 """
 
 import argparse
-import base64
 import datetime
-import hashlib
-import hmac
 import json
 import os
 import re
-import secrets
 import sys
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 REPO = 'MullionOS/mullion'
 UA = 'Mullion-announce'
-LINK_WEIGHT = 23          # what X and Mastodon count any link as
+LINK_WEIGHT = 23          # what Mastodon counts any link as
 
 
 # ---- the text ---------------------------------------------------------
@@ -125,51 +120,6 @@ def release(tag):
     return j.get('body') or '', j['html_url']
 
 
-# ---- X: OAuth 1.0a, user context --------------------------------------
-
-def pct(s):
-    return urllib.parse.quote(str(s), safe='-._~')
-
-
-def oauth1_header(method, url, key, secret, token, token_secret,
-                  nonce=None, stamp=None, params=None):
-    """The Authorization header for one request. A JSON body is not part
-    of the signature, which is why only the oauth_ fields and any query
-    PARAMS are signed."""
-    o = {
-        'oauth_consumer_key': key,
-        'oauth_nonce': nonce or secrets.token_hex(16),
-        'oauth_signature_method': 'HMAC-SHA1',
-        'oauth_timestamp': str(stamp or int(time.time())),
-        'oauth_token': token,
-        'oauth_version': '1.0',
-    }
-    allp = dict(params or {})
-    allp.update(o)
-    norm = '&'.join('%s=%s' % kv for kv in sorted(
-        (pct(k), pct(v)) for k, v in allp.items()))
-    base = '&'.join((method.upper(), pct(url), pct(norm)))
-    sig = base64.b64encode(hmac.new(
-        ('%s&%s' % (pct(secret), pct(token_secret))).encode(),
-        base.encode(), hashlib.sha1).digest()).decode()
-    o['oauth_signature'] = sig
-    return 'OAuth ' + ', '.join('%s="%s"' % (pct(k), pct(v))
-                                for k, v in sorted(o.items()))
-
-
-def post_x(text):
-    env = os.environ
-    url = 'https://api.x.com/2/tweets'
-    auth = oauth1_header('POST', url, env['X_API_KEY'], env['X_API_SECRET'],
-                         env['X_ACCESS_TOKEN'], env['X_ACCESS_SECRET'])
-    st, b = request('POST', url, {'Authorization': auth,
-                                  'Content-Type': 'application/json'},
-                    json.dumps({'text': text}).encode())
-    if st not in (200, 201):
-        raise RuntimeError('X answered %d: %s' % (st, b[:300]))
-    return 'https://x.com/i/status/' + json.loads(b)['data']['id']
-
-
 # ---- Mastodon ---------------------------------------------------------
 
 def post_mastodon(text, tag):
@@ -233,8 +183,6 @@ def post_bluesky(text, url):
 
 NETWORKS = [
     # name, limit, link weight, secrets
-    ('X', 280, LINK_WEIGHT,
-     ('X_API_KEY', 'X_API_SECRET', 'X_ACCESS_TOKEN', 'X_ACCESS_SECRET')),
     ('Mastodon', 500, LINK_WEIGHT, ('MASTODON_INSTANCE', 'MASTODON_TOKEN')),
     ('Bluesky', 300, None, ('BLUESKY_HANDLE', 'BLUESKY_APP_PASSWORD')),
 ]
@@ -277,8 +225,7 @@ def main():
                                                        ', '.join(missing)))
             continue
         try:
-            where = (post_x(text) if name == 'X'
-                     else post_mastodon(text, a.tag) if name == 'Mastodon'
+            where = (post_mastodon(text, a.tag) if name == 'Mastodon'
                      else post_bluesky(text, url))
             print('announce: posted to %s: %s' % (name, where))
         except Exception as e:                   # one network, not all
