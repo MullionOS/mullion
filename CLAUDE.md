@@ -28,7 +28,11 @@ Do not add these without an explicit decision to change scope:
   September 2026 as an interpreter, and recorded as a BYPRODUCT rather
   than a goal - see "DOS programs" for what that buys and what it
   deliberately does not.
-- Win32s, and thunking to 32-bit code.
+- ~~Win32s, and thunking to 32-bit code.~~ **Moved to the to-do list
+  in December 2026**, decided by the person whose project this is: not
+  yet, and scheduled like any other feature when it suits the work,
+  because people will expect what ran on 3.1 to run here and some of it
+  - Photoshop 3 is the one on hand - is Win32s. Sized first.
 - A modernised UI. If it did not look like that in 1993, it is a bug.
 
 Note that **storage and networking are deliberately not on this list**,
@@ -2845,6 +2849,28 @@ src/kernel/winsock.c  its entry points over sock.c: no kernel socket is
                       ever blocking, a blocking call pumps messages, and
                       WSAAsyncSelect is served by `winsock_tick` from the
                       message loop
+src/kernel/ddeml.c    DDEML, 30, as a module the kernel is: string handles
+                      are global atoms, data handles shared global blocks,
+                      and each instance a hidden window in its own task
+src/kernel/selfload.c a SELF-LOADING module, 30: its own loader run from
+                      segment 1 against a module database built for it -
+                      BootApp, LoadAppSeg, and the loader's slots answered
+src/kernel/atm.c      ATM, 30: Adobe Type Manager's client API as the
+                      built-in module "ATM" (spec/atm.spec), and the Type 1
+                      fonts ATM.INI lists handed to the font mapper
+src/kernel/t1.c       TYPE 1 FONTS, 30: a .PFB read and its charstrings run
+                      - flex, hint replacement, seac, multiple master
+                      blends - into a struct ttf_outline with cubic points
+src/kernel/t1test.c   its boot check, against tools/mkt1.py's own font;
+                      t1test_gen.c is GENERATED, `make t1test`
+tools/t1check.sh      t1.c on the host against fontTools, glyph by glyph,
+                      over a builder's own .PFB files - none is in the tree
+tools/mkstubs.py      logging stubs for entry points nothing answers, sized
+                      from the SDK headers or, failing them, from the
+                      module's own `retf N` - tools/retfscan.py, which
+                      writes spec/retf_gen.txt
+tools/announce.py     a published release posted to Mastodon and Bluesky,
+                      by a workflow; pre-releases never post
 spec/pwlist.spec      PWLIST, the kernel's module for Control Panel's
                       Passwords applet: the list's state, a new password
                       (the old one asked for even when open), one made,
@@ -4077,6 +4103,13 @@ make fonttest   # regenerate the font reference data from the font, using
                 # somebody else's parser; needs python3-fonttools
 make imagetest  # regenerate the compressed streams and images the codec
                 # tests use, from zlib and Pillow; needs python3-pil
+make t1test     # regenerate src/kernel/t1test_gen.c, the Type 1 font
+                # t1.c's boot check reads, from tools/mkt1.py
+sh tools/t1check.sh FONT.PFB ...
+                # src/kernel/t1.c on the host: every glyph's width and
+                # outline against fontTools' own Type 1 interpreter. Needs
+                # python3-fonttools and somebody's own fonts; a multiple
+                # master font is drawn and not compared
 
 sh tools/mksqlite.sh   # build SQLite against our musl as a boot module,
                 # which is the measurement 12.15 was decided with. Needs
@@ -6274,6 +6307,12 @@ TCP and UDP, with blocking calls that pump messages rather than wait, so
 a program waiting on the network leaves every other program running.
 Not yet run with a real 16-bit Internet program; the backlog names
 Netscape, Trumpet's tools and Eudora.
+
+**AND REAL 16-BIT INSTALLERS RUN**, as of milestone 30: Netscape 1.0,
+Office 4.3 and Acrobat 2.0 install from their own disks, and Acrobat
+Exchange 2.0 - two self-loading libraries and Adobe Type Manager - opens
+and shows a PDF, with the kernel as its ATM and Adobe's Type 1 fonts
+drawn by t1.c. `docs/screenshots/30-acrobat.png`; see "30: installers, and a font manager that was a hook".
 
 **AND IT PLAYS MIDI**, as of milestone 29, with nothing of Microsoft's: a
 General MIDI synthesiser on the YM3812 the DOS games already have, as
@@ -10341,6 +10380,35 @@ movable entries.
     29.4  **WinG.** Waits for a WinG program to measure.
 
     See "29: MIDI, and a synthesiser that had to be drawn".
+
+30. **Win16 installers, and the programs they install.** December 2026,
+    from the backlog: genuine 1993 software installs, which blocks
+    everything after it. Each installer was run here and its refusals
+    taken from the top.
+
+    30.1  ~~**The stubs and the startup.**~~ A new task's first WaitEvent
+          returns at once; 221 logging stubs sized by tools/mkstubs.py
+          from the headers or the module's own `retf N`; blocks past
+          64K, constant exports, the selector calls.
+    30.2  ~~**Netscape 1.0 and Office 4.3.**~~ Netscape installs and
+          fetches a page over Winsock; Office 4.3's Setup finishes, its
+          groups made through DDE with a frame class called "Progman".
+    30.3  ~~**DDEML.**~~ A module the kernel is, 38 entry points.
+    30.4  ~~**Acrobat 2.0.**~~ It installs, and Exchange runs: two
+          SELF-LOADING libraries (selfload.c), the floating point
+          emulator's INT 34h to 3Dh rewritten in place, a library loaded
+          by path, a program item's working directory, WM_NCDESTROY,
+          and monochrome bitmaps one bit a pixel.
+    30.5  ~~**ATM.**~~ The kernel answers Adobe Type Manager's 47 entry
+          points itself; enumeration, substitutes and selection are read
+          off Acrobat's own callers. Type 1 fonts (t1.c) are what ATM
+          was for, drawn for every program and embedded by the PDF
+          printer as Type 1. `ATMSelectEncoding`'s table, the outline
+          and text calls nothing has made, and multiple master instances
+          other than the default are not done.
+
+    Photoshop 3 stops at Win32s, which left the non-goals in the same
+    month. See "30: installers, and a font manager that was a hook".
 
 ## Gotchas already paid for
 
@@ -17831,6 +17899,36 @@ observation with a number attached, which is worth more than a theory.
   for a machine nobody inside can hear.
 - **A heredoc ate a backslash in C again**, in an appended self-check,
   even with the delimiter quoted. The Edit tool.
+
+### Installers, Acrobat and ATM, paid for in 30
+
+- **3.1 STARTED A TASK WITH ITS EVENT SET**, so the first WaitEvent
+  returns. Office 4.3's bootstrap looked for its Setup window the moment
+  WinExec returned and, told nothing was there, deleted its own files.
+- **A CONSTANT EXPORT IS A VALUE, NOT AN ADDRESS** - __AHSHIFT,
+  __WINFLAGS - and a self-loader asking for one reads a null selector
+  as "not found"; it is given selector 0xFFFF.
+- **A SELF-LOADING MODULE WANTS A MODULE DATABASE**: a copy of its NE
+  header with each segment's handle and its "loaded" bit, which is what
+  its own loader reads and writes. Its first segment is ours to load and
+  must be marked so, or LoadAppSeg loads it again over itself.
+- **GetWinFlags MUST SAY WF_80X87** or an OptLink module leaves its
+  floating point as emulator interrupts; those are rewritten to the
+  coprocessor instruction and run again.
+- **A MONOCHROME BITMAP IS ONE BIT A PIXEL ON EVERY DEVICE.** GetObject
+  and GetBitmapBits said 32, and Acrobat sized a stack buffer from it.
+- **MFC KEEPS A MAP FROM HWND TO OBJECT** and clears it on
+  WM_NCDESTROY, which nothing sent; a reused handle then found the dead
+  window's object. And its pane id, 0xE900, is negative as a 16-bit int.
+- **ATM HOOKED GDI; THIS KERNEL IS GDI.** Its fonts become ordinary faces
+  in the mapper, and every program gets them as ATM gave them.
+- **A TYPE 1 CHECK NEEDS FONTS THAT USE THE OPERATORS.** Symbol and Zapf
+  Dingbats never flex, seac or blend, so the reference comparison cannot
+  see those paths; the boot's own font does. And its first `div` fixture
+  was 1000/3, which rounds and truncates to the same 333.
+- **A HOST BINARY BUILT DURING A FAULT RUN IS THE FAULTED ONE**: the
+  harness restored the source and left build/t1check, and the next
+  check reported two "failures" that were the fault. Rebuild after.
 
 ## Conventions
 

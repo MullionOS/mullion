@@ -20879,3 +20879,77 @@ Windows were next, and the person whose project this is decided to stop
 here: the installers of Office 4.3, Photoshop 3 and Netscape 1.0 all fail
 to start, which blocks every real Win16 program, and that comes first.
 WinG waits for a program to measure.
+
+## 30: installers, and a font manager that was a hook
+
+Asked for in December 2026 and placed ahead of everything else, because
+an installer that fails blocks every real Win16 program behind it. The
+method is the one every milestone since 16 has used: run the real
+installer here, take its refusals from the top, and fix what each one
+names.
+
+**The stubs.** A module one entry point short is not run, so 221
+logging stubs answer what nothing else does. tools/mkstubs.py sizes them
+from the SDK headers and, where those are silent, from the module's own
+`retf N`, read by tools/retfscan.py: a PASCAL function pops its own
+arguments, so that number is the one a stub needs. Checked against the
+614 entry points the spec files already size, it agrees with 613; it
+also found GetInstanceData and CopyIcon sized wrongly in the spec.
+
+**The startup.** 3.1 started each task with its event set, so the first
+WaitEvent returned at once. Here it yielded, and Office 4.3's bootstrap,
+asking for Setup's window the moment WinExec returned, was told nothing
+was there and deleted its staged files.
+
+**Netscape 1.0** installs through InstallShield, makes its group by DDE
+and fetches its home page through milestone 28's Winsock. **Office 4.3's
+Setup** finishes once Program Manager's frame class is called "Progman",
+which MSSETUP looks it up by, and once the scheduler runs a context with
+messages ahead of one that is merely ready - Setup and Program Manager
+both poll, and the request sat for eight seconds until Setup gave up.
+
+**DDEML** became a module the kernel is, as MCI and Winsock are: string
+handles are global atoms, data handles shared global blocks, and an
+instance's callback runs on its own task's stack through a hidden
+window.
+
+**Acrobat 2.0** installs once INT 21h 440Ah answers that nothing is on a
+network and an EDIT control lower-cases text it is given as well as
+text typed. Exchange then needed more than any program before it.
+ACROGRAF.DLL and ACROFX.DLL are SELF-LOADING - 3 of the media's 615 NE
+files are - so selfload.c builds the module database their OptLink
+loader expects, calls its BootApp and LoadAppSeg, and answers the slots
+it calls back through. Their floating point arrives as emulator
+interrupts unless GetWinFlags says there is a coprocessor; with it, any
+left are rewritten in place. A plug-in loaded by path, a program item's
+working directory, WM_NCDESTROY - which MFC clears its handle map on -
+GetDlgItem for a control id above 0x7FFF, and monochrome bitmaps one
+bit a pixel brought it to its own README.
+
+**ATM** is the kernel's, as DDEML is: Acrobat finds it by
+GetModuleHandle("ATM") and fetches 46 functions by name. What each is
+asked was read off ACROCORE's own callers: EnumFonts' callback and its
+flags, InstallSubstFont's two structures - a PostScript name in, a face
+name and two style bits out - and SelectObject's old font.
+
+**Type 1 fonts are what ATM was for**, and t1.c reads them: the .PFB's
+clear text and eexec-encrypted Private dictionary, every charstring
+operator, flex, hint replacement, seac and multiple master blends, into
+the outline TrueType fills with cubic points marked. ATM hooked GDI to
+make its fonts usable by every program; this kernel is GDI, so they are
+faces in the font mapper under their .PFM names. The PDF printer embeds
+one as /Type1 with its own /FontFile.
+
+Checked twice, because neither check sees everything. tools/t1check.sh
+compares every glyph with fontTools' Type 1 interpreter: Symbol and Zapf
+Dingbats, 393 glyphs, none differs. But neither font uses flex, seac or a
+blend, and fontTools does not blend, so the boot asks those of
+tools/mkt1.py's own font, eleven questions whose answers are arithmetic.
+Seven faults put in on purpose each cost their bit - after the `div`
+fixture was changed from 1000/3, which rounds and truncates alike.
+
+**Not done**: `ATMSelectEncoding`'s table - set before drawing and
+cleared before a DC goes, its format unread; the outline and text calls
+nothing has made; multiple master instances other than the default; and
+Photoshop 3, which is Win32s. `docs/screenshots/30-acrobat.png` is
+Exchange showing its own online guide.
