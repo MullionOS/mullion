@@ -34,3 +34,5 @@
 65  TASKFINDHANDLE   pw   bool  W16TaskFindHandle
 # Acrobat 2.0's SETUP.EXE asks whether a module is there by name.
 61  MODULEFINDNAME   pp   word  W16ModuleFindName
+# Acrobat Exchange 2.0 asks how much memory there is; see toolhelp.c.
+72  MEMMANINFO       p    bool  W16MemManInfo

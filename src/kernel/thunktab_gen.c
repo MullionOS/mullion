@@ -828,7 +828,6 @@ extern WORD Stub_TOOLHELP_68(DWORD);
 extern WORD Stub_TOOLHELP_69(DWORD);
 extern WORD Stub_TOOLHELP_70(DWORD);
 extern WORD Stub_TOOLHELP_71(DWORD);
-extern WORD Stub_TOOLHELP_72(DWORD);
 extern WORD Stub_TOOLHELP_75(WORD, DWORD);
 extern WORD Stub_TOOLHELP_76(WORD);
 extern void Stub_TOOLHELP_77(WORD, WORD);
@@ -879,6 +878,7 @@ extern BOOL W16NotifyRegister(WORD, DWORD, WORD);
 extern BOOL W16NotifyUnregister(WORD);
 extern BOOL W16TaskFindHandle(DWORD, WORD);
 extern WORD W16ModuleFindName(DWORD, DWORD);
+extern BOOL W16MemManInfo(DWORD);
 extern WORD W16UpdateGetInfo(DWORD, WORD, WORD);
 extern void W16UpdateReload(void);
 extern BOOL W16UpdateCheckNow(void);
@@ -7843,13 +7843,6 @@ static DWORD fwd_TOOLHELP_71(struct regs *r, const uint8_t *a)
     return (DWORD)Stub_TOOLHELP_71(a0);
 }
 
-static DWORD fwd_TOOLHELP_72(struct regs *r, const uint8_t *a)
-{
-    (void)r;
-    DWORD a0 = rd32(a + 0);
-    return (DWORD)Stub_TOOLHELP_72(a0);
-}
-
 static DWORD fwd_TOOLHELP_75(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -8293,6 +8286,13 @@ static DWORD fwd_TOOLHELP_61(struct regs *r, const uint8_t *a)
     DWORD a0 = rd32(a + 4);
     DWORD a1 = rd32(a + 0);
     return (DWORD)W16ModuleFindName(a0, a1);
+}
+
+static DWORD fwd_TOOLHELP_72(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16MemManInfo(a0);
 }
 
 static DWORD fwd_UPDATE_1(struct regs *r, const uint8_t *a)
@@ -12514,7 +12514,6 @@ extern char thunk_TOOLHELP_68[];
 extern char thunk_TOOLHELP_69[];
 extern char thunk_TOOLHELP_70[];
 extern char thunk_TOOLHELP_71[];
-extern char thunk_TOOLHELP_72[];
 extern char thunk_TOOLHELP_75[];
 extern char thunk_TOOLHELP_76[];
 extern char thunk_TOOLHELP_77[];
@@ -12565,6 +12564,7 @@ extern char thunk_TOOLHELP_73[];
 extern char thunk_TOOLHELP_74[];
 extern char thunk_TOOLHELP_65[];
 extern char thunk_TOOLHELP_61[];
+extern char thunk_TOOLHELP_72[];
 extern char thunk_UPDATE_1[];
 extern char thunk_UPDATE_2[];
 extern char thunk_UPDATE_3[];
@@ -13745,7 +13745,6 @@ const struct win16_entry g_win16_entries[] = {
     { "TOOLHELP", 69, "CLASSFIRST", 4, 1, fwd_TOOLHELP_69, thunk_TOOLHELP_69 },
     { "TOOLHELP", 70, "CLASSNEXT", 4, 1, fwd_TOOLHELP_70, thunk_TOOLHELP_70 },
     { "TOOLHELP", 71, "SYSTEMHEAPINFO", 4, 1, fwd_TOOLHELP_71, thunk_TOOLHELP_71 },
-    { "TOOLHELP", 72, "MEMMANINFO", 4, 1, fwd_TOOLHELP_72, thunk_TOOLHELP_72 },
     { "TOOLHELP", 75, "INTERRUPTREGISTER", 6, 1, fwd_TOOLHELP_75, thunk_TOOLHELP_75 },
     { "TOOLHELP", 76, "INTERRUPTUNREGISTER", 2, 1, fwd_TOOLHELP_76, thunk_TOOLHELP_76 },
     { "TOOLHELP", 77, "TERMINATEAPP", 4, 0, fwd_TOOLHELP_77, thunk_TOOLHELP_77 },
@@ -13796,6 +13795,7 @@ const struct win16_entry g_win16_entries[] = {
     { "TOOLHELP", 74, "NOTIFYUNREGISTER", 2, 1, fwd_TOOLHELP_74, thunk_TOOLHELP_74 },
     { "TOOLHELP", 65, "TASKFINDHANDLE", 6, 1, fwd_TOOLHELP_65, thunk_TOOLHELP_65 },
     { "TOOLHELP", 61, "MODULEFINDNAME", 8, 1, fwd_TOOLHELP_61, thunk_TOOLHELP_61 },
+    { "TOOLHELP", 72, "MEMMANINFO", 4, 1, fwd_TOOLHELP_72, thunk_TOOLHELP_72 },
     { "UPDATE", 1, "UPDATEGETINFO", 8, 1, fwd_UPDATE_1, thunk_UPDATE_1 },
     { "UPDATE", 2, "UPDATERELOAD", 0, 0, fwd_UPDATE_2, thunk_UPDATE_2 },
     { "UPDATE", 3, "UPDATECHECKNOW", 0, 1, fwd_UPDATE_3, thunk_UPDATE_3 },

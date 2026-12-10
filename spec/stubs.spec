@@ -214,7 +214,6 @@
 69    CLASSFIRST               d          word   Stub_TOOLHELP_69
 70    CLASSNEXT                d          word   Stub_TOOLHELP_70
 71    SYSTEMHEAPINFO           d          word   Stub_TOOLHELP_71
-72    MEMMANINFO               d          word   Stub_TOOLHELP_72
 75    INTERRUPTREGISTER        wd         word   Stub_TOOLHELP_75
 76    INTERRUPTUNREGISTER      w          word   Stub_TOOLHELP_76
 77    TERMINATEAPP             ww         void   Stub_TOOLHELP_77
@@ -364,7 +363,6 @@
 #   KERNEL.99 GETLPERRMODE - no prototype in the SDK, and its retf could not be read
 #   KERNEL.101 NOHOOKDOSCALL - no prototype in the SDK, and its retf could not be read
 #   KERNEL.105 GETEXEVERSION - no prototype in the SDK, and its retf could not be read
-#   KERNEL.110 PATCHCODEHANDLE - no prototype in the SDK, and its retf could not be read
 #   KERNEL.116 INITLIB - no prototype in the SDK, and its retf could not be read
 #   KERNEL.117 OLDYIELD - no prototype in the SDK, and its retf could not be read
 #   KERNEL.118 GETTASKQUEUEDS - no prototype in the SDK, and its retf could not be read
@@ -385,7 +383,6 @@
 #   KERNEL.161 LOCALCOUNTFREE - no prototype in the SDK, and its retf could not be read
 #   KERNEL.162 LOCALHEAPSIZE - no prototype in the SDK, and its retf could not be read
 #   KERNEL.167 GETEXPWINVER - no prototype in the SDK, and its retf could not be read
-#   KERNEL.196 SELECTORACCESSRIGHTS - no prototype in the SDK, and its retf could not be read
 #   KERNEL.201 REPLACEINST - no prototype in the SDK, and its retf could not be read
 #   KERNEL.202 REGISTERPTRACE - no prototype in the SDK, and its retf could not be read
 #   KERNEL.205 CVWBREAK - no prototype in the SDK, and its retf could not be read

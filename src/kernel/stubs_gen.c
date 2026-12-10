@@ -9,7 +9,7 @@
 #include "win16.h"
 #include "stubs_gen.h"
 
-static uint8_t g_seen[230];
+static uint8_t g_seen[229];
 
 WORD Stub_COMMDLG_5(DWORD a0)
 {
@@ -1520,25 +1520,18 @@ WORD Stub_TOOLHELP_71(DWORD a0)
     return 0;
 }
 
-WORD Stub_TOOLHELP_72(DWORD a0)
-{
-    (void)a0;
-    w16_stub_hit("TOOLHELP", "MEMMANINFO", &g_seen[183]);
-    return 0;
-}
-
 WORD Stub_TOOLHELP_75(WORD a0, DWORD a1)
 {
     (void)a0;
     (void)a1;
-    w16_stub_hit("TOOLHELP", "INTERRUPTREGISTER", &g_seen[184]);
+    w16_stub_hit("TOOLHELP", "INTERRUPTREGISTER", &g_seen[183]);
     return 0;
 }
 
 WORD Stub_TOOLHELP_76(WORD a0)
 {
     (void)a0;
-    w16_stub_hit("TOOLHELP", "INTERRUPTUNREGISTER", &g_seen[185]);
+    w16_stub_hit("TOOLHELP", "INTERRUPTUNREGISTER", &g_seen[184]);
     return 0;
 }
 
@@ -1546,7 +1539,7 @@ void Stub_TOOLHELP_77(WORD a0, WORD a1)
 {
     (void)a0;
     (void)a1;
-    w16_stub_hit("TOOLHELP", "TERMINATEAPP", &g_seen[186]);
+    w16_stub_hit("TOOLHELP", "TERMINATEAPP", &g_seen[185]);
 }
 
 DWORD Stub_TOOLHELP_78(WORD a0, DWORD a1, DWORD a2, DWORD a3)
@@ -1555,7 +1548,7 @@ DWORD Stub_TOOLHELP_78(WORD a0, DWORD a1, DWORD a2, DWORD a3)
     (void)a1;
     (void)a2;
     (void)a3;
-    w16_stub_hit("TOOLHELP", "MEMORYREAD", &g_seen[187]);
+    w16_stub_hit("TOOLHELP", "MEMORYREAD", &g_seen[186]);
     return 0;
 }
 
@@ -1565,14 +1558,14 @@ DWORD Stub_TOOLHELP_79(WORD a0, DWORD a1, DWORD a2, DWORD a3)
     (void)a1;
     (void)a2;
     (void)a3;
-    w16_stub_hit("TOOLHELP", "MEMORYWRITE", &g_seen[188]);
+    w16_stub_hit("TOOLHELP", "MEMORYWRITE", &g_seen[187]);
     return 0;
 }
 
 WORD Stub_TOOLHELP_80(DWORD a0)
 {
     (void)a0;
-    w16_stub_hit("TOOLHELP", "TIMERCOUNT", &g_seen[189]);
+    w16_stub_hit("TOOLHELP", "TIMERCOUNT", &g_seen[188]);
     return 0;
 }
 
@@ -1581,14 +1574,14 @@ DWORD Stub_TOOLHELP_81(WORD a0, WORD a1, WORD a2)
     (void)a0;
     (void)a1;
     (void)a2;
-    w16_stub_hit("TOOLHELP", "TASKSETCSIP", &g_seen[190]);
+    w16_stub_hit("TOOLHELP", "TASKSETCSIP", &g_seen[189]);
     return 0;
 }
 
 DWORD Stub_TOOLHELP_82(WORD a0)
 {
     (void)a0;
-    w16_stub_hit("TOOLHELP", "TASKGETCSIP", &g_seen[191]);
+    w16_stub_hit("TOOLHELP", "TASKGETCSIP", &g_seen[190]);
     return 0;
 }
 
@@ -1596,7 +1589,7 @@ WORD Stub_TOOLHELP_83(WORD a0, DWORD a1)
 {
     (void)a0;
     (void)a1;
-    w16_stub_hit("TOOLHELP", "TASKSWITCH", &g_seen[192]);
+    w16_stub_hit("TOOLHELP", "TASKSWITCH", &g_seen[191]);
     return 0;
 }
 
@@ -1607,13 +1600,13 @@ DWORD Stub_USER_11(WORD a0, WORD a1, WORD a2, WORD a3, WORD a4)
     (void)a2;
     (void)a3;
     (void)a4;
-    w16_stub_hit("USER", "BEAR11", &g_seen[193]);
+    w16_stub_hit("USER", "BEAR11", &g_seen[192]);
     return 0;
 }
 
 DWORD Stub_USER_14(void)
 {
-    w16_stub_hit("USER", "GETTIMERRESOLUTION", &g_seen[194]);
+    w16_stub_hit("USER", "GETTIMERRESOLUTION", &g_seen[193]);
     return 0;
 }
 
@@ -1621,13 +1614,13 @@ WORD Stub_USER_27(WORD a0, DWORD a1)
 {
     (void)a0;
     (void)a1;
-    w16_stub_hit("USER", "ENUMPROPS", &g_seen[195]);
+    w16_stub_hit("USER", "ENUMPROPS", &g_seen[194]);
     return 0;
 }
 
 WORD Stub_USER_52(void)
 {
-    w16_stub_hit("USER", "ANYPOPUP", &g_seen[196]);
+    w16_stub_hit("USER", "ANYPOPUP", &g_seen[195]);
     return 0;
 }
 
@@ -1636,7 +1629,7 @@ DWORD Stub_USER_132(WORD a0, WORD a1, DWORD a2)
     (void)a0;
     (void)a1;
     (void)a2;
-    w16_stub_hit("USER", "SETCLASSLONG", &g_seen[197]);
+    w16_stub_hit("USER", "SETCLASSLONG", &g_seen[196]);
     return 0;
 }
 
@@ -1646,7 +1639,7 @@ WORD Stub_USER_184(WORD a0, WORD a1, WORD a2, DWORD a3)
     (void)a1;
     (void)a2;
     (void)a3;
-    w16_stub_hit("USER", "QUERYSENDMESSAGE", &g_seen[198]);
+    w16_stub_hit("USER", "QUERYSENDMESSAGE", &g_seen[197]);
     return 0;
 }
 
@@ -1655,7 +1648,7 @@ WORD Stub_USER_194(WORD a0, DWORD a1, WORD a2)
     (void)a0;
     (void)a1;
     (void)a2;
-    w16_stub_hit("USER", "DLGDIRSELECTCOMBOBOX", &g_seen[199]);
+    w16_stub_hit("USER", "DLGDIRSELECTCOMBOBOX", &g_seen[198]);
     return 0;
 }
 
@@ -1666,7 +1659,7 @@ WORD Stub_USER_195(WORD a0, DWORD a1, WORD a2, WORD a3, WORD a4)
     (void)a2;
     (void)a3;
     (void)a4;
-    w16_stub_hit("USER", "DLGDIRLISTCOMBOBOX", &g_seen[200]);
+    w16_stub_hit("USER", "DLGDIRLISTCOMBOBOX", &g_seen[199]);
     return 0;
 }
 
@@ -1677,7 +1670,7 @@ DWORD Stub_USER_197(WORD a0, DWORD a1, WORD a2, WORD a3, DWORD a4)
     (void)a2;
     (void)a3;
     (void)a4;
-    w16_stub_hit("USER", "GETTABBEDTEXTEXTENT", &g_seen[201]);
+    w16_stub_hit("USER", "GETTABBEDTEXTEXTENT", &g_seen[200]);
     return 0;
 }
 
@@ -1687,14 +1680,14 @@ DWORD Stub_USER_216(WORD a0, WORD a1, WORD a2, WORD a3)
     (void)a1;
     (void)a2;
     (void)a3;
-    w16_stub_hit("USER", "USERSEEUSERDO", &g_seen[202]);
+    w16_stub_hit("USER", "USERSEEUSERDO", &g_seen[201]);
     return 0;
 }
 
 WORD Stub_USER_220(DWORD a0)
 {
     (void)a0;
-    w16_stub_hit("USER", "LOADMENUINDIRECT", &g_seen[203]);
+    w16_stub_hit("USER", "LOADMENUINDIRECT", &g_seen[202]);
     return 0;
 }
 
@@ -1703,13 +1696,13 @@ WORD Stub_USER_226(WORD a0, WORD a1, WORD a2)
     (void)a0;
     (void)a1;
     (void)a2;
-    w16_stub_hit("USER", "LOCKINPUT", &g_seen[204]);
+    w16_stub_hit("USER", "LOCKINPUT", &g_seen[203]);
     return 0;
 }
 
 DWORD Stub_USER_231(void)
 {
-    w16_stub_hit("USER", "GETSYSTEMDEBUGSTATE", &g_seen[205]);
+    w16_stub_hit("USER", "GETSYSTEMDEBUGSTATE", &g_seen[204]);
     return 0;
 }
 
@@ -1719,7 +1712,7 @@ DWORD Stub_USER_251(WORD a0, WORD a1, DWORD a2, DWORD a3)
     (void)a1;
     (void)a2;
     (void)a3;
-    w16_stub_hit("USER", "SENDDRIVERMESSAGE", &g_seen[206]);
+    w16_stub_hit("USER", "SENDDRIVERMESSAGE", &g_seen[205]);
     return 0;
 }
 
@@ -1730,7 +1723,7 @@ DWORD Stub_USER_255(DWORD a0, WORD a1, WORD a2, DWORD a3, DWORD a4)
     (void)a2;
     (void)a3;
     (void)a4;
-    w16_stub_hit("USER", "DEFDRIVERPROC", &g_seen[207]);
+    w16_stub_hit("USER", "DEFDRIVERPROC", &g_seen[206]);
     return 0;
 }
 
@@ -1738,7 +1731,7 @@ WORD Stub_USER_256(WORD a0, DWORD a1)
 {
     (void)a0;
     (void)a1;
-    w16_stub_hit("USER", "GETDRIVERINFO", &g_seen[208]);
+    w16_stub_hit("USER", "GETDRIVERINFO", &g_seen[207]);
     return 0;
 }
 
@@ -1748,7 +1741,7 @@ DWORD Stub_USER_273(WORD a0, WORD a1, WORD a2, WORD a3)
     (void)a1;
     (void)a2;
     (void)a3;
-    w16_stub_hit("USER", "CONTROLPANELINFO", &g_seen[209]);
+    w16_stub_hit("USER", "CONTROLPANELINFO", &g_seen[208]);
     return 0;
 }
 
@@ -1756,7 +1749,7 @@ DWORD Stub_USER_274(WORD a0, WORD a1)
 {
     (void)a0;
     (void)a1;
-    w16_stub_hit("USER", "GETNEXTQUEUEWINDOW", &g_seen[210]);
+    w16_stub_hit("USER", "GETNEXTQUEUEWINDOW", &g_seen[209]);
     return 0;
 }
 
@@ -1764,14 +1757,14 @@ DWORD Stub_USER_280(WORD a0, WORD a1)
 {
     (void)a0;
     (void)a1;
-    w16_stub_hit("USER", "SETSYSTEMMENU", &g_seen[211]);
+    w16_stub_hit("USER", "SETSYSTEMMENU", &g_seen[210]);
     return 0;
 }
 
 WORD Stub_USER_294(WORD a0)
 {
     (void)a0;
-    w16_stub_hit("USER", "LOCKWINDOWUPDATE", &g_seen[212]);
+    w16_stub_hit("USER", "LOCKWINDOWUPDATE", &g_seen[211]);
     return 0;
 }
 
@@ -1779,14 +1772,14 @@ DWORD Stub_USER_321(WORD a0, WORD a1)
 {
     (void)a0;
     (void)a1;
-    w16_stub_hit("USER", "SETEVENTHOOK", &g_seen[213]);
+    w16_stub_hit("USER", "SETEVENTHOOK", &g_seen[212]);
     return 0;
 }
 
 WORD Stub_USER_331(WORD a0)
 {
     (void)a0;
-    w16_stub_hit("USER", "ENABLEHARDWAREINPUT", &g_seen[214]);
+    w16_stub_hit("USER", "ENABLEHARDWAREINPUT", &g_seen[213]);
     return 0;
 }
 
@@ -1795,7 +1788,7 @@ DWORD Stub_USER_356(WORD a0, WORD a1, WORD a2)
     (void)a0;
     (void)a1;
     (void)a2;
-    w16_stub_hit("USER", "LOADDIBCURSORHANDLER", &g_seen[215]);
+    w16_stub_hit("USER", "LOADDIBCURSORHANDLER", &g_seen[214]);
     return 0;
 }
 
@@ -1804,7 +1797,7 @@ WORD Stub_USER_359(WORD a0, WORD a1, DWORD a2)
     (void)a0;
     (void)a1;
     (void)a2;
-    w16_stub_hit("USER", "GETDCEX", &g_seen[216]);
+    w16_stub_hit("USER", "GETDCEX", &g_seen[215]);
     return 0;
 }
 
@@ -1812,7 +1805,7 @@ WORD Stub_USER_369(WORD a0, WORD a1)
 {
     (void)a0;
     (void)a1;
-    w16_stub_hit("USER", "COPYCURSOR", &g_seen[217]);
+    w16_stub_hit("USER", "COPYCURSOR", &g_seen[216]);
     return 0;
 }
 
@@ -1822,7 +1815,7 @@ DWORD Stub_USER_372(WORD a0, WORD a1, WORD a2, WORD a3)
     (void)a1;
     (void)a2;
     (void)a3;
-    w16_stub_hit("USER", "GETINTERNALICONHEADER", &g_seen[218]);
+    w16_stub_hit("USER", "GETINTERNALICONHEADER", &g_seen[217]);
     return 0;
 }
 
@@ -1830,7 +1823,7 @@ WORD Stub_USER_402(DWORD a0, WORD a1)
 {
     (void)a0;
     (void)a1;
-    w16_stub_hit("USER", "GETPRIORITYCLIPBOARDFORMAT", &g_seen[219]);
+    w16_stub_hit("USER", "GETPRIORITYCLIPBOARDFORMAT", &g_seen[218]);
     return 0;
 }
 
@@ -1843,7 +1836,7 @@ WORD Stub_USER_406(WORD a0, WORD a1, WORD a2, WORD a3, WORD a4, DWORD a5, DWORD 
     (void)a4;
     (void)a5;
     (void)a6;
-    w16_stub_hit("USER", "CREATECURSOR", &g_seen[220]);
+    w16_stub_hit("USER", "CREATECURSOR", &g_seen[219]);
     return 0;
 }
 
@@ -1853,7 +1846,7 @@ WORD Stub_USER_422(WORD a0, DWORD a1, WORD a2, WORD a3)
     (void)a1;
     (void)a2;
     (void)a3;
-    w16_stub_hit("USER", "DLGDIRSELECTEX", &g_seen[221]);
+    w16_stub_hit("USER", "DLGDIRSELECTEX", &g_seen[220]);
     return 0;
 }
 
@@ -1863,7 +1856,7 @@ WORD Stub_USER_423(WORD a0, DWORD a1, WORD a2, WORD a3)
     (void)a1;
     (void)a2;
     (void)a3;
-    w16_stub_hit("USER", "DLGDIRSELECTCOMBOBOXEX", &g_seen[222]);
+    w16_stub_hit("USER", "DLGDIRSELECTCOMBOBOXEX", &g_seen[221]);
     return 0;
 }
 
@@ -1873,7 +1866,7 @@ void Stub_USER_454(DWORD a0, DWORD a1, WORD a2, DWORD a3)
     (void)a1;
     (void)a2;
     (void)a3;
-    w16_stub_hit("USER", "ADJUSTWINDOWRECTEX", &g_seen[223]);
+    w16_stub_hit("USER", "ADJUSTWINDOWRECTEX", &g_seen[222]);
 }
 
 WORD Stub_USER_482(WORD a0, WORD a1, WORD a2)
@@ -1881,7 +1874,7 @@ WORD Stub_USER_482(WORD a0, WORD a1, WORD a2)
     (void)a0;
     (void)a1;
     (void)a2;
-    w16_stub_hit("USER", "ENABLESCROLLBAR", &g_seen[224]);
+    w16_stub_hit("USER", "ENABLESCROLLBAR", &g_seen[223]);
     return 0;
 }
 
@@ -1890,7 +1883,7 @@ DWORD Stub_USER_503(WORD a0, WORD a1, WORD a2)
     (void)a0;
     (void)a1;
     (void)a2;
-    w16_stub_hit("USER", "WNETABORTJOB", &g_seen[225]);
+    w16_stub_hit("USER", "WNETABORTJOB", &g_seen[224]);
     return 0;
 }
 
@@ -1900,14 +1893,14 @@ DWORD Stub_USER_507(WORD a0, WORD a1, WORD a2, WORD a3)
     (void)a1;
     (void)a2;
     (void)a3;
-    w16_stub_hit("USER", "WNETSETJOBCOPIES", &g_seen[226]);
+    w16_stub_hit("USER", "WNETSETJOBCOPIES", &g_seen[225]);
     return 0;
 }
 
 DWORD Stub_USER_514(WORD a0)
 {
     (void)a0;
-    w16_stub_hit("USER", "WNETDEVICEMODE", &g_seen[227]);
+    w16_stub_hit("USER", "WNETDEVICEMODE", &g_seen[226]);
     return 0;
 }
 
@@ -1917,7 +1910,7 @@ DWORD Stub_VER_2(DWORD a0, DWORD a1, DWORD a2, DWORD a3)
     (void)a1;
     (void)a2;
     (void)a3;
-    w16_stub_hit("VER", "GETFILERESOURCESIZE", &g_seen[228]);
+    w16_stub_hit("VER", "GETFILERESOURCESIZE", &g_seen[227]);
     return 0;
 }
 
@@ -1929,6 +1922,6 @@ WORD Stub_VER_3(DWORD a0, DWORD a1, DWORD a2, DWORD a3, DWORD a4, DWORD a5)
     (void)a3;
     (void)a4;
     (void)a5;
-    w16_stub_hit("VER", "GETFILERESOURCE", &g_seen[229]);
+    w16_stub_hit("VER", "GETFILERESOURCE", &g_seen[228]);
     return 0;
 }

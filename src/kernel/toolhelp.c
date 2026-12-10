@@ -11,6 +11,8 @@
 #include "win16.h"
 #include "win16kernel.h"
 #include "serial.h"
+#include "kalloc.h"
+#include "win16seg.h"
 
 /*
  * **FOUR, AND THE SWEEP IS BESIDE THE TABLE RATHER THAN AFTER THE BUG**,
@@ -269,4 +271,50 @@ BOOL W16NotifyRegister(WORD htask, DWORD lpfn, WORD flags)
 BOOL W16NotifyUnregister(WORD htask)
 {
     return toolhelp_notify_unregister(htask);
+}
+
+/*
+ * MemManInfo: the virtual memory manager's figures, which a program of the
+ * era read to size its caches - Acrobat Exchange asks as it opens a
+ * document. There is no swap file and no paging here, so every page is
+ * real and none is swapped, and the memory is the LOW arena's: the only
+ * memory a Win16 selector can describe, which is GetFreeSpace's answer
+ * too. The caller sets dwSize first, as TOOLHELP required, and a wrong
+ * size is refused rather than written past.
+ */
+#define MMI_SIZE 42
+#define MMI_PAGE 4096u
+
+static void put32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
+}
+
+BOOL W16MemManInfo(DWORD lpinfo)
+{
+    uint8_t *m = (uint8_t *)w16_ptr(lpinfo);
+    uint32_t free_b = (uint32_t)kalloc_low_free();
+    uint32_t free_p = free_b / MMI_PAGE;
+    uint32_t total_p = (uint32_t)(kalloc_total() / MMI_PAGE);
+
+    if (!m) return FALSE;
+    if ((m[0] | m[1] << 8 | (uint32_t)m[2] << 16 | (uint32_t)m[3] << 24)
+        != MMI_SIZE) {
+        kprintf("toolhelp: MemManInfo with dwSize %u, not %d - refused\n",
+                (unsigned)(m[0] | m[1] << 8), MMI_SIZE);
+        return FALSE;
+    }
+    put32(m + 4, free_b);               /* dwLargestFreeBlock */
+    put32(m + 8, free_p);               /* dwMaxPagesAvailable */
+    put32(m + 12, free_p);              /* dwMaxPagesLockable */
+    put32(m + 16, total_p);             /* dwTotalLinearSpace */
+    put32(m + 20, total_p);             /* dwTotalUnlockedPages */
+    put32(m + 24, free_p);              /* dwFreePages */
+    put32(m + 28, total_p);             /* dwTotalPages */
+    put32(m + 32, free_p);              /* dwFreeLinearSpace */
+    put32(m + 36, 0);                   /* dwSwapFilePages: there is none */
+    m[40] = (uint8_t)(MMI_PAGE & 0xFF);
+    m[41] = (uint8_t)(MMI_PAGE >> 8);   /* wPageSize */
+    return TRUE;
 }

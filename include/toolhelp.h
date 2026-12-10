@@ -89,4 +89,7 @@ int  toolhelp_selftest(void);
 BOOL W16NotifyRegister(WORD htask, DWORD lpfn, WORD flags);
 BOOL W16NotifyUnregister(WORD htask);
 
+/* MemManInfo(LPMEMMANINFO): the memory a Win16 program can have. */
+BOOL W16MemManInfo(DWORD lpinfo);
+
 #endif
