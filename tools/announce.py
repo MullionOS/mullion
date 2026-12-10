@@ -139,6 +139,32 @@ def post_mastodon(text, tag):
 
 # ---- Bluesky ----------------------------------------------------------
 
+def card_of(url):
+    """The link card a page offers: its Open Graph title, description and
+    image, which is what Mastodon reads off the page by itself and what a
+    Bluesky post has to carry. Missing tags are empty strings."""
+    st, b = request('GET', url, {'Accept': 'text/html'})
+    html = b.decode('utf-8', 'replace') if st == 200 else ''
+    card = {}
+    for key in ('title', 'description', 'image'):
+        m = re.search(r'<meta[^>]+property=["\']og:%s["\'][^>]*>' % key,
+                      html)
+        c = re.search(r'content=["\']([^"\']*)["\']', m.group(0)) if m \
+            else None
+        card[key] = (c.group(1).replace('&amp;', '&').replace('&#39;', "'")
+                     .replace('&quot;', '"') if c else '')
+    return card
+
+
+def fetch_image(url):
+    """(bytes, content type) of an image, or None past Bluesky's limit."""
+    req = urllib.request.Request(url, headers={'User-Agent': UA})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = r.read(1000001)
+        kind = r.headers.get('Content-Type', 'image/png').split(';')[0]
+    return None if len(data) > 1000000 else (data, kind)
+
+
 def post_bluesky(text, url):
     env = os.environ
     pds = env.get('BLUESKY_PDS', 'https://bsky.social').rstrip('/')
@@ -167,6 +193,24 @@ def post_bluesky(text, url):
             'features': [{'$type': 'app.bsky.richtext.facet#link',
                           'uri': url}],
         }]
+    # And the card under the post, which Bluesky shows only when the post
+    # brings it: the release page's own title, description and image. A
+    # card that cannot be built leaves the post as it was, link and all.
+    try:
+        card = card_of(url)
+        external = {'uri': url, 'title': card['title'] or url,
+                    'description': card['description']}
+        img = fetch_image(card['image']) if card['image'] else None
+        if img:
+            st, b = request('POST', pds + '/xrpc/com.atproto.repo.uploadBlob',
+                            {'Authorization': 'Bearer ' + s['accessJwt'],
+                             'Content-Type': img[1]}, img[0])
+            if st == 200:
+                external['thumb'] = json.loads(b)['blob']
+        record['embed'] = {'$type': 'app.bsky.embed.external',
+                           'external': external}
+    except Exception as e:
+        print('announce: no link card for Bluesky - %s' % e)
     st, b = request('POST', pds + '/xrpc/com.atproto.repo.createRecord', {
         'Authorization': 'Bearer ' + s['accessJwt'],
         'Content-Type': 'application/json',
@@ -218,6 +262,11 @@ def main():
                   % (name, len(text) - len(url)
                      + (len(url) if weight is None else weight),
                      'itself' if weight is None else weight, text))
+            if name == 'Bluesky':
+                card = card_of(url)
+                print('    card: %s\n          %s\n          image %s\n'
+                      % (card['title'] or url, card['description'],
+                         card['image'] or 'none'))
             continue
         missing = [k for k in keys if not os.environ.get(k)]
         if missing:
