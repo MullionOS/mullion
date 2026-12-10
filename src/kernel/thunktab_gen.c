@@ -850,7 +850,7 @@ extern int W16DrawFocusRect(WORD, DWORD);
 extern DWORD W16GetCurrentTime(void);
 extern BOOL IsWindowEnabled(WORD);
 extern int GetWindowTextLength(WORD);
-extern WORD GetParent(WORD);
+extern WORD W16GetParent(WORD);
 extern WORD W16FindWindow(DWORD, DWORD);
 extern WORD GetDesktopWindow(void);
 extern int W16lstrcmpi(DWORD, DWORD);
@@ -7899,7 +7899,7 @@ static DWORD fwd_USER_46(struct regs *r, const uint8_t *a)
 {
     (void)r;
     WORD a0 = rd16(a + 0);
-    return (DWORD)GetParent(a0);
+    return (DWORD)W16GetParent(a0);
 }
 
 static DWORD fwd_USER_50(struct regs *r, const uint8_t *a)

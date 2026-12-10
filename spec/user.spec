@@ -264,7 +264,7 @@
 15  GETCURRENTTIME   -     dword  W16GetCurrentTime
 35  ISWINDOWENABLED  w     bool   IsWindowEnabled
 38  GETWINDOWTEXTLENGTH w  int    GetWindowTextLength
-46  GETPARENT        w     word   GetParent
+46  GETPARENT        w     word   W16GetParent
 50  FINDWINDOW       pp    word   W16FindWindow
 286 GETDESKTOPWINDOW -     word   GetDesktopWindow
 471 LSTRCMPI         pp    int    W16lstrcmpi

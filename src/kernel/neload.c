@@ -1226,6 +1226,8 @@ int ne_running(void)
     return task_count();
 }
 
+static int g_traced_tasks;
+
 DWORD ne_run(struct ne_module *m, int task)
 {
     uint16_t ds = m->dgroup >= 1 && m->dgroup <= m->nsegments
@@ -1281,9 +1283,12 @@ DWORD ne_run(struct ne_module *m, int task)
      * program started from the shell both go through. See `win16.h` -
      * `g_trace_module` is empty unless somebody is investigating.
      */
+    /* a COUNT of the traced tasks running, since two run at once and the
+       first to finish must not switch the trace off for the other */
     traced = w16_trace_wanted(m->name);
     if (traced) {
         kprintf("w16trace: tracing \"%s\"\n", m->name);
+        g_traced_tasks++;
         g_trace = g_trace_quiet ? 2 : 1;
     }
     if (w16_watch_wanted(m->name)) w16_watch_arm(ds);
@@ -1293,7 +1298,7 @@ DWORD ne_run(struct ne_module *m, int task)
                            m->ss, m->sp, ds, NULL, 0);
     win16_task_base(base);
 
-    if (traced) g_trace = 0;
+    if (traced && --g_traced_tasks == 0) g_trace = 0;
     w16_watch_disarm();
 
     dc_task_ended(task);

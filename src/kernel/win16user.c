@@ -4068,6 +4068,24 @@ BOOL W16GetClassInfo(WORD hinst, DWORD lpname, DWORD lpwc)
  * that window mine" gets yes for its own and no for the shell's, whose
  * windows have no instance and so no task.
  */
+/*
+ * **GetParent, AS A 1993 PROGRAM READS IT: A CHILD'S PARENT AND
+ * ANYTHING ELSE'S OWNER.** 3.1's USER answered the owner for a window
+ * that is not a child, and a dialog finds the window it belongs to that
+ * way: Acrobat 2.0's installer asks GetParent of its own dialog, reads a
+ * window long of the answer and copies a string out of it - and on a
+ * nought it copied from a null pointer and reported the installation
+ * complete having installed nothing. Native code keeps GetParent's
+ * narrower meaning, which its callers were written against.
+ */
+WORD W16GetParent(WORD hwnd)
+{
+    struct window *w = win_get(hwnd);
+
+    if (!w) return 0;
+    return (WORD)((w->style & WS_CHILD) ? w->parent : w->owner);
+}
+
 WORD W16GetWindowTask(WORD hwnd)
 {
     struct window *w = win_get((HWND)hwnd);
