@@ -238,6 +238,76 @@ static WORD select_object(WORD hdc, WORD hfont, DWORD lpold)
     return 0;
 }
 
+/* Whether `s` contains `w`, letters compared without case. */
+static int has_word(const char *s, const char *w)
+{
+    int i, j;
+
+    for (i = 0; s[i]; i++) {
+        for (j = 0; w[j]; j++) {
+            char a = s[i + j], b = w[j];
+
+            if (a >= 'a' && a <= 'z') a = (char)(a - 32);
+            if (b >= 'a' && b <= 'z') b = (char)(b - 32);
+            if (a != b) break;
+        }
+        if (!w[j]) return 1;
+    }
+    return 0;
+}
+
+/*
+ * ATMInstallSubstFont(options, LPSUBST in, LPSUBST out): a stand-in for a
+ * font a document names and does not carry. ACROCORE puts the PostScript
+ * name at the start of `in`, and on an answer of nought copies a face name
+ * from the start of `out` into a LOGFONT, its weight from bit 1 of the
+ * byte at +0x20 and its italic from bit 0, and creates the font with GDI -
+ * all read off its own code. ATM made a multiple master instance; this
+ * names a face the font mapper already draws, which for Helvetica, Times
+ * and Courier is the Liberation face drawn to their widths. A family the
+ * mapper does not know goes to Courier, Times or Helvetica by its name -
+ * a choice, recorded as one.
+ */
+static WORD install_subst(DWORD lpin, DWORD lpout)
+{
+    const char *ps = (const char *)w16_ptr(lpin);
+    uint8_t *out = (uint8_t *)w16_ptr(lpout);
+    const char *face;
+    char fam[LF_FACESIZE];
+    int i;
+    uint8_t flags = 0;
+
+    if (!ps || !out) return 0xF830;
+
+    for (i = 0; ps[i] && ps[i] != '-' && ps[i] != ',' && i < LF_FACESIZE - 1; i++)
+        fam[i] = ps[i];
+    fam[i] = 0;
+    if (str_same(fam, "Helvetica") || str_same(fam, "Times") ||
+        str_same(fam, "Courier"))
+        face = fam;
+    else if (has_word(ps, "Courier") || has_word(ps, "Mono"))
+        face = "Courier";
+    else if (has_word(ps, "Times") || has_word(ps, "Roman") ||
+             has_word(ps, "Serif") || has_word(ps, "Garamond") ||
+             has_word(ps, "Palatino") || has_word(ps, "Bookman") ||
+             has_word(ps, "Schoolbook") || has_word(ps, "Century"))
+        face = "Times";
+    else
+        face = "Helvetica";
+
+    if (has_word(ps, "Bold") || has_word(ps, "Black") || has_word(ps, "Heavy"))
+        flags |= 0x02;
+    if (has_word(ps, "Italic") || has_word(ps, "Oblique"))
+        flags |= 0x01;
+
+    for (i = 0; i < LF_FACESIZE; i++) out[i] = 0;
+    copy_n((char *)out, face, LF_FACESIZE);
+    out[0x20] = flags;
+    kprintf("atm: \"%s\" stands in as %s%s%s\n", ps, face,
+            (flags & 2) ? " bold" : "", (flags & 1) ? " italic" : "");
+    return 0;
+}
+
 /*
  * One call: say what it was, with its arguments in the order they were
  * declared, the first pushed first. The thunk's `retf` removes them.
@@ -260,6 +330,11 @@ static void atm_call(struct regs *r, const char *name, int words)
         r->rax |= atm_version();
     else if (str_same(name, "ATMSelectObject") && st)
         r->rax |= select_object(rd16p(st + 4 + 2 * 4), rd16p(st + 4 + 2 * 3),
+                                ((DWORD)rd16p(st + 4 + 2) << 16)
+                                | rd16p(st + 4));
+    else if (str_same(name, "ATMInstallSubstFont") && st)
+        r->rax |= install_subst(((DWORD)rd16p(st + 4 + 2 * 3) << 16)
+                                | rd16p(st + 4 + 2 * 2),
                                 ((DWORD)rd16p(st + 4 + 2) << 16)
                                 | rd16p(st + 4));
     else if (str_same(name, "ATMEnumFonts") && st)
