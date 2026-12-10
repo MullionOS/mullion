@@ -317,11 +317,26 @@ def read_specs():
     return have
 
 
+def read_retf():
+    """(module, ordinal) -> argument bytes, read off the module's own
+    `retf N` by tools/retfscan.py, for entry points with no prototype."""
+    out = {}
+    path = os.path.join(ROOT, 'spec', 'retf_gen.txt')
+    if not os.path.exists(path):
+        return out
+    for raw in open(path):
+        parts = raw.split('#')[0].split()
+        if len(parts) == 4:
+            out[(parts[0], int(parts[1]))] = int(parts[3])
+    return out
+
+
 def main():
     if not os.path.isdir(HDIR):
         raise SystemExit('mkstubs: no headers at %s - set WATCOM' % HDIR)
     types, protos = read_headers()
     names = read_names()
+    retf = read_retf()
     have = read_specs()
     modules = {m for (m, _) in have} - OUR_MODULES
 
@@ -355,7 +370,16 @@ def main():
             continue
         p = protos.get(name)
         if not p:
-            unsized.append((mod, ordinal, name, 'no prototype in the SDK'))
+            # No prototype: the module's own `retf N` sizes it, as words,
+            # and it answers DX:AX nought, which covers a word return too.
+            n = retf.get((mod, ordinal))
+            if n is None:
+                unsized.append((mod, ordinal, name,
+                                'no prototype in the SDK, and its retf '
+                                'could not be read'))
+            else:
+                stubs.append((mod, ordinal, name, 'dword', [2] * (n // 2),
+                              'retf'))
             continue
         kind, sizes = size_proto(types, p[0], p[1])
         if kind is None:
@@ -390,7 +414,9 @@ def write_spec(stubs, unsized):
            '# Every entry point the vendor\'s import libraries name, in a',
            '# module this kernel is, that no other spec file answers: each',
            '# one answers zero and says so in the log the first time it is',
-           '# called. The argument bytes come from the vendor\'s SDK headers.',
+           '# called. The argument bytes come from the vendor\'s SDK headers,',
+           '# or, where they give no prototype, from the `retf N` that ends',
+           '# the function in the module\'s own code - spec/retf_gen.txt.',
            '# An entry point given a real implementation moves to its',
            '# module\'s own spec file, and `make stubs` drops it from here.',
            '']
