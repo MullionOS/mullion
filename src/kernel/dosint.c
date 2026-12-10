@@ -46,6 +46,7 @@
 #include "dosfs.h"
 #include "kalloc.h"
 #include "serial.h"
+#include "task.h"
 
 /*
  * There is no DOS under this and there never will be - see the non-goals
@@ -145,7 +146,16 @@ static void report_once(int fn)
 #define DTA_SIZE       0x1A
 #define DTA_NAME       0x1E     /* thirteen bytes: 8.3, a dot, a NUL */
 
-#define DTA_SEARCHES   8
+/*
+ * **AND DOS HAS NO FindClose**, so a program never says it has finished
+ * with a search: the state lived in its own DTA and an abandoned search
+ * cost nothing. A table here therefore cannot wait to be told - when it is
+ * full the search used least recently gives way, which is what DOS's
+ * amounted to. Office 4.3's ACMSETUP abandons searches by the dozen, in
+ * DTAs at different places on its stack, and with eight slots and a
+ * refusal it was handed failures it then followed into garbage pointers.
+ */
+#define DTA_SEARCHES   32
 
 struct dta_search {
     uint64_t dta;                   /* the linear address; 0 is free */
@@ -153,7 +163,11 @@ struct dta_search {
     char     pat[VFS_NAME_LEN];     /* the 8.3 pattern, uppercased */
     uint8_t  attr;                  /* the mask CX carried */
     int      next;                  /* the index `vfs_readdir` wants */
+    uint32_t used;                  /* when it was last asked, for eviction */
+    int      task;                  /* whose, given back when it ends */
 };
+
+static uint32_t g_search_clock;
 
 static struct dta_search g_search[DTA_SEARCHES];
 static int               g_search_peak;
@@ -166,7 +180,10 @@ static struct dta_search *search_find(uint64_t dta)
 
     if (!dta) return NULL;
     for (i = 0; i < DTA_SEARCHES; i++)
-        if (g_search[i].dta == dta) return &g_search[i];
+        if (g_search[i].dta == dta) {
+            g_search[i].used = ++g_search_clock;
+            return &g_search[i];
+        }
     return NULL;
 }
 
@@ -223,11 +240,14 @@ void dos_dta_set(uint64_t dta, DWORD far)
     g_dta_far = far;
 }
 
-void dos_task_ended(void)
+void dos_task_ended(int task)
 {
     int i;
 
-    for (i = 0; i < DTA_SEARCHES; i++) g_search[i].dta = 0;
+    /* Only that task's: tasks run side by side, and Office's Setup
+       bootstrap waits while the program it started searches. */
+    for (i = 0; i < DTA_SEARCHES; i++)
+        if (g_search[i].task == task) g_search[i].dta = 0;
     g_dta = 0;
     g_dta_far = 0;
 }
@@ -257,9 +277,15 @@ static struct dta_search *search_begin(const char *pat, uint8_t attr)
         for (i = 0; i < DTA_SEARCHES; i++)
             if (!g_search[i].dta) { s = &g_search[i]; break; }
         if (!s) {
-            kprintf("dos: all %d directory searches are open, "
-                    "FindFirst refused\n", DTA_SEARCHES);
-            return NULL;
+            static int said;
+
+            s = &g_search[0];
+            for (i = 1; i < DTA_SEARCHES; i++)
+                if (g_search[i].used < s->used) s = &g_search[i];
+            if (!said++)
+                kprintf("dos: all %d directory searches are open; the "
+                        "oldest gives way, as an abandoned one did in "
+                        "DOS\n", DTA_SEARCHES);
         }
     }
 
@@ -280,6 +306,8 @@ static struct dta_search *search_begin(const char *pat, uint8_t attr)
     s->dta  = g_dta;
     s->attr = attr;
     s->next = 0;
+    s->used = ++g_search_clock;
+    s->task = task_cur();
 
     for (i = 0; i < DTA_SEARCHES; i++) if (g_search[i].dta) live++;
     if (live > g_search_peak) g_search_peak = live;
@@ -827,7 +855,27 @@ static int dos_int21_do(struct regs *r)
             return 1;
         }
 
+        /*
+         * **AND ONE ABOUT A HANDLE: AL=0Ah, IS IT ON A NETWORK DRIVE?**
+         * DX bit 15 set means remote, and nothing here is. Acrobat 2.0's
+         * installer asks it of the SETUP.EXE it has just opened, and
+         * refused, it took its own source disk for one that was not
+         * there and asked for "Installer - Disk 1" at the path it was
+         * reading from.
+         */
+        if (al == 0x0A) {
+            if (dos_handle_drive(bx) < 0 && bx >= 5) {
+                dos_fail(r, 0x0006);            /* invalid handle */
+                return 1;
+            }
+            r->rdx = (r->rdx & ~0xFFFFull) | 0;
+            dos_ok(r);
+            return 1;
+        }
+
         if (al != 0) {
+            kprintf("dos: IOCTL AL=%02xh refused - there is no device to "
+                    "configure\n", al);
             report_once(fn);
             dos_fail(r, 0x0001);
             return 1;
@@ -985,6 +1033,17 @@ static int dos_int21_do(struct regs *r)
         dos_ok(r);
         return 1;
     }
+
+    case 0x0D:
+        /*
+         * **DISK RESET**: write back what DOS held in its buffers. Every
+         * write here has already reached the volume by the time it
+         * returned, so there is nothing to do - and OptLink's loader
+         * calls it in the middle of loading a module and gives up with
+         * "Error loading module" if the carry comes back set.
+         */
+        dos_ok(r);
+        return 1;
 
     case 0x0E: {
         /*
@@ -1601,9 +1660,13 @@ int dos_from_gp(struct regs *r)
     if (!(r->err_code & 2)) return 0;
     vector = (int)(r->err_code >> 3);
 
+    if ((r->cs & 3) != 3) return 0;
+    /* The floating-point emulator's: rewritten once and run again, so the
+       address is not stepped. See win87em.c. */
+    if (vector >= 0x34 && vector <= 0x3D)
+        return win87_int(r, vector);
     if (vector != 0x21 && vector != 0x2F && vector != 0x25
         && vector != 0x26) return 0;
-    if ((r->cs & 3) != 3) return 0;
 
     {
         int handled = vector == 0x2F ? dos_int2f(r)

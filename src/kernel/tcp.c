@@ -66,6 +66,18 @@
 #define TCP_MSS        1460
 
 #define TCP_TICK_MS      50
+
+/*
+ * HOW LONG A CONNECTION THE CALLER HAS CLOSED MAY TAKE TO FINISH. Our
+ * FIN acknowledged, theirs lost - a Wi-Fi link drops it, and a peer that
+ * gave up sends nothing more - leaves FIN_WAIT_2 with no timer running,
+ * and the reaper frees only CLOSED and TIME_WAIT. Eight of those and
+ * every connection on the machine failed until a restart: an EliteBook
+ * whose updater could not reach GitHub for the rest of a long session,
+ * December 2026. Linux gives an orphan sixty seconds (tcp_fin_timeout);
+ * so does this, and it covers every closing state rather than one.
+ */
+#define TCP_ORPHAN_MS 60000
 #define TCP_RTO_MIN    1000     /* RFC 6298 says a second, and means it */
 #define TCP_RTO_MAX   16000
 #define TCP_RETRIES       6
@@ -109,6 +121,8 @@ struct tcb {
     int      handle;        /* what the caller holds; never reused */
     int      released;      /* the caller has let go, and the slot may be
                                reaped once the protocol has finished */
+    DWORD    orphan_at;     /* released and still not finished by then:
+                               given up, see TCP_ORPHAN_MS */
     int      error;
 
     /*
@@ -417,7 +431,7 @@ static void tcp_reset(uint32_t peer_ip, uint16_t peer_port,
 /* Retransmission timeouts taken as loss, and segments resent for three
    duplicate acknowledgements, since boot: a job that needed them says
    how many. */
-static volatile uint32_t g_timeouts, g_fast;
+static volatile uint32_t g_timeouts, g_fast, g_orphans;
 
 uint32_t tcp_timeouts(void) { return g_timeouts; }
 uint32_t tcp_fast_retransmits(void) { return g_fast; }
@@ -950,6 +964,16 @@ static void tcp_tick(void)
             continue;
         }
 
+        if (t->released && t->state != ST_CLOSED &&
+            t->state != ST_TIME_WAIT && (int32_t)(now - t->orphan_at) >= 0) {
+            kprintf("tcp: a closed connection to port %u never finished "
+                    "closing (state %d), given up\n",
+                    (unsigned)t->peer_port, (int)t->state);
+            g_orphans++;
+            conn_done(t, -2);
+            continue;
+        }
+
         if (!t->rto_at || (int32_t)(now - t->rto_at) < 0) continue;
 
         if (++t->retries > TCP_RETRIES) {
@@ -1066,6 +1090,17 @@ static uint16_t pick_port(void)
  * program while it slept here, or a non-blocking socket - begins the
  * connect and asks; tcp_connect is the two with a wait between them.
  */
+/* All of them in use: which states, so a leak names itself. */
+static void tcp_report_full(void)
+{
+    int i;
+
+    kprintf("tcp: all %d connections are in use, states", TCP_CONNS);
+    for (i = 0; i < TCP_CONNS; i++)
+        kprintf(" %d%s", (int)g_tcb[i].state, g_tcb[i].released ? "r" : "");
+    kprintf("\n");
+}
+
 int tcp_connect_begin(uint32_t ip, uint16_t port)
 {
     uint8_t mac[ETH_ALEN];
@@ -1091,7 +1126,11 @@ int tcp_connect_begin(uint32_t ip, uint16_t port)
     for (i = 0; i < TCP_CONNS; i++)
         if (g_tcb[i].state == ST_FREE) { t = &g_tcb[i]; break; }
 
-    if (!t) { irq_restore(flags); return -3; }
+    if (!t) {
+        irq_restore(flags);
+        tcp_report_full();
+        return -3;
+    }
 
     tcb_clear(t);
     t->handle     = handle = g_next_handle++;
@@ -1504,8 +1543,56 @@ int tcp_close(int handle)
      * connections in a loop.
      */
     t->released = 1;
+    t->orphan_at = timer_ms() + TCP_ORPHAN_MS;
     if (t->state == ST_CLOSED && !t->reap_at) t->reap_at = timer_ms();
 
     irq_restore(flags);
     return 0;
+}
+
+/*
+ * The orphan rule, checked without a network: two closed connections
+ * left in FIN_WAIT_2 as a lost FIN leaves them, one past its deadline
+ * and one not. The tick must drop the first and keep the second -
+ * which is what says the deadline, rather than any FIN_WAIT_2, is what
+ * it acts on.
+ */
+void tcp_orphan_selftest(void)
+{
+    uint64_t flags = irq_save();
+    struct tcb *a = NULL, *b = NULL;
+    int i, score = 0;
+
+    for (i = 0; i < TCP_CONNS; i++)
+        if (g_tcb[i].state == ST_FREE) {
+            if (!a) a = &g_tcb[i];
+            else if (!b) { b = &g_tcb[i]; break; }
+        }
+    if (!a || !b) {
+        irq_restore(flags);
+        kprintf("tcp: orphan selftest skipped, no free slots\n");
+        return;
+    }
+    tcb_clear(a);
+    tcb_clear(b);
+    a->state = b->state = ST_FIN_WAIT_2;
+    a->handle = g_next_handle++;
+    b->handle = g_next_handle++;
+    a->released = b->released = 1;
+    a->peer_port = b->peer_port = 443;
+    a->orphan_at = timer_ms() - 1;
+    b->orphan_at = timer_ms() + TCP_ORPHAN_MS;
+    irq_restore(flags);
+
+    tcp_tick();                 /* drops a: CLOSED, reaped now */
+    if (a->state == ST_CLOSED || a->state == ST_FREE) score |= 1;
+    if (b->state == ST_FIN_WAIT_2) score |= 2;
+    tcp_tick();                 /* and the next tick frees its slot */
+    if (a->state == ST_FREE) score |= 4;
+
+    flags = irq_save();
+    tcb_clear(b);
+    irq_restore(flags);
+    kprintf("tcp: orphan selftest %s, %d of 7\n", score == 7 ? "OK" : "WRONG",
+            score);
 }

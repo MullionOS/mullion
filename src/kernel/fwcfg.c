@@ -56,7 +56,7 @@ static int present(void)
  * that says anything else is "no", so `string=0` turns a flag off rather
  * than on by being present.
  */
-static int lookup(const char *name, int *value)
+static int lookup(const char *name, int *value, char *str, int smax)
 {
     uint32_t n, i;
 
@@ -85,6 +85,12 @@ static int lookup(const char *name, int *value)
 
         if (size == 0) return 0;
         outw(FW_CFG_SEL, sel);
+        if (str) {
+            for (k = 0; k < (int)size && k < smax - 1; k++)
+                str[k] = (char)inb(FW_CFG_DATA);
+            str[k] = 0;
+            return 1;
+        }
         if (!value) return inb(FW_CFG_DATA) == '1';
         for (k = 0; k < (int)size && k < 9; k++) {
             int c = inb(FW_CFG_DATA);
@@ -99,12 +105,19 @@ static int lookup(const char *name, int *value)
 
 int fwcfg_flag(const char *name)
 {
-    return lookup(name, 0);
+    return lookup(name, 0, 0, 0);
 }
 
 int fwcfg_int(const char *name)
 {
     int v = 0;
 
-    return lookup(name, &v) ? v : 0;
+    return lookup(name, &v, 0, 0) ? v : 0;
+}
+
+int fwcfg_str(const char *name, char *out, int max)
+{
+    if (!out || max < 1) return 0;
+    out[0] = 0;
+    return lookup(name, 0, out, max);
 }

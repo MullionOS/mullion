@@ -23,4 +23,7 @@ void dosprompt_open(void);
 int dosprompt_run(const char *path, const char *args, const char *dir,
                   const char *title, int close_after);
 
+/* How many prompts are open. */
+int dosprompt_open_count(void);
+
 #endif

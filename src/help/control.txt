@@ -68,10 +68,13 @@ installs nothing until you choose Update Now.
 **Releases and test builds** also takes test builds, which come before
 a release and may still have faults in them.
 
-**Releases, test and dev builds** also takes dev builds, which are made
-as the work is done and are the least tried of the three.
+**Dev builds only** takes dev builds and nothing else. They are made as
+the work is done and are the least tried of the three.
 
-The computer takes whichever allowed build is the newest.
+With releases or test builds, the computer takes whichever allowed build
+is the newest. A computer moved from dev builds to releases waits for the
+next release, because a release is installed only when it is newer than
+what the computer runs.
 
 ## Checking
 Check every sets how many hours pass between checks. Update Now checks

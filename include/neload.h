@@ -42,6 +42,7 @@ struct ne_segment {
     uint32_t alloc;
     uint8_t *mem;
     uint16_t sel;
+    uint8_t  global;    /* a global block, placed by the module's own loader */
 };
 
 struct ne_module {
@@ -71,6 +72,11 @@ struct ne_module {
     int            is_dll;
 
     char           name[16];
+
+    /* A self-loading module's database, the in-memory header its own
+       loader reads - see selfload.c. */
+    uint16_t       db_sel;
+    uint8_t       *db_mem;
 };
 
 /* Segment flags, as the format defines them. */
@@ -85,6 +91,10 @@ int   ne_load(struct ne_module *m, const uint8_t *image, uint32_t size);
 /* The DGROUP an application's code selector runs with, or 0 for code
    that brings its own - a library's, or the kernel's. */
 uint16_t ne_code_ds(uint16_t code_sel);
+/* A self-loading module's own loader, run once its first segment is in
+   place - see selfload.c. 0 when there is nothing to do or it finished. */
+int ne_selfload(struct ne_module *m, const char *path);
+void ne_patch_code(struct ne_module *m, int segno);
 /* Run a loaded module as task `task` - see task.h - and return what it
    left in DX:AX. */
 DWORD ne_run(struct ne_module *m, int task);

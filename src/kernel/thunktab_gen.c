@@ -25,6 +25,7 @@
 #include "winexec.h"
 #include "dialog.h"
 #include "mmsys.h"
+#include "midi.h"
 #include "mci.h"
 #include "mmio.h"
 #include "olesvr.h"
@@ -38,7 +39,9 @@
 #include "update.h"
 #include "pwl.h"
 #include "winsock16.h"
+#include "ddeml16.h"
 #include "prdlg.h"
+#include "stubs_gen.h"
 
 static WORD rd16(const uint8_t *p)
 {
@@ -51,6 +54,53 @@ static DWORD rd32(const uint8_t *p)
          | ((DWORD)p[2] << 16) | ((DWORD)p[3] << 24);
 }
 
+extern void W16Atm_ATMIsUp(struct regs *r);
+extern void W16Atm_ATMAddFont(struct regs *r);
+extern void W16Atm_ATMBaseFillEnd(struct regs *r);
+extern void W16Atm_ATMBBoxBaseXYShowText(struct regs *r);
+extern void W16Atm_ATMBeginFontChange(struct regs *r);
+extern void W16Atm_ATMClearAllForce(struct regs *r);
+extern void W16Atm_ATMDBEnumFonts(struct regs *r);
+extern void W16Atm_ATMDBGetFontInfo(struct regs *r);
+extern void W16Atm_ATMForceFontChange(struct regs *r);
+extern void W16Atm_ATMEndFontChange(struct regs *r);
+extern void W16Atm_ATMEnumFonts(struct regs *r);
+extern void W16Atm_ATMEnumMMFonts(struct regs *r);
+extern void W16Atm_ATMFillClosePath(struct regs *r);
+extern void W16Atm_ATMFillCurveTo(struct regs *r);
+extern void W16Atm_ATMFillEnd(struct regs *r);
+extern void W16Atm_ATMFillGetCharBBox(struct regs *r);
+extern void W16Atm_ATMFillLineTo(struct regs *r);
+extern void W16Atm_ATMFillMoveTo(struct regs *r);
+extern void W16Atm_ATMFillStart(struct regs *r);
+extern void W16Atm_ATMFontAvailable(struct regs *r);
+extern void W16Atm_ATMFontSelected(struct regs *r);
+extern void W16Atm_ATMForceCreate(struct regs *r);
+extern void W16Atm_ATMForceDefer(struct regs *r);
+extern void W16Atm_ATMForceExactWidth(struct regs *r);
+extern void W16Atm_ATMGetBuildStr(struct regs *r);
+extern void W16Atm_ATMGetFontBBox(struct regs *r);
+extern void W16Atm_ATMGetFontInfo(struct regs *r);
+extern void W16Atm_ATMGetFontPaths(struct regs *r);
+extern void W16Atm_ATMGetFontType(struct regs *r);
+extern void W16Atm_ATMGetGlyphList(struct regs *r);
+extern void W16Atm_ATMGetMenuName(struct regs *r);
+extern void W16Atm_ATMGetOutline(struct regs *r);
+extern void W16Atm_ATMGetPostScriptName(struct regs *r);
+extern void W16Atm_ATMGetVersion(struct regs *r);
+extern void W16Atm_ATMInstallSubstFont(struct regs *r);
+extern void W16Atm_ATMMakePFM(struct regs *r);
+extern void W16Atm_ATMMakePSS(struct regs *r);
+extern void W16Atm_ATMMarkDC(struct regs *r);
+extern void W16Atm_ATMRemoveFont(struct regs *r);
+extern void W16Atm_ATMRemoveSubstFont(struct regs *r);
+extern void W16Atm_ATMSelectEncoding(struct regs *r);
+extern void W16Atm_ATMSelectObject(struct regs *r);
+extern void W16Atm_ATMSetDeferState(struct regs *r);
+extern void W16Atm_ATMSetFlags(struct regs *r);
+extern void W16Atm_ATMSetSubstState(struct regs *r);
+extern void W16Atm_ATMXYShowText(struct regs *r);
+extern void W16Atm_ATMClient(struct regs *r);
 extern BOOL W16GetOpenFileName(DWORD);
 extern BOOL W16GetSaveFileName(DWORD);
 extern DWORD W16CommDlgExtendedError(void);
@@ -58,6 +108,34 @@ extern int W16GetFileTitle(DWORD, DWORD, WORD);
 extern BOOL W16ChooseFont(DWORD);
 extern WORD W16FindText(DWORD);
 extern BOOL W16PrintDlg(DWORD);
+extern int W16DdeWep(WORD);
+extern WORD W16DdeInitialize(DWORD, DWORD, DWORD, DWORD);
+extern BOOL W16DdeUninitialize(DWORD);
+extern DWORD W16DdeConnectList(DWORD, DWORD, DWORD, DWORD, DWORD);
+extern DWORD W16DdeQueryNextServer(DWORD, DWORD);
+extern BOOL W16DdeDisconnectList(DWORD);
+extern DWORD W16DdeConnect(DWORD, DWORD, DWORD, DWORD);
+extern BOOL W16DdeDisconnect(DWORD);
+extern WORD W16DdeQueryConvInfo(DWORD, DWORD, DWORD);
+extern BOOL W16DdeSetUserHandle(DWORD, DWORD, DWORD);
+extern DWORD W16DdeClientTransaction(DWORD, DWORD, DWORD, DWORD, WORD, WORD, DWORD, DWORD);
+extern BOOL W16DdeAbandonTransaction(DWORD, DWORD, DWORD);
+extern BOOL W16DdePostAdvise(DWORD, DWORD, DWORD);
+extern DWORD W16DdeCreateDataHandle(DWORD, DWORD, DWORD, DWORD, DWORD, WORD, WORD);
+extern DWORD W16DdeAddData(DWORD, DWORD, DWORD, DWORD);
+extern DWORD W16DdeGetData(DWORD, DWORD, DWORD, DWORD);
+extern DWORD W16DdeAccessData(DWORD, DWORD);
+extern BOOL W16DdeUnaccessData(DWORD);
+extern BOOL W16DdeFreeDataHandle(DWORD);
+extern WORD W16DdeGetLastError(DWORD);
+extern DWORD W16DdeCreateStringHandle(DWORD, DWORD, WORD);
+extern BOOL W16DdeFreeStringHandle(DWORD, DWORD);
+extern DWORD W16DdeQueryString(DWORD, DWORD, DWORD, DWORD, WORD);
+extern BOOL W16DdeKeepStringHandle(DWORD, DWORD);
+extern BOOL W16DdeEnableCallback(DWORD, DWORD, WORD);
+extern DWORD W16DdeNameService(DWORD, DWORD, DWORD, WORD);
+extern int W16DdeCmpStringHandles(DWORD, DWORD);
+extern DWORD W16DdeReconnect(DWORD);
 extern DWORD SetBkColor(WORD, DWORD);
 extern int SetBkMode(WORD, int);
 extern DWORD SetTextColor(WORD, DWORD);
@@ -263,7 +341,7 @@ extern DWORD W16GlobalCompact(DWORD);
 extern DWORD W16GetProcAddress(WORD, DWORD);
 extern DWORD W16MakeProcInstance(DWORD, WORD);
 extern void W16FreeProcInstance(DWORD);
-extern WORD W16GetInstanceData(WORD, DWORD, WORD);
+extern WORD W16GetInstanceData(WORD, WORD, WORD);
 extern WORD W16GetProfileInt(DWORD, DWORD, int);
 extern int W16GetProfileString(DWORD, DWORD, DWORD, DWORD, int);
 extern BOOL W16WriteProfileString(DWORD, DWORD, DWORD);
@@ -322,6 +400,7 @@ extern WORD W16FindAtom(DWORD);
 extern DWORD Win16SetSwapAreaSize(WORD);
 extern void W16GlobalNotify(DWORD);
 extern WORD W16GetModuleUsage(WORD);
+extern WORD W16GetExePtr(WORD);
 extern WORD W16GetTempDrive(WORD);
 extern WORD W16LocalHandleDelta(WORD);
 extern void W16Yield(void);
@@ -346,12 +425,25 @@ extern WORD W16GetCodeHandle(DWORD);
 extern void Win16Catch(struct regs *r);
 extern void Win16Throw(struct regs *r);
 extern WORD W16PrestoChangoSelector(WORD, WORD);
+extern WORD W16PatchCodeHandle(WORD);
+extern WORD W16SelectorAccessRights(WORD, WORD, WORD);
 extern WORD W16AllocSelector(WORD);
 extern WORD W16FreeSelector(WORD);
+extern WORD W16AllocCStoDSAlias(WORD);
+extern WORD W16AllocDStoCSAlias(WORD);
+extern DWORD W16GetSelectorBase(WORD);
+extern WORD W16SetSelectorBase(WORD, DWORD);
+extern DWORD W16GetSelectorLimit(WORD);
+extern WORD W16SetSelectorLimit(WORD, DWORD);
 extern void W16LongPtrAdd(DWORD, DWORD);
 extern DWORD W16GlobalDosAlloc(DWORD);
 extern WORD W16GlobalDosFree(WORD);
 extern BOOL W16FileCDR(DWORD);
+extern DWORD W16LoadLibraryEx32W(DWORD, DWORD, DWORD);
+extern DWORD W16FreeLibrary32W(DWORD);
+extern DWORD W16GetProcAddress32W(DWORD, DWORD);
+extern DWORD W16GetVDMPointer32W(DWORD, WORD);
+extern DWORD W16CallProc32W(DWORD, DWORD, DWORD);
 extern WORD W16DeletePathname(DWORD);
 extern int W16AnsiToOem(DWORD, DWORD);
 extern int W16OemToAnsi(DWORD, DWORD);
@@ -374,6 +466,23 @@ extern void W16LZDone(void);
 extern int W16GetExpandedName(DWORD, DWORD);
 extern WORD W16MMSystemGetVersion(void);
 extern WORD W16MidiOutGetNumDevs(void);
+extern WORD W16MidiOutGetDevCaps(WORD, DWORD, WORD);
+extern WORD W16MidiOutGetErrorText(WORD, DWORD, WORD);
+extern WORD W16MidiOutOpen(DWORD, WORD, DWORD, DWORD, DWORD);
+extern WORD W16MidiOutClose(WORD);
+extern WORD W16MidiOutPrepareHeader(WORD, DWORD, WORD);
+extern WORD W16MidiOutUnprepareHeader(WORD, DWORD, WORD);
+extern WORD W16MidiOutShortMsg(WORD, DWORD);
+extern WORD W16MidiOutLongMsg(WORD, DWORD, WORD);
+extern WORD W16MidiOutReset(WORD);
+extern WORD W16MidiOutGetVolume(WORD, DWORD);
+extern WORD W16MidiOutSetVolume(WORD, DWORD);
+extern WORD W16MidiOutCachePatches(WORD, WORD, DWORD, WORD);
+extern WORD W16MidiOutCacheDrumPatches(WORD, WORD, DWORD, WORD);
+extern WORD W16MidiOutGetID(WORD, DWORD);
+extern DWORD W16MidiOutMessage(WORD, WORD, DWORD, DWORD);
+extern WORD W16MidiInGetDevCaps(WORD, DWORD, WORD);
+extern WORD W16MidiInOpen(DWORD, WORD, DWORD, DWORD, DWORD);
 extern WORD W16MidiInGetNumDevs(void);
 extern WORD W16AuxGetNumDevs(void);
 extern WORD W16WaveOutGetNumDevs(void);
@@ -505,6 +614,12 @@ extern WORD W16PwlCount(void);
 extern WORD W16PwlChange(DWORD, DWORD);
 extern WORD W16PwlCreate(DWORD);
 extern BOOL W16PwlDelete(void);
+extern void Win16SelfLoad0C(struct regs *r);
+extern void Win16SelfLoad10(struct regs *r);
+extern void Win16SelfLoad14(struct regs *r);
+extern void Win16SelfLoad1C(struct regs *r);
+extern void Win16SelfLoad20(struct regs *r);
+extern void Win16SelfLoad24(struct regs *r);
 extern void W16DragAcceptFiles(WORD, BOOL);
 extern WORD W16DragQueryFile(WORD, WORD, DWORD, WORD);
 extern void W16DragFinish(WORD);
@@ -530,9 +645,239 @@ extern int SetVoiceAccent(int, int, int, int, int);
 extern int StartSound(void);
 extern int StopSound(void);
 extern int W16DoBeep(void);
+extern WORD Stub_COMMDLG_5(DWORD);
+extern DWORD Stub_COMMDLG_6(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_COMMDLG_7(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_COMMDLG_8(WORD, WORD, WORD, WORD, WORD);
+extern WORD Stub_COMMDLG_12(DWORD);
+extern DWORD Stub_COMMDLG_13(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_COMMDLG_16(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_COMMDLG_19(WORD, WORD, WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_COMMDLG_22(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_COMMDLG_23(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_COMMDLG_25(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_COMMDLG_28(WORD);
+extern DWORD Stub_COMMDLG_29(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_COMMDLG_31(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_DDEML_28(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_DDEML_29(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_DDEML_30(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_DDEML_31(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_DDEML_32(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_DDEML_33(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_DDEML_34(WORD, WORD, WORD, WORD);
+extern DWORD Stub_DDEML_35(WORD, WORD, WORD, WORD);
+extern DWORD Stub_DDEML_38(WORD, WORD, WORD);
+extern DWORD Stub_DDEML_39(WORD, WORD, WORD, WORD, WORD);
+extern WORD Stub_GDI_8(WORD, WORD);
+extern WORD Stub_GDI_25(WORD, WORD, WORD, DWORD);
+extern WORD Stub_GDI_89(WORD);
+extern DWORD Stub_GDI_102(WORD, WORD, WORD);
+extern DWORD Stub_GDI_105(WORD, WORD);
+extern DWORD Stub_GDI_121(WORD);
+extern DWORD Stub_GDI_129(WORD);
+extern DWORD Stub_GDI_130(WORD);
+extern WORD Stub_GDI_132(DWORD, DWORD, WORD);
+extern WORD Stub_GDI_133(DWORD, DWORD, WORD);
+extern WORD Stub_GDI_155(WORD, WORD);
+extern DWORD Stub_GDI_169(WORD, WORD, WORD);
+extern DWORD Stub_GDI_179(WORD);
+extern DWORD Stub_GDI_190(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_GDI_191(WORD, WORD, WORD);
+extern DWORD Stub_GDI_192(WORD, WORD);
+extern WORD Stub_GDI_193(WORD, DWORD, WORD);
+extern WORD Stub_GDI_194(WORD, DWORD, WORD);
+extern DWORD Stub_GDI_211(WORD, WORD, WORD, WORD, WORD, WORD, WORD, WORD, WORD, WORD, WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_GDI_230(WORD);
+extern DWORD Stub_GDI_232(WORD);
+extern DWORD Stub_GDI_233(WORD, WORD, WORD);
+extern DWORD Stub_GDI_234(WORD, WORD);
+extern DWORD Stub_GDI_235(WORD);
+extern DWORD Stub_GDI_248(WORD, WORD);
+extern WORD Stub_GDI_254(DWORD, DWORD, DWORD, DWORD);
+extern DWORD Stub_GDI_353(WORD);
+extern DWORD Stub_GDI_362(WORD);
+extern DWORD Stub_GDI_365(WORD);
+extern WORD Stub_GDI_373(WORD, WORD);
+extern WORD Stub_GDI_374(WORD);
+extern DWORD Stub_GDI_401(WORD);
+extern DWORD Stub_GDI_405(WORD);
+extern DWORD Stub_GDI_411(WORD);
+extern WORD Stub_GDI_450(WORD, DWORD, DWORD, WORD);
+extern WORD Stub_GDI_451(DWORD, DWORD, WORD, WORD);
+extern DWORD Stub_GDI_460(WORD);
+extern DWORD Stub_GDI_461(WORD, WORD);
+extern WORD Stub_GDI_462(WORD);
+extern WORD Stub_GDI_486(WORD, DWORD);
+extern WORD Stub_KERNEL_12(WORD);
+extern DWORD Stub_KERNEL_14(WORD, WORD);
+extern DWORD Stub_KERNEL_26(WORD);
+extern WORD Stub_KERNEL_66(WORD, WORD, DWORD);
+extern DWORD Stub_KERNEL_67(WORD, DWORD, DWORD);
+extern WORD Stub_KERNEL_68(WORD);
+extern WORD Stub_KERNEL_73(WORD);
+extern DWORD Stub_KERNEL_94(WORD);
+extern void Stub_KERNEL_100(void);
+extern void Stub_KERNEL_104(DWORD, DWORD);
+extern void Stub_KERNEL_108(WORD, WORD, WORD);
+extern void Stub_KERNEL_109(void);
+extern DWORD Stub_KERNEL_126(WORD);
+extern DWORD Stub_KERNEL_138(WORD);
+extern void Stub_KERNEL_156(DWORD);
+extern DWORD Stub_KERNEL_159(WORD);
+extern DWORD Stub_KERNEL_165(WORD);
+extern DWORD Stub_KERNEL_172(WORD);
+extern WORD Stub_KERNEL_191(WORD);
+extern WORD Stub_KERNEL_192(WORD);
+extern void Stub_KERNEL_197(WORD);
+extern void Stub_KERNEL_198(WORD);
+extern void Stub_KERNEL_200(void);
+extern void Stub_KERNEL_203(void);
+extern void Stub_KERNEL_204(WORD);
+extern DWORD Stub_KERNEL_311(WORD, WORD);
+extern DWORD Stub_KERNEL_318(WORD, WORD);
+extern void Stub_KERNEL_324(WORD, DWORD);
+extern void Stub_KERNEL_325(WORD, DWORD, DWORD);
+extern DWORD Stub_KERNEL_329(WORD, WORD, WORD);
+extern DWORD Stub_KERNEL_338(WORD, WORD);
+extern DWORD Stub_KERNEL_341(WORD, WORD);
+extern DWORD Stub_KERNEL_343(WORD, WORD, WORD);
+extern DWORD Stub_KERNEL_345(WORD);
+extern DWORD Stub_KERNEL_354(WORD);
+extern WORD Stub_KERNEL_355(DWORD, WORD);
+extern WORD Stub_KERNEL_356(DWORD);
+extern DWORD Stub_KERNEL_404(WORD);
+extern DWORD Stub_KEYBOARD_1(WORD, WORD);
+extern DWORD Stub_KEYBOARD_2(WORD, WORD, WORD, WORD);
+extern DWORD Stub_KEYBOARD_7(WORD);
+extern DWORD Stub_KEYBOARD_100(WORD);
+extern DWORD Stub_KEYBOARD_128(WORD);
+extern WORD Stub_KEYBOARD_130(WORD);
+extern DWORD Stub_KEYBOARD_136(WORD);
+extern DWORD Stub_LZEXPAND_11(WORD);
+extern void Stub_MMSYSTEM_30(DWORD);
+extern DWORD Stub_MMSYSTEM_31(WORD, WORD, WORD, WORD, WORD, WORD, WORD, WORD, WORD, WORD, WORD);
+extern WORD Stub_MMSYSTEM_101(void);
+extern WORD Stub_MMSYSTEM_102(WORD, DWORD, WORD);
+extern WORD Stub_MMSYSTEM_103(WORD, DWORD);
+extern WORD Stub_MMSYSTEM_104(WORD, DWORD);
+extern WORD Stub_MMSYSTEM_105(WORD);
+extern WORD Stub_MMSYSTEM_106(WORD, WORD, WORD, WORD);
+extern WORD Stub_MMSYSTEM_107(WORD, WORD);
+extern WORD Stub_MMSYSTEM_303(WORD, DWORD, WORD);
+extern WORD Stub_MMSYSTEM_305(WORD);
+extern WORD Stub_MMSYSTEM_306(WORD, DWORD, WORD);
+extern WORD Stub_MMSYSTEM_307(WORD, DWORD, WORD);
+extern WORD Stub_MMSYSTEM_308(WORD, DWORD, WORD);
+extern WORD Stub_MMSYSTEM_309(WORD);
+extern WORD Stub_MMSYSTEM_310(WORD);
+extern WORD Stub_MMSYSTEM_311(WORD);
+extern WORD Stub_MMSYSTEM_312(WORD, DWORD);
+extern DWORD Stub_MMSYSTEM_313(WORD, WORD, DWORD, DWORD);
+extern WORD Stub_MMSYSTEM_351(WORD, DWORD, WORD);
+extern WORD Stub_MMSYSTEM_352(WORD, DWORD);
+extern WORD Stub_MMSYSTEM_353(WORD, DWORD);
+extern DWORD Stub_MMSYSTEM_354(WORD, WORD, DWORD, DWORD);
+extern WORD Stub_MMSYSTEM_417(WORD, DWORD);
+extern WORD Stub_MMSYSTEM_418(WORD, DWORD);
+extern WORD Stub_MMSYSTEM_419(WORD);
+extern DWORD Stub_MMSYSTEM_421(WORD, WORD, DWORD, DWORD);
+extern WORD Stub_MMSYSTEM_503(WORD, DWORD, WORD);
+extern DWORD Stub_MMSYSTEM_514(WORD, WORD, DWORD, DWORD);
+extern WORD Stub_MMSYSTEM_601(DWORD, WORD);
+extern WORD Stub_MMSYSTEM_703(DWORD);
+extern WORD Stub_MMSYSTEM_714(WORD, DWORD, DWORD);
+extern WORD Stub_MMSYSTEM_715(DWORD, DWORD);
+extern DWORD Stub_MMSYSTEM_716(WORD, DWORD);
+extern WORD Stub_MMSYSTEM_717(WORD);
+extern WORD Stub_OLESVR_9(DWORD);
+extern DWORD Stub_OLESVR_12(void);
+extern DWORD Stub_SHELL_33(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_SHELL_37(WORD, WORD, WORD);
+extern DWORD Stub_SHELL_39(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_SHELL_101(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_SHELL_102(WORD, WORD);
+extern DWORD Stub_SHELL_103(WORD, WORD, WORD, WORD);
+extern WORD Stub_SOUND_6(WORD, WORD, WORD);
+extern WORD Stub_SOUND_7(WORD, WORD);
+extern WORD Stub_SOUND_8(WORD, DWORD, WORD);
+extern WORD Stub_SOUND_11(WORD);
+extern WORD Stub_SOUND_12(void);
+extern WORD Stub_SOUND_13(WORD);
+extern DWORD Stub_SOUND_14(void);
+extern WORD Stub_SOUND_15(void);
+extern WORD Stub_SOUND_16(WORD, WORD);
+extern DWORD Stub_TOOLHELP_1(WORD);
+extern WORD Stub_TOOLHELP_50(WORD);
+extern WORD Stub_TOOLHELP_51(DWORD, WORD);
+extern WORD Stub_TOOLHELP_52(DWORD, WORD);
+extern WORD Stub_TOOLHELP_53(DWORD);
+extern WORD Stub_TOOLHELP_54(DWORD, WORD);
+extern WORD Stub_TOOLHELP_55(DWORD, WORD, WORD);
+extern WORD Stub_TOOLHELP_56(DWORD, WORD);
+extern WORD Stub_TOOLHELP_57(DWORD, WORD);
+extern WORD Stub_TOOLHELP_58(DWORD);
+extern WORD Stub_TOOLHELP_59(DWORD);
+extern WORD Stub_TOOLHELP_60(DWORD);
+extern WORD Stub_TOOLHELP_62(DWORD, WORD);
+extern WORD Stub_TOOLHELP_63(DWORD);
+extern WORD Stub_TOOLHELP_64(DWORD);
+extern WORD Stub_TOOLHELP_66(DWORD, WORD);
+extern WORD Stub_TOOLHELP_67(DWORD, WORD, WORD, WORD, WORD);
+extern WORD Stub_TOOLHELP_68(DWORD);
+extern WORD Stub_TOOLHELP_69(DWORD);
+extern WORD Stub_TOOLHELP_70(DWORD);
+extern WORD Stub_TOOLHELP_71(DWORD);
+extern WORD Stub_TOOLHELP_75(WORD, DWORD);
+extern WORD Stub_TOOLHELP_76(WORD);
+extern void Stub_TOOLHELP_77(WORD, WORD);
+extern DWORD Stub_TOOLHELP_78(WORD, DWORD, DWORD, DWORD);
+extern DWORD Stub_TOOLHELP_79(WORD, DWORD, DWORD, DWORD);
+extern WORD Stub_TOOLHELP_80(DWORD);
+extern DWORD Stub_TOOLHELP_81(WORD, WORD, WORD);
+extern DWORD Stub_TOOLHELP_82(WORD);
+extern WORD Stub_TOOLHELP_83(WORD, DWORD);
+extern DWORD Stub_USER_11(WORD, WORD, WORD, WORD, WORD);
+extern DWORD Stub_USER_14(void);
+extern WORD Stub_USER_27(WORD, DWORD);
+extern WORD Stub_USER_52(void);
+extern DWORD Stub_USER_132(WORD, WORD, DWORD);
+extern WORD Stub_USER_184(WORD, WORD, WORD, DWORD);
+extern WORD Stub_USER_194(WORD, DWORD, WORD);
+extern WORD Stub_USER_195(WORD, DWORD, WORD, WORD, WORD);
+extern DWORD Stub_USER_197(WORD, DWORD, WORD, WORD, DWORD);
+extern DWORD Stub_USER_216(WORD, WORD, WORD, WORD);
+extern WORD Stub_USER_220(DWORD);
+extern WORD Stub_USER_226(WORD, WORD, WORD);
+extern DWORD Stub_USER_231(void);
+extern DWORD Stub_USER_251(WORD, WORD, DWORD, DWORD);
+extern DWORD Stub_USER_255(DWORD, WORD, WORD, DWORD, DWORD);
+extern WORD Stub_USER_256(WORD, DWORD);
+extern DWORD Stub_USER_273(WORD, WORD, WORD, WORD);
+extern DWORD Stub_USER_274(WORD, WORD);
+extern DWORD Stub_USER_280(WORD, WORD);
+extern WORD Stub_USER_294(WORD);
+extern DWORD Stub_USER_321(WORD, WORD);
+extern WORD Stub_USER_331(WORD);
+extern DWORD Stub_USER_356(WORD, WORD, WORD);
+extern WORD Stub_USER_359(WORD, WORD, DWORD);
+extern WORD Stub_USER_369(WORD, WORD);
+extern DWORD Stub_USER_372(WORD, WORD, WORD, WORD);
+extern WORD Stub_USER_402(DWORD, WORD);
+extern WORD Stub_USER_406(WORD, WORD, WORD, WORD, WORD, DWORD, DWORD);
+extern WORD Stub_USER_422(WORD, DWORD, WORD, WORD);
+extern WORD Stub_USER_423(WORD, DWORD, WORD, WORD);
+extern void Stub_USER_454(DWORD, DWORD, WORD, DWORD);
+extern DWORD Stub_USER_503(WORD, WORD, WORD);
+extern DWORD Stub_USER_507(WORD, WORD, WORD, WORD);
+extern DWORD Stub_USER_514(WORD);
+extern DWORD Stub_VER_2(DWORD, DWORD, DWORD, DWORD);
+extern WORD Stub_VER_3(DWORD, DWORD, DWORD, DWORD, DWORD, DWORD);
 extern BOOL W16NotifyRegister(WORD, DWORD, WORD);
 extern BOOL W16NotifyUnregister(WORD);
 extern BOOL W16TaskFindHandle(DWORD, WORD);
+extern WORD W16ModuleFindName(DWORD, DWORD);
+extern BOOL W16MemManInfo(DWORD);
 extern WORD W16UpdateGetInfo(DWORD, WORD, WORD);
 extern void W16UpdateReload(void);
 extern BOOL W16UpdateCheckNow(void);
@@ -677,7 +1022,7 @@ extern int W16DrawFocusRect(WORD, DWORD);
 extern DWORD W16GetCurrentTime(void);
 extern BOOL IsWindowEnabled(WORD);
 extern int GetWindowTextLength(WORD);
-extern WORD GetParent(WORD);
+extern WORD W16GetParent(WORD);
 extern WORD W16FindWindow(DWORD, DWORD);
 extern WORD GetDesktopWindow(void);
 extern int W16lstrcmpi(DWORD, DWORD);
@@ -742,6 +1087,7 @@ extern WORD W16GetTopWindow(WORD);
 extern DWORD W16LoadIconHandler(WORD, BOOL);
 extern BOOL W16SetMessageQueue(int);
 extern BOOL W16ShowScrollBar(WORD, int, BOOL);
+extern BOOL EnableScrollBar(WORD, int, int);
 extern WORD W16SetSysModalWindow(WORD);
 extern WORD W16GetSysModalWindow(void);
 extern WORD W16SelectPalette(WORD, WORD, WORD);
@@ -779,7 +1125,7 @@ extern LONG W16EscapeCommFunction(int, int);
 extern int W16FlushComm(int, int);
 extern BOOL W16EnableCommNotification(int, WORD, int, int);
 extern WORD W16WNetGetCaps(WORD);
-extern WORD W16CopyIcon(WORD);
+extern WORD W16CopyIcon(WORD, WORD);
 extern BOOL W16DestroyIcon(WORD);
 extern void W16ClipCursor(DWORD);
 extern void W16GetClipCursor(DWORD);
@@ -938,6 +1284,335 @@ extern WORD W16WlanSaveKey(DWORD, DWORD);
 extern BOOL W16WlanConnectSaved(DWORD, WORD);
 extern void W16WlanForgetKey(DWORD);
 
+static DWORD fwd_ATM_1(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMIsUp(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_2(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMAddFont(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_3(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMBaseFillEnd(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_4(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMBBoxBaseXYShowText(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_5(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMBeginFontChange(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_6(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMClearAllForce(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_7(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMDBEnumFonts(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_8(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMDBGetFontInfo(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_9(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMForceFontChange(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_10(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMEndFontChange(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_11(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMEnumFonts(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_12(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMEnumMMFonts(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_13(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFillClosePath(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_14(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFillCurveTo(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_15(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFillEnd(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_16(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFillGetCharBBox(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_17(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFillLineTo(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_18(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFillMoveTo(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_19(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFillStart(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_20(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFontAvailable(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_21(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFontSelected(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_22(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMForceCreate(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_23(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMForceDefer(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_24(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMForceExactWidth(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_25(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetBuildStr(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_26(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetFontBBox(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_27(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetFontInfo(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_28(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetFontPaths(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_29(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetFontType(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_30(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetGlyphList(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_31(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetMenuName(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_32(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetOutline(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_33(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetPostScriptName(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_34(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetVersion(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_35(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMInstallSubstFont(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_36(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMMakePFM(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_37(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMMakePSS(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_38(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMMarkDC(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_39(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMRemoveFont(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_40(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMRemoveSubstFont(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_41(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMSelectEncoding(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_42(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMSelectObject(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_43(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMSetDeferState(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_44(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMSetFlags(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_45(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMSetSubstState(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_46(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMXYShowText(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_47(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMClient(r);
+    return 0;
+}
+
 static DWORD fwd_COMMDLG_1(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -987,6 +1662,255 @@ static DWORD fwd_COMMDLG_20(struct regs *r, const uint8_t *a)
     (void)r;
     DWORD a0 = rd32(a + 0);
     return (DWORD)W16PrintDlg(a0);
+}
+
+static DWORD fwd_DDEML_1(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16DdeWep(a0);
+}
+
+static DWORD fwd_DDEML_2(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 12);
+    DWORD a1 = rd32(a + 8);
+    DWORD a2 = rd32(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)W16DdeInitialize(a0, a1, a2, a3);
+}
+
+static DWORD fwd_DDEML_3(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16DdeUninitialize(a0);
+}
+
+static DWORD fwd_DDEML_4(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 16);
+    DWORD a1 = rd32(a + 12);
+    DWORD a2 = rd32(a + 8);
+    DWORD a3 = rd32(a + 4);
+    DWORD a4 = rd32(a + 0);
+    return (DWORD)W16DdeConnectList(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_DDEML_5(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16DdeQueryNextServer(a0, a1);
+}
+
+static DWORD fwd_DDEML_6(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16DdeDisconnectList(a0);
+}
+
+static DWORD fwd_DDEML_7(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 12);
+    DWORD a1 = rd32(a + 8);
+    DWORD a2 = rd32(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)W16DdeConnect(a0, a1, a2, a3);
+}
+
+static DWORD fwd_DDEML_8(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16DdeDisconnect(a0);
+}
+
+static DWORD fwd_DDEML_9(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 8);
+    DWORD a1 = rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)W16DdeQueryConvInfo(a0, a1, a2);
+}
+
+static DWORD fwd_DDEML_10(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 8);
+    DWORD a1 = rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)W16DdeSetUserHandle(a0, a1, a2);
+}
+
+static DWORD fwd_DDEML_11(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 24);
+    DWORD a1 = rd32(a + 20);
+    DWORD a2 = rd32(a + 16);
+    DWORD a3 = rd32(a + 12);
+    WORD a4 = rd16(a + 10);
+    WORD a5 = rd16(a + 8);
+    DWORD a6 = rd32(a + 4);
+    DWORD a7 = rd32(a + 0);
+    return (DWORD)W16DdeClientTransaction(a0, a1, a2, a3, a4, a5, a6, a7);
+}
+
+static DWORD fwd_DDEML_12(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 8);
+    DWORD a1 = rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)W16DdeAbandonTransaction(a0, a1, a2);
+}
+
+static DWORD fwd_DDEML_13(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 8);
+    DWORD a1 = rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)W16DdePostAdvise(a0, a1, a2);
+}
+
+static DWORD fwd_DDEML_14(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 20);
+    DWORD a1 = rd32(a + 16);
+    DWORD a2 = rd32(a + 12);
+    DWORD a3 = rd32(a + 8);
+    DWORD a4 = rd32(a + 4);
+    WORD a5 = rd16(a + 2);
+    WORD a6 = rd16(a + 0);
+    return (DWORD)W16DdeCreateDataHandle(a0, a1, a2, a3, a4, a5, a6);
+}
+
+static DWORD fwd_DDEML_15(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 12);
+    DWORD a1 = rd32(a + 8);
+    DWORD a2 = rd32(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)W16DdeAddData(a0, a1, a2, a3);
+}
+
+static DWORD fwd_DDEML_16(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 12);
+    DWORD a1 = rd32(a + 8);
+    DWORD a2 = rd32(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)W16DdeGetData(a0, a1, a2, a3);
+}
+
+static DWORD fwd_DDEML_17(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16DdeAccessData(a0, a1);
+}
+
+static DWORD fwd_DDEML_18(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16DdeUnaccessData(a0);
+}
+
+static DWORD fwd_DDEML_19(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16DdeFreeDataHandle(a0);
+}
+
+static DWORD fwd_DDEML_20(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16DdeGetLastError(a0);
+}
+
+static DWORD fwd_DDEML_21(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16DdeCreateStringHandle(a0, a1, a2);
+}
+
+static DWORD fwd_DDEML_22(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16DdeFreeStringHandle(a0, a1);
+}
+
+static DWORD fwd_DDEML_23(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 14);
+    DWORD a1 = rd32(a + 10);
+    DWORD a2 = rd32(a + 6);
+    DWORD a3 = rd32(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)W16DdeQueryString(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_DDEML_24(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16DdeKeepStringHandle(a0, a1);
+}
+
+static DWORD fwd_DDEML_26(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16DdeEnableCallback(a0, a1, a2);
+}
+
+static DWORD fwd_DDEML_27(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 10);
+    DWORD a1 = rd32(a + 6);
+    DWORD a2 = rd32(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)W16DdeNameService(a0, a1, a2, a3);
+}
+
+static DWORD fwd_DDEML_36(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16DdeCmpStringHandles(a0, a1);
+}
+
+static DWORD fwd_DDEML_37(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16DdeReconnect(a0);
 }
 
 static DWORD fwd_GDI_1(struct regs *r, const uint8_t *a)
@@ -2837,8 +3761,8 @@ static DWORD fwd_KERNEL_52(struct regs *r, const uint8_t *a)
 static DWORD fwd_KERNEL_54(struct regs *r, const uint8_t *a)
 {
     (void)r;
-    WORD a0 = rd16(a + 6);
-    DWORD a1 = rd32(a + 2);
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
     WORD a2 = rd16(a + 0);
     return (DWORD)W16GetInstanceData(a0, a1, a2);
 }
@@ -3303,6 +4227,13 @@ static DWORD fwd_KERNEL_48(struct regs *r, const uint8_t *a)
     return (DWORD)W16GetModuleUsage(a0);
 }
 
+static DWORD fwd_KERNEL_133(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16GetExePtr(a0);
+}
+
 static DWORD fwd_KERNEL_92(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -3487,6 +4418,22 @@ static DWORD fwd_KERNEL_177(struct regs *r, const uint8_t *a)
     return (DWORD)W16PrestoChangoSelector(a0, a1);
 }
 
+static DWORD fwd_KERNEL_110(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16PatchCodeHandle(a0);
+}
+
+static DWORD fwd_KERNEL_196(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16SelectorAccessRights(a0, a1, a2);
+}
+
 static DWORD fwd_KERNEL_175(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -3499,6 +4446,50 @@ static DWORD fwd_KERNEL_176(struct regs *r, const uint8_t *a)
     (void)r;
     WORD a0 = rd16(a + 0);
     return (DWORD)W16FreeSelector(a0);
+}
+
+static DWORD fwd_KERNEL_170(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16AllocCStoDSAlias(a0);
+}
+
+static DWORD fwd_KERNEL_171(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16AllocDStoCSAlias(a0);
+}
+
+static DWORD fwd_KERNEL_186(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16GetSelectorBase(a0);
+}
+
+static DWORD fwd_KERNEL_187(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16SetSelectorBase(a0, a1);
+}
+
+static DWORD fwd_KERNEL_188(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16GetSelectorLimit(a0);
+}
+
+static DWORD fwd_KERNEL_189(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16SetSelectorLimit(a0, a1);
 }
 
 static DWORD fwd_KERNEL_180(struct regs *r, const uint8_t *a)
@@ -3529,6 +4520,47 @@ static DWORD fwd_KERNEL_130(struct regs *r, const uint8_t *a)
     (void)r;
     DWORD a0 = rd32(a + 0);
     return (DWORD)W16FileCDR(a0);
+}
+
+static DWORD fwd_KERNEL_513(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 8);
+    DWORD a1 = rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)W16LoadLibraryEx32W(a0, a1, a2);
+}
+
+static DWORD fwd_KERNEL_514(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16FreeLibrary32W(a0);
+}
+
+static DWORD fwd_KERNEL_515(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16GetProcAddress32W(a0, a1);
+}
+
+static DWORD fwd_KERNEL_516(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)W16GetVDMPointer32W(a0, a1);
+}
+
+static DWORD fwd_KERNEL_517(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 8);
+    DWORD a1 = rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)W16CallProc32W(a0, a1, a2);
 }
 
 static DWORD fwd_KERNEL_76(struct regs *r, const uint8_t *a)
@@ -3707,6 +4739,158 @@ static DWORD fwd_MMSYSTEM_201(struct regs *r, const uint8_t *a)
     (void)a;
     (void)r;
     return (DWORD)W16MidiOutGetNumDevs();
+}
+
+static DWORD fwd_MMSYSTEM_202(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16MidiOutGetDevCaps(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_203(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16MidiOutGetErrorText(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_204(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 14);
+    WORD a1 = rd16(a + 12);
+    DWORD a2 = rd32(a + 8);
+    DWORD a3 = rd32(a + 4);
+    DWORD a4 = rd32(a + 0);
+    return (DWORD)W16MidiOutOpen(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_MMSYSTEM_205(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16MidiOutClose(a0);
+}
+
+static DWORD fwd_MMSYSTEM_206(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16MidiOutPrepareHeader(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_207(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16MidiOutUnprepareHeader(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_208(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16MidiOutShortMsg(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_209(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16MidiOutLongMsg(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_210(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16MidiOutReset(a0);
+}
+
+static DWORD fwd_MMSYSTEM_211(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16MidiOutGetVolume(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_212(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16MidiOutSetVolume(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_213(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    DWORD a2 = rd32(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)W16MidiOutCachePatches(a0, a1, a2, a3);
+}
+
+static DWORD fwd_MMSYSTEM_214(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    DWORD a2 = rd32(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)W16MidiOutCacheDrumPatches(a0, a1, a2, a3);
+}
+
+static DWORD fwd_MMSYSTEM_215(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16MidiOutGetID(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_216(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 10);
+    WORD a1 = rd16(a + 8);
+    DWORD a2 = rd32(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)W16MidiOutMessage(a0, a1, a2, a3);
+}
+
+static DWORD fwd_MMSYSTEM_302(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16MidiInGetDevCaps(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_304(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 14);
+    WORD a1 = rd16(a + 12);
+    DWORD a2 = rd32(a + 8);
+    DWORD a3 = rd32(a + 4);
+    DWORD a4 = rd32(a + 0);
+    return (DWORD)W16MidiInOpen(a0, a1, a2, a3, a4);
 }
 
 static DWORD fwd_MMSYSTEM_301(struct regs *r, const uint8_t *a)
@@ -4854,6 +6038,48 @@ static DWORD fwd_PWLIST_5(struct regs *r, const uint8_t *a)
     return (DWORD)W16PwlDelete();
 }
 
+static DWORD fwd_SELFLOAD_1(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    Win16SelfLoad0C(r);
+    return 0;
+}
+
+static DWORD fwd_SELFLOAD_2(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    Win16SelfLoad10(r);
+    return 0;
+}
+
+static DWORD fwd_SELFLOAD_3(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    Win16SelfLoad14(r);
+    return 0;
+}
+
+static DWORD fwd_SELFLOAD_4(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    Win16SelfLoad1C(r);
+    return 0;
+}
+
+static DWORD fwd_SELFLOAD_5(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    Win16SelfLoad20(r);
+    return 0;
+}
+
+static DWORD fwd_SELFLOAD_6(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    Win16SelfLoad24(r);
+    return 0;
+}
+
 static DWORD fwd_SHELL_9(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -5073,6 +6299,1954 @@ static DWORD fwd_SOUND_17(struct regs *r, const uint8_t *a)
     return (DWORD)W16DoBeep();
 }
 
+static DWORD fwd_COMMDLG_5(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_COMMDLG_5(a0);
+}
+
+static DWORD fwd_COMMDLG_6(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_COMMDLG_6(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_COMMDLG_7(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_COMMDLG_7(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_COMMDLG_8(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_COMMDLG_8(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_COMMDLG_12(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_COMMDLG_12(a0);
+}
+
+static DWORD fwd_COMMDLG_13(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_COMMDLG_13(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_COMMDLG_16(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_COMMDLG_16(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_COMMDLG_19(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 12);
+    WORD a1 = rd16(a + 10);
+    WORD a2 = rd16(a + 8);
+    WORD a3 = rd16(a + 6);
+    WORD a4 = rd16(a + 4);
+    WORD a5 = rd16(a + 2);
+    WORD a6 = rd16(a + 0);
+    return (DWORD)Stub_COMMDLG_19(a0, a1, a2, a3, a4, a5, a6);
+}
+
+static DWORD fwd_COMMDLG_22(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_COMMDLG_22(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_COMMDLG_23(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_COMMDLG_23(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_COMMDLG_25(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_COMMDLG_25(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_COMMDLG_28(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_COMMDLG_28(a0);
+}
+
+static DWORD fwd_COMMDLG_29(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_COMMDLG_29(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_COMMDLG_31(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_COMMDLG_31(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_DDEML_28(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_DDEML_28(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_DDEML_29(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_DDEML_29(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_DDEML_30(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_DDEML_30(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_DDEML_31(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_DDEML_31(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_DDEML_32(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_DDEML_32(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_DDEML_33(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_DDEML_33(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_DDEML_34(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    WORD a1 = rd16(a + 4);
+    WORD a2 = rd16(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)Stub_DDEML_34(a0, a1, a2, a3);
+}
+
+static DWORD fwd_DDEML_35(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    WORD a1 = rd16(a + 4);
+    WORD a2 = rd16(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)Stub_DDEML_35(a0, a1, a2, a3);
+}
+
+static DWORD fwd_DDEML_38(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_DDEML_38(a0, a1, a2);
+}
+
+static DWORD fwd_DDEML_39(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_DDEML_39(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_GDI_8(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_GDI_8(a0, a1);
+}
+
+static DWORD fwd_GDI_25(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)Stub_GDI_25(a0, a1, a2, a3);
+}
+
+static DWORD fwd_GDI_89(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_89(a0);
+}
+
+static DWORD fwd_GDI_102(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_GDI_102(a0, a1, a2);
+}
+
+static DWORD fwd_GDI_105(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_GDI_105(a0, a1);
+}
+
+static DWORD fwd_GDI_121(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_121(a0);
+}
+
+static DWORD fwd_GDI_129(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_129(a0);
+}
+
+static DWORD fwd_GDI_130(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_130(a0);
+}
+
+static DWORD fwd_GDI_132(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_GDI_132(a0, a1, a2);
+}
+
+static DWORD fwd_GDI_133(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_GDI_133(a0, a1, a2);
+}
+
+static DWORD fwd_GDI_155(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_GDI_155(a0, a1);
+}
+
+static DWORD fwd_GDI_169(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_GDI_169(a0, a1, a2);
+}
+
+static DWORD fwd_GDI_179(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_179(a0);
+}
+
+static DWORD fwd_GDI_190(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_GDI_190(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_GDI_191(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_GDI_191(a0, a1, a2);
+}
+
+static DWORD fwd_GDI_192(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_GDI_192(a0, a1);
+}
+
+static DWORD fwd_GDI_193(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_GDI_193(a0, a1, a2);
+}
+
+static DWORD fwd_GDI_194(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_GDI_194(a0, a1, a2);
+}
+
+static DWORD fwd_GDI_211(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 28);
+    WORD a1 = rd16(a + 26);
+    WORD a2 = rd16(a + 24);
+    WORD a3 = rd16(a + 22);
+    WORD a4 = rd16(a + 20);
+    WORD a5 = rd16(a + 18);
+    WORD a6 = rd16(a + 16);
+    WORD a7 = rd16(a + 14);
+    WORD a8 = rd16(a + 12);
+    WORD a9 = rd16(a + 10);
+    WORD a10 = rd16(a + 8);
+    WORD a11 = rd16(a + 6);
+    WORD a12 = rd16(a + 4);
+    WORD a13 = rd16(a + 2);
+    WORD a14 = rd16(a + 0);
+    return (DWORD)Stub_GDI_211(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14);
+}
+
+static DWORD fwd_GDI_230(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_230(a0);
+}
+
+static DWORD fwd_GDI_232(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_232(a0);
+}
+
+static DWORD fwd_GDI_233(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_GDI_233(a0, a1, a2);
+}
+
+static DWORD fwd_GDI_234(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_GDI_234(a0, a1);
+}
+
+static DWORD fwd_GDI_235(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_235(a0);
+}
+
+static DWORD fwd_GDI_248(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_GDI_248(a0, a1);
+}
+
+static DWORD fwd_GDI_254(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 12);
+    DWORD a1 = rd32(a + 8);
+    DWORD a2 = rd32(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)Stub_GDI_254(a0, a1, a2, a3);
+}
+
+static DWORD fwd_GDI_353(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_353(a0);
+}
+
+static DWORD fwd_GDI_362(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_362(a0);
+}
+
+static DWORD fwd_GDI_365(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_365(a0);
+}
+
+static DWORD fwd_GDI_373(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_GDI_373(a0, a1);
+}
+
+static DWORD fwd_GDI_374(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_374(a0);
+}
+
+static DWORD fwd_GDI_401(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_401(a0);
+}
+
+static DWORD fwd_GDI_405(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_405(a0);
+}
+
+static DWORD fwd_GDI_411(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_411(a0);
+}
+
+static DWORD fwd_GDI_450(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 10);
+    DWORD a1 = rd32(a + 6);
+    DWORD a2 = rd32(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)Stub_GDI_450(a0, a1, a2, a3);
+}
+
+static DWORD fwd_GDI_451(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 8);
+    DWORD a1 = rd32(a + 4);
+    WORD a2 = rd16(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)Stub_GDI_451(a0, a1, a2, a3);
+}
+
+static DWORD fwd_GDI_460(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_460(a0);
+}
+
+static DWORD fwd_GDI_461(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_GDI_461(a0, a1);
+}
+
+static DWORD fwd_GDI_462(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_GDI_462(a0);
+}
+
+static DWORD fwd_GDI_486(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)Stub_GDI_486(a0, a1);
+}
+
+static DWORD fwd_KERNEL_12(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_12(a0);
+}
+
+static DWORD fwd_KERNEL_14(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_14(a0, a1);
+}
+
+static DWORD fwd_KERNEL_26(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_26(a0);
+}
+
+static DWORD fwd_KERNEL_66(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    WORD a1 = rd16(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)Stub_KERNEL_66(a0, a1, a2);
+}
+
+static DWORD fwd_KERNEL_67(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    DWORD a1 = rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)Stub_KERNEL_67(a0, a1, a2);
+}
+
+static DWORD fwd_KERNEL_68(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_68(a0);
+}
+
+static DWORD fwd_KERNEL_73(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_73(a0);
+}
+
+static DWORD fwd_KERNEL_94(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_94(a0);
+}
+
+static DWORD fwd_KERNEL_100(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    Stub_KERNEL_100();
+    return 0;
+}
+
+static DWORD fwd_KERNEL_104(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    DWORD a1 = rd32(a + 0);
+    Stub_KERNEL_104(a0, a1);
+    return 0;
+}
+
+static DWORD fwd_KERNEL_108(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    Stub_KERNEL_108(a0, a1, a2);
+    return 0;
+}
+
+static DWORD fwd_KERNEL_109(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    Stub_KERNEL_109();
+    return 0;
+}
+
+static DWORD fwd_KERNEL_126(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_126(a0);
+}
+
+static DWORD fwd_KERNEL_138(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_138(a0);
+}
+
+static DWORD fwd_KERNEL_156(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    Stub_KERNEL_156(a0);
+    return 0;
+}
+
+static DWORD fwd_KERNEL_159(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_159(a0);
+}
+
+static DWORD fwd_KERNEL_165(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_165(a0);
+}
+
+static DWORD fwd_KERNEL_172(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_172(a0);
+}
+
+static DWORD fwd_KERNEL_191(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_191(a0);
+}
+
+static DWORD fwd_KERNEL_192(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_192(a0);
+}
+
+static DWORD fwd_KERNEL_197(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    Stub_KERNEL_197(a0);
+    return 0;
+}
+
+static DWORD fwd_KERNEL_198(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    Stub_KERNEL_198(a0);
+    return 0;
+}
+
+static DWORD fwd_KERNEL_200(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    Stub_KERNEL_200();
+    return 0;
+}
+
+static DWORD fwd_KERNEL_203(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    Stub_KERNEL_203();
+    return 0;
+}
+
+static DWORD fwd_KERNEL_204(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    Stub_KERNEL_204(a0);
+    return 0;
+}
+
+static DWORD fwd_KERNEL_311(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_311(a0, a1);
+}
+
+static DWORD fwd_KERNEL_318(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_318(a0, a1);
+}
+
+static DWORD fwd_KERNEL_324(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    Stub_KERNEL_324(a0, a1);
+    return 0;
+}
+
+static DWORD fwd_KERNEL_325(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    DWORD a1 = rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    Stub_KERNEL_325(a0, a1, a2);
+    return 0;
+}
+
+static DWORD fwd_KERNEL_329(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_329(a0, a1, a2);
+}
+
+static DWORD fwd_KERNEL_338(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_338(a0, a1);
+}
+
+static DWORD fwd_KERNEL_341(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_341(a0, a1);
+}
+
+static DWORD fwd_KERNEL_343(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_343(a0, a1, a2);
+}
+
+static DWORD fwd_KERNEL_345(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_345(a0);
+}
+
+static DWORD fwd_KERNEL_354(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_354(a0);
+}
+
+static DWORD fwd_KERNEL_355(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_355(a0, a1);
+}
+
+static DWORD fwd_KERNEL_356(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_KERNEL_356(a0);
+}
+
+static DWORD fwd_KERNEL_404(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KERNEL_404(a0);
+}
+
+static DWORD fwd_KEYBOARD_1(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_KEYBOARD_1(a0, a1);
+}
+
+static DWORD fwd_KEYBOARD_2(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    WORD a1 = rd16(a + 4);
+    WORD a2 = rd16(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)Stub_KEYBOARD_2(a0, a1, a2, a3);
+}
+
+static DWORD fwd_KEYBOARD_7(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KEYBOARD_7(a0);
+}
+
+static DWORD fwd_KEYBOARD_100(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KEYBOARD_100(a0);
+}
+
+static DWORD fwd_KEYBOARD_128(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KEYBOARD_128(a0);
+}
+
+static DWORD fwd_KEYBOARD_130(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KEYBOARD_130(a0);
+}
+
+static DWORD fwd_KEYBOARD_136(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_KEYBOARD_136(a0);
+}
+
+static DWORD fwd_LZEXPAND_11(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_LZEXPAND_11(a0);
+}
+
+static DWORD fwd_MMSYSTEM_30(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    Stub_MMSYSTEM_30(a0);
+    return 0;
+}
+
+static DWORD fwd_MMSYSTEM_31(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 20);
+    WORD a1 = rd16(a + 18);
+    WORD a2 = rd16(a + 16);
+    WORD a3 = rd16(a + 14);
+    WORD a4 = rd16(a + 12);
+    WORD a5 = rd16(a + 10);
+    WORD a6 = rd16(a + 8);
+    WORD a7 = rd16(a + 6);
+    WORD a8 = rd16(a + 4);
+    WORD a9 = rd16(a + 2);
+    WORD a10 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_31(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
+}
+
+static DWORD fwd_MMSYSTEM_101(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)Stub_MMSYSTEM_101();
+}
+
+static DWORD fwd_MMSYSTEM_102(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_102(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_103(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)Stub_MMSYSTEM_103(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_104(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)Stub_MMSYSTEM_104(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_105(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_105(a0);
+}
+
+static DWORD fwd_MMSYSTEM_106(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    WORD a1 = rd16(a + 4);
+    WORD a2 = rd16(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_106(a0, a1, a2, a3);
+}
+
+static DWORD fwd_MMSYSTEM_107(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_107(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_303(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_303(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_305(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_305(a0);
+}
+
+static DWORD fwd_MMSYSTEM_306(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_306(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_307(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_307(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_308(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_308(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_309(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_309(a0);
+}
+
+static DWORD fwd_MMSYSTEM_310(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_310(a0);
+}
+
+static DWORD fwd_MMSYSTEM_311(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_311(a0);
+}
+
+static DWORD fwd_MMSYSTEM_312(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)Stub_MMSYSTEM_312(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_313(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 10);
+    WORD a1 = rd16(a + 8);
+    DWORD a2 = rd32(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)Stub_MMSYSTEM_313(a0, a1, a2, a3);
+}
+
+static DWORD fwd_MMSYSTEM_351(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_351(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_352(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)Stub_MMSYSTEM_352(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_353(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)Stub_MMSYSTEM_353(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_354(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 10);
+    WORD a1 = rd16(a + 8);
+    DWORD a2 = rd32(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)Stub_MMSYSTEM_354(a0, a1, a2, a3);
+}
+
+static DWORD fwd_MMSYSTEM_417(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)Stub_MMSYSTEM_417(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_418(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)Stub_MMSYSTEM_418(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_419(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_419(a0);
+}
+
+static DWORD fwd_MMSYSTEM_421(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 10);
+    WORD a1 = rd16(a + 8);
+    DWORD a2 = rd32(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)Stub_MMSYSTEM_421(a0, a1, a2, a3);
+}
+
+static DWORD fwd_MMSYSTEM_503(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_503(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_514(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 10);
+    WORD a1 = rd16(a + 8);
+    DWORD a2 = rd32(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)Stub_MMSYSTEM_514(a0, a1, a2, a3);
+}
+
+static DWORD fwd_MMSYSTEM_601(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_601(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_703(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_MMSYSTEM_703(a0);
+}
+
+static DWORD fwd_MMSYSTEM_714(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    DWORD a1 = rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)Stub_MMSYSTEM_714(a0, a1, a2);
+}
+
+static DWORD fwd_MMSYSTEM_715(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)Stub_MMSYSTEM_715(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_716(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)Stub_MMSYSTEM_716(a0, a1);
+}
+
+static DWORD fwd_MMSYSTEM_717(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_MMSYSTEM_717(a0);
+}
+
+static DWORD fwd_OLESVR_9(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_OLESVR_9(a0);
+}
+
+static DWORD fwd_OLESVR_12(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)Stub_OLESVR_12();
+}
+
+static DWORD fwd_SHELL_33(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_SHELL_33(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_SHELL_37(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_SHELL_37(a0, a1, a2);
+}
+
+static DWORD fwd_SHELL_39(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_SHELL_39(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_SHELL_101(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_SHELL_101(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_SHELL_102(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_SHELL_102(a0, a1);
+}
+
+static DWORD fwd_SHELL_103(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    WORD a1 = rd16(a + 4);
+    WORD a2 = rd16(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)Stub_SHELL_103(a0, a1, a2, a3);
+}
+
+static DWORD fwd_SOUND_6(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_SOUND_6(a0, a1, a2);
+}
+
+static DWORD fwd_SOUND_7(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_SOUND_7(a0, a1);
+}
+
+static DWORD fwd_SOUND_8(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_SOUND_8(a0, a1, a2);
+}
+
+static DWORD fwd_SOUND_11(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_SOUND_11(a0);
+}
+
+static DWORD fwd_SOUND_12(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)Stub_SOUND_12();
+}
+
+static DWORD fwd_SOUND_13(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_SOUND_13(a0);
+}
+
+static DWORD fwd_SOUND_14(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)Stub_SOUND_14();
+}
+
+static DWORD fwd_SOUND_15(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)Stub_SOUND_15();
+}
+
+static DWORD fwd_SOUND_16(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_SOUND_16(a0, a1);
+}
+
+static DWORD fwd_TOOLHELP_1(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_TOOLHELP_1(a0);
+}
+
+static DWORD fwd_TOOLHELP_50(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_TOOLHELP_50(a0);
+}
+
+static DWORD fwd_TOOLHELP_51(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_TOOLHELP_51(a0, a1);
+}
+
+static DWORD fwd_TOOLHELP_52(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_TOOLHELP_52(a0, a1);
+}
+
+static DWORD fwd_TOOLHELP_53(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_TOOLHELP_53(a0);
+}
+
+static DWORD fwd_TOOLHELP_54(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_TOOLHELP_54(a0, a1);
+}
+
+static DWORD fwd_TOOLHELP_55(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_TOOLHELP_55(a0, a1, a2);
+}
+
+static DWORD fwd_TOOLHELP_56(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_TOOLHELP_56(a0, a1);
+}
+
+static DWORD fwd_TOOLHELP_57(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_TOOLHELP_57(a0, a1);
+}
+
+static DWORD fwd_TOOLHELP_58(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_TOOLHELP_58(a0);
+}
+
+static DWORD fwd_TOOLHELP_59(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_TOOLHELP_59(a0);
+}
+
+static DWORD fwd_TOOLHELP_60(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_TOOLHELP_60(a0);
+}
+
+static DWORD fwd_TOOLHELP_62(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_TOOLHELP_62(a0, a1);
+}
+
+static DWORD fwd_TOOLHELP_63(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_TOOLHELP_63(a0);
+}
+
+static DWORD fwd_TOOLHELP_64(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_TOOLHELP_64(a0);
+}
+
+static DWORD fwd_TOOLHELP_66(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_TOOLHELP_66(a0, a1);
+}
+
+static DWORD fwd_TOOLHELP_67(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_TOOLHELP_67(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_TOOLHELP_68(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_TOOLHELP_68(a0);
+}
+
+static DWORD fwd_TOOLHELP_69(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_TOOLHELP_69(a0);
+}
+
+static DWORD fwd_TOOLHELP_70(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_TOOLHELP_70(a0);
+}
+
+static DWORD fwd_TOOLHELP_71(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_TOOLHELP_71(a0);
+}
+
+static DWORD fwd_TOOLHELP_75(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)Stub_TOOLHELP_75(a0, a1);
+}
+
+static DWORD fwd_TOOLHELP_76(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_TOOLHELP_76(a0);
+}
+
+static DWORD fwd_TOOLHELP_77(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    Stub_TOOLHELP_77(a0, a1);
+    return 0;
+}
+
+static DWORD fwd_TOOLHELP_78(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 12);
+    DWORD a1 = rd32(a + 8);
+    DWORD a2 = rd32(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)Stub_TOOLHELP_78(a0, a1, a2, a3);
+}
+
+static DWORD fwd_TOOLHELP_79(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 12);
+    DWORD a1 = rd32(a + 8);
+    DWORD a2 = rd32(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)Stub_TOOLHELP_79(a0, a1, a2, a3);
+}
+
+static DWORD fwd_TOOLHELP_80(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_TOOLHELP_80(a0);
+}
+
+static DWORD fwd_TOOLHELP_81(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_TOOLHELP_81(a0, a1, a2);
+}
+
+static DWORD fwd_TOOLHELP_82(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_TOOLHELP_82(a0);
+}
+
+static DWORD fwd_TOOLHELP_83(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)Stub_TOOLHELP_83(a0, a1);
+}
+
+static DWORD fwd_USER_11(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_USER_11(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_USER_14(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)Stub_USER_14();
+}
+
+static DWORD fwd_USER_27(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)Stub_USER_27(a0, a1);
+}
+
+static DWORD fwd_USER_52(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)Stub_USER_52();
+}
+
+static DWORD fwd_USER_132(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    WORD a1 = rd16(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)Stub_USER_132(a0, a1, a2);
+}
+
+static DWORD fwd_USER_184(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)Stub_USER_184(a0, a1, a2, a3);
+}
+
+static DWORD fwd_USER_194(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_USER_194(a0, a1, a2);
+}
+
+static DWORD fwd_USER_195(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 10);
+    DWORD a1 = rd32(a + 6);
+    WORD a2 = rd16(a + 4);
+    WORD a3 = rd16(a + 2);
+    WORD a4 = rd16(a + 0);
+    return (DWORD)Stub_USER_195(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_USER_197(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 12);
+    DWORD a1 = rd32(a + 8);
+    WORD a2 = rd16(a + 6);
+    WORD a3 = rd16(a + 4);
+    DWORD a4 = rd32(a + 0);
+    return (DWORD)Stub_USER_197(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_USER_216(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    WORD a1 = rd16(a + 4);
+    WORD a2 = rd16(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)Stub_USER_216(a0, a1, a2, a3);
+}
+
+static DWORD fwd_USER_220(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)Stub_USER_220(a0);
+}
+
+static DWORD fwd_USER_226(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_USER_226(a0, a1, a2);
+}
+
+static DWORD fwd_USER_231(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)Stub_USER_231();
+}
+
+static DWORD fwd_USER_251(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 10);
+    WORD a1 = rd16(a + 8);
+    DWORD a2 = rd32(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)Stub_USER_251(a0, a1, a2, a3);
+}
+
+static DWORD fwd_USER_255(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 12);
+    WORD a1 = rd16(a + 10);
+    WORD a2 = rd16(a + 8);
+    DWORD a3 = rd32(a + 4);
+    DWORD a4 = rd32(a + 0);
+    return (DWORD)Stub_USER_255(a0, a1, a2, a3, a4);
+}
+
+static DWORD fwd_USER_256(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)Stub_USER_256(a0, a1);
+}
+
+static DWORD fwd_USER_273(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    WORD a1 = rd16(a + 4);
+    WORD a2 = rd16(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)Stub_USER_273(a0, a1, a2, a3);
+}
+
+static DWORD fwd_USER_274(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_USER_274(a0, a1);
+}
+
+static DWORD fwd_USER_280(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_USER_280(a0, a1);
+}
+
+static DWORD fwd_USER_294(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_USER_294(a0);
+}
+
+static DWORD fwd_USER_321(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_USER_321(a0, a1);
+}
+
+static DWORD fwd_USER_331(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_USER_331(a0);
+}
+
+static DWORD fwd_USER_356(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_USER_356(a0, a1, a2);
+}
+
+static DWORD fwd_USER_359(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    WORD a1 = rd16(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)Stub_USER_359(a0, a1, a2);
+}
+
+static DWORD fwd_USER_369(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_USER_369(a0, a1);
+}
+
+static DWORD fwd_USER_372(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    WORD a1 = rd16(a + 4);
+    WORD a2 = rd16(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)Stub_USER_372(a0, a1, a2, a3);
+}
+
+static DWORD fwd_USER_402(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)Stub_USER_402(a0, a1);
+}
+
+static DWORD fwd_USER_406(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 16);
+    WORD a1 = rd16(a + 14);
+    WORD a2 = rd16(a + 12);
+    WORD a3 = rd16(a + 10);
+    WORD a4 = rd16(a + 8);
+    DWORD a5 = rd32(a + 4);
+    DWORD a6 = rd32(a + 0);
+    return (DWORD)Stub_USER_406(a0, a1, a2, a3, a4, a5, a6);
+}
+
+static DWORD fwd_USER_422(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    DWORD a1 = rd32(a + 4);
+    WORD a2 = rd16(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)Stub_USER_422(a0, a1, a2, a3);
+}
+
+static DWORD fwd_USER_423(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    DWORD a1 = rd32(a + 4);
+    WORD a2 = rd16(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)Stub_USER_423(a0, a1, a2, a3);
+}
+
+static DWORD fwd_USER_454(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 10);
+    DWORD a1 = rd32(a + 6);
+    WORD a2 = rd16(a + 4);
+    DWORD a3 = rd32(a + 0);
+    Stub_USER_454(a0, a1, a2, a3);
+    return 0;
+}
+
+static DWORD fwd_USER_503(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)Stub_USER_503(a0, a1, a2);
+}
+
+static DWORD fwd_USER_507(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    WORD a1 = rd16(a + 4);
+    WORD a2 = rd16(a + 2);
+    WORD a3 = rd16(a + 0);
+    return (DWORD)Stub_USER_507(a0, a1, a2, a3);
+}
+
+static DWORD fwd_USER_514(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)Stub_USER_514(a0);
+}
+
+static DWORD fwd_VER_2(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 12);
+    DWORD a1 = rd32(a + 8);
+    DWORD a2 = rd32(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)Stub_VER_2(a0, a1, a2, a3);
+}
+
+static DWORD fwd_VER_3(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 20);
+    DWORD a1 = rd32(a + 16);
+    DWORD a2 = rd32(a + 12);
+    DWORD a3 = rd32(a + 8);
+    DWORD a4 = rd32(a + 4);
+    DWORD a5 = rd32(a + 0);
+    return (DWORD)Stub_VER_3(a0, a1, a2, a3, a4, a5);
+}
+
 static DWORD fwd_TOOLHELP_73(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -5095,6 +8269,21 @@ static DWORD fwd_TOOLHELP_65(struct regs *r, const uint8_t *a)
     DWORD a0 = rd32(a + 2);
     WORD a1 = rd16(a + 0);
     return (DWORD)W16TaskFindHandle(a0, a1);
+}
+
+static DWORD fwd_TOOLHELP_61(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16ModuleFindName(a0, a1);
+}
+
+static DWORD fwd_TOOLHELP_72(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16MemManInfo(a0);
 }
 
 static DWORD fwd_UPDATE_1(struct regs *r, const uint8_t *a)
@@ -6310,7 +9499,7 @@ static DWORD fwd_USER_46(struct regs *r, const uint8_t *a)
 {
     (void)r;
     WORD a0 = rd16(a + 0);
-    return (DWORD)GetParent(a0);
+    return (DWORD)W16GetParent(a0);
 }
 
 static DWORD fwd_USER_50(struct regs *r, const uint8_t *a)
@@ -6864,6 +10053,15 @@ static DWORD fwd_USER_267(struct regs *r, const uint8_t *a)
     return (DWORD)W16ShowScrollBar(a0, a1, a2);
 }
 
+static DWORD fwd_USER_482(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    int a1 = (int)(int16_t)rd16(a + 2);
+    int a2 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)EnableScrollBar(a0, a1, a2);
+}
+
 static DWORD fwd_USER_188(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -7177,8 +10375,9 @@ static DWORD fwd_USER_513(struct regs *r, const uint8_t *a)
 static DWORD fwd_USER_368(struct regs *r, const uint8_t *a)
 {
     (void)r;
-    WORD a0 = rd16(a + 0);
-    return (DWORD)W16CopyIcon(a0);
+    WORD a0 = rd16(a + 2);
+    WORD a1 = rd16(a + 0);
+    return (DWORD)W16CopyIcon(a0, a1);
 }
 
 static DWORD fwd_USER_457(struct regs *r, const uint8_t *a)
@@ -8541,6 +11740,53 @@ static DWORD fwd_WLAN_8(struct regs *r, const uint8_t *a)
     return 0;
 }
 
+extern char thunk_ATM_1[];
+extern char thunk_ATM_2[];
+extern char thunk_ATM_3[];
+extern char thunk_ATM_4[];
+extern char thunk_ATM_5[];
+extern char thunk_ATM_6[];
+extern char thunk_ATM_7[];
+extern char thunk_ATM_8[];
+extern char thunk_ATM_9[];
+extern char thunk_ATM_10[];
+extern char thunk_ATM_11[];
+extern char thunk_ATM_12[];
+extern char thunk_ATM_13[];
+extern char thunk_ATM_14[];
+extern char thunk_ATM_15[];
+extern char thunk_ATM_16[];
+extern char thunk_ATM_17[];
+extern char thunk_ATM_18[];
+extern char thunk_ATM_19[];
+extern char thunk_ATM_20[];
+extern char thunk_ATM_21[];
+extern char thunk_ATM_22[];
+extern char thunk_ATM_23[];
+extern char thunk_ATM_24[];
+extern char thunk_ATM_25[];
+extern char thunk_ATM_26[];
+extern char thunk_ATM_27[];
+extern char thunk_ATM_28[];
+extern char thunk_ATM_29[];
+extern char thunk_ATM_30[];
+extern char thunk_ATM_31[];
+extern char thunk_ATM_32[];
+extern char thunk_ATM_33[];
+extern char thunk_ATM_34[];
+extern char thunk_ATM_35[];
+extern char thunk_ATM_36[];
+extern char thunk_ATM_37[];
+extern char thunk_ATM_38[];
+extern char thunk_ATM_39[];
+extern char thunk_ATM_40[];
+extern char thunk_ATM_41[];
+extern char thunk_ATM_42[];
+extern char thunk_ATM_43[];
+extern char thunk_ATM_44[];
+extern char thunk_ATM_45[];
+extern char thunk_ATM_46[];
+extern char thunk_ATM_47[];
 extern char thunk_COMMDLG_1[];
 extern char thunk_COMMDLG_2[];
 extern char thunk_COMMDLG_26[];
@@ -8548,6 +11794,34 @@ extern char thunk_COMMDLG_27[];
 extern char thunk_COMMDLG_15[];
 extern char thunk_COMMDLG_11[];
 extern char thunk_COMMDLG_20[];
+extern char thunk_DDEML_1[];
+extern char thunk_DDEML_2[];
+extern char thunk_DDEML_3[];
+extern char thunk_DDEML_4[];
+extern char thunk_DDEML_5[];
+extern char thunk_DDEML_6[];
+extern char thunk_DDEML_7[];
+extern char thunk_DDEML_8[];
+extern char thunk_DDEML_9[];
+extern char thunk_DDEML_10[];
+extern char thunk_DDEML_11[];
+extern char thunk_DDEML_12[];
+extern char thunk_DDEML_13[];
+extern char thunk_DDEML_14[];
+extern char thunk_DDEML_15[];
+extern char thunk_DDEML_16[];
+extern char thunk_DDEML_17[];
+extern char thunk_DDEML_18[];
+extern char thunk_DDEML_19[];
+extern char thunk_DDEML_20[];
+extern char thunk_DDEML_21[];
+extern char thunk_DDEML_22[];
+extern char thunk_DDEML_23[];
+extern char thunk_DDEML_24[];
+extern char thunk_DDEML_26[];
+extern char thunk_DDEML_27[];
+extern char thunk_DDEML_36[];
+extern char thunk_DDEML_37[];
 extern char thunk_GDI_1[];
 extern char thunk_GDI_2[];
 extern char thunk_GDI_9[];
@@ -8812,6 +12086,7 @@ extern char thunk_KERNEL_69[];
 extern char thunk_KERNEL_106[];
 extern char thunk_KERNEL_154[];
 extern char thunk_KERNEL_48[];
+extern char thunk_KERNEL_133[];
 extern char thunk_KERNEL_92[];
 extern char thunk_KERNEL_310[];
 extern char thunk_KERNEL_29[];
@@ -8836,12 +12111,25 @@ extern char thunk_KERNEL_93[];
 extern char thunk_KERNEL_55[];
 extern char thunk_KERNEL_56[];
 extern char thunk_KERNEL_177[];
+extern char thunk_KERNEL_110[];
+extern char thunk_KERNEL_196[];
 extern char thunk_KERNEL_175[];
 extern char thunk_KERNEL_176[];
+extern char thunk_KERNEL_170[];
+extern char thunk_KERNEL_171[];
+extern char thunk_KERNEL_186[];
+extern char thunk_KERNEL_187[];
+extern char thunk_KERNEL_188[];
+extern char thunk_KERNEL_189[];
 extern char thunk_KERNEL_180[];
 extern char thunk_KERNEL_184[];
 extern char thunk_KERNEL_185[];
 extern char thunk_KERNEL_130[];
+extern char thunk_KERNEL_513[];
+extern char thunk_KERNEL_514[];
+extern char thunk_KERNEL_515[];
+extern char thunk_KERNEL_516[];
+extern char thunk_KERNEL_517[];
 extern char thunk_KERNEL_76[];
 extern char thunk_KEYBOARD_5[];
 extern char thunk_KEYBOARD_6[];
@@ -8864,6 +12152,23 @@ extern char thunk_LZEXPAND_9[];
 extern char thunk_LZEXPAND_10[];
 extern char thunk_MMSYSTEM_5[];
 extern char thunk_MMSYSTEM_201[];
+extern char thunk_MMSYSTEM_202[];
+extern char thunk_MMSYSTEM_203[];
+extern char thunk_MMSYSTEM_204[];
+extern char thunk_MMSYSTEM_205[];
+extern char thunk_MMSYSTEM_206[];
+extern char thunk_MMSYSTEM_207[];
+extern char thunk_MMSYSTEM_208[];
+extern char thunk_MMSYSTEM_209[];
+extern char thunk_MMSYSTEM_210[];
+extern char thunk_MMSYSTEM_211[];
+extern char thunk_MMSYSTEM_212[];
+extern char thunk_MMSYSTEM_213[];
+extern char thunk_MMSYSTEM_214[];
+extern char thunk_MMSYSTEM_215[];
+extern char thunk_MMSYSTEM_216[];
+extern char thunk_MMSYSTEM_302[];
+extern char thunk_MMSYSTEM_304[];
 extern char thunk_MMSYSTEM_301[];
 extern char thunk_MMSYSTEM_350[];
 extern char thunk_MMSYSTEM_401[];
@@ -8995,6 +12300,12 @@ extern char thunk_PWLIST_2[];
 extern char thunk_PWLIST_3[];
 extern char thunk_PWLIST_4[];
 extern char thunk_PWLIST_5[];
+extern char thunk_SELFLOAD_1[];
+extern char thunk_SELFLOAD_2[];
+extern char thunk_SELFLOAD_3[];
+extern char thunk_SELFLOAD_4[];
+extern char thunk_SELFLOAD_5[];
+extern char thunk_SELFLOAD_6[];
 extern char thunk_SHELL_9[];
 extern char thunk_SHELL_11[];
 extern char thunk_SHELL_12[];
@@ -9020,9 +12331,239 @@ extern char thunk_SOUND_5[];
 extern char thunk_SOUND_9[];
 extern char thunk_SOUND_10[];
 extern char thunk_SOUND_17[];
+extern char thunk_COMMDLG_5[];
+extern char thunk_COMMDLG_6[];
+extern char thunk_COMMDLG_7[];
+extern char thunk_COMMDLG_8[];
+extern char thunk_COMMDLG_12[];
+extern char thunk_COMMDLG_13[];
+extern char thunk_COMMDLG_16[];
+extern char thunk_COMMDLG_19[];
+extern char thunk_COMMDLG_22[];
+extern char thunk_COMMDLG_23[];
+extern char thunk_COMMDLG_25[];
+extern char thunk_COMMDLG_28[];
+extern char thunk_COMMDLG_29[];
+extern char thunk_COMMDLG_31[];
+extern char thunk_DDEML_28[];
+extern char thunk_DDEML_29[];
+extern char thunk_DDEML_30[];
+extern char thunk_DDEML_31[];
+extern char thunk_DDEML_32[];
+extern char thunk_DDEML_33[];
+extern char thunk_DDEML_34[];
+extern char thunk_DDEML_35[];
+extern char thunk_DDEML_38[];
+extern char thunk_DDEML_39[];
+extern char thunk_GDI_8[];
+extern char thunk_GDI_25[];
+extern char thunk_GDI_89[];
+extern char thunk_GDI_102[];
+extern char thunk_GDI_105[];
+extern char thunk_GDI_121[];
+extern char thunk_GDI_129[];
+extern char thunk_GDI_130[];
+extern char thunk_GDI_132[];
+extern char thunk_GDI_133[];
+extern char thunk_GDI_155[];
+extern char thunk_GDI_169[];
+extern char thunk_GDI_179[];
+extern char thunk_GDI_190[];
+extern char thunk_GDI_191[];
+extern char thunk_GDI_192[];
+extern char thunk_GDI_193[];
+extern char thunk_GDI_194[];
+extern char thunk_GDI_211[];
+extern char thunk_GDI_230[];
+extern char thunk_GDI_232[];
+extern char thunk_GDI_233[];
+extern char thunk_GDI_234[];
+extern char thunk_GDI_235[];
+extern char thunk_GDI_248[];
+extern char thunk_GDI_254[];
+extern char thunk_GDI_353[];
+extern char thunk_GDI_362[];
+extern char thunk_GDI_365[];
+extern char thunk_GDI_373[];
+extern char thunk_GDI_374[];
+extern char thunk_GDI_401[];
+extern char thunk_GDI_405[];
+extern char thunk_GDI_411[];
+extern char thunk_GDI_450[];
+extern char thunk_GDI_451[];
+extern char thunk_GDI_460[];
+extern char thunk_GDI_461[];
+extern char thunk_GDI_462[];
+extern char thunk_GDI_486[];
+extern char thunk_KERNEL_12[];
+extern char thunk_KERNEL_14[];
+extern char thunk_KERNEL_26[];
+extern char thunk_KERNEL_66[];
+extern char thunk_KERNEL_67[];
+extern char thunk_KERNEL_68[];
+extern char thunk_KERNEL_73[];
+extern char thunk_KERNEL_94[];
+extern char thunk_KERNEL_100[];
+extern char thunk_KERNEL_104[];
+extern char thunk_KERNEL_108[];
+extern char thunk_KERNEL_109[];
+extern char thunk_KERNEL_126[];
+extern char thunk_KERNEL_138[];
+extern char thunk_KERNEL_156[];
+extern char thunk_KERNEL_159[];
+extern char thunk_KERNEL_165[];
+extern char thunk_KERNEL_172[];
+extern char thunk_KERNEL_191[];
+extern char thunk_KERNEL_192[];
+extern char thunk_KERNEL_197[];
+extern char thunk_KERNEL_198[];
+extern char thunk_KERNEL_200[];
+extern char thunk_KERNEL_203[];
+extern char thunk_KERNEL_204[];
+extern char thunk_KERNEL_311[];
+extern char thunk_KERNEL_318[];
+extern char thunk_KERNEL_324[];
+extern char thunk_KERNEL_325[];
+extern char thunk_KERNEL_329[];
+extern char thunk_KERNEL_338[];
+extern char thunk_KERNEL_341[];
+extern char thunk_KERNEL_343[];
+extern char thunk_KERNEL_345[];
+extern char thunk_KERNEL_354[];
+extern char thunk_KERNEL_355[];
+extern char thunk_KERNEL_356[];
+extern char thunk_KERNEL_404[];
+extern char thunk_KEYBOARD_1[];
+extern char thunk_KEYBOARD_2[];
+extern char thunk_KEYBOARD_7[];
+extern char thunk_KEYBOARD_100[];
+extern char thunk_KEYBOARD_128[];
+extern char thunk_KEYBOARD_130[];
+extern char thunk_KEYBOARD_136[];
+extern char thunk_LZEXPAND_11[];
+extern char thunk_MMSYSTEM_30[];
+extern char thunk_MMSYSTEM_31[];
+extern char thunk_MMSYSTEM_101[];
+extern char thunk_MMSYSTEM_102[];
+extern char thunk_MMSYSTEM_103[];
+extern char thunk_MMSYSTEM_104[];
+extern char thunk_MMSYSTEM_105[];
+extern char thunk_MMSYSTEM_106[];
+extern char thunk_MMSYSTEM_107[];
+extern char thunk_MMSYSTEM_303[];
+extern char thunk_MMSYSTEM_305[];
+extern char thunk_MMSYSTEM_306[];
+extern char thunk_MMSYSTEM_307[];
+extern char thunk_MMSYSTEM_308[];
+extern char thunk_MMSYSTEM_309[];
+extern char thunk_MMSYSTEM_310[];
+extern char thunk_MMSYSTEM_311[];
+extern char thunk_MMSYSTEM_312[];
+extern char thunk_MMSYSTEM_313[];
+extern char thunk_MMSYSTEM_351[];
+extern char thunk_MMSYSTEM_352[];
+extern char thunk_MMSYSTEM_353[];
+extern char thunk_MMSYSTEM_354[];
+extern char thunk_MMSYSTEM_417[];
+extern char thunk_MMSYSTEM_418[];
+extern char thunk_MMSYSTEM_419[];
+extern char thunk_MMSYSTEM_421[];
+extern char thunk_MMSYSTEM_503[];
+extern char thunk_MMSYSTEM_514[];
+extern char thunk_MMSYSTEM_601[];
+extern char thunk_MMSYSTEM_703[];
+extern char thunk_MMSYSTEM_714[];
+extern char thunk_MMSYSTEM_715[];
+extern char thunk_MMSYSTEM_716[];
+extern char thunk_MMSYSTEM_717[];
+extern char thunk_OLESVR_9[];
+extern char thunk_OLESVR_12[];
+extern char thunk_SHELL_33[];
+extern char thunk_SHELL_37[];
+extern char thunk_SHELL_39[];
+extern char thunk_SHELL_101[];
+extern char thunk_SHELL_102[];
+extern char thunk_SHELL_103[];
+extern char thunk_SOUND_6[];
+extern char thunk_SOUND_7[];
+extern char thunk_SOUND_8[];
+extern char thunk_SOUND_11[];
+extern char thunk_SOUND_12[];
+extern char thunk_SOUND_13[];
+extern char thunk_SOUND_14[];
+extern char thunk_SOUND_15[];
+extern char thunk_SOUND_16[];
+extern char thunk_TOOLHELP_1[];
+extern char thunk_TOOLHELP_50[];
+extern char thunk_TOOLHELP_51[];
+extern char thunk_TOOLHELP_52[];
+extern char thunk_TOOLHELP_53[];
+extern char thunk_TOOLHELP_54[];
+extern char thunk_TOOLHELP_55[];
+extern char thunk_TOOLHELP_56[];
+extern char thunk_TOOLHELP_57[];
+extern char thunk_TOOLHELP_58[];
+extern char thunk_TOOLHELP_59[];
+extern char thunk_TOOLHELP_60[];
+extern char thunk_TOOLHELP_62[];
+extern char thunk_TOOLHELP_63[];
+extern char thunk_TOOLHELP_64[];
+extern char thunk_TOOLHELP_66[];
+extern char thunk_TOOLHELP_67[];
+extern char thunk_TOOLHELP_68[];
+extern char thunk_TOOLHELP_69[];
+extern char thunk_TOOLHELP_70[];
+extern char thunk_TOOLHELP_71[];
+extern char thunk_TOOLHELP_75[];
+extern char thunk_TOOLHELP_76[];
+extern char thunk_TOOLHELP_77[];
+extern char thunk_TOOLHELP_78[];
+extern char thunk_TOOLHELP_79[];
+extern char thunk_TOOLHELP_80[];
+extern char thunk_TOOLHELP_81[];
+extern char thunk_TOOLHELP_82[];
+extern char thunk_TOOLHELP_83[];
+extern char thunk_USER_11[];
+extern char thunk_USER_14[];
+extern char thunk_USER_27[];
+extern char thunk_USER_52[];
+extern char thunk_USER_132[];
+extern char thunk_USER_184[];
+extern char thunk_USER_194[];
+extern char thunk_USER_195[];
+extern char thunk_USER_197[];
+extern char thunk_USER_216[];
+extern char thunk_USER_220[];
+extern char thunk_USER_226[];
+extern char thunk_USER_231[];
+extern char thunk_USER_251[];
+extern char thunk_USER_255[];
+extern char thunk_USER_256[];
+extern char thunk_USER_273[];
+extern char thunk_USER_274[];
+extern char thunk_USER_280[];
+extern char thunk_USER_294[];
+extern char thunk_USER_321[];
+extern char thunk_USER_331[];
+extern char thunk_USER_356[];
+extern char thunk_USER_359[];
+extern char thunk_USER_369[];
+extern char thunk_USER_372[];
+extern char thunk_USER_402[];
+extern char thunk_USER_406[];
+extern char thunk_USER_422[];
+extern char thunk_USER_423[];
+extern char thunk_USER_454[];
+extern char thunk_USER_503[];
+extern char thunk_USER_507[];
+extern char thunk_USER_514[];
+extern char thunk_VER_2[];
+extern char thunk_VER_3[];
 extern char thunk_TOOLHELP_73[];
 extern char thunk_TOOLHELP_74[];
 extern char thunk_TOOLHELP_65[];
+extern char thunk_TOOLHELP_61[];
+extern char thunk_TOOLHELP_72[];
 extern char thunk_UPDATE_1[];
 extern char thunk_UPDATE_2[];
 extern char thunk_UPDATE_3[];
@@ -9232,6 +12773,7 @@ extern char thunk_USER_229[];
 extern char thunk_USER_456[];
 extern char thunk_USER_266[];
 extern char thunk_USER_267[];
+extern char thunk_USER_482[];
 extern char thunk_USER_188[];
 extern char thunk_USER_189[];
 extern char thunk_USER_282[];
@@ -9429,6 +12971,53 @@ extern char thunk_WLAN_7[];
 extern char thunk_WLAN_8[];
 
 const struct win16_entry g_win16_entries[] = {
+    { "ATM", 1, "ATMISUP", 0, 3, fwd_ATM_1, thunk_ATM_1 },
+    { "ATM", 2, "ATMADDFONT", 18, 3, fwd_ATM_2, thunk_ATM_2 },
+    { "ATM", 3, "ATMBASEFILLEND", 10, 3, fwd_ATM_3, thunk_ATM_3 },
+    { "ATM", 4, "ATMBBOXBASEXYSHOWTEXT", 36, 3, fwd_ATM_4, thunk_ATM_4 },
+    { "ATM", 5, "ATMBEGINFONTCHANGE", 0, 3, fwd_ATM_5, thunk_ATM_5 },
+    { "ATM", 6, "ATMCLEARALLFORCE", 0, 3, fwd_ATM_6, thunk_ATM_6 },
+    { "ATM", 7, "ATMDBENUMFONTS", 14, 3, fwd_ATM_7, thunk_ATM_7 },
+    { "ATM", 8, "ATMDBGETFONTINFO", 14, 3, fwd_ATM_8, thunk_ATM_8 },
+    { "ATM", 9, "ATMFORCEFONTCHANGE", 0, 3, fwd_ATM_9, thunk_ATM_9 },
+    { "ATM", 10, "ATMENDFONTCHANGE", 0, 3, fwd_ATM_10, thunk_ATM_10 },
+    { "ATM", 11, "ATMENUMFONTS", 10, 3, fwd_ATM_11, thunk_ATM_11 },
+    { "ATM", 12, "ATMENUMMMFONTS", 14, 3, fwd_ATM_12, thunk_ATM_12 },
+    { "ATM", 13, "ATMFILLCLOSEPATH", 0, 3, fwd_ATM_13, thunk_ATM_13 },
+    { "ATM", 14, "ATMFILLCURVETO", 12, 3, fwd_ATM_14, thunk_ATM_14 },
+    { "ATM", 15, "ATMFILLEND", 10, 3, fwd_ATM_15, thunk_ATM_15 },
+    { "ATM", 16, "ATMFILLGETCHARBBOX", 10, 3, fwd_ATM_16, thunk_ATM_16 },
+    { "ATM", 17, "ATMFILLLINETO", 4, 3, fwd_ATM_17, thunk_ATM_17 },
+    { "ATM", 18, "ATMFILLMOVETO", 4, 3, fwd_ATM_18, thunk_ATM_18 },
+    { "ATM", 19, "ATMFILLSTART", 0, 3, fwd_ATM_19, thunk_ATM_19 },
+    { "ATM", 20, "ATMFONTAVAILABLE", 16, 3, fwd_ATM_20, thunk_ATM_20 },
+    { "ATM", 21, "ATMFONTSELECTED", 2, 3, fwd_ATM_21, thunk_ATM_21 },
+    { "ATM", 22, "ATMFORCECREATE", 0, 3, fwd_ATM_22, thunk_ATM_22 },
+    { "ATM", 23, "ATMFORCEDEFER", 0, 3, fwd_ATM_23, thunk_ATM_23 },
+    { "ATM", 24, "ATMFORCEEXACTWIDTH", 0, 3, fwd_ATM_24, thunk_ATM_24 },
+    { "ATM", 25, "ATMGETBUILDSTR", 4, 3, fwd_ATM_25, thunk_ATM_25 },
+    { "ATM", 26, "ATMGETFONTBBOX", 6, 3, fwd_ATM_26, thunk_ATM_26 },
+    { "ATM", 27, "ATMGETFONTINFO", 18, 3, fwd_ATM_27, thunk_ATM_27 },
+    { "ATM", 28, "ATMGETFONTPATHS", 10, 3, fwd_ATM_28, thunk_ATM_28 },
+    { "ATM", 29, "ATMGETFONTTYPE", 16, 3, fwd_ATM_29, thunk_ATM_29 },
+    { "ATM", 30, "ATMGETGLYPHLIST", 12, 3, fwd_ATM_30, thunk_ATM_30 },
+    { "ATM", 31, "ATMGETMENUNAME", 10, 3, fwd_ATM_31, thunk_ATM_31 },
+    { "ATM", 32, "ATMGETOUTLINE", 28, 3, fwd_ATM_32, thunk_ATM_32 },
+    { "ATM", 33, "ATMGETPOSTSCRIPTNAME", 10, 3, fwd_ATM_33, thunk_ATM_33 },
+    { "ATM", 34, "ATMGETVERSION", 0, 3, fwd_ATM_34, thunk_ATM_34 },
+    { "ATM", 35, "ATMINSTALLSUBSTFONT", 10, 3, fwd_ATM_35, thunk_ATM_35 },
+    { "ATM", 36, "ATMMAKEPFM", 14, 3, fwd_ATM_36, thunk_ATM_36 },
+    { "ATM", 37, "ATMMAKEPSS", 14, 3, fwd_ATM_37, thunk_ATM_37 },
+    { "ATM", 38, "ATMMARKDC", 12, 3, fwd_ATM_38, thunk_ATM_38 },
+    { "ATM", 39, "ATMREMOVEFONT", 8, 3, fwd_ATM_39, thunk_ATM_39 },
+    { "ATM", 40, "ATMREMOVESUBSTFONT", 6, 3, fwd_ATM_40, thunk_ATM_40 },
+    { "ATM", 41, "ATMSELECTENCODING", 8, 3, fwd_ATM_41, thunk_ATM_41 },
+    { "ATM", 42, "ATMSELECTOBJECT", 10, 3, fwd_ATM_42, thunk_ATM_42 },
+    { "ATM", 43, "ATMSETDEFERSTATE", 2, 3, fwd_ATM_43, thunk_ATM_43 },
+    { "ATM", 44, "ATMSETFLAGS", 4, 3, fwd_ATM_44, thunk_ATM_44 },
+    { "ATM", 45, "ATMSETSUBSTSTATE", 2, 3, fwd_ATM_45, thunk_ATM_45 },
+    { "ATM", 46, "ATMXYSHOWTEXT", 26, 3, fwd_ATM_46, thunk_ATM_46 },
+    { "ATM", 47, "ATMCLIENT", 6, 3, fwd_ATM_47, thunk_ATM_47 },
     { "COMMDLG", 1, "GETOPENFILENAME", 4, 1, fwd_COMMDLG_1, thunk_COMMDLG_1 },
     { "COMMDLG", 2, "GETSAVEFILENAME", 4, 1, fwd_COMMDLG_2, thunk_COMMDLG_2 },
     { "COMMDLG", 26, "COMMDLGEXTENDEDERROR", 0, 2, fwd_COMMDLG_26, thunk_COMMDLG_26 },
@@ -9436,6 +13025,34 @@ const struct win16_entry g_win16_entries[] = {
     { "COMMDLG", 15, "CHOOSEFONT", 4, 1, fwd_COMMDLG_15, thunk_COMMDLG_15 },
     { "COMMDLG", 11, "FINDTEXT", 4, 1, fwd_COMMDLG_11, thunk_COMMDLG_11 },
     { "COMMDLG", 20, "PRINTDLG", 4, 1, fwd_COMMDLG_20, thunk_COMMDLG_20 },
+    { "DDEML", 1, "WEP", 2, 1, fwd_DDEML_1, thunk_DDEML_1 },
+    { "DDEML", 2, "DDEINITIALIZE", 16, 1, fwd_DDEML_2, thunk_DDEML_2 },
+    { "DDEML", 3, "DDEUNINITIALIZE", 4, 1, fwd_DDEML_3, thunk_DDEML_3 },
+    { "DDEML", 4, "DDECONNECTLIST", 20, 2, fwd_DDEML_4, thunk_DDEML_4 },
+    { "DDEML", 5, "DDEQUERYNEXTSERVER", 8, 2, fwd_DDEML_5, thunk_DDEML_5 },
+    { "DDEML", 6, "DDEDISCONNECTLIST", 4, 1, fwd_DDEML_6, thunk_DDEML_6 },
+    { "DDEML", 7, "DDECONNECT", 16, 2, fwd_DDEML_7, thunk_DDEML_7 },
+    { "DDEML", 8, "DDEDISCONNECT", 4, 1, fwd_DDEML_8, thunk_DDEML_8 },
+    { "DDEML", 9, "DDEQUERYCONVINFO", 12, 1, fwd_DDEML_9, thunk_DDEML_9 },
+    { "DDEML", 10, "DDESETUSERHANDLE", 12, 1, fwd_DDEML_10, thunk_DDEML_10 },
+    { "DDEML", 11, "DDECLIENTTRANSACTION", 28, 2, fwd_DDEML_11, thunk_DDEML_11 },
+    { "DDEML", 12, "DDEABANDONTRANSACTION", 12, 1, fwd_DDEML_12, thunk_DDEML_12 },
+    { "DDEML", 13, "DDEPOSTADVISE", 12, 1, fwd_DDEML_13, thunk_DDEML_13 },
+    { "DDEML", 14, "DDECREATEDATAHANDLE", 24, 2, fwd_DDEML_14, thunk_DDEML_14 },
+    { "DDEML", 15, "DDEADDDATA", 16, 2, fwd_DDEML_15, thunk_DDEML_15 },
+    { "DDEML", 16, "DDEGETDATA", 16, 2, fwd_DDEML_16, thunk_DDEML_16 },
+    { "DDEML", 17, "DDEACCESSDATA", 8, 2, fwd_DDEML_17, thunk_DDEML_17 },
+    { "DDEML", 18, "DDEUNACCESSDATA", 4, 1, fwd_DDEML_18, thunk_DDEML_18 },
+    { "DDEML", 19, "DDEFREEDATAHANDLE", 4, 1, fwd_DDEML_19, thunk_DDEML_19 },
+    { "DDEML", 20, "DDEGETLASTERROR", 4, 1, fwd_DDEML_20, thunk_DDEML_20 },
+    { "DDEML", 21, "DDECREATESTRINGHANDLE", 10, 2, fwd_DDEML_21, thunk_DDEML_21 },
+    { "DDEML", 22, "DDEFREESTRINGHANDLE", 8, 1, fwd_DDEML_22, thunk_DDEML_22 },
+    { "DDEML", 23, "DDEQUERYSTRING", 18, 2, fwd_DDEML_23, thunk_DDEML_23 },
+    { "DDEML", 24, "DDEKEEPSTRINGHANDLE", 8, 1, fwd_DDEML_24, thunk_DDEML_24 },
+    { "DDEML", 26, "DDEENABLECALLBACK", 10, 1, fwd_DDEML_26, thunk_DDEML_26 },
+    { "DDEML", 27, "DDENAMESERVICE", 14, 2, fwd_DDEML_27, thunk_DDEML_27 },
+    { "DDEML", 36, "DDECMPSTRINGHANDLES", 8, 1, fwd_DDEML_36, thunk_DDEML_36 },
+    { "DDEML", 37, "DDERECONNECT", 4, 2, fwd_DDEML_37, thunk_DDEML_37 },
     { "GDI", 1, "SETBKCOLOR", 6, 2, fwd_GDI_1, thunk_GDI_1 },
     { "GDI", 2, "SETBKMODE", 4, 1, fwd_GDI_2, thunk_GDI_2 },
     { "GDI", 9, "SETTEXTCOLOR", 6, 2, fwd_GDI_9, thunk_GDI_9 },
@@ -9641,7 +13258,7 @@ const struct win16_entry g_win16_entries[] = {
     { "KERNEL", 50, "GETPROCADDRESS", 6, 2, fwd_KERNEL_50, thunk_KERNEL_50 },
     { "KERNEL", 51, "MAKEPROCINSTANCE", 6, 2, fwd_KERNEL_51, thunk_KERNEL_51 },
     { "KERNEL", 52, "FREEPROCINSTANCE", 4, 0, fwd_KERNEL_52, thunk_KERNEL_52 },
-    { "KERNEL", 54, "GETINSTANCEDATA", 8, 1, fwd_KERNEL_54, thunk_KERNEL_54 },
+    { "KERNEL", 54, "GETINSTANCEDATA", 6, 1, fwd_KERNEL_54, thunk_KERNEL_54 },
     { "KERNEL", 57, "GETPROFILEINT", 10, 1, fwd_KERNEL_57, thunk_KERNEL_57 },
     { "KERNEL", 58, "GETPROFILESTRING", 18, 1, fwd_KERNEL_58, thunk_KERNEL_58 },
     { "KERNEL", 59, "WRITEPROFILESTRING", 12, 1, fwd_KERNEL_59, thunk_KERNEL_59 },
@@ -9700,6 +13317,7 @@ const struct win16_entry g_win16_entries[] = {
     { "KERNEL", 106, "SETSWAPAREASIZE", 2, 2, fwd_KERNEL_106, thunk_KERNEL_106 },
     { "KERNEL", 154, "GLOBALNOTIFY", 4, 0, fwd_KERNEL_154, thunk_KERNEL_154 },
     { "KERNEL", 48, "GETMODULEUSAGE", 2, 1, fwd_KERNEL_48, thunk_KERNEL_48 },
+    { "KERNEL", 133, "GETEXEPTR", 2, 1, fwd_KERNEL_133, thunk_KERNEL_133 },
     { "KERNEL", 92, "GETTEMPDRIVE", 2, 1, fwd_KERNEL_92, thunk_KERNEL_92 },
     { "KERNEL", 310, "LOCALHANDLEDELTA", 2, 1, fwd_KERNEL_310, thunk_KERNEL_310 },
     { "KERNEL", 29, "YIELD", 0, 0, fwd_KERNEL_29, thunk_KERNEL_29 },
@@ -9724,12 +13342,25 @@ const struct win16_entry g_win16_entries[] = {
     { "KERNEL", 55, "CATCH", 4, 3, fwd_KERNEL_55, thunk_KERNEL_55 },
     { "KERNEL", 56, "THROW", 6, 3, fwd_KERNEL_56, thunk_KERNEL_56 },
     { "KERNEL", 177, "PRESTOCHANGOSELECTOR", 4, 1, fwd_KERNEL_177, thunk_KERNEL_177 },
+    { "KERNEL", 110, "PATCHCODEHANDLE", 2, 1, fwd_KERNEL_110, thunk_KERNEL_110 },
+    { "KERNEL", 196, "SELECTORACCESSRIGHTS", 6, 1, fwd_KERNEL_196, thunk_KERNEL_196 },
     { "KERNEL", 175, "ALLOCSELECTOR", 2, 1, fwd_KERNEL_175, thunk_KERNEL_175 },
     { "KERNEL", 176, "FREESELECTOR", 2, 1, fwd_KERNEL_176, thunk_KERNEL_176 },
+    { "KERNEL", 170, "ALLOCCSTODSALIAS", 2, 1, fwd_KERNEL_170, thunk_KERNEL_170 },
+    { "KERNEL", 171, "ALLOCDSTOCSALIAS", 2, 1, fwd_KERNEL_171, thunk_KERNEL_171 },
+    { "KERNEL", 186, "GETSELECTORBASE", 2, 2, fwd_KERNEL_186, thunk_KERNEL_186 },
+    { "KERNEL", 187, "SETSELECTORBASE", 6, 1, fwd_KERNEL_187, thunk_KERNEL_187 },
+    { "KERNEL", 188, "GETSELECTORLIMIT", 2, 2, fwd_KERNEL_188, thunk_KERNEL_188 },
+    { "KERNEL", 189, "SETSELECTORLIMIT", 6, 1, fwd_KERNEL_189, thunk_KERNEL_189 },
     { "KERNEL", 180, "LONGPTRADD", 8, 0, fwd_KERNEL_180, thunk_KERNEL_180 },
     { "KERNEL", 184, "GLOBALDOSALLOC", 4, 2, fwd_KERNEL_184, thunk_KERNEL_184 },
     { "KERNEL", 185, "GLOBALDOSFREE", 2, 1, fwd_KERNEL_185, thunk_KERNEL_185 },
     { "KERNEL", 130, "FILECDR", 4, 1, fwd_KERNEL_130, thunk_KERNEL_130 },
+    { "KERNEL", 513, "LOADLIBRARYEX32W", 12, 2, fwd_KERNEL_513, thunk_KERNEL_513 },
+    { "KERNEL", 514, "FREELIBRARY32W", 4, 2, fwd_KERNEL_514, thunk_KERNEL_514 },
+    { "KERNEL", 515, "GETPROCADDRESS32W", 8, 2, fwd_KERNEL_515, thunk_KERNEL_515 },
+    { "KERNEL", 516, "GETVDMPOINTER32W", 6, 2, fwd_KERNEL_516, thunk_KERNEL_516 },
+    { "KERNEL", 517, "CALLPROC32W", 12, 2, fwd_KERNEL_517, thunk_KERNEL_517 },
     { "KERNEL", 76, "DELETEPATHNAME", 4, 1, fwd_KERNEL_76, thunk_KERNEL_76 },
     { "KEYBOARD", 5, "ANSITOOEM", 8, 1, fwd_KEYBOARD_5, thunk_KEYBOARD_5 },
     { "KEYBOARD", 6, "OEMTOANSI", 8, 1, fwd_KEYBOARD_6, thunk_KEYBOARD_6 },
@@ -9752,6 +13383,23 @@ const struct win16_entry g_win16_entries[] = {
     { "LZEXPAND", 10, "GETEXPANDEDNAME", 8, 1, fwd_LZEXPAND_10, thunk_LZEXPAND_10 },
     { "MMSYSTEM", 5, "MMSYSTEMGETVERSION", 0, 1, fwd_MMSYSTEM_5, thunk_MMSYSTEM_5 },
     { "MMSYSTEM", 201, "MIDIOUTGETNUMDEVS", 0, 1, fwd_MMSYSTEM_201, thunk_MMSYSTEM_201 },
+    { "MMSYSTEM", 202, "MIDIOUTGETDEVCAPS", 8, 1, fwd_MMSYSTEM_202, thunk_MMSYSTEM_202 },
+    { "MMSYSTEM", 203, "MIDIOUTGETERRORTEXT", 8, 1, fwd_MMSYSTEM_203, thunk_MMSYSTEM_203 },
+    { "MMSYSTEM", 204, "MIDIOUTOPEN", 18, 1, fwd_MMSYSTEM_204, thunk_MMSYSTEM_204 },
+    { "MMSYSTEM", 205, "MIDIOUTCLOSE", 2, 1, fwd_MMSYSTEM_205, thunk_MMSYSTEM_205 },
+    { "MMSYSTEM", 206, "MIDIOUTPREPAREHEADER", 8, 1, fwd_MMSYSTEM_206, thunk_MMSYSTEM_206 },
+    { "MMSYSTEM", 207, "MIDIOUTUNPREPAREHEADER", 8, 1, fwd_MMSYSTEM_207, thunk_MMSYSTEM_207 },
+    { "MMSYSTEM", 208, "MIDIOUTSHORTMSG", 6, 1, fwd_MMSYSTEM_208, thunk_MMSYSTEM_208 },
+    { "MMSYSTEM", 209, "MIDIOUTLONGMSG", 8, 1, fwd_MMSYSTEM_209, thunk_MMSYSTEM_209 },
+    { "MMSYSTEM", 210, "MIDIOUTRESET", 2, 1, fwd_MMSYSTEM_210, thunk_MMSYSTEM_210 },
+    { "MMSYSTEM", 211, "MIDIOUTGETVOLUME", 6, 1, fwd_MMSYSTEM_211, thunk_MMSYSTEM_211 },
+    { "MMSYSTEM", 212, "MIDIOUTSETVOLUME", 6, 1, fwd_MMSYSTEM_212, thunk_MMSYSTEM_212 },
+    { "MMSYSTEM", 213, "MIDIOUTCACHEPATCHES", 10, 1, fwd_MMSYSTEM_213, thunk_MMSYSTEM_213 },
+    { "MMSYSTEM", 214, "MIDIOUTCACHEDRUMPATCHES", 10, 1, fwd_MMSYSTEM_214, thunk_MMSYSTEM_214 },
+    { "MMSYSTEM", 215, "MIDIOUTGETID", 6, 1, fwd_MMSYSTEM_215, thunk_MMSYSTEM_215 },
+    { "MMSYSTEM", 216, "MIDIOUTMESSAGE", 12, 2, fwd_MMSYSTEM_216, thunk_MMSYSTEM_216 },
+    { "MMSYSTEM", 302, "MIDIINGETDEVCAPS", 8, 1, fwd_MMSYSTEM_302, thunk_MMSYSTEM_302 },
+    { "MMSYSTEM", 304, "MIDIINOPEN", 18, 1, fwd_MMSYSTEM_304, thunk_MMSYSTEM_304 },
     { "MMSYSTEM", 301, "MIDIINGETNUMDEVS", 0, 1, fwd_MMSYSTEM_301, thunk_MMSYSTEM_301 },
     { "MMSYSTEM", 350, "AUXGETNUMDEVS", 0, 1, fwd_MMSYSTEM_350, thunk_MMSYSTEM_350 },
     { "MMSYSTEM", 401, "WAVEOUTGETNUMDEVS", 0, 1, fwd_MMSYSTEM_401, thunk_MMSYSTEM_401 },
@@ -9883,6 +13531,12 @@ const struct win16_entry g_win16_entries[] = {
     { "PWLIST", 3, "PWLCHANGE", 8, 1, fwd_PWLIST_3, thunk_PWLIST_3 },
     { "PWLIST", 4, "PWLCREATE", 4, 1, fwd_PWLIST_4, thunk_PWLIST_4 },
     { "PWLIST", 5, "PWLDELETE", 0, 1, fwd_PWLIST_5, thunk_PWLIST_5 },
+    { "SELFLOAD", 1, "SLOT0C", 0, 3, fwd_SELFLOAD_1, thunk_SELFLOAD_1 },
+    { "SELFLOAD", 2, "SLOT10", 0, 3, fwd_SELFLOAD_2, thunk_SELFLOAD_2 },
+    { "SELFLOAD", 3, "SLOT14", 0, 3, fwd_SELFLOAD_3, thunk_SELFLOAD_3 },
+    { "SELFLOAD", 4, "SLOT1C", 0, 3, fwd_SELFLOAD_4, thunk_SELFLOAD_4 },
+    { "SELFLOAD", 5, "SLOT20", 0, 3, fwd_SELFLOAD_5, thunk_SELFLOAD_5 },
+    { "SELFLOAD", 6, "SLOT24", 0, 3, fwd_SELFLOAD_6, thunk_SELFLOAD_6 },
     { "SHELL", 9, "DRAGACCEPTFILES", 4, 0, fwd_SHELL_9, thunk_SHELL_9 },
     { "SHELL", 11, "DRAGQUERYFILE", 10, 1, fwd_SHELL_11, thunk_SHELL_11 },
     { "SHELL", 12, "DRAGFINISH", 2, 0, fwd_SHELL_12, thunk_SHELL_12 },
@@ -9908,9 +13562,239 @@ const struct win16_entry g_win16_entries[] = {
     { "SOUND", 9, "STARTSOUND", 0, 1, fwd_SOUND_9, thunk_SOUND_9 },
     { "SOUND", 10, "STOPSOUND", 0, 1, fwd_SOUND_10, thunk_SOUND_10 },
     { "SOUND", 17, "DOBEEP", 0, 1, fwd_SOUND_17, thunk_SOUND_17 },
+    { "COMMDLG", 5, "CHOOSECOLOR", 4, 1, fwd_COMMDLG_5, thunk_COMMDLG_5 },
+    { "COMMDLG", 6, "FILEOPENDLGPROC", 10, 2, fwd_COMMDLG_6, thunk_COMMDLG_6 },
+    { "COMMDLG", 7, "FILESAVEDLGPROC", 10, 2, fwd_COMMDLG_7, thunk_COMMDLG_7 },
+    { "COMMDLG", 8, "COLORDLGPROC", 10, 2, fwd_COMMDLG_8, thunk_COMMDLG_8 },
+    { "COMMDLG", 12, "REPLACETEXT", 4, 1, fwd_COMMDLG_12, thunk_COMMDLG_12 },
+    { "COMMDLG", 13, "FINDTEXTDLGPROC", 10, 2, fwd_COMMDLG_13, thunk_COMMDLG_13 },
+    { "COMMDLG", 16, "FORMATCHARDLGPROC", 10, 2, fwd_COMMDLG_16, thunk_COMMDLG_16 },
+    { "COMMDLG", 19, "FONTFAMILYENUMPROC", 14, 2, fwd_COMMDLG_19, thunk_COMMDLG_19 },
+    { "COMMDLG", 22, "PRINTSETUPDLGPROC", 10, 2, fwd_COMMDLG_22, thunk_COMMDLG_22 },
+    { "COMMDLG", 23, "EDITINTEGERONLY", 10, 2, fwd_COMMDLG_23, thunk_COMMDLG_23 },
+    { "COMMDLG", 25, "WANTARROWS", 10, 2, fwd_COMMDLG_25, thunk_COMMDLG_25 },
+    { "COMMDLG", 28, "WEP", 2, 2, fwd_COMMDLG_28, thunk_COMMDLG_28 },
+    { "COMMDLG", 29, "DWLBSUBCLASS", 10, 2, fwd_COMMDLG_29, thunk_COMMDLG_29 },
+    { "COMMDLG", 31, "DWOKSUBCLASS", 10, 2, fwd_COMMDLG_31, thunk_COMMDLG_31 },
+    { "DDEML", 28, "CLIENTWNDPROC", 10, 2, fwd_DDEML_28, thunk_DDEML_28 },
+    { "DDEML", 29, "SERVERWNDPROC", 10, 2, fwd_DDEML_29, thunk_DDEML_29 },
+    { "DDEML", 30, "SUBFRAMEWNDPROC", 10, 2, fwd_DDEML_30, thunk_DDEML_30 },
+    { "DDEML", 31, "DMGWNDPROC", 10, 2, fwd_DDEML_31, thunk_DDEML_31 },
+    { "DDEML", 32, "CONVLISTWNDPROC", 10, 2, fwd_DDEML_32, thunk_DDEML_32 },
+    { "DDEML", 33, "MONITORWNDPROC", 10, 2, fwd_DDEML_33, thunk_DDEML_33 },
+    { "DDEML", 34, "DDESENDHOOKPROC", 8, 2, fwd_DDEML_34, thunk_DDEML_34 },
+    { "DDEML", 35, "DDEPOSTHOOKPROC", 8, 2, fwd_DDEML_35, thunk_DDEML_35 },
+    { "DDEML", 38, "INITENUM", 6, 2, fwd_DDEML_38, thunk_DDEML_38 },
+    { "DDEML", 39, "TERMDLGPROC", 10, 2, fwd_DDEML_39, thunk_DDEML_39 },
+    { "GDI", 8, "SETTEXTCHARACTEREXTRA", 4, 1, fwd_GDI_8, thunk_GDI_8 },
+    { "GDI", 25, "FLOODFILL", 10, 1, fwd_GDI_25, thunk_GDI_25 },
+    { "GDI", 89, "GETTEXTCHARACTEREXTRA", 2, 1, fwd_GDI_89, thunk_GDI_89 },
+    { "GDI", 102, "OFFSETVISRGN", 6, 2, fwd_GDI_102, thunk_GDI_102 },
+    { "GDI", 105, "SELECTVISRGN", 4, 2, fwd_GDI_105, thunk_GDI_105 },
+    { "GDI", 121, "DEATH", 2, 2, fwd_GDI_121, thunk_GDI_121 },
+    { "GDI", 129, "SAVEVISRGN", 2, 2, fwd_GDI_129, thunk_GDI_129 },
+    { "GDI", 130, "RESTOREVISRGN", 2, 2, fwd_GDI_130, thunk_GDI_130 },
+    { "GDI", 132, "SETENVIRONMENT", 10, 1, fwd_GDI_132, thunk_GDI_132 },
+    { "GDI", 133, "GETENVIRONMENT", 10, 1, fwd_GDI_133, thunk_GDI_133 },
+    { "GDI", 155, "QUERYABORT", 4, 1, fwd_GDI_155, thunk_GDI_155 },
+    { "GDI", 169, "ISDCDIRTY", 6, 2, fwd_GDI_169, thunk_GDI_169 },
+    { "GDI", 179, "GETDCSTATE", 2, 2, fwd_GDI_179, thunk_GDI_179 },
+    { "GDI", 190, "SETDCHOOK", 10, 2, fwd_GDI_190, thunk_GDI_190 },
+    { "GDI", 191, "GETDCHOOK", 6, 2, fwd_GDI_191, thunk_GDI_191 },
+    { "GDI", 192, "SETHOOKFLAGS", 4, 2, fwd_GDI_192, thunk_GDI_192 },
+    { "GDI", 193, "SETBOUNDSRECT", 8, 1, fwd_GDI_193, thunk_GDI_193 },
+    { "GDI", 194, "GETBOUNDSRECT", 8, 1, fwd_GDI_194, thunk_GDI_194 },
+    { "GDI", 211, "DMSTRBLT", 30, 2, fwd_GDI_211, thunk_GDI_211 },
+    { "GDI", 230, "CREATEPQ", 2, 2, fwd_GDI_230, thunk_GDI_230 },
+    { "GDI", 232, "EXTRACTPQ", 2, 2, fwd_GDI_232, thunk_GDI_232 },
+    { "GDI", 233, "INSERTPQ", 6, 2, fwd_GDI_233, thunk_GDI_233 },
+    { "GDI", 234, "SIZEPQ", 4, 2, fwd_GDI_234, thunk_GDI_234 },
+    { "GDI", 235, "DELETEPQ", 2, 2, fwd_GDI_235, thunk_GDI_235 },
+    { "GDI", 248, "QUERYJOB", 4, 2, fwd_GDI_248, thunk_GDI_248 },
+    { "GDI", 254, "SPOOLFILE", 16, 1, fwd_GDI_254, thunk_GDI_254 },
+    { "GDI", 353, "GETASPECTRATIOFILTER", 2, 2, fwd_GDI_353, thunk_GDI_353 },
+    { "GDI", 362, "GDIREALIZEPALETTE", 2, 2, fwd_GDI_362, thunk_GDI_362 },
+    { "GDI", 365, "REALIZEDEFAULTPALETTE", 2, 2, fwd_GDI_365, thunk_GDI_365 },
+    { "GDI", 373, "SETSYSTEMPALETTEUSE", 4, 1, fwd_GDI_373, thunk_GDI_373 },
+    { "GDI", 374, "GETSYSTEMPALETTEUSE", 2, 1, fwd_GDI_374, thunk_GDI_374 },
+    { "GDI", 401, "GDIMOVEBITMAP", 2, 2, fwd_GDI_401, thunk_GDI_401 },
+    { "GDI", 405, "FINALGDIINIT", 2, 2, fwd_GDI_405, thunk_GDI_405 },
+    { "GDI", 411, "GETCURLOGFONT", 2, 2, fwd_GDI_411, thunk_GDI_411 },
+    { "GDI", 450, "POLYPOLYGON", 12, 1, fwd_GDI_450, thunk_GDI_450 },
+    { "GDI", 451, "CREATEPOLYPOLYGONRGN", 12, 1, fwd_GDI_451, thunk_GDI_451 },
+    { "GDI", 460, "GDITASKTERMINATION", 2, 2, fwd_GDI_460, thunk_GDI_460 },
+    { "GDI", 461, "SETOBJECTOWNER", 4, 2, fwd_GDI_461, thunk_GDI_461 },
+    { "GDI", 462, "ISGDIOBJECT", 2, 1, fwd_GDI_462, thunk_GDI_462 },
+    { "GDI", 486, "GETASPECTRATIOFILTEREX", 6, 1, fwd_GDI_486, thunk_GDI_486 },
+    { "KERNEL", 12, "LOCALFLAGS", 2, 1, fwd_KERNEL_12, thunk_KERNEL_12 },
+    { "KERNEL", 14, "LOCALNOTIFY", 4, 2, fwd_KERNEL_14, thunk_KERNEL_14 },
+    { "KERNEL", 26, "GLOBALFREEALL", 2, 2, fwd_KERNEL_26, thunk_KERNEL_26 },
+    { "KERNEL", 66, "ALLOCRESOURCE", 8, 1, fwd_KERNEL_66, thunk_KERNEL_66 },
+    { "KERNEL", 67, "SETRESOURCEHANDLER", 10, 2, fwd_KERNEL_67, thunk_KERNEL_67 },
+    { "KERNEL", 68, "INITATOMTABLE", 2, 1, fwd_KERNEL_68, thunk_KERNEL_68 },
+    { "KERNEL", 73, "GETATOMHANDLE", 2, 1, fwd_KERNEL_73, thunk_KERNEL_73 },
+    { "KERNEL", 94, "DEFINEHANDLETABLE", 2, 2, fwd_KERNEL_94, thunk_KERNEL_94 },
+    { "KERNEL", 100, "VALIDATECODESEGMENTS", 0, 0, fwd_KERNEL_100, thunk_KERNEL_100 },
+    { "KERNEL", 104, "GETCODEINFO", 8, 0, fwd_KERNEL_104, thunk_KERNEL_104 },
+    { "KERNEL", 108, "SWITCHSTACKTO", 6, 0, fwd_KERNEL_108, thunk_KERNEL_108 },
+    { "KERNEL", 109, "SWITCHSTACKBACK", 0, 0, fwd_KERNEL_109, thunk_KERNEL_109 },
+    { "KERNEL", 126, "MEMORYFREED", 2, 2, fwd_KERNEL_126, thunk_KERNEL_126 },
+    { "KERNEL", 138, "GETHEAPSPACES", 2, 2, fwd_KERNEL_138, thunk_KERNEL_138 },
+    { "KERNEL", 156, "LIMITEMSPAGES", 4, 0, fwd_KERNEL_156, thunk_KERNEL_156 },
+    { "KERNEL", 159, "GLOBALHANDLENORIP", 2, 2, fwd_KERNEL_159, thunk_KERNEL_159 },
+    { "KERNEL", 165, "A20PROC", 2, 2, fwd_KERNEL_165, thunk_KERNEL_165 },
+    { "KERNEL", 172, "ALLOCALIAS", 2, 2, fwd_KERNEL_172, thunk_KERNEL_172 },
+    { "KERNEL", 191, "GLOBALPAGELOCK", 2, 1, fwd_KERNEL_191, thunk_KERNEL_191 },
+    { "KERNEL", 192, "GLOBALPAGEUNLOCK", 2, 1, fwd_KERNEL_192, thunk_KERNEL_192 },
+    { "KERNEL", 197, "GLOBALFIX", 2, 0, fwd_KERNEL_197, thunk_KERNEL_197 },
+    { "KERNEL", 198, "GLOBALUNFIX", 2, 0, fwd_KERNEL_198, thunk_KERNEL_198 },
+    { "KERNEL", 200, "VALIDATEFREESPACES", 0, 0, fwd_KERNEL_200, thunk_KERNEL_200 },
+    { "KERNEL", 203, "DEBUGBREAK", 0, 0, fwd_KERNEL_203, thunk_KERNEL_203 },
+    { "KERNEL", 204, "SWAPRECORDING", 2, 0, fwd_KERNEL_204, thunk_KERNEL_204 },
+    { "KERNEL", 311, "GETSETKERNELDOSPROC", 4, 2, fwd_KERNEL_311, thunk_KERNEL_311 },
+    { "KERNEL", 318, "FATALEXITHOOK", 4, 2, fwd_KERNEL_318, thunk_KERNEL_318 },
+    { "KERNEL", 324, "LOGERROR", 6, 0, fwd_KERNEL_324, thunk_KERNEL_324 },
+    { "KERNEL", 325, "LOGPARAMERROR", 10, 0, fwd_KERNEL_325, thunk_KERNEL_325 },
+    { "KERNEL", 329, "K329", 6, 2, fwd_KERNEL_329, thunk_KERNEL_329 },
+    { "KERNEL", 338, "HASGPHANDLER", 4, 2, fwd_KERNEL_338, thunk_KERNEL_338 },
+    { "KERNEL", 341, "TOOLHELPHOOK", 4, 2, fwd_KERNEL_341, thunk_KERNEL_341 },
+    { "KERNEL", 343, "REGISTERWINOLDAPHOOK", 6, 2, fwd_KERNEL_343, thunk_KERNEL_343 },
+    { "KERNEL", 345, "ISSHAREDSELECTOR", 2, 2, fwd_KERNEL_345, thunk_KERNEL_345 },
+    { "KERNEL", 354, "GETAPPCOMPATFLAGS", 2, 2, fwd_KERNEL_354, thunk_KERNEL_354 },
+    { "KERNEL", 355, "GETWINDEBUGINFO", 6, 1, fwd_KERNEL_355, thunk_KERNEL_355 },
+    { "KERNEL", 356, "SETWINDEBUGINFO", 4, 1, fwd_KERNEL_356, thunk_KERNEL_356 },
+    { "KERNEL", 404, "K404", 2, 2, fwd_KERNEL_404, thunk_KERNEL_404 },
+    { "KEYBOARD", 1, "INQUIRE", 4, 2, fwd_KEYBOARD_1, thunk_KEYBOARD_1 },
+    { "KEYBOARD", 2, "ENABLE", 8, 2, fwd_KEYBOARD_2, thunk_KEYBOARD_2 },
+    { "KEYBOARD", 7, "SETSPEED", 2, 2, fwd_KEYBOARD_7, thunk_KEYBOARD_7 },
+    { "KEYBOARD", 100, "SCREENSWITCHENABLE", 2, 2, fwd_KEYBOARD_100, thunk_KEYBOARD_100 },
+    { "KEYBOARD", 128, "OEMKEYSCAN", 2, 2, fwd_KEYBOARD_128, thunk_KEYBOARD_128 },
+    { "KEYBOARD", 130, "GETKEYBOARDTYPE", 2, 1, fwd_KEYBOARD_130, thunk_KEYBOARD_130 },
+    { "KEYBOARD", 136, "ENABLEKBSYSREQ", 2, 2, fwd_KEYBOARD_136, thunk_KEYBOARD_136 },
+    { "LZEXPAND", 11, "WEP", 2, 2, fwd_LZEXPAND_11, thunk_LZEXPAND_11 },
+    { "MMSYSTEM", 30, "OUTPUTDEBUGSTR", 4, 0, fwd_MMSYSTEM_30, thunk_MMSYSTEM_30 },
+    { "MMSYSTEM", 31, "DRIVERCALLBACK", 22, 2, fwd_MMSYSTEM_31, thunk_MMSYSTEM_31 },
+    { "MMSYSTEM", 101, "JOYGETNUMDEVS", 0, 1, fwd_MMSYSTEM_101, thunk_MMSYSTEM_101 },
+    { "MMSYSTEM", 102, "JOYGETDEVCAPS", 8, 1, fwd_MMSYSTEM_102, thunk_MMSYSTEM_102 },
+    { "MMSYSTEM", 103, "JOYGETPOS", 6, 1, fwd_MMSYSTEM_103, thunk_MMSYSTEM_103 },
+    { "MMSYSTEM", 104, "JOYGETTHRESHOLD", 6, 1, fwd_MMSYSTEM_104, thunk_MMSYSTEM_104 },
+    { "MMSYSTEM", 105, "JOYRELEASECAPTURE", 2, 1, fwd_MMSYSTEM_105, thunk_MMSYSTEM_105 },
+    { "MMSYSTEM", 106, "JOYSETCAPTURE", 8, 1, fwd_MMSYSTEM_106, thunk_MMSYSTEM_106 },
+    { "MMSYSTEM", 107, "JOYSETTHRESHOLD", 4, 1, fwd_MMSYSTEM_107, thunk_MMSYSTEM_107 },
+    { "MMSYSTEM", 303, "MIDIINGETERRORTEXT", 8, 1, fwd_MMSYSTEM_303, thunk_MMSYSTEM_303 },
+    { "MMSYSTEM", 305, "MIDIINCLOSE", 2, 1, fwd_MMSYSTEM_305, thunk_MMSYSTEM_305 },
+    { "MMSYSTEM", 306, "MIDIINPREPAREHEADER", 8, 1, fwd_MMSYSTEM_306, thunk_MMSYSTEM_306 },
+    { "MMSYSTEM", 307, "MIDIINUNPREPAREHEADER", 8, 1, fwd_MMSYSTEM_307, thunk_MMSYSTEM_307 },
+    { "MMSYSTEM", 308, "MIDIINADDBUFFER", 8, 1, fwd_MMSYSTEM_308, thunk_MMSYSTEM_308 },
+    { "MMSYSTEM", 309, "MIDIINSTART", 2, 1, fwd_MMSYSTEM_309, thunk_MMSYSTEM_309 },
+    { "MMSYSTEM", 310, "MIDIINSTOP", 2, 1, fwd_MMSYSTEM_310, thunk_MMSYSTEM_310 },
+    { "MMSYSTEM", 311, "MIDIINRESET", 2, 1, fwd_MMSYSTEM_311, thunk_MMSYSTEM_311 },
+    { "MMSYSTEM", 312, "MIDIINGETID", 6, 1, fwd_MMSYSTEM_312, thunk_MMSYSTEM_312 },
+    { "MMSYSTEM", 313, "MIDIINMESSAGE", 12, 2, fwd_MMSYSTEM_313, thunk_MMSYSTEM_313 },
+    { "MMSYSTEM", 351, "AUXGETDEVCAPS", 8, 1, fwd_MMSYSTEM_351, thunk_MMSYSTEM_351 },
+    { "MMSYSTEM", 352, "AUXGETVOLUME", 6, 1, fwd_MMSYSTEM_352, thunk_MMSYSTEM_352 },
+    { "MMSYSTEM", 353, "AUXSETVOLUME", 6, 1, fwd_MMSYSTEM_353, thunk_MMSYSTEM_353 },
+    { "MMSYSTEM", 354, "AUXOUTMESSAGE", 12, 2, fwd_MMSYSTEM_354, thunk_MMSYSTEM_354 },
+    { "MMSYSTEM", 417, "WAVEOUTGETPLAYBACKRATE", 6, 1, fwd_MMSYSTEM_417, thunk_MMSYSTEM_417 },
+    { "MMSYSTEM", 418, "WAVEOUTSETPLAYBACKRATE", 6, 1, fwd_MMSYSTEM_418, thunk_MMSYSTEM_418 },
+    { "MMSYSTEM", 419, "WAVEOUTBREAKLOOP", 2, 1, fwd_MMSYSTEM_419, thunk_MMSYSTEM_419 },
+    { "MMSYSTEM", 421, "WAVEOUTMESSAGE", 12, 2, fwd_MMSYSTEM_421, thunk_MMSYSTEM_421 },
+    { "MMSYSTEM", 503, "WAVEINGETERRORTEXT", 8, 1, fwd_MMSYSTEM_503, thunk_MMSYSTEM_503 },
+    { "MMSYSTEM", 514, "WAVEINMESSAGE", 12, 2, fwd_MMSYSTEM_514, thunk_MMSYSTEM_514 },
+    { "MMSYSTEM", 601, "TIMEGETSYSTEMTIME", 6, 1, fwd_MMSYSTEM_601, thunk_MMSYSTEM_601 },
+    { "MMSYSTEM", 703, "MCIGETDEVICEID", 4, 1, fwd_MMSYSTEM_703, thunk_MMSYSTEM_703 },
+    { "MMSYSTEM", 714, "MCISETYIELDPROC", 10, 1, fwd_MMSYSTEM_714, thunk_MMSYSTEM_714 },
+    { "MMSYSTEM", 715, "MCIGETDEVICEIDFROMELEMENTID", 8, 1, fwd_MMSYSTEM_715, thunk_MMSYSTEM_715 },
+    { "MMSYSTEM", 716, "MCIGETYIELDPROC", 6, 2, fwd_MMSYSTEM_716, thunk_MMSYSTEM_716 },
+    { "MMSYSTEM", 717, "MCIGETCREATORTASK", 2, 1, fwd_MMSYSTEM_717, thunk_MMSYSTEM_717 },
+    { "OLESVR", 9, "OLEREVERTSERVERDOC", 4, 1, fwd_OLESVR_9, thunk_OLESVR_9 },
+    { "OLESVR", 12, "OLEQUERYSERVERVERSION", 0, 2, fwd_OLESVR_12, thunk_OLESVR_12 },
+    { "SHELL", 33, "ABOUTDLGPROC", 10, 2, fwd_SHELL_33, thunk_SHELL_33 },
+    { "SHELL", 37, "DOENVIRONMENTSUBST", 6, 2, fwd_SHELL_37, thunk_SHELL_37 },
+    { "SHELL", 39, "INTERNALEXTRACTICON", 10, 2, fwd_SHELL_39, thunk_SHELL_39 },
+    { "SHELL", 101, "FINDEXEDLGPROC", 10, 2, fwd_SHELL_101, thunk_SHELL_101 },
+    { "SHELL", 102, "REGISTERSHELLHOOK", 4, 2, fwd_SHELL_102, thunk_SHELL_102 },
+    { "SHELL", 103, "SHELLHOOKPROC", 8, 2, fwd_SHELL_103, thunk_SHELL_103 },
+    { "SOUND", 6, "SETVOICEENVELOPE", 6, 1, fwd_SOUND_6, thunk_SOUND_6 },
+    { "SOUND", 7, "SETSOUNDNOISE", 4, 1, fwd_SOUND_7, thunk_SOUND_7 },
+    { "SOUND", 8, "SETVOICESOUND", 8, 1, fwd_SOUND_8, thunk_SOUND_8 },
+    { "SOUND", 11, "WAITSOUNDSTATE", 2, 1, fwd_SOUND_11, thunk_SOUND_11 },
+    { "SOUND", 12, "SYNCALLVOICES", 0, 1, fwd_SOUND_12, thunk_SOUND_12 },
+    { "SOUND", 13, "COUNTVOICENOTES", 2, 1, fwd_SOUND_13, thunk_SOUND_13 },
+    { "SOUND", 14, "GETTHRESHOLDEVENT", 0, 2, fwd_SOUND_14, thunk_SOUND_14 },
+    { "SOUND", 15, "GETTHRESHOLDSTATUS", 0, 1, fwd_SOUND_15, thunk_SOUND_15 },
+    { "SOUND", 16, "SETVOICETHRESHOLD", 4, 1, fwd_SOUND_16, thunk_SOUND_16 },
+    { "TOOLHELP", 1, "WEP", 2, 2, fwd_TOOLHELP_1, thunk_TOOLHELP_1 },
+    { "TOOLHELP", 50, "GLOBALHANDLETOSEL", 2, 1, fwd_TOOLHELP_50, thunk_TOOLHELP_50 },
+    { "TOOLHELP", 51, "GLOBALFIRST", 6, 1, fwd_TOOLHELP_51, thunk_TOOLHELP_51 },
+    { "TOOLHELP", 52, "GLOBALNEXT", 6, 1, fwd_TOOLHELP_52, thunk_TOOLHELP_52 },
+    { "TOOLHELP", 53, "GLOBALINFO", 4, 1, fwd_TOOLHELP_53, thunk_TOOLHELP_53 },
+    { "TOOLHELP", 54, "GLOBALENTRYHANDLE", 6, 1, fwd_TOOLHELP_54, thunk_TOOLHELP_54 },
+    { "TOOLHELP", 55, "GLOBALENTRYMODULE", 8, 1, fwd_TOOLHELP_55, thunk_TOOLHELP_55 },
+    { "TOOLHELP", 56, "LOCALINFO", 6, 1, fwd_TOOLHELP_56, thunk_TOOLHELP_56 },
+    { "TOOLHELP", 57, "LOCALFIRST", 6, 1, fwd_TOOLHELP_57, thunk_TOOLHELP_57 },
+    { "TOOLHELP", 58, "LOCALNEXT", 4, 1, fwd_TOOLHELP_58, thunk_TOOLHELP_58 },
+    { "TOOLHELP", 59, "MODULEFIRST", 4, 1, fwd_TOOLHELP_59, thunk_TOOLHELP_59 },
+    { "TOOLHELP", 60, "MODULENEXT", 4, 1, fwd_TOOLHELP_60, thunk_TOOLHELP_60 },
+    { "TOOLHELP", 62, "MODULEFINDHANDLE", 6, 1, fwd_TOOLHELP_62, thunk_TOOLHELP_62 },
+    { "TOOLHELP", 63, "TASKFIRST", 4, 1, fwd_TOOLHELP_63, thunk_TOOLHELP_63 },
+    { "TOOLHELP", 64, "TASKNEXT", 4, 1, fwd_TOOLHELP_64, thunk_TOOLHELP_64 },
+    { "TOOLHELP", 66, "STACKTRACEFIRST", 6, 1, fwd_TOOLHELP_66, thunk_TOOLHELP_66 },
+    { "TOOLHELP", 67, "STACKTRACECSIPFIRST", 12, 1, fwd_TOOLHELP_67, thunk_TOOLHELP_67 },
+    { "TOOLHELP", 68, "STACKTRACENEXT", 4, 1, fwd_TOOLHELP_68, thunk_TOOLHELP_68 },
+    { "TOOLHELP", 69, "CLASSFIRST", 4, 1, fwd_TOOLHELP_69, thunk_TOOLHELP_69 },
+    { "TOOLHELP", 70, "CLASSNEXT", 4, 1, fwd_TOOLHELP_70, thunk_TOOLHELP_70 },
+    { "TOOLHELP", 71, "SYSTEMHEAPINFO", 4, 1, fwd_TOOLHELP_71, thunk_TOOLHELP_71 },
+    { "TOOLHELP", 75, "INTERRUPTREGISTER", 6, 1, fwd_TOOLHELP_75, thunk_TOOLHELP_75 },
+    { "TOOLHELP", 76, "INTERRUPTUNREGISTER", 2, 1, fwd_TOOLHELP_76, thunk_TOOLHELP_76 },
+    { "TOOLHELP", 77, "TERMINATEAPP", 4, 0, fwd_TOOLHELP_77, thunk_TOOLHELP_77 },
+    { "TOOLHELP", 78, "MEMORYREAD", 14, 2, fwd_TOOLHELP_78, thunk_TOOLHELP_78 },
+    { "TOOLHELP", 79, "MEMORYWRITE", 14, 2, fwd_TOOLHELP_79, thunk_TOOLHELP_79 },
+    { "TOOLHELP", 80, "TIMERCOUNT", 4, 1, fwd_TOOLHELP_80, thunk_TOOLHELP_80 },
+    { "TOOLHELP", 81, "TASKSETCSIP", 6, 2, fwd_TOOLHELP_81, thunk_TOOLHELP_81 },
+    { "TOOLHELP", 82, "TASKGETCSIP", 2, 2, fwd_TOOLHELP_82, thunk_TOOLHELP_82 },
+    { "TOOLHELP", 83, "TASKSWITCH", 6, 1, fwd_TOOLHELP_83, thunk_TOOLHELP_83 },
+    { "USER", 11, "BEAR11", 10, 2, fwd_USER_11, thunk_USER_11 },
+    { "USER", 14, "GETTIMERRESOLUTION", 0, 2, fwd_USER_14, thunk_USER_14 },
+    { "USER", 27, "ENUMPROPS", 6, 1, fwd_USER_27, thunk_USER_27 },
+    { "USER", 52, "ANYPOPUP", 0, 1, fwd_USER_52, thunk_USER_52 },
+    { "USER", 132, "SETCLASSLONG", 8, 2, fwd_USER_132, thunk_USER_132 },
+    { "USER", 184, "QUERYSENDMESSAGE", 10, 1, fwd_USER_184, thunk_USER_184 },
+    { "USER", 194, "DLGDIRSELECTCOMBOBOX", 8, 1, fwd_USER_194, thunk_USER_194 },
+    { "USER", 195, "DLGDIRLISTCOMBOBOX", 12, 1, fwd_USER_195, thunk_USER_195 },
+    { "USER", 197, "GETTABBEDTEXTEXTENT", 14, 2, fwd_USER_197, thunk_USER_197 },
+    { "USER", 216, "USERSEEUSERDO", 8, 2, fwd_USER_216, thunk_USER_216 },
+    { "USER", 220, "LOADMENUINDIRECT", 4, 1, fwd_USER_220, thunk_USER_220 },
+    { "USER", 226, "LOCKINPUT", 6, 1, fwd_USER_226, thunk_USER_226 },
+    { "USER", 231, "GETSYSTEMDEBUGSTATE", 0, 2, fwd_USER_231, thunk_USER_231 },
+    { "USER", 251, "SENDDRIVERMESSAGE", 12, 2, fwd_USER_251, thunk_USER_251 },
+    { "USER", 255, "DEFDRIVERPROC", 16, 2, fwd_USER_255, thunk_USER_255 },
+    { "USER", 256, "GETDRIVERINFO", 6, 1, fwd_USER_256, thunk_USER_256 },
+    { "USER", 273, "CONTROLPANELINFO", 8, 2, fwd_USER_273, thunk_USER_273 },
+    { "USER", 274, "GETNEXTQUEUEWINDOW", 4, 2, fwd_USER_274, thunk_USER_274 },
+    { "USER", 280, "SETSYSTEMMENU", 4, 2, fwd_USER_280, thunk_USER_280 },
+    { "USER", 294, "LOCKWINDOWUPDATE", 2, 1, fwd_USER_294, thunk_USER_294 },
+    { "USER", 321, "SETEVENTHOOK", 4, 2, fwd_USER_321, thunk_USER_321 },
+    { "USER", 331, "ENABLEHARDWAREINPUT", 2, 1, fwd_USER_331, thunk_USER_331 },
+    { "USER", 356, "LOADDIBCURSORHANDLER", 6, 2, fwd_USER_356, thunk_USER_356 },
+    { "USER", 359, "GETDCEX", 8, 1, fwd_USER_359, thunk_USER_359 },
+    { "USER", 369, "COPYCURSOR", 4, 1, fwd_USER_369, thunk_USER_369 },
+    { "USER", 372, "GETINTERNALICONHEADER", 8, 2, fwd_USER_372, thunk_USER_372 },
+    { "USER", 402, "GETPRIORITYCLIPBOARDFORMAT", 6, 1, fwd_USER_402, thunk_USER_402 },
+    { "USER", 406, "CREATECURSOR", 18, 1, fwd_USER_406, thunk_USER_406 },
+    { "USER", 422, "DLGDIRSELECTEX", 10, 1, fwd_USER_422, thunk_USER_422 },
+    { "USER", 423, "DLGDIRSELECTCOMBOBOXEX", 10, 1, fwd_USER_423, thunk_USER_423 },
+    { "USER", 454, "ADJUSTWINDOWRECTEX", 14, 0, fwd_USER_454, thunk_USER_454 },
+    { "USER", 503, "WNETABORTJOB", 6, 2, fwd_USER_503, thunk_USER_503 },
+    { "USER", 507, "WNETSETJOBCOPIES", 8, 2, fwd_USER_507, thunk_USER_507 },
+    { "USER", 514, "WNETDEVICEMODE", 2, 2, fwd_USER_514, thunk_USER_514 },
+    { "VER", 2, "GETFILERESOURCESIZE", 16, 2, fwd_VER_2, thunk_VER_2 },
+    { "VER", 3, "GETFILERESOURCE", 24, 1, fwd_VER_3, thunk_VER_3 },
     { "TOOLHELP", 73, "NOTIFYREGISTER", 8, 1, fwd_TOOLHELP_73, thunk_TOOLHELP_73 },
     { "TOOLHELP", 74, "NOTIFYUNREGISTER", 2, 1, fwd_TOOLHELP_74, thunk_TOOLHELP_74 },
     { "TOOLHELP", 65, "TASKFINDHANDLE", 6, 1, fwd_TOOLHELP_65, thunk_TOOLHELP_65 },
+    { "TOOLHELP", 61, "MODULEFINDNAME", 8, 1, fwd_TOOLHELP_61, thunk_TOOLHELP_61 },
+    { "TOOLHELP", 72, "MEMMANINFO", 4, 1, fwd_TOOLHELP_72, thunk_TOOLHELP_72 },
     { "UPDATE", 1, "UPDATEGETINFO", 8, 1, fwd_UPDATE_1, thunk_UPDATE_1 },
     { "UPDATE", 2, "UPDATERELOAD", 0, 0, fwd_UPDATE_2, thunk_UPDATE_2 },
     { "UPDATE", 3, "UPDATECHECKNOW", 0, 1, fwd_UPDATE_3, thunk_UPDATE_3 },
@@ -10120,6 +14004,7 @@ const struct win16_entry g_win16_entries[] = {
     { "USER", 456, "LOADICONHANDLER", 4, 2, fwd_USER_456, thunk_USER_456 },
     { "USER", 266, "SETMESSAGEQUEUE", 2, 1, fwd_USER_266, thunk_USER_266 },
     { "USER", 267, "SHOWSCROLLBAR", 6, 1, fwd_USER_267, thunk_USER_267 },
+    { "USER", 482, "ENABLESCROLLBAR", 6, 1, fwd_USER_482, thunk_USER_482 },
     { "USER", 188, "SETSYSMODALWINDOW", 2, 1, fwd_USER_188, thunk_USER_188 },
     { "USER", 189, "GETSYSMODALWINDOW", 0, 1, fwd_USER_189, thunk_USER_189 },
     { "USER", 282, "SELECTPALETTE", 6, 1, fwd_USER_282, thunk_USER_282 },
@@ -10157,7 +14042,7 @@ const struct win16_entry g_win16_entries[] = {
     { "USER", 215, "FLUSHCOMM", 4, 1, fwd_USER_215, thunk_USER_215 },
     { "USER", 245, "ENABLECOMMNOTIFICATION", 8, 1, fwd_USER_245, thunk_USER_245 },
     { "USER", 513, "WNETGETCAPS", 2, 1, fwd_USER_513, thunk_USER_513 },
-    { "USER", 368, "COPYICON", 2, 1, fwd_USER_368, thunk_USER_368 },
+    { "USER", 368, "COPYICON", 4, 1, fwd_USER_368, thunk_USER_368 },
     { "USER", 457, "DESTROYICON", 2, 1, fwd_USER_457, thunk_USER_457 },
     { "USER", 16, "CLIPCURSOR", 4, 0, fwd_USER_16, thunk_USER_16 },
     { "USER", 309, "GETCLIPCURSOR", 4, 0, fwd_USER_309, thunk_USER_309 },
@@ -10317,4 +14202,4 @@ const struct win16_entry g_win16_entries[] = {
     { "WLAN", 8, "WLANFORGETKEY", 4, 0, fwd_WLAN_8, thunk_WLAN_8 },
 };
 
-const int g_win16_count = 886;
+const int g_win16_count = 1229;

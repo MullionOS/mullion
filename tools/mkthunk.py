@@ -126,6 +126,12 @@ def parse(path):
             continue
 
         parts = line.split()
+        # `@module NAME` switches the module the lines after it belong
+        # to, so that one generated file - spec/stubs.spec - can carry
+        # entries for every module rather than one file each.
+        if len(parts) == 2 and parts[0] == '@module':
+            module = parts[1].upper()
+            continue
         if len(parts) != 5:
             raise SystemExit('%s:%d: expected 5 columns, got %d'
                              % (path, lineno, len(parts)))
@@ -241,6 +247,7 @@ def emit_table(path, entries):
     out.append('#include "winexec.h"')
     out.append('#include "dialog.h"')
     out.append('#include "mmsys.h"')
+    out.append('#include "midi.h"')
     out.append('#include "mci.h"')
     out.append('#include "mmio.h"')
     out.append('#include "olesvr.h"')
@@ -254,7 +261,9 @@ def emit_table(path, entries):
     out.append('#include "update.h"')
     out.append('#include "pwl.h"')
     out.append('#include "winsock16.h"')
+    out.append('#include "ddeml16.h"')
     out.append('#include "prdlg.h"')
+    out.append('#include "stubs_gen.h"')
     out.append('')
     out.append('static WORD rd16(const uint8_t *p)')
     out.append('{')

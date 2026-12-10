@@ -22,12 +22,16 @@ int dos_from_gp(struct regs *r);
  * fixed table whose size was chosen rather than measured is the thing
  * 17.1 found three subsystems away from where it was set.
  */
-void dos_task_ended(void);
+void dos_task_ended(int task);
 int  dos_search_peak(void);
 int  dos_search_count(void);
 
 /* The DTA, which is per task in DOS and per context here - see task.c. */
 void dos_dta_get(uint64_t *dta, DWORD *far);
 void dos_dta_set(uint64_t dta, DWORD far);
+
+/* The floating-point emulator's INT 34h to 3Dh, rewritten into the
+   coprocessor's instruction - see win87em.c. */
+int win87_int(struct regs *r, int vector);
 
 #endif

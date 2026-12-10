@@ -838,7 +838,8 @@ static void cmd_help(struct con *c, char *a)
 {
     (void)a;
     puts_(c,
-        "\nCD or CHDIR  Shows or changes the current directory.\n"
+        "\nATTRIB       Shows or changes a file's attributes: +R -R +A -A ...\n"
+        "CD or CHDIR  Shows or changes the current directory.\n"
         "CLS          Clears the screen.\n"
         "COPY         Copies files.\n"
         "DATE, TIME   Show or set the date and the time.\n"
@@ -1000,6 +1001,63 @@ static void cmd_del(struct con *c, char *a)
         return;
     }
     delete_files(c, full);
+}
+
+/*
+ * **ATTRIB**, which DOS shipped as a program and this prompt answers
+ * itself, there being no DOS on the disk: +R -R +A -A +H -H +S -S and a
+ * file, or just the file to show what it has. Office 4.3's Setup writes a
+ * batch file to run once Windows has gone, and every line of it that
+ * deletes a file clears its read-only bit first.
+ */
+static void cmd_attrib(struct con *c, char *a)
+{
+    char full[PATH_MAX_], line[PATH_MAX_ + 16];
+    struct vfs_dirent e;
+    uint8_t set = 0, clear = 0;
+    char *name = 0;
+
+    while (*a) {
+        while (*a == ' ') a++;
+        if (!*a) break;
+        if ((a[0] == '+' || a[0] == '-') && a[1]) {
+            uint8_t bit = 0;
+
+            switch (a[1] & ~0x20) {
+            case 'R': bit = VFS_ATTR_READONLY; break;
+            case 'A': bit = VFS_ATTR_ARCHIVE;  break;
+            case 'H': bit = VFS_ATTR_HIDDEN;   break;
+            case 'S': bit = VFS_ATTR_SYSTEM;   break;
+            }
+            if (!bit) { puts_(c, "Invalid switch\n"); return; }
+            if (a[0] == '+') set |= bit; else clear |= bit;
+            a += 2;
+        } else {
+            name = a;
+            while (*a && *a != ' ') a++;
+            if (*a) *a++ = 0;
+        }
+    }
+    if (!name) { puts_(c, "Required parameter missing\n"); return; }
+    if (!resolve(c, name, full, (int)sizeof(full)) || vfs_stat(full, &e) != 0) {
+        puts_(c, "File not found\n");
+        return;
+    }
+    if (set || clear) {
+        if (!writes_ok(c, full)) return;
+        if (vfs_setattr(full, (uint8_t)((e.attr & ~clear) | set)) != 0)
+            puts_(c, "Access denied\n");
+        return;
+    }
+    line[0] = (e.attr & VFS_ATTR_ARCHIVE)  ? 'A' : ' ';
+    line[1] = ' ';
+    line[2] = (e.attr & VFS_ATTR_SYSTEM)   ? 'S' : ' ';
+    line[3] = (e.attr & VFS_ATTR_HIDDEN)   ? 'H' : ' ';
+    line[4] = (e.attr & VFS_ATTR_READONLY) ? 'R' : ' ';
+    line[5] = ' '; line[6] = ' '; line[7] = ' ';
+    scopy(line + 8, full, PATH_MAX_);
+    puts_(c, line);
+    puts_(c, "\n");
 }
 
 static int copy_one(const char *from, const char *to)
@@ -1260,6 +1318,7 @@ static void run_batch(struct con *c, const char *path)
 typedef void (*cmd_fn)(struct con *c, char *args);
 
 static const struct { const char *name; cmd_fn fn; } CMDS[] = {
+    { "ATTRIB", cmd_attrib },
     { "CD", cmd_cd },     { "CHDIR", cmd_cd },  { "CLS", cmd_cls },
     { "COPY", cmd_copy }, { "DATE", cmd_date }, { "DEL", cmd_del },
     { "DIR", cmd_dir },   { "ECHO", cmd_echo }, { "ERASE", cmd_del },
@@ -1514,6 +1573,15 @@ void dosprompt_open(void)
  * winexec.c. The program runs from the window's own message, after the
  * caller has its answer.
  */
+/* How many prompts are open, which ExitWindowsExec waits on. */
+int dosprompt_open_count(void)
+{
+    int i, n = 0;
+
+    for (i = 0; i < MAX_CON; i++) if (g_con[i].hwnd) n++;
+    return n;
+}
+
 int dosprompt_run(const char *path, const char *args, const char *dir,
                   const char *title, int close_after)
 {

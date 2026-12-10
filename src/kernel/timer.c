@@ -8,6 +8,8 @@
  */
 
 #include "mmsys.h"
+#include "midi.h"
+#include "seq.h"
 #include "timer.h"
 #include "signal.h"
 #include "idt.h"
@@ -64,6 +66,11 @@ static void timer_irq(struct regs *r)
        means writing into the program's own memory and posting to a
        queue it may be walking. See wave_deliver. */
     wave_tick();
+
+    /* And the MIDI synthesiser, which goes on sounding a held note
+       while nobody sends it anything - see midi.c. */
+    seq_tick();
+    midi_tick();
 
     /* And a USB keyboard and mouse, which report into a ring the
        controller fills; draining it here rather than when a program

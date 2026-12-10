@@ -248,13 +248,23 @@ static int wants(int c, int pass)
     struct wctx *x = &g_ctx[c];
 
     if (!ctx_alive(c) || c == g_cur) return 0;
+    /*
+     * **A CONTEXT WITH SOMETHING TO DO COMES BEFORE ONE THAT ONLY
+     * YIELDED**, as 3.1's scheduler ran a task with events ahead of one
+     * whose event count was nought. The other order starved a waiting
+     * context while two polling ones handed the processor back and forth:
+     * Office 4.3's ACMSETUP and its bootstrap both poll, so Program
+     * Manager, idle with ACMSETUP's DDE request posted to it, ran 8.3
+     * seconds later - after ACMSETUP had timed out, freed its command
+     * block and reported it could not make a group.
+     */
     switch (pass) {
     case 1:                 /* a send waiting to be answered */
         return x->incoming != NULL;
     case 2:
-        return x->state == CTX_READY;
-    case 3:
         return x->state == CTX_IDLE && msgq_ctx_has_work(c);
+    case 3:
+        return x->state == CTX_READY;
     }
     return 0;
 }

@@ -464,18 +464,29 @@ static void xclose(int h) { if (x_tls) tls_close(h); else tcp_close(h); }
  * from HTTPS to plain HTTP is refused, and a body longer than `max`
  * stops the transfer rather than being cut. What is sent is the path,
  * the host, and "Mullion" - see update.h.
+ *
+ * **A TRANSFER THAT BREAKS OFF IS RESUMED, NOT STARTED AGAIN.** With
+ * `from` above nought the request asks for the rest with a Range header,
+ * a 206 answer is written on at `from`, and a 200 - a server that sends
+ * the whole thing anyway - from the start. On -1 *got says how much of
+ * dst is good, so the caller can ask again from there. A ten-megabyte
+ * file over Wi-Fi had been downloaded from byte nought five times running
+ * because one dropped connection threw all of it away.
  */
-static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
+static int http_get_from(const char *url, uint8_t *dst, uint32_t max,
+                         uint32_t from, uint32_t *got)
 {
     static struct url u;
     static char req[URL_MAX + 256], next[URL_MAX];
     static uint8_t head[16384];
     int hop, was_tls = -1;
 
+    *got = from;
     scopy(next, url, URL_MAX);
     for (hop = 0; hop < HOPS_MAX; hop++) {
-        uint32_t ip, kept = 0, body = 0, claimed = 0;
+        uint32_t ip, kept = 0, body = 0, claimed = 0, start = 0;
         int h, n, at, status, has_len = 0, r;
+        char range[40];
 
         if (url_parse(next, &u) != 0) {
             kprintf("update: %s is not a URL this updater follows\n", next);
@@ -503,13 +514,27 @@ static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
         }
 
         n = 0;
+        range[0] = 0;
+        if (from) {
+            char d[11];
+            int q = 10, k = 0;
+            uint32_t v = from;
+            const char *pre = "Range: bytes=";
+
+            d[10] = 0;
+            do { d[--q] = (char)('0' + v % 10); v /= 10; } while (v);
+            while (*pre) range[k++] = *pre++;
+            while (d[q]) range[k++] = d[q++];
+            range[k++] = '-'; range[k++] = '\r'; range[k++] = '\n';
+            range[k] = 0;
+        }
         {
             const char *parts[] = { "GET ", u.path, " HTTP/1.0\r\nHost: ", u.host,
-                                    "\r\nUser-Agent: Mullion\r\n"
+                                    "\r\nUser-Agent: Mullion\r\n", range,
                                     "Connection: close\r\n\r\n" };
             int p;
 
-            for (p = 0; p < 5; p++) {
+            for (p = 0; p < 7; p++) {
                 const char *s = parts[p];
                 while (*s && n < (int)sizeof req) req[n++] = *s++;
             }
@@ -561,11 +586,15 @@ static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
             next[k] = 0;
             continue;
         }
-        if (status != 200) {
+        if (status == 206 && from) {
+            start = from;               /* the rest, written on */
+        } else if (status != 200) {
             xclose(h);
             kprintf("update: %s answered %d\n", u.host, status);
             return status == 404 ? -1 : -2;
         }
+        body = start;
+        *got = start;
 
         n = find_ci(head, (uint32_t)at, "\r\ncontent-length:");
         if (n >= 0) {
@@ -573,7 +602,7 @@ static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
             while (*v == ' ') v++;
             while (*v >= '0' && *v <= '9') claimed = claimed * 10 + (uint32_t)(*v++ - '0');
             has_len = 1;
-            if (claimed > max) {
+            if (claimed > max - start) {
                 xclose(h);
                 kprintf("update: %u bytes offered where %u were expected\n", claimed, max);
                 return -2;
@@ -596,7 +625,13 @@ static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
                 }
                 break;
             }
-            if (r < 0) { xclose(h); kprintf("update: the transfer from %s broke off\n", u.host); return -1; }
+            if (r < 0) {
+                xclose(h);
+                *got = body;
+                kprintf("update: the transfer from %s broke off at %u bytes\n",
+                        u.host, body);
+                return -1;
+            }
             body += (uint32_t)r;
             if (g_phase == PH_DOWNLOAD) {
                 g_prog_done = g_prog_base + body;
@@ -604,8 +639,9 @@ static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
             }
         }
         xclose(h);
-        if (has_len && body != claimed) {
-            kprintf("update: %u of %u bytes arrived\n", body, claimed);
+        if (has_len && body - start != claimed) {
+            kprintf("update: %u of %u bytes arrived\n", body - start, claimed);
+            *got = body;
             return -1;
         }
         *got = body;
@@ -613,6 +649,11 @@ static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
     }
     kprintf("update: more than %d redirects\n", HOPS_MAX);
     return -2;
+}
+
+static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
+{
+    return http_get_from(url, dst, max, 0, got);
 }
 
 /* ------------------------------------------------------------------ */
@@ -646,7 +687,9 @@ static void file_url(const struct manifest *m, const char *src,
     out[n] = 0;
 }
 
-enum { C_NOTHING, C_RETRY, C_INSTALLED };
+/* C_AGAIN: an update was found and its download did not finish, which
+   is tried again within minutes rather than at the next check. */
+enum { C_NOTHING, C_RETRY, C_INSTALLED, C_AGAIN };
 
 /*
  * Which manifest a check installs from: 0 none, 1 the release, 2 the test
@@ -665,20 +708,27 @@ static int pick(int channel, int rel_ok, const char *rel_ver,
     int best = rel_ok ? 1 : 0;
     const char *v = rel_ver;
 
+    /*
+     * **THE DEV CHANNEL TAKES DEV BUILDS AND NOTHING ELSE**, decided
+     * December 2026 by the person whose project this is, after a machine
+     * on it installed a release over its dev build. The other two
+     * channels both come from main, so the newest of them is right;
+     * dev is another branch. Leaving it needs no rule of its own: on
+     * Releases only a machine installs the first release NEWER than what
+     * it runs, which for a dev build is the next release.
+     */
+    if (channel == CH_DEV) return dev_ok ? 3 : 0;
     if (channel >= CH_TEST && test_ok
         && (!best || vcompare(test_ver, v) == 1)) {
         best = 2;
         v = test_ver;
     }
-    if (channel >= CH_DEV && dev_ok
-        && (!best || vcompare(dev_ver, v) == 1))
-        best = 3;
     return best;
 }
 
 static const char *channel_name(void)
 {
-    return g_channel == CH_DEV ? "release, test and dev builds"
+    return g_channel == CH_DEV ? "dev builds"
          : g_channel == CH_TEST ? "release and test builds" : "releases";
 }
 
@@ -691,15 +741,20 @@ static int check(void)
     int i, r, rt = 1, rd = 1, cmp, which;
     struct manifest *M;
 
-    kprintf("update: asking %s\n", g_source);
-    r = http_get(g_source, text, MAN_MAX, &len);
-    why = r ? "unreachable"
-        : man_parse((const char *)text, len, rtc_unix_time(), &g_man);
-    if (why && !r) kprintf("update: manifest REFUSED - %s\n", why);
+    /* the release manifest, which the dev channel never asks */
+    r = 1;
+    why = "not asked";
+    if (g_channel != CH_DEV) {
+        kprintf("update: asking %s\n", g_source);
+        r = http_get(g_source, text, MAN_MAX, &len);
+        why = r ? "unreachable"
+            : man_parse((const char *)text, len, rtc_unix_time(), &g_man);
+        if (why && !r) kprintf("update: manifest REFUSED - %s\n", why);
+    }
 
     /* the test channel asks a second manifest, believed with the test key
        alone - and the release channel never asks it at all */
-    if (g_channel >= CH_TEST) {
+    if (g_channel == CH_TEST) {
         kprintf("update: asking %s\n", g_test_source);
         rt = http_get(g_test_source, text, MAN_MAX, &len);
         twhy = rt ? "unreachable"
@@ -707,8 +762,8 @@ static int check(void)
                              rtc_unix_time(), &g_tman);
         if (twhy && !rt) kprintf("update: test manifest REFUSED - %s\n", twhy);
     }
-    /* and the dev channel a third, believed with the test key too */
-    if (g_channel >= CH_DEV) {
+    /* and the dev channel its own, believed with the test key too */
+    if (g_channel == CH_DEV) {
         kprintf("update: asking %s\n", g_dev_source);
         rd = http_get(g_dev_source, text, MAN_MAX, &len);
         dwhy = rd ? "unreachable"
@@ -787,14 +842,28 @@ static int check(void)
             return C_RETRY;
         }
         file_url(M, g_pick_src, f->name, url);
-        r = http_get(url, f->data, f->size, &got);
+        {
+            /* Asked again from where it broke off: up to three tries in
+               a row that bring nothing, a few seconds apart. */
+            int idle = 0;
+            uint32_t had = 0;
+
+            for (;;) {
+                r = http_get_from(url, f->data, f->size, had, &got);
+                if (r == 0 || r == -2) break;
+                if (got > had) { had = got; idle = 0; }
+                else if (++idle >= 3) break;
+                kprintf("update: %s broke off at %u of %u bytes; asking "
+                        "for the rest\n", f->name, had, f->size);
+                thread_sleep(3000);
+            }
+        }
         if (r != 0 || got != f->size) {
             kprintf("update: %s did not download (%u of %u bytes)\n",
                     f->name, got, f->size);
             free_files(M);
             g_phase = PH_NONE;
-            set_status("The last download did not finish.", 0);
-            return C_RETRY;
+            return C_AGAIN;
         }
         sha256_hash(f->data, f->size, h);
         for (k = 0; k < SHA256_LEN && h[k] == f->sha[k]; k++) { }
@@ -839,7 +908,8 @@ static void thread_main(void *arg)
         nap((DWORD)g_delay_s * 1000);
     }
     for (;;) {
-        int r = C_NOTHING;
+        static int again_s;
+        int r = C_NOTHING, forced = g_force;
 
         if (g_mode != MODE_OFF || g_force) {
             g_wake = 0;
@@ -849,8 +919,40 @@ static void thread_main(void *arg)
             g_force = 0;
         }
         if (r == C_INSTALLED) return;       /* until the machine restarts */
-        /* a failure is tried again in an hour, an answer in the interval */
         g_wake = 0;
+
+        /*
+         * **AN UPDATE WHOSE DOWNLOAD DID NOT FINISH IS TRIED AGAIN UNTIL IT
+         * DOES**: a minute, then two, four and so on to half an hour,
+         * for as long as it takes - each try resuming its files where they
+         * broke off - and one asked for with Update Now goes on being
+         * asked for, whatever the settings say about installing. Turning
+         * updates off in the applet stops it.
+         */
+        if (r == C_AGAIN && g_mode != MODE_OFF) {
+            char line[64];
+            int m;
+
+            again_s = again_s ? again_s * 2 : 60;
+            if (again_s > 1800) again_s = 1800;
+            m = again_s / 60;
+            scopy(line, "The download did not finish; trying again in ", 64);
+            {
+                int n = slen(line);
+
+                if (m >= 10) line[n++] = (char)('0' + m / 10);
+                line[n++] = (char)('0' + m % 10);
+                line[n] = 0;
+            }
+            set_status(line, m == 1 ? " minute." : " minutes.");
+            kprintf("update: the download did not finish; trying again in "
+                    "%d s\n", again_s);
+            if (forced) g_force = 1;
+            nap((DWORD)again_s * 1000);
+            continue;
+        }
+        again_s = 0;
+        /* a failure is tried again in an hour, an answer in the interval */
         nap(r == C_RETRY && g_interval_h > 1
             ? 3600000u : (DWORD)g_interval_h * 3600000u);
     }
@@ -1472,9 +1574,9 @@ void update_selftest(void)
         && pick(CH_TEST, 1, "2026.12.1", 0, "", 1, "2026.12.1.9") == 1
         && pick(CH_TEST, 0, "", 0, "", 1, "2026.12.1.9") == 0
         && pick(CH_DEV, 1, "2026.12.1", 1, "2026.12.1.7", 1, "2026.12.1.9") == 3
-        && pick(CH_DEV, 1, "2026.12.1", 1, "2026.12.1.9", 1, "2026.12.1.7") == 2
-        && pick(CH_DEV, 1, "2026.12.2", 1, "2026.12.1.7", 1, "2026.12.1.9") == 1
-        && pick(CH_DEV, 1, "2026.12.1", 1, "2026.12.1.7", 1, "2026.12.1.7") == 2
+        && pick(CH_DEV, 1, "2026.12.1", 1, "2026.12.1.9", 1, "2026.12.1.7") == 3
+        && pick(CH_DEV, 1, "2026.12.2", 1, "2026.12.1.7", 1, "2026.12.1.9") == 3
+        && pick(CH_DEV, 1, "2026.12.2", 1, "2026.12.1.7", 0, "") == 0
         && pick(CH_DEV, 0, "", 0, "", 1, "2026.12.1.9") == 3
         && pick(CH_DEV, 0, "", 0, "", 0, "") == 0)
         score |= 512;

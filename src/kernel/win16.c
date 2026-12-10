@@ -221,6 +221,31 @@ static int name_prefix(const char *pat, const char *name, int cap)
     return 1;
 }
 
+/*
+ * Entry points whose zero is an ordinary answer, kept out of the quiet
+ * trace: Office 4.3's ACMSETUP asks IsDBCSLeadByte eighty thousand times
+ * before its first dialog, and PeekMessage's empty queue and a string
+ * compare's "equal" say nothing about why a program stopped.
+ */
+static int str_eq(const char *a, const char *b);
+
+static int trace_zero_is_normal(const char *name)
+{
+    static const char *const normal[] = {
+        "ISDBCSLEADBYTE", "PEEKMESSAGE", "LSTRCMP", "LSTRCMPI", "LSTRLEN",
+        "GETPROP", "CALLWINDOWPROC", "DISPATCHMESSAGE", "TRANSLATEMESSAGE",
+        "SENDMESSAGE", "ISDIALOGMESSAGE", "SETTEXTCOLOR", "SETBKCOLOR",
+        "DEFWINDOWPROC", "DEFDLGPROC", "SETERRORMODE", "GETKEYSTATE",
+        "GETASYNCKEYSTATE", "ISWINDOWVISIBLE", "ISICONIC", "ISZOOMED",
+        "GETPARENT", "SETBKMODE", "SELECTOBJECT",
+    };
+    unsigned i;
+
+    for (i = 0; i < sizeof normal / sizeof normal[0]; i++)
+        if (str_eq(normal[i], name)) return 1;
+    return 0;
+}
+
 int w16_trace_wanted(const char *module_name)
 {
     return name_prefix(g_trace_module, module_name,
@@ -352,10 +377,12 @@ DWORD win16_return_thunk(void)
  * EXPORTED DATA, WHICH IS NOT A FUNCTION AND MUST NOT GET A THUNK.
  *
  * Almost everything a module imports is code, and the fixup wants the
- * far address of a thunk. A few entries are VARIABLES - `__WinFlags` is
- * the one that turns up - and a program importing one gets an OFFSET
- * relocation rather than a FARPTR: it wants the address of the value,
- * not something to call.
+ * far address of a thunk. A few entries are CONSTANTS - `__WinFlags`,
+ * `__AHINCR`, `__0040H` and their kind, which 3.1 kept in segment 0xFE -
+ * and a program importing one gets an OFFSET relocation whose sixteen
+ * bits are the value itself: it reads `(WORD)&__AHINCR`, not something
+ * to call. So the DWORD recorded here is what the fixup writes, its low
+ * word being the value.
  *
  * Resolving one to a thunk would write the address of executable code
  * where a program expects a number, and it would not crash: it would
@@ -368,7 +395,9 @@ DWORD win16_return_thunk(void)
  * gets is plausible rather than absent. The only program measured that
  * imports a data export has exactly one such site.
  */
-#define EXPDATA_MAX 8
+/* Twenty-odd in 3.1's KERNEL; eight was full once the installers wanted
+   the real-mode selectors, and the ninth was dropped with nothing said. */
+#define EXPDATA_MAX 32
 
 static struct {
     const char *module;
@@ -382,13 +411,30 @@ static int g_nexpdata;
 void win16_export_data(const char *module, int ordinal, const char *name,
                        DWORD addr)
 {
-    if (g_nexpdata >= EXPDATA_MAX) return;
+    if (g_nexpdata >= EXPDATA_MAX) {
+        kprintf("w16: no room to export %s.%s, all %d data exports in use\n",
+                module, name, EXPDATA_MAX);
+        return;
+    }
 
     g_expdata[g_nexpdata].module  = module;
     g_expdata[g_nexpdata].ordinal = ordinal;
     g_expdata[g_nexpdata].name    = name;
     g_expdata[g_nexpdata].addr    = addr;
     g_nexpdata++;
+}
+
+/*
+ * A generated stub was called - see tools/mkstubs.py. Said once per
+ * entry point, with the task that asked, because the line is the list of
+ * what to implement next; said every time, it would bury the log.
+ */
+void w16_stub_hit(const char *module, const char *name, uint8_t *seen)
+{
+    if (*seen) return;
+    *seen = 1;
+    kprintf("w16: %s.%s called by \"%s\" - a stub with nothing behind it, "
+            "answering 0\n", module, name, task_name(task_cur()));
 }
 
 static DWORD expdata_find(const char *module, int ordinal, const char *name)
@@ -674,7 +720,8 @@ void win16_dispatch(struct regs *r)
          */
         if (g_trace == 2 && e->ret != W16_RET_REGS
             && (result == 0 || result == 0xFFFFFFFFu || result == 0xFFFFu
-                || result == 0x8000u || result == 0x80000000u))
+                || result == 0x8000u || result == 0x80000000u)
+            && !trace_zero_is_normal(e->name))
             kprintf("w16zero: %s.%s from %04x:%04x\n", e->module, e->name,
                     ra ? (uint32_t)(ra[2] | (ra[3] << 8)) : 0,
                     ra ? (uint32_t)(ra[0] | (ra[1] << 8)) : 0);
@@ -962,7 +1009,10 @@ DWORD win16_call_on(DWORD target, uint16_t ss, uint16_t sp, uint16_t ds,
 
         if (own) ds = own;
     }
-    if (nwords < 0 || nwords > 8) {
+    /* Sixteen words: DDEML's callback takes fourteen - two words and six
+       DWORDs - which the cap of eight this had refused as a nought, and a
+       nought from XTYP_CONNECT is a server turning the client away. */
+    if (nwords < 0 || nwords > 16) {
         kprintf("w16: call16 with %d words of arguments\n", nwords);
         return 0;
     }

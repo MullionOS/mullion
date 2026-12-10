@@ -79,6 +79,10 @@ DWORD    win16_thunk_by_name(const char *module, const char *name);
    generated entry table rather than a list beside it. */
 int      win16_module_exists(const char *module);
 
+/* A generated stub was called (stubs_gen.c): said once per entry point,
+   because that line names what to implement next. */
+void     w16_stub_hit(const char *module, const char *name, uint8_t *seen);
+
 /* The pointer leaves a screen DC a program draws through (win16user.c). */
 void     w16_exclude_first_arg(WORD maybe_hdc);
 

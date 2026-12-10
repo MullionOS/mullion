@@ -37,6 +37,7 @@ uint16_t ldt_alloc_desc(void);
 int      ldt_set_desc(uint16_t sel, uint32_t base, uint32_t bytes, int code);
 /* Repoint a one-tile selector at other memory, keeping the selector. */
 int      ldt_move(uint16_t sel, uint32_t base, uint32_t bytes);
+int      ldt_set16(uint16_t sel, uint32_t base, uint32_t bytes, int code);
 
 /* The flat address a far pointer refers to, or 0 if the selector is not
    one of ours. seg:off is packed the Win16 way: selector in the high word. */

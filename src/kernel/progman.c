@@ -54,6 +54,8 @@
 #include "win16seg.h"
 #include "scroll.h"
 #include "ipp.h"
+#include "vfs.h"
+#include "dosfs.h"
 #include "update.h"
 #include "errrep.h"
 #include "wintimer.h"
@@ -530,6 +532,54 @@ static int name_is(const char *a, const char *b)
     return *a == *b;
 }
 
+/*
+ * **A PROGRAM STARTS IN ITS WORKING DIRECTORY, OR IN ITS OWN.** 3.1's
+ * Program Item Properties says so: the working directory when one is
+ * given, and the directory holding the program file when it is not.
+ * This stored the field and honoured neither, so a program started in
+ * whatever directory Program Manager had - and Acrobat Search opens
+ * VDK103.DLL by its bare name, from beside Acrobat Exchange, and said a
+ * component was missing. File - Run goes the same way, the program's own
+ * directory being the only one it has; that half is chosen, 3.1's Run
+ * not being documented on it.
+ *
+ * The task inherits the directory it starts with; Program Manager's own
+ * is put back once WinExec returns.
+ */
+static UINT exec_in(const char *cmd, const char *dir, int show)
+{
+    char saved[VFS_MAX_PATH], want[VFS_MAX_PATH];
+    UINT rc;
+    int i, end = 0;
+
+    for (i = 0; dos_curdir()[i] && i < (int)sizeof(saved) - 1; i++)
+        saved[i] = dos_curdir()[i];
+    saved[i] = 0;
+
+    want[0] = 0;
+    if (dir && dir[0]) {
+        for (i = 0; dir[i] && i < (int)sizeof(want) - 1; i++) want[i] = dir[i];
+        want[i] = 0;
+    } else {
+        /* The command's first word, up to its last backslash. */
+        for (i = 0; cmd[i] && cmd[i] != ' ' && i < (int)sizeof(want) - 1; i++) {
+            want[i] = cmd[i];
+            if (cmd[i] == '\\') end = i;
+        }
+        want[end > 2 ? end : (end == 2 ? 3 : 0)] = 0;
+    }
+    if (want[0] && want[1] == ':') {
+        struct vfs_dirent st;
+
+        if (vfs_stat(want, &st) == 0 && (st.attr & VFS_ATTR_DIRECTORY))
+            dos_set_curdir(want);
+    }
+
+    rc = WinExec(cmd, show);
+    dos_set_curdir(saved);
+    return rc;
+}
+
 static void launch(const struct progitem *item)
 {
     /*
@@ -613,7 +663,7 @@ static void launch(const struct progitem *item)
          * Properties sets: one is about the SHELL getting out of the
          * way and the other about the PROGRAM starting as an icon.
          */
-        WinExec(item->file,
+        exec_in(item->file, item->dir,
                 item->minimised ? SW_SHOWMINIMIZED : SW_SHOWNORMAL);
         if (g_minuse && g_progman) ShowWindow(g_progman, SW_RESTORE);
         return;
@@ -1055,8 +1105,8 @@ static void run_dialog(HWND owner)
     kprintf("pm: Run \"%s\"%s\n", g_run_cmd,
             g_run_minimised ? " minimised" : "");
 
-    if (WinExec(g_run_cmd, g_run_minimised ? SW_SHOWMINIMIZED : SW_SHOW)
-        < 32) {
+    if (exec_in(g_run_cmd, NULL,
+                g_run_minimised ? SW_SHOWMINIMIZED : SW_SHOW) < 32) {
         char msg[192];
         int i2 = 0, j = 0;
         const char *pre = "There is no program called ";
@@ -2647,6 +2697,13 @@ static LRESULT pm_dde(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         WORD h;
         uint8_t *p;
 
+        {
+            char nm[64];
+
+            if (!atom_name(1, item, nm, (int)sizeof nm)) nm[0] = 0;
+            kprintf("pm: DDE request for \"%s\", format %u\n", nm,
+                    (uint32_t)LOWORD(lp));
+        }
         if (!dde_is(item, "PROGMAN") && !dde_is(item, "Groups")) {
             PostMessage(client, WM_DDE_ACK, (WPARAM)hwnd, MAKELONG(0, item));
             return 0;
@@ -3790,7 +3847,12 @@ void progman_init(void)
        group's client area, not the button face behind it. */
     wc.hbrBackground = (HBRUSH)GetStockObject(WHITE_BRUSH);
     wc.lpszMenuName  = NULL;
-    wc.lpszClassName = "PMApplication";
+    /*
+     * **"Progman", 3.1's OWN FRAME CLASS**, which a Setup program may
+     * look Program Manager up by - MSSETUP.DLL's FindWindow does - where
+     * PMApplication was a name of this project's.
+     */
+    wc.lpszClassName = "Progman";
     if (!RegisterClass(&wc)) return;
 
     /* The group class asks for double clicks, because a click selects an
@@ -3802,7 +3864,7 @@ void progman_init(void)
     wc.lpszClassName = "PMGroup";
     if (!RegisterClass(&wc)) return;
 
-    g_progman = CreateWindow("PMApplication", "Program Manager",
+    g_progman = CreateWindow("Progman", "Program Manager",
                              WS_OVERLAPPEDWINDOW | WS_VISIBLE
                              | WS_VSCROLL | WS_HSCROLL,
                              40, 40, 560, 400, 0, build_menu(), 0, NULL);

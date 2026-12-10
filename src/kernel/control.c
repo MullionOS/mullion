@@ -299,34 +299,18 @@ static void btn_set_check(HWND hwnd, int state)
 /* ---- the two marks, as artwork ------------------------------------ */
 
 /*
- * The tick and the radio button are DRAWN HERE, as art, for the reason
- * the font and the icons are: 3.x kept both as bitmaps inside USER and
- * those bitmaps are Microsoft's. Keeping them readable is also the
- * clean-room argument - anyone can see every pixel was placed in this
- * file.
+ * The radio button is DRAWN HERE, as art, for the reason the font and
+ * the icons are: 3.x kept it as a bitmap in its display driver and that
+ * bitmap is Microsoft's. Keeping it readable is also the clean-room
+ * argument - anyone can see every pixel was placed in this file.
  *
- * Twelve by twelve, which is the size 3.x used. **Unverified against a
- * capture**: the SIZE comes from the documented metric, the shapes do
- * not, and they belong under "Fidelity: still unverified" until one
- * settles them.
+ * Twelve by twelve. **Unverified against a capture**, and the driver's
+ * profile does not resolve it - see btn_mark. The check box is measured
+ * and drawn by btn_mark, 13 by 13.
  */
 #define MARK_W  12
 #define MARK_H  12
-
-static const char *const g_tick[MARK_H] = {
-    "            ",
-    "            ",
-    "          * ",
-    "         ** ",
-    "  *     **  ",
-    "  **   **   ",
-    "   ** **    ",
-    "    ***     ",
-    "     *      ",
-    "            ",
-    "            ",
-    "            ",
-};
+#define BOX_SIZE 13             /* the check box, measured - see btn_mark */
 
 /*
  * The radio button is a circle rather than a mark on a square, so it
@@ -373,6 +357,55 @@ static void mark_draw(HDC hdc, const char *const *art, int x, int y,
             fill(hdc, x + col, y + row, 1, 1, ink);
         }
     }
+}
+
+/*
+ * **THE CHECK BOX IS 13 BY 13 AND ITS MARK IS AN X**, measured out of the
+ * display driver's own OBM_CHECKBOXES - the sheet 3.1's BUTTON drew from.
+ * Its check-box band's row counts are a one-pixel frame round an X that
+ * runs corner to corner inside it, two pixels a row crossing to one, and
+ * a two-pixel frame for the pushed state; nothing else reproduces them.
+ * The TICK this drew until the installers is Windows 95's, the fifth
+ * drift of that kind, and it had been a "twelve-pixel box in shapes drawn
+ * here" waiting for exactly this measurement. One painter, so the sheet
+ * a program loads and the control the dialog shows cannot disagree.
+ *
+ * `state` is 0, 1, or 2 for a three-state box's middle; `dither` draws
+ * that middle as alternate pixels, for the one-bit sheet, where the
+ * control fills it with the button face. The radio button is the art
+ * above - composed, not measured: the driver's radio band is summed with
+ * its neighbours' in every profile and does not resolve on its own.
+ */
+void btn_mark(HDC hdc, int x, int y, int radio, int state, int pushed,
+              int dither)
+{
+    int i, t = pushed ? 2 : 1;
+
+    if (radio) {
+        mark_draw(hdc, g_radio, x, y, state == 1);
+        return;
+    }
+    fill(hdc, x, y, BOX_SIZE, BOX_SIZE, CR_WINDOW);
+    if (state == 2) {
+        if (dither) {
+            int r, c;
+
+            for (r = 1; r < BOX_SIZE - 1; r++)
+                for (c = 1 + (r & 1); c < BOX_SIZE - 1; c += 2)
+                    fill(hdc, x + c, y + r, 1, 1, CR_FRAME);
+        } else {
+            fill(hdc, x + 1, y + 1, BOX_SIZE - 2, BOX_SIZE - 2, CR_FACE);
+        }
+    }
+    fill(hdc, x, y, BOX_SIZE, t, CR_FRAME);
+    fill(hdc, x, y + BOX_SIZE - t, BOX_SIZE, t, CR_FRAME);
+    fill(hdc, x, y, t, BOX_SIZE, CR_FRAME);
+    fill(hdc, x + BOX_SIZE - t, y, t, BOX_SIZE, CR_FRAME);
+    if (state == 1)
+        for (i = 1; i < BOX_SIZE - 1; i++) {
+            fill(hdc, x + i, y + i, 1, 1, CR_FRAME);
+            fill(hdc, x + BOX_SIZE - 1 - i, y + i, 1, 1, CR_FRAME);
+        }
 }
 
 /* ---- painting ----------------------------------------------------- */
@@ -503,28 +536,16 @@ static void btn_paint_mark(HWND hwnd, HDC hdc, struct window *w, int radio)
     if (my < 0) my = 0;
 
     if (radio) {
-        mark_draw(hdc, g_radio, 0, my, checked);
+        btn_mark(hdc, 0, my, 1, checked, 0, 0);
     } else {
-        /*
-         * The box itself is drawn rather than held in the art: it is a
-         * rectangle, and a rectangle written out pixel by pixel is a
-         * rectangle somebody will eventually mistype.
-         */
-        fill(hdc, 0, my, MARK_W, MARK_H, CR_WINDOW);
-        fill(hdc, 0, my, MARK_W, 1, CR_FRAME);
-        fill(hdc, 0, my + MARK_H - 1, MARK_W, 1, CR_FRAME);
-        fill(hdc, 0, my, 1, MARK_H, CR_FRAME);
-        fill(hdc, MARK_W - 1, my, 1, MARK_H, CR_FRAME);
-
         /* A three-state box shows its middle state as a grey interior,
            which is the only thing that tells it from unchecked. */
-        if (checked == 2)
-            fill(hdc, 1, my + 1, MARK_W - 2, MARK_H - 2, CR_FACE);
-
-        mark_draw(hdc, g_tick, 0, my, checked == 1);
+        my = (r.bottom - BOX_SIZE) / 2;
+        if (my < 0) my = 0;
+        btn_mark(hdc, 0, my, 0, checked, 0, 0);
     }
 
-    tx = MARK_W + 4;
+    tx = BOX_SIZE + 4;
     tr.left   = (int16_t)tx;
     tr.top    = 0;
     tr.right  = r.right;

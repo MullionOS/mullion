@@ -20,6 +20,8 @@
 #include "lzexpand.h"
 #include "ver.h"
 #include "mmsys.h"
+#include "midi.h"
+#include "seq.h"
 #include "riff.h"
 #include "comm.h"
 #include "types.h"
@@ -28,6 +30,7 @@
 #include "crypto.h"
 #include "ttf.h"
 #include "tfont.h"
+#include "t1.h"
 #include "image.h"
 #include "deflate.h"
 #include "pdf.h"
@@ -96,6 +99,7 @@
 #include "imgdev.h"
 #include "dosfs.h"
 #include "dosint.h"
+#include "ddeml16.h"
 #include "clipboard.h"
 #include "win16.h"
 #include "win16kernel.h"
@@ -786,6 +790,21 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
                 if (m[0] == 'h' && m[1] == 'd' && m[2] == 'a' &&
                     m[3] == '=' && m[4] == 'o' && m[5] == 'f')
                     hda_disable();
+                /* `trace=NAME`: the dispatch trace armed on one Win16
+                   module, which says every call it makes and what it
+                   was answered - the instrument for a program that will
+                   not run, on a machine as well as under QEMU. */
+                if (m[0] == 't' && m[1] == 'r' && m[2] == 'a' &&
+                    m[3] == 'c' && m[4] == 'e' && m[5] == '=') {
+                    int k = 0;
+
+                    while (m[6 + k] && m[6 + k] != ' ' &&
+                           k < (int)sizeof g_trace_module - 1) {
+                        g_trace_module[k] = m[6 + k];
+                        k++;
+                    }
+                    g_trace_module[k] = 0;
+                }
                 /* `netdrop=N`: every Nth TCP segment with data thrown
                    away on the way out - see net_set_drop. */
                 if (m[0] == 'n' && m[1] == 'e' && m[2] == 't' &&
@@ -901,6 +920,21 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
 
         if (every > 1) net_set_drop(every);
     }
+    /* And `trace=NAME` the same way. */
+    if (!g_trace_module[0])
+        fwcfg_str("opt/mullion/trace", g_trace_module, sizeof g_trace_module);
+    /* `trace=!NAME` is the quiet trace: only the calls that answered
+       zero or an error, which is what a long-running program needs. */
+    if (g_trace_module[0] == '!') {
+        int k;
+
+        for (k = 0; g_trace_module[k]; k++)
+            g_trace_module[k] = g_trace_module[k + 1];
+        g_trace_quiet = 1;
+    }
+    if (g_trace_module[0])
+        kprintf("boot: tracing %s call the module \"%s\" makes\n",
+                g_trace_quiet ? "each failing" : "every", g_trace_module);
     kprintf(g_selftest ? "boot: a self-test boot - every check and every "
                          "boot module runs\n"
                        : "boot: a normal boot - no self-checks and no boot "
@@ -1036,6 +1070,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     snd_init();
     voice_init();
     wave_init();
+    midi_init();
 
     /* And the dispatcher over it. What it says at boot is whether the
        disk claims `.WAV` for this device, because that lookup is where
@@ -1061,6 +1096,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     if (g_selftest) {
         win16_selftest();
         global_selftest();
+        ddeml_selftest();
         dib_selftest();
     }
     mark(32);
@@ -1396,6 +1432,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
         }
         splash_progress(820);
         tfont_selftest();
+        t1_selftest();
 
         image_selftest();
         deflate_selftest();
@@ -1430,6 +1467,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
         msg_paint_selftest();
         pm_format_selftest();
         lb_geom_selftest();
+        lb_multi_selftest();
         ed_clip_selftest();
         clip_selftest();
         stack_guard_report("the boot checks");
@@ -1484,6 +1522,8 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
          * would.
          */
         wave_selftest();
+        midi_selftest();
+        seq_selftest();
 
         /*
          * The reader first and the dispatcher after it, because the second
@@ -1494,6 +1534,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
          */
         riff_selftest();
         mci_selftest();
+        mci_seq_selftest();
 
         /*
          * And MMSYSTEM's chunked I/O, which is checked on a MEMORY file
@@ -1525,7 +1566,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     /* The network check sleeps waiting for replies, so it too waits for
        the scheduler. It is also the first check that depends on
        something outside this machine agreeing with it. */
-    if (g_selftest) net_selftest();
+    if (g_selftest) { tcp_orphan_selftest(); net_selftest(); }
     else net_dhcp_background();
     write_resolv_conf();
 

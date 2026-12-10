@@ -245,6 +245,10 @@ mkdir -p "$(dirname "$OUT")"
         # `mon=CMD` sends one monitor command, with `_` for its spaces -
         # `mon=info_registers` - and its answer lands in build/shot-mon.log.
         mon=*) echo "${K#mon=}" | tr _ ' '; sleep 1; continue ;;
+        # `shot=NAME` takes a picture part way through, to build/NAME.ppm,
+        # so that one boot can walk an installer through several dialogs
+        # and photograph each; tools/ppm2png.py turns them into PNGs.
+        shot=*) echo "screendump build/${K#shot=}.ppm"; sleep 2; continue ;;
         click=*)
             P=${K#click=}
             echo "mouse_move $((${P%,*} - kx)) $((${P#*,} - ky))"; sleep 0.5

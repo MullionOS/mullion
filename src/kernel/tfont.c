@@ -10,6 +10,7 @@
 
 #include "tfont.h"
 #include "ttf.h"
+#include "t1.h"
 #include "kalloc.h"
 #include "serial.h"
 
@@ -160,7 +161,27 @@ static int file_style(const uint8_t *f, uint32_t len)
 
 static int name_eq(const char *a, const char *b);
 
+static int add_face(const char *path, const uint8_t *data, uint32_t len,
+                    const char *t1name, int t1style);
+
 int tfont_add(const char *path, const uint8_t *data, uint32_t len)
+{
+    return add_face(path, data, len, NULL, 0);
+}
+
+/*
+ * A Type 1 font, which ATM made usable by every program - so its name is
+ * the one ATM.INI gives it, out of the .PFM beside it, rather than
+ * anything in the font file, and its style is the .PFM's too.
+ */
+int tfont_add_type1(const char *path, const uint8_t *data, uint32_t len,
+                    const char *name, int style)
+{
+    return add_face(path, data, len, name, style);
+}
+
+static int add_face(const char *path, const uint8_t *data, uint32_t len,
+                    const char *t1name, int t1style)
 {
     char name[LF_FACESIZE + 1];
     int i, k, fi = -1, fam = -1, style;
@@ -176,12 +197,22 @@ int tfont_add(const char *path, const uint8_t *data, uint32_t len)
         kprintf("tfont: all %d added font files are taken\n", TF_FILE_MAX);
         return 0;
     }
-    if (!family_name(data, len, name, (int)sizeof(name)) ||
-        ttf_open(&g_file[fi].face, data, len) != 0) {
-        kprintf("tfont: \"%s\" is not a TrueType font this can read\n", path);
-        return 0;
+    if (t1name) {
+        for (i = 0; t1name[i] && i < LF_FACESIZE; i++) name[i] = t1name[i];
+        name[i] = 0;
+        if (t1_open(&g_file[fi].face, data, len) != 0) {
+            kprintf("tfont: \"%s\" is not a Type 1 font this can read\n", path);
+            return 0;
+        }
+        style = t1style & (TF_BOLD | TF_ITALIC);
+    } else {
+        if (!family_name(data, len, name, (int)sizeof(name)) ||
+            ttf_open(&g_file[fi].face, data, len) != 0) {
+            kprintf("tfont: \"%s\" is not a TrueType font this can read\n", path);
+            return 0;
+        }
+        style = file_style(data, len);
     }
-    style = file_style(data, len);
 
     for (k = 0; k < TF_ADDED_MAX; k++)
         if (g_added[k].used && name_eq(g_added[k].name, name)) { fam = k; break; }
@@ -199,6 +230,7 @@ int tfont_add(const char *path, const uint8_t *data, uint32_t len)
     if (g_added[fam].file[style] >= 0) {
         kprintf("tfont: \"%s\" style %d is already here, from %s\n",
                 name, style, g_file[g_added[fam].file[style]].path);
+        if (g_file[fi].face.t1) t1_close(&g_file[fi].face);
         return 0;
     }
 
@@ -229,6 +261,7 @@ int tfont_remove(const char *path)
                 kprintf("tfont: \"%s\" style %d removed\n",
                         g_added[fam].name, g_file[i].style);
                 g_added[fam].file[g_file[i].style] = -1;
+                if (g_file[i].face.t1) t1_close(&g_file[i].face);
                 kfree(g_file[i].buf);
                 g_file[i].used = 0;
                 for (k = 0; k < 4 && g_added[fam].file[k] < 0; k++) ;
@@ -479,6 +512,9 @@ static const uint16_t g_cp1252[32] = {
 static uint16_t glyph_of(const struct ttf *f, uint8_t c)
 {
     uint32_t cp = c;
+
+    /* A Type 1 face maps the byte itself, by glyph name. */
+    if (f->t1) return ttf_glyph(f, c);
 
     /* A symbol font's codes are the bytes themselves, not Windows-1252. */
     if (f->symbol) return ttf_glyph(f, cp);

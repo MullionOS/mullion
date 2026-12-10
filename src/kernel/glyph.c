@@ -73,6 +73,22 @@ static void emit_contour(const struct ttf_outline *o, int first, int last,
             int32_t x = (int32_t)((int64_t)o->x[idx] * scale);
             int32_t y = -(int32_t)((int64_t)o->y[idx] * scale);
 
+            if (o->on[idx] == 2 && k + 2 <= n) {
+                /* A Type 1 curve: two cubic control points, then the
+                   point it ends on - see t1.h. */
+                int i2 = first + (start + k + 1) % n;
+                int i3 = first + (start + k + 2) % n;
+                int32_t x3 = (int32_t)((int64_t)o->x[i3] * scale);
+                int32_t y3 = -(int32_t)((int64_t)o->y[i3] * scale);
+
+                raster_cubic(px, py, x, y,
+                             (int32_t)((int64_t)o->x[i2] * scale),
+                             -(int32_t)((int64_t)o->y[i2] * scale), x3, y3);
+                px = x3;
+                py = y3;
+                k += 2;
+                continue;
+            }
             if (o->on[idx]) {
                 if (have_ctrl) {
                     raster_quad(px, py, cx, cy, x, y);

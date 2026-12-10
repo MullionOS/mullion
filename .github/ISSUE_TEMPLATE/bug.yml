@@ -1,0 +1,53 @@
+name: A bug
+description: Something Mullion itself does wrong - a crash, a hang, a wrong picture, hardware that does not work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting it. For a security problem, please use private reporting instead - see SECURITY.md.
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: The release in Control Panel's Updates applet, or on a test or dev build the build number in the bottom right-hand corner of the desktop.
+      placeholder: "2026.12.3, or Mullion 0.19, build 43 (f09a762)"
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: Machine
+      description: The make and model, or the virtual machine and its settings.
+      placeholder: "HP EliteBook 820 G3, or QEMU 8.2 with -machine q35"
+    validations:
+      required: true
+  - type: dropdown
+    id: boot
+    attributes:
+      label: Booted from
+      options:
+        - A USB stick, BIOS
+        - A USB stick, UEFI
+        - An installed disk, BIOS
+        - An installed disk, UEFI
+        - A virtual machine
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. A photo of the screen helps when it stopped.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log or error report
+      description: |
+        Attach the REPORTnnnn file if Mullion offered to make an error report, otherwise the boot log - BOOTnnnn date time.LOG on the stick's or disk's MULLIONLOG partition.
+        A raw boot log can contain the names of nearby Wi-Fi networks and local network addresses; read it first and remove anything you would rather not publish.
+    validations:
+      required: false

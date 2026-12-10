@@ -64,6 +64,11 @@ void gdi_ini_fonts(void);
    not a face this can read or there is no room. Families from
    TF_FAMILIES up to tfont_family_count() are these. */
 int tfont_add(const char *path, const uint8_t *data, uint32_t len);
+
+/* A Type 1 .PFB, named and styled by the .PFM ATM.INI pairs it with -
+   ATM's fonts, added by atm.c. As tfont_add otherwise. */
+int tfont_add_type1(const char *path, const uint8_t *data, uint32_t len,
+                    const char *name, int style);
 int tfont_remove(const char *path);
 int tfont_family_count(void);
 

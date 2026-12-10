@@ -42,6 +42,7 @@
 #include "gdiobj.h"
 #include "window.h"
 #include "serial.h"
+#include "control.h"
 
 /*
  * What each one DRAWS. The sizes are 16.47's, read out of VGA.DRV, and
@@ -50,12 +51,17 @@
  * question**, which is the distinction 16.47 drew for the four cursors
  * it left.
  */
-enum { OBM_NONE = 0, OBM_ARROW, OBM_CAPTION, OBM_SYSBAR, OBM_CORNER, OBM_DROP };
+enum { OBM_NONE = 0, OBM_ARROW, OBM_CAPTION, OBM_SYSBAR, OBM_CORNER, OBM_DROP,
+       OBM_CHECKS };
 
 /* For OBM_ARROW, `arg` is a WM_TRI_ direction. For OBM_CAPTION it is
    the glyph: one triangle up, one down, or the pair. */
 enum { CAP_REDUCE = 0, CAP_ZOOM, CAP_RESTORE };
 #define CAP_PRESSED 0x80   /* the down state: wm_pressed, glyph one down and right */
+
+/* For OBM_ARROW, the inactive form EnableScrollBar draws: the driver's
+   OBM_*ARROWI, an arrow cut into the button - see wm_arrow_inactive. */
+#define ARROW_I 0x10
 
 struct obm {
     WORD        id;
@@ -65,10 +71,10 @@ struct obm {
 };
 
 static const struct obm g_obm[] = {
-    { 32734, 17, 17, OBM_NONE,    0, "OBM_LFARROWI"   },
-    { 32735, 17, 17, OBM_NONE,    0, "OBM_RGARROWI"   },
-    { 32736, 17, 17, OBM_NONE,    0, "OBM_DNARROWI"   },
-    { 32737, 17, 17, OBM_NONE,    0, "OBM_UPARROWI"   },
+    { 32734, 17, 17, OBM_ARROW, WM_TRI_LEFT  | ARROW_I, "OBM_LFARROWI" },
+    { 32735, 17, 17, OBM_ARROW, WM_TRI_RIGHT | ARROW_I, "OBM_RGARROWI" },
+    { 32736, 17, 17, OBM_ARROW, WM_TRI_DOWN  | ARROW_I, "OBM_DNARROWI" },
+    { 32737, 17, 17, OBM_ARROW, WM_TRI_UP    | ARROW_I, "OBM_UPARROWI" },
     { 32738,  7,  9, OBM_DROP,    0, "OBM_COMBO"      },
     { 32739,  7, 11, OBM_NONE,    0, "OBM_MNARROW"    },
     { 32740, 17, 17, OBM_NONE,    0, "OBM_LFARROWD"   },
@@ -90,7 +96,7 @@ static const struct obm g_obm[] = {
     { 32756, 25, 19, OBM_NONE,    0, "OBM_OLD_ZOOM"   },
     { 32757, 25, 19, OBM_NONE,    0, "OBM_OLD_REDUCE" },
     { 32758, 30, 10, OBM_NONE,    0, "OBM_BTNCORNERS" },
-    { 32759, 56, 39, OBM_NONE,    0, "OBM_CHECKBOXES" },
+    { 32759, 56, 39, OBM_CHECKS,  0, "OBM_CHECKBOXES" },
     { 32760, 14, 14, OBM_NONE,    0, "OBM_CHECK"      },
     { 32761, 15, 15, OBM_NONE,    0, "OBM_BTSIZE"     },
     { 32762, 15, 15, OBM_NONE,    0, "OBM_OLD_LFARROW" },
@@ -130,11 +136,19 @@ static void draw_arrow_button(HDC dc, const struct obm *o)
     FillRect(dc, &r, black);
     wm_raised(dc, 1, 1, o->w - 2, o->h - 2);
 
-    switch (o->arg) {
-    case WM_TRI_UP:    wm_arrow(dc, o->w / 2, 5, WM_TRI_UP);    break;
-    case WM_TRI_DOWN:  wm_arrow(dc, o->w / 2, 11, WM_TRI_DOWN); break;
-    case WM_TRI_LEFT:  wm_arrow(dc, 5, o->h / 2, WM_TRI_LEFT);  break;
-    default:           wm_arrow(dc, 11, o->h / 2, WM_TRI_RIGHT); break;
+    void (*draw)(HDC, int, int, int) =
+        (o->arg & ARROW_I) ? wm_arrow_inactive : wm_arrow;
+
+    switch (o->arg & 3) {
+    case WM_TRI_UP:    draw(dc, o->w / 2, 5, WM_TRI_UP);    break;
+    /* The triangle is rows 5 to 8 pointing up and 8 to 11 pointing
+       down, as the driver's OBM_UPARROW and OBM_DNARROW have it and
+       scroll.c draws it; wm_arrow's `cy` is its top row, so 5 and 8.
+       The down and right arrows were drawn three pixels too far in
+       until the inactive ones were measured. */
+    case WM_TRI_DOWN:  draw(dc, o->w / 2, 8, WM_TRI_DOWN); break;
+    case WM_TRI_LEFT:  draw(dc, 5, o->h / 2, WM_TRI_LEFT);  break;
+    default:           draw(dc, 8, o->h / 2, WM_TRI_RIGHT); break;
     }
 }
 
@@ -237,6 +251,31 @@ static void draw_corner_bitmap(HDC dc, const struct obm *o)
 }
 
 /*
+ * **OBM_CHECKBOXES, THE SHEET 3.1's BUTTON DREW FROM**: four 13 by 13
+ * cells across, fourteen apart - normal, checked, pushed, pushed and
+ * checked - in three bands thirteen deep: check boxes, radio buttons and
+ * three-state boxes. The geometry and the check-box band are the
+ * driver's, read off its profile; the cells are btn_mark's, which BUTTON
+ * draws with too. Office 4.3's Setup blits from it into its owner-drawn
+ * options list, which showed a dot per row until this was drawn.
+ */
+static void draw_checks_bitmap(HDC dc, const struct obm *o)
+{
+    RECT r;
+    int band, col;
+
+    r.left = 0; r.top = 0; r.right = o->w; r.bottom = o->h;
+    FillRect(dc, &r, (HBRUSH)GetStockObject(WHITE_BRUSH));
+    for (band = 0; band < 3; band++)
+        for (col = 0; col < 4; col++) {
+            int on = col & 1, pushed = col >> 1;
+            int state = on ? (band == 2 ? 2 : 1) : 0;
+
+            btn_mark(dc, col * 14, band * 13, band == 1, state, pushed, 1);
+        }
+}
+
+/*
  * One of USER's own bitmaps, or zero with a line saying which and how
  * big it would be. The caller owns what comes back and deletes it,
  * which is what LoadBitmap promises - so this builds a fresh one every
@@ -276,6 +315,7 @@ WORD obm_load(WORD id)
     case OBM_CAPTION: draw_caption_bitmap(mem, o); break;
     case OBM_CORNER:  draw_corner_bitmap(mem, o);  break;
     case OBM_DROP:    draw_drop_bitmap(mem, o);    break;
+    case OBM_CHECKS:  draw_checks_bitmap(mem, o);  break;
     default:          draw_close_bitmap(mem, o);   break;
     }
     SelectObject(mem, (HGDIOBJ)old);
@@ -287,7 +327,7 @@ WORD obm_load(WORD id)
      * face, black the text colour. Drawn black on white above, it is
      * marked so; a colour bitmap put a white box round every arrow.
      */
-    if (o->kind == OBM_DROP) {
+    if (o->kind == OBM_DROP || o->kind == OBM_CHECKS) {
         struct gdi_obj *bo = obj_get((HGDIOBJ)bm, OBJ_BITMAP);
 
         if (bo) bo->u.bitmap.mono = 1;
@@ -320,7 +360,7 @@ void obm_selftest(void)
           contiguously, which is what 16.47 measured the driver to hold. */
     if (OBM_COUNT == 34 && g_obm[0].id == 32734 &&
         g_obm[OBM_COUNT - 1].id == 32767) score |= 1 << 0;
-    if (drawn == 13) score |= 1 << 1;      /* 9, the three pressed caption boxes and OBM_COMBO Word 6 asks for */
+    if (drawn == 18) score |= 1 << 1;      /* 9, the three pressed caption boxes, OBM_COMBO Word 6 asks for, OBM_CHECKBOXES Office 4.3's Setup does, and the four inactive arrows EnableScrollBar draws */
 
     /* 2-3. A drawn one comes back, at the driver's own size. */
     bm = obm_load(32753);                       /* OBM_UPARROW */
@@ -436,8 +476,72 @@ void obm_selftest(void)
     if (mem) DeleteDC(mem);
     if (bm) DeleteObject((HGDIOBJ)bm);
 
-    if (score == 8191)
-        kprintf("obm: selftest OK, %d of 8191\n", score);
+    /*
+     * 13. **THE CHECK-BOX BAND IS THE DRIVER'S, ROW FOR ROW**: the ink in
+     *     each of its thirteen rows across all four cells, as the profile
+     *     of VGA.DRV's own OBM_CHECKBOXES counts it. A tick, a twelve-pixel
+     *     box or a one-pixel pushed frame each changes a row.
+     */
+    bm = obm_load(32759);
+    gdi_bitmap_size((HBITMAP)bm, &bw, &bh);
+    screen = GetDC(0);
+    mem = CreateCompatibleDC(screen);
+    ReleaseDC(0, screen);
+    if (bm && mem && bw == 56 && bh == 39) {
+        static const int rows[13] = { 52, 32, 16, 16, 16, 16, 14,
+                                      16, 16, 16, 16, 32, 52 };
+        HBITMAP old = (HBITMAP)SelectObject(mem, (HGDIOBJ)bm);
+        int x, y, n, ok = 1;
+
+        for (y = 0; y < 13; y++) {
+            for (n = 0, x = 0; x < 56; x++)
+                n += GetPixel(mem, x, y) == RGB(0, 0, 0);
+            if (n != rows[y]) ok = 0;
+        }
+        if (ok) score |= 1 << 13;
+        SelectObject(mem, (HGDIOBJ)old);
+    }
+    if (mem) DeleteDC(mem);
+    if (bm) DeleteObject((HGDIOBJ)bm);
+
+    /*
+     * 14-15. **THE INACTIVE ARROWS ARE THE DRIVER'S, PIXEL FOR PIXEL** at
+     *     the places that tell the rule apart: OBM_UPARROWI's apex and
+     *     stem grey, white one right and one down of the stem, and the
+     *     one pixel the driver moved - white at (5,9) and face at (10,9),
+     *     where the plain rule would have them the other way round; and
+     *     OBM_DNARROWI's white under its point, which the rule gives.
+     */
+    screen = GetDC(0);
+    mem = CreateCompatibleDC(screen);
+    ReleaseDC(0, screen);
+    bm = obm_load(32737);                       /* OBM_UPARROWI */
+    if (bm && mem) {
+        HBITMAP old = (HBITMAP)SelectObject(mem, (HGDIOBJ)bm);
+
+        if (GetPixel(mem, 8, 5) == RGB(128, 128, 128) &&
+            GetPixel(mem, 8, 11) == RGB(128, 128, 128) &&
+            GetPixel(mem, 10, 12) == RGB(255, 255, 255) &&
+            GetPixel(mem, 5, 9) == RGB(255, 255, 255) &&
+            GetPixel(mem, 10, 9) == RGB(192, 192, 192)) score |= 1 << 14;
+        SelectObject(mem, (HGDIOBJ)old);
+    }
+    if (bm) DeleteObject((HGDIOBJ)bm);
+    bm = obm_load(32736);                       /* OBM_DNARROWI */
+    if (bm && mem) {
+        HBITMAP old = (HBITMAP)SelectObject(mem, (HGDIOBJ)bm);
+
+        if (GetPixel(mem, 8, 11) == RGB(128, 128, 128) &&
+            GetPixel(mem, 9, 12) == RGB(255, 255, 255) &&
+            GetPixel(mem, 12, 9) == RGB(255, 255, 255) &&
+            GetPixel(mem, 13, 9) == RGB(192, 192, 192)) score |= 1 << 15;
+        SelectObject(mem, (HGDIOBJ)old);
+    }
+    if (bm) DeleteObject((HGDIOBJ)bm);
+    if (mem) DeleteDC(mem);
+
+    if (score == 65535)
+        kprintf("obm: selftest OK, %d of 65535\n", score);
     else
-        kprintf("obm: SELFTEST WRONG, %d of 8191\n", score);
+        kprintf("obm: SELFTEST WRONG, %d of 65535\n", score);
 }

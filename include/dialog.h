@@ -93,6 +93,11 @@ int dlg_task_ended(int task);
  */
 void dlg_window_gone(HWND dlg);
 
+/* Whether a dialog's procedure is 16-bit: a #32770 window's own procedure
+   is ours, so its procedure, not its window, decides how a pointer in a
+   message to it must be spelled. */
+int dlg_proc_is16(HWND hwnd);
+
 /*
  * **A DIALOG BUILT BY ITS CALLER RATHER THAN FROM A TEMPLATE.**
  *

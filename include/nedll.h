@@ -83,6 +83,7 @@ int   ne_dll_is_inst(uint16_t hinst);
  * HINSTANCE is here as in 1993, or zero.
  */
 uint16_t ne_dll_load(const char *name);
+uint16_t ne_dll_load_path(const char *name, const char *path);
 void     ne_dll_task_dir(const char *path, char *saved, int max);
 /*
  * One of a loaded library's exports, by name, as a far address - or zero
@@ -95,6 +96,7 @@ void     ne_dll_task_dir(const char *path, char *saved, int max);
  * until 17.6 - a `.CPL`'s entry point is found by NAME at run time.
  */
 DWORD    ne_dll_proc(uint16_t hinst, const char *name);
+DWORD    ne_dll_proc_ord(uint16_t hinst, int ord);
 
 void     ne_dll_free(uint16_t hinst);
 

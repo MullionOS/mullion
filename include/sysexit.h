@@ -14,6 +14,9 @@
    a window refused. */
 BOOL ExitWindows(LONG code, WORD reserved);
 
+/* USER.246: the session ended, a DOS program run, then a restart. */
+BOOL W16ExitWindowsExec(DWORD exe, DWORD params);
+
 /* The keyboard's say in it, from ps2.c with the key state already
    updated: non-zero means the key was Ctrl+Alt+Del's and is swallowed. */
 int  sys_cad_key(uint8_t vk, int up, int ctrl_alt);

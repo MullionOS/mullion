@@ -28,7 +28,11 @@ Do not add these without an explicit decision to change scope:
   September 2026 as an interpreter, and recorded as a BYPRODUCT rather
   than a goal - see "DOS programs" for what that buys and what it
   deliberately does not.
-- Win32s, and thunking to 32-bit code.
+- ~~Win32s, and thunking to 32-bit code.~~ **Moved to the to-do list
+  in December 2026**, decided by the person whose project this is: not
+  yet, and scheduled like any other feature when it suits the work,
+  because people will expect what ran on 3.1 to run here and some of it
+  - Photoshop 3 is the one on hand - is Win32s. Sized first.
 - A modernised UI. If it did not look like that in 1993, it is a bug.
 
 Note that **storage and networking are deliberately not on this list**,
@@ -378,6 +382,13 @@ had been guessed in 9.4:
   whatever the host's mouse sends, which is not a measurement of a 1993
   mouse. The cursor is not drawn and an event handler is never called;
   version 6.26 and two buttons are what 24h and 00h answer, chosen.
+- **The MIDI synthesiser's instruments, all of them**, as of milestone
+  29: 3.1's MSADLIB.DRV carried a bank of two-operator patches, which
+  is somebody's data, so these are family templates and variations made
+  by `tools/mkfmbank.py`. The pitch, the 40 log10 velocity curve and
+  the voice stealing are arithmetic `midi_selftest` asserts; the
+  timbres are a reading, and a recording of 3.1's AdLib driver playing
+  CANYON.MID would show how far off they are.
 - **Wireless Networks, all of it**, as of November 2026: 3.1 had no
   such program, so nothing measures it. Its shape is Character Map's and
   its controls are 3.1's own; the layout, the four signal bars and their
@@ -2822,12 +2833,44 @@ src/kernel/pwl.c      THE PASSWORD LIST, 27: MULLION.PWL in the Windows
 src/kernel/logon.c    the logon box at startup, WfW's in shape, and the
                       box that makes a list - when a password is first
                       saved, or plain-text ones are found in WIFI.INI
+src/kernel/fmsynth.c  THE MIDI SYNTHESISER, 29: General MIDI on a YM3812,
+                      nine voices, with no kernel in it
+src/kernel/fmbank_gen.c  GENERATED instruments and tables, do not
+                      hand-edit - tools/mkfmbank.py, `make fmbank`
+src/kernel/midi.c     MMSYSTEM's midiOut over it, one device in a stream
+                      of its own, rendered up to each message
+src/kernel/seq.c      MCI's MIDI sequencer: a Standard MIDI File into
+                      milliseconds at open, played by the timer
+tools/mkmid.py        CHECK.MID, two seconds of scale and drum, which the
+                      sequencer checks itself against - `make mid`
 spec/winsock.spec     WINSOCK, 28: Windows Sockets 1.1 for 16-bit
                       programs, ordinals from Open Watcom's winsock.lib
 src/kernel/winsock.c  its entry points over sock.c: no kernel socket is
                       ever blocking, a blocking call pumps messages, and
                       WSAAsyncSelect is served by `winsock_tick` from the
                       message loop
+src/kernel/ddeml.c    DDEML, 30, as a module the kernel is: string handles
+                      are global atoms, data handles shared global blocks,
+                      and each instance a hidden window in its own task
+src/kernel/selfload.c a SELF-LOADING module, 30: its own loader run from
+                      segment 1 against a module database built for it -
+                      BootApp, LoadAppSeg, and the loader's slots answered
+src/kernel/atm.c      ATM, 30: Adobe Type Manager's client API as the
+                      built-in module "ATM" (spec/atm.spec), and the Type 1
+                      fonts ATM.INI lists handed to the font mapper
+src/kernel/t1.c       TYPE 1 FONTS, 30: a .PFB read and its charstrings run
+                      - flex, hint replacement, seac, multiple master
+                      blends - into a struct ttf_outline with cubic points
+src/kernel/t1test.c   its boot check, against tools/mkt1.py's own font;
+                      t1test_gen.c is GENERATED, `make t1test`
+tools/t1check.sh      t1.c on the host against fontTools, glyph by glyph,
+                      over a builder's own .PFB files - none is in the tree
+tools/mkstubs.py      logging stubs for entry points nothing answers, sized
+                      from the SDK headers or, failing them, from the
+                      module's own `retf N` - tools/retfscan.py, which
+                      writes spec/retf_gen.txt
+tools/announce.py     a published release posted to Mastodon and Bluesky,
+                      by a workflow; pre-releases never post
 spec/pwlist.spec      PWLIST, the kernel's module for Control Panel's
                       Passwords applet: the list's state, a new password
                       (the old one asked for even when open), one made,
@@ -4060,6 +4103,13 @@ make fonttest   # regenerate the font reference data from the font, using
                 # somebody else's parser; needs python3-fonttools
 make imagetest  # regenerate the compressed streams and images the codec
                 # tests use, from zlib and Pillow; needs python3-pil
+make t1test     # regenerate src/kernel/t1test_gen.c, the Type 1 font
+                # t1.c's boot check reads, from tools/mkt1.py
+sh tools/t1check.sh FONT.PFB ...
+                # src/kernel/t1.c on the host: every glyph's width and
+                # outline against fontTools' own Type 1 interpreter. Needs
+                # python3-fonttools and somebody's own fonts; a multiple
+                # master font is drawn and not compared
 
 sh tools/mksqlite.sh   # build SQLite against our musl as a boot module,
                 # which is the measurement 12.15 was decided with. Needs
@@ -6258,6 +6308,18 @@ a program waiting on the network leaves every other program running.
 Not yet run with a real 16-bit Internet program; the backlog names
 Netscape, Trumpet's tools and Eudora.
 
+**AND REAL 16-BIT INSTALLERS RUN**, as of milestone 30: Netscape 1.0,
+Office 4.3 and Acrobat 2.0 install from their own disks, and Acrobat
+Exchange 2.0 - two self-loading libraries and Adobe Type Manager - opens
+and shows a PDF, with the kernel as its ATM and Adobe's Type 1 fonts
+drawn by t1.c. `docs/screenshots/30-acrobat.png`; see "30: installers, and a font manager that was a hook".
+
+**AND IT PLAYS MIDI**, as of milestone 29, with nothing of Microsoft's: a
+General MIDI synthesiser on the YM3812 the DOS games already have, as
+MMSYSTEM's `midiOut`, and an MCI `sequencer` that plays .MID and .RMI.
+Media Player offers it. Instruments are this project's own.
+`docs/screenshots/29-mplayer-devices.png`.
+
 ### Still missing in USER
 
 A multi-line edit's OWN scroll bars - which nothing that runs here asks
@@ -6291,11 +6353,14 @@ manager, which is where 16.22 left it, and this is now a recorded
 negative result rather than an open item. What would reopen it is a
 program that paints enough for thirty to become thirty thousand.
 ~~Four of the eleven predefined cursors~~ - **all eleven are drawn as of
-16.55**. **The OBM_ bitmaps**: all 34 are measured and nine are drawn,
-composed from shapes this kernel already owns. The other 25 are the
-pressed and inactive states, the 3.0 forms and the check-box sheet,
-which nothing running here asks for, and `OBM_OLD_CLOSE`, whose profile
-does not resolve a shape. ~~SC_MOVE and SC_SIZE from the menu~~ - **done
+16.55**. **The OBM_ bitmaps**: all 34 are measured and eighteen are
+drawn, composed from shapes this kernel already owns - the inactive
+arrows since milestone 30, when EnableScrollBar wanted them and the
+driver showed them ENGRAVED: the arrow in shadow grey with white one
+pixel right and down, which is 3.x's own for an inactive arrow even
+though its disabled text is plain grey. The other sixteen are the
+pressed arrows and the 3.0 forms, which nothing running here asks for,
+and `OBM_OLD_CLOSE`, whose profile does not resolve a shape. ~~SC_MOVE and SC_SIZE from the menu~~ - **done
 in 16.55**, on the same outline as the mouse. And
 **submenus**, which `menu.c` tracks one level of: the whole distribution
 contains three items two levels down and all three are in FAXVIEW.EXE,
@@ -10287,6 +10352,66 @@ movable entries.
     found that TCP refused its own SYN-ACK over loopback, which the
     retransmit thread had been rescuing ever since 12.17. See "28:
     Windows Sockets, and a handshake that finished too soon".
+
+29. **Multimedia: MIDI, and a sequencer of our own.** December 2026,
+    the third Win16 category after Office. Measured first: the 3.11
+    media's MCISEQ.DRV and MIDIMAP.DRV want `midiOut`, which this
+    kernel did not have, and the Video for Windows runtime Office 4.2
+    installs - MSVIDEO, MCIAVI, AVIFILE and five codecs - wants
+    installable drivers (`OpenDriver`, `SendDriverMessage`,
+    `DefDriverProc`), MCI's driver half and a handful of KERNEL
+    selector calls. WinG has nothing on hand to measure.
+
+    29.1  ~~**MIDI output.**~~ `fmsynth.c`, a General MIDI synthesiser
+          on a YM3812 of its own - nine voices, sixteen channels, channel
+          10 as percussion - with instruments this project made
+          (`tools/mkfmbank.py`), and `midi.c`, MMSYSTEM's `midiOut` over
+          it in a stream of its own, rendered up to each message.
+          `midi_selftest` 511 of 511.
+    29.2  ~~**The sequencer.**~~ `seq.c` reads a Standard MIDI File once
+          into milliseconds and the timer plays it; `mci.c` has a
+          `sequencer` device beside `waveaudio`, and a device may be
+          opened by type with no element. `seq_selftest` 255 of 255,
+          the end-to-end check 127 of 127, and the guest's sound card,
+          recorded by QEMU, plays C4, D4 and C5 at 263, 294 and 525 Hz.
+          `docs/screenshots/29-mplayer-devices.png` is Microsoft's Media
+          Player offering both devices.
+    29.3  **Installable drivers, MCI's driver half, Video for Windows.**
+          Not started: the milestone was closed at MIDI on the user's
+          word, because installers failing blocks all real Win16
+          software and comes first.
+    29.4  **WinG.** Waits for a WinG program to measure.
+
+    See "29: MIDI, and a synthesiser that had to be drawn".
+
+30. **Win16 installers, and the programs they install.** December 2026,
+    from the backlog: genuine 1993 software installs, which blocks
+    everything after it. Each installer was run here and its refusals
+    taken from the top.
+
+    30.1  ~~**The stubs and the startup.**~~ A new task's first WaitEvent
+          returns at once; 221 logging stubs sized by tools/mkstubs.py
+          from the headers or the module's own `retf N`; blocks past
+          64K, constant exports, the selector calls.
+    30.2  ~~**Netscape 1.0 and Office 4.3.**~~ Netscape installs and
+          fetches a page over Winsock; Office 4.3's Setup finishes, its
+          groups made through DDE with a frame class called "Progman".
+    30.3  ~~**DDEML.**~~ A module the kernel is, 38 entry points.
+    30.4  ~~**Acrobat 2.0.**~~ It installs, and Exchange runs: two
+          SELF-LOADING libraries (selfload.c), the floating point
+          emulator's INT 34h to 3Dh rewritten in place, a library loaded
+          by path, a program item's working directory, WM_NCDESTROY,
+          and monochrome bitmaps one bit a pixel.
+    30.5  ~~**ATM.**~~ The kernel answers Adobe Type Manager's 47 entry
+          points itself; enumeration, substitutes and selection are read
+          off Acrobat's own callers. Type 1 fonts (t1.c) are what ATM
+          was for, drawn for every program and embedded by the PDF
+          printer as Type 1. `ATMSelectEncoding`'s table, the outline
+          and text calls nothing has made, and multiple master instances
+          other than the default are not done.
+
+    Photoshop 3 stops at Win32s, which left the non-goals in the same
+    month. See "30: installers, and a font manager that was a hook".
 
 ## Gotchas already paid for
 
@@ -17747,6 +17872,71 @@ observation with a number attached, which is worth more than a theory.
   reached a caller as numbers nobody could read.
 - **A boot module that pumps for a reply has a quit posted at it**, so
   the pump reposts WM_QUIT for the program and then only sleeps.
+
+### MIDI, paid for in 29
+
+- **AN ASSERTION OF THE OLD WORLD HAS COPIES**, and three said "no
+  synthesiser": apitest's census, apitest's sysinfo count and
+  `wave_selftest`'s census. The third was found only because a filter
+  looking for WRONG missed a check that says FAILED - read every word a
+  check uses for failure, or ask the count of OKs.
+- **A QUERY PARAMETER CAN BE AN OUTPUT TOO.** MCI_SYSINFO_QUANTITY writes
+  the count into `dwNumber`, which the next call reads as the device to
+  name - so a count of two named the sequencer.
+- **MEDIA PLAYER REWRITES ITS OWN [Devices] WHEN SYSTEM.INI'S [mci]
+  CHANGES**, by opening each device by type with no element and asking
+  GETDEVCAPS. An open with no element was refused here, so it recorded
+  every device as "0," and offered none - true since 16.29 and hidden by
+  disks rebuilt before each run.
+- **AN INSTALLED SYSTEM KEEPS ITS FIRST INI FILES**, so a key a new
+  feature needs is added where it is missing, per key, behind the gate.
+- **A check that reads "some sound" passes a release that has not
+  finished**: the pedal bit asserted that a held note was audible, and a
+  note let go a quarter second earlier still was. It asserts the keyed
+  level now.
+- **A dev build reads its branch with the full ref**: with a tag and a
+  branch both called `dev`, `rev-parse --abbrev-ref` and `symbolic-ref
+  --short` both answer "heads/dev".
+- **QEMU can record the guest's sound card**: `-audiodev wav,path=...`,
+  closed by SIGTERM, gives a WAV the host can measure - the instrument
+  for a machine nobody inside can hear.
+- **A heredoc ate a backslash in C again**, in an appended self-check,
+  even with the delimiter quoted. The Edit tool.
+
+### Installers, Acrobat and ATM, paid for in 30
+
+- **3.1 STARTED A TASK WITH ITS EVENT SET**, so the first WaitEvent
+  returns. Office 4.3's bootstrap looked for its Setup window the moment
+  WinExec returned and, told nothing was there, deleted its own files.
+- **A CONSTANT EXPORT IS A VALUE, NOT AN ADDRESS** - __AHSHIFT,
+  __WINFLAGS - and a self-loader asking for one reads a null selector
+  as "not found"; it is given selector 0xFFFF.
+- **A SELF-LOADING MODULE WANTS A MODULE DATABASE**: a copy of its NE
+  header with each segment's handle and its "loaded" bit, which is what
+  its own loader reads and writes. Its first segment is ours to load and
+  must be marked so, or LoadAppSeg loads it again over itself.
+- **GetWinFlags MUST SAY WF_80X87** or an OptLink module leaves its
+  floating point as emulator interrupts; those are rewritten to the
+  coprocessor instruction and run again.
+- **A MONOCHROME BITMAP IS ONE BIT A PIXEL ON EVERY DEVICE.** GetObject
+  and GetBitmapBits said 32, and Acrobat sized a stack buffer from it.
+- **MFC KEEPS A MAP FROM HWND TO OBJECT** and clears it on
+  WM_NCDESTROY, which nothing sent; a reused handle then found the dead
+  window's object. And its pane id, 0xE900, is negative as a 16-bit int.
+- **ATM HOOKED GDI; THIS KERNEL IS GDI.** Its fonts become ordinary faces
+  in the mapper, and every program gets them as ATM gave them.
+- **A TYPE 1 CHECK NEEDS FONTS THAT USE THE OPERATORS.** Symbol and Zapf
+  Dingbats never flex, seac or blend, so the reference comparison cannot
+  see those paths; the boot's own font does. And its first `div` fixture
+  was 1000/3, which rounds and truncates to the same 333.
+- **3.x ENGRAVED AN INACTIVE SCROLL ARROW**, measured in the driver's
+  OBM_*ARROWI: grey arrow, white one pixel right and down - three of
+  the four exactly, OBM_UPARROWI with one white pixel moved, drawn so.
+  Checking those pixels found obm.c's down and right arrows three
+  pixels too far in, unchecked since 16.50.
+- **A HOST BINARY BUILT DURING A FAULT RUN IS THE FAULTED ONE**: the
+  harness restored the source and left build/t1check, and the next
+  check reported two "failures" that were the fault. Rebuild after.
 
 ## Conventions
 

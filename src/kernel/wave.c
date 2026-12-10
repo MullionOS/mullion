@@ -125,7 +125,6 @@ WORD W16WaveOutGetNumDevs(void)
  * told zero greys its Record button, which is the right screen.
  */
 WORD W16WaveInGetNumDevs(void)  { return 0; }
-WORD W16MidiOutGetNumDevs(void) { return 0; }
 WORD W16MidiInGetNumDevs(void)  { return 0; }
 WORD W16AuxGetNumDevs(void)     { return 0; }
 
@@ -1013,12 +1012,13 @@ void wave_selftest(void)
 
     /*
      * 2. The census agrees with itself: one output device because there
-     *    is a card, and nothing else - no capture path, no synthesiser,
-     *    no auxiliary line. An input device that answered one would be a
-     *    recording that looks like it worked.
+     *    is a card, the MIDI synthesiser that plays through it (milestone
+     *    29), and nothing else - no capture path and no auxiliary line.
+     *    An input device that answered one would be a recording that
+     *    looks like it worked.
      */
     if (W16WaveOutGetNumDevs() == 1 && W16WaveInGetNumDevs() == 0
-        && W16MidiOutGetNumDevs() == 0 && W16MidiInGetNumDevs() == 0
+        && W16MidiOutGetNumDevs() == 1 && W16MidiInGetNumDevs() == 0
         && W16AuxGetNumDevs() == 0)
         score += 2;
 

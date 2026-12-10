@@ -8,6 +8,12 @@
  */
 void control_init(void);
 
+/* A check box (13x13, measured) or a radio button at x,y: state 0, 1 or
+   2, pushed for the two-pixel frame, dither for a one-bit sheet's middle
+   state. BUTTON and USER's OBM_CHECKBOXES both draw with it. */
+void btn_mark(HDC hdc, int x, int y, int radio, int state, int pushed,
+              int dither);
+
 /* The EDIT control, which is large enough to live in its own file.
    Registered by control_init rather than called by anything else. */
 void edit_init(void);
@@ -38,6 +44,7 @@ int  listbox_text(HWND lb, int index, char *buf, int max);
  * than a window for exactly that reason - see listbox.c.
  */
 int  lb_geom_selftest(void);
+int  lb_multi_selftest(void);
 
 /*
  * The COMBOBOX, which is a list box with a window round it - see

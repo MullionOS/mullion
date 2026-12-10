@@ -66,7 +66,10 @@ serve() {       # DIR [TESTDIR [DEVDIR]]: what the "release server" holds now
     [ -z "${2:-}" ] || cp -r "$2" "$SRV/test"
     [ -z "${3:-}" ] || cp -r "$3" "$SRV/dev"
 }
-python3 -m http.server 8000 --bind 127.0.0.1 --directory "$SRV" >/dev/null 2>&1 &
+# Every file over a megabyte is cut off part way the first time it is
+# served, so each download below is also a resumed one.
+mkdir -p "$SRV"
+python3 -I tools/updserve.py "$SRV" 8000 1000000 >/dev/null 2>&1 &
 HTTP=$!
 trap 'kill $HTTP 2>/dev/null || true' EXIT
 
@@ -103,9 +106,16 @@ sed -i '1s/^module2/modulE2/' /tmp/upd-bad/modules.cfg     # the same length
 serve /tmp/upd-bad
 boot "a file that is not the manifest's" "SHA-256 is not\|did not download\|will be tried"
 
-# 3 and 4: the release
-serve build/release
+# 3 and 4: the release - served at first without its kernel, so the
+# download fails, and put right while the updater waits to try again:
+# it must try again by itself and install it
+rm -rf /tmp/upd-part; cp -r build/release /tmp/upd-part
+rm -f /tmp/upd-part/kernel.elf
+serve /tmp/upd-part
+( sleep 45; serve build/release ) &
+FIX=$!
 boot "the release" "will be tried at the next start\|FAILED"
+wait $FIX       # this job alone: a bare wait waits for the server too
 boot "the boot after it" "is the latest release\|REFUSED\|FAILED"
 
 echo "== slot B holds: $(mtype -i "$IMG@@$SYSOFF" ::/slots/B/VERSION)" >> "$OUT"
@@ -131,13 +141,15 @@ boot "the boot after the test build" "is the latest release\|REFUSED\|FAILED"
 echo "== slot A holds: $(mtype -i "$IMG@@$SYSOFF" ::/slots/A/VERSION)" >> "$OUT"
 
 # The dev channel, December 2026: Test never asks for the dev manifest,
-# and Dev takes the dev build when it is the newest of the three.
+# and Dev takes dev builds alone, never asking the other two.
 serve build/release build/testrel build/devrel
 boot "Test builds, a dev build served" "is the latest release\|REFUSED\|FAILED"
 TESTONLY=$(grep -ac "asking http://10.0.2.2:8000/dev/" build/updtest.log || true)
 echo "== Test builds asked the dev channel $TESTONLY times" >> "$OUT"
 ini Dev
 boot "Dev builds" "will be tried at the next start\|FAILED"
+DEVONLY=$(grep -ac "asking http://10.0.2.2:8000/MANIFEST.TXT\|asking http://10.0.2.2:8000/test/" build/updtest.log || true)
+echo "== Dev builds asked the release and test channels $DEVONLY times" >> "$OUT"
 boot "the boot after the dev build" "is the latest release\|REFUSED\|FAILED"
 echo "== slot B holds: $(mtype -i "$IMG@@$SYSOFF" ::/slots/B/VERSION)" >> "$OUT"
 
@@ -146,6 +158,8 @@ cat "$OUT"
 grep -q "signature does not verify" "$OUT" \
     && grep -q "its SHA-256 is not the manifest's" "$OUT" \
     && grep -q "2026.12.2 is in slot B and will be tried" "$OUT" \
+    && grep -q "broke off at 1000000 of .* bytes; asking for the rest" "$OUT" \
+    && grep -q "the download did not finish; trying again in 60 s" "$OUT" \
     && grep -q "slot B reached the desktop and is the good slot now" "$OUT" \
     && grep -q "2026.12.2 is the latest release, and this is 2026.12.2" "$OUT" \
     && [ "$RELONLY" -eq 0 ] \
@@ -153,6 +167,7 @@ grep -q "signature does not verify" "$OUT" \
     && grep -q "the test build 2026.12.2.3 is the newest" "$OUT" \
     && grep -q "2026.12.2.3 is in slot A and will be tried" "$OUT" \
     && [ "$TESTONLY" -eq 0 ] \
+    && [ "$DEVONLY" -eq 0 ] \
     && grep -q "the dev build 2026.12.2.5 is the newest" "$OUT" \
     && grep -q "2026.12.2.5 is in slot B and will be tried" "$OUT" \
     && grep -q "2026.12.2.5 is the latest release, and this is 2026.12.2.5" "$OUT" \

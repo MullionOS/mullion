@@ -75,6 +75,10 @@ int  reg_delete(const char *path);                    /* and its subkeys */
 int  reg_enum(const char *path, int index, char *out, int max);
 int  reg_count(void);
 
+/* A 3.1 .REG file merged: keys set, or -1 if it is not one. */
+int  reg_merge_text(const char *text, int len);
+int  reg_merge_file(const char *path);
+
 /* Every key a task left open, closed. See the countdown in registry.c. */
 void reg_owner16(int on);
 int  reg_task_ended(int task);

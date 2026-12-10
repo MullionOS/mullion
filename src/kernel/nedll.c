@@ -225,6 +225,9 @@ static char g_dll_path[VFS_MAX_PATH];
 /* The directory of the program WinExec is loading, with its trailing
    backslash, or empty - see the fourth step of dll_image. */
 static char g_task_dir[VFS_MAX_PATH];
+/* The file LoadLibrary was handed by its full path, tried before the
+   search: Acrobat loads its plug-ins out of a folder of their own. */
+static char g_dll_explicit[VFS_MAX_PATH];
 
 void ne_dll_task_dir(const char *path, char *saved, int max)
 {
@@ -248,6 +251,18 @@ static const uint8_t *dll_image(const char *name, uint32_t *size,
     int i, d, add = !has_ext(name);
 
     *owned = NULL;
+
+    if (g_dll_explicit[0]) {
+        uint8_t *buf = read_file(g_dll_explicit, size);
+
+        if (buf) {
+            name_copy(g_dll_path, g_dll_explicit, (int)sizeof(g_dll_path));
+            kprintf("dll: \"%s\" from %s, as its caller named it\n", name,
+                    g_dll_path);
+            *owned = buf;
+            return buf;
+        }
+    }
 
     /* A boot module, named the way the ISO names them. */
     {
@@ -439,6 +454,16 @@ static struct dll *load(const char *name)
     if (owned && d->mod.dgroup >= 1 && d->mod.dgroup <= d->mod.nsegments)
         w16_module_name(d->mod.seg[d->mod.dgroup - 1].sel, g_dll_path);
 
+    if (owned && ne_selfload(&d->mod, g_dll_path) != 0) {
+        kprintf("dll: \"%s\" loaded itself and failed\n", name);
+        ne_unload(&d->mod);
+        d->in_use = 0;
+        d->failed = 1;
+        kfree(owned);
+        d->image = NULL;
+        return NULL;
+    }
+
     if (!d->mod.is_dll) {
         /*
          * A file with the right name that is an APPLICATION is not a
@@ -595,6 +620,18 @@ uint16_t ne_dll_load(const char *name)
     return d->hinst;
 }
 
+/* The same, for a caller that named the file by a path with a folder in
+   it: that file is tried first, and the search is the fallback. */
+uint16_t ne_dll_load_path(const char *name, const char *path)
+{
+    uint16_t h;
+
+    name_copy(g_dll_explicit, path, (int)sizeof(g_dll_explicit));
+    h = ne_dll_load(name);
+    g_dll_explicit[0] = 0;
+    return h;
+}
+
 /*
  * **AN EXPORT OF A LOADED LIBRARY, BY NAME.** 17.6, and it is two calls
  * that already existed joined by one lookup: `ne_export_ordinal` reads
@@ -629,6 +666,18 @@ DWORD ne_dll_proc(uint16_t hinst, const char *name)
         }
         return ne_entry_addr(&g_dll[i].mod, ord);
     }
+    return 0;
+}
+
+/* The same by ordinal: GetProcAddress with a MAKEINTRESOURCE, and a
+   self-loading module's loader resolving what it imports. */
+DWORD ne_dll_proc_ord(uint16_t hinst, int ord)
+{
+    int i;
+
+    for (i = 0; i < NE_DLL_MAX; i++)
+        if (g_dll[i].in_use && g_dll[i].hinst == hinst)
+            return ne_entry_addr(&g_dll[i].mod, (uint16_t)ord);
     return 0;
 }
 

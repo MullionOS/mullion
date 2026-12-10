@@ -83,9 +83,16 @@ int vfs_space(char letter, uint32_t *cluster_bytes, uint32_t *total,
  * a hint that installers get wrong, and GPT does not have one at all in
  * any useful sense.
  */
+/* Without regard to case: exFAT keeps a label as it was typed, and a
+ * stick named "Mullion" in Explorer is as much ours as one in capitals. */
 static int prefix_is(const char *s, const char *p)
 {
-    while (*p) if (*s++ != *p++) return 0;
+    for (; *p; s++, p++) {
+        char c = *s;
+
+        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+        if (c != *p) return 0;
+    }
     return 1;
 }
 

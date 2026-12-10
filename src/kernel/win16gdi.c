@@ -30,6 +30,7 @@
 #include "kalloc.h"
 #include "profile.h"
 #include "prdc.h"
+#include "atm.h"
 
 static int str_eq_nocase(const char *a, const char *b)
 {
@@ -1094,6 +1095,12 @@ static void put32(uint8_t *p, int off, DWORD v)
     p[off + 3] = (uint8_t)((v >> 24) & 0xFF);
 }
 
+/* A monochrome bitmap's row: one bit a pixel, padded to a word. */
+static int mono_stride(int w)
+{
+    return ((w + 15) / 16) * 2;
+}
+
 int W16GetObject(WORD obj, int count, DWORD lpbuf)
 {
     uint8_t *out = (uint8_t *)w16_ptr(lpbuf);
@@ -1115,13 +1122,18 @@ int W16GetObject(WORD obj, int count, DWORD lpbuf)
          */
         int w = 0, h = 0;
 
+        struct gdi_obj *bo = obj_get((HGDIOBJ)obj, OBJ_BITMAP);
+        int mono = bo && bo->u.bitmap.mono;
+
         gdi_bitmap_size((HBITMAP)obj, &w, &h);
         put16(tmp, 0, 0);               /* bmType, always zero */
         put16(tmp, 2, w);
         put16(tmp, 4, h);
-        put16(tmp, 6, w * 4);           /* every surface here is 32bpp */
+        /* Every colour surface here is 32bpp; a monochrome bitmap is one
+           bit a pixel on any device - see mono_stride. */
+        put16(tmp, 6, mono ? mono_stride(w) : w * 4);
         tmp[8] = 1;                     /* bmPlanes */
-        tmp[9] = 32;                    /* bmBitsPixel */
+        tmp[9] = (uint8_t)(mono ? 1 : 32);  /* bmBitsPixel */
         put32(tmp, 10, 0);              /* bmBits */
         have = 14;
         break;
@@ -1683,7 +1695,56 @@ int W16GetTextFace(WORD hdc, int count, DWORD lpFace)
  */
 static uint32_t bitmap_bytes(struct gdi_obj *o)
 {
+    if (o->u.bitmap.mono)
+        return (uint32_t)mono_stride(o->u.bitmap.surf.w)
+             * (uint32_t)o->u.bitmap.surf.h;
     return (uint32_t)o->u.bitmap.surf.w * 4u * (uint32_t)o->u.bitmap.surf.h;
+}
+
+/*
+ * **A MONOCHROME BITMAP'S BITS, ONE A PIXEL.** Device-dependent means the
+ * device's format for a COLOUR bitmap, and this kernel's is 32 bits; a
+ * monochrome bitmap - one plane, one bit, which is what CreateBitmap
+ * makes and what a glyph is rendered into - has one format on every
+ * device: rows top to bottom, padded to a word, the high bit leftmost and
+ * a set bit white. These reported and copied 32 bits a pixel for one too,
+ * so Acrobat, sizing its buffer from the bitmap it made, had thirty-two
+ * times as many bytes written into its stack as it had room for.
+ */
+static void mono_get(struct gdi_obj *o, uint8_t *out, uint32_t n)
+{
+    int w = o->u.bitmap.surf.w, stride = mono_stride(w), x, y;
+    uint32_t i;
+
+    for (i = 0; i < n; i++) out[i] = 0;
+    for (y = 0; (uint32_t)(y * stride) < n && y < o->u.bitmap.surf.h; y++) {
+        const uint32_t *row = o->u.bitmap.surf.bits
+                            + (uint32_t)y * (uint32_t)o->u.bitmap.surf.pitch;
+
+        for (x = 0; x < w; x++) {
+            uint32_t at = (uint32_t)(y * stride + x / 8);
+
+            if (at >= n) break;
+            if (row[x] & 0x00FFFFFFu) out[at] |= (uint8_t)(0x80 >> (x & 7));
+        }
+    }
+}
+
+static void mono_set(struct gdi_obj *o, const uint8_t *in, uint32_t n)
+{
+    int w = o->u.bitmap.surf.w, stride = mono_stride(w), x, y;
+
+    for (y = 0; (uint32_t)(y * stride) < n && y < o->u.bitmap.surf.h; y++) {
+        uint32_t *row = o->u.bitmap.surf.bits
+                      + (uint32_t)y * (uint32_t)o->u.bitmap.surf.pitch;
+
+        for (x = 0; x < w; x++) {
+            uint32_t at = (uint32_t)(y * stride + x / 8);
+
+            if (at >= n) break;
+            row[x] = (in[at] & (0x80 >> (x & 7))) ? 0x00FFFFFFu : 0;
+        }
+    }
 }
 
 /*
@@ -1694,10 +1755,19 @@ static uint32_t bitmap_bytes(struct gdi_obj *o)
  * to the segment, and what is returned is what was actually copied,
  * which is what the documentation says the answer is.
  */
+/*
+ * **THE ROOM IS THE SELECTOR'S LIMIT, NOT 64K.** A global block past 64K
+ * is one run of memory whose every selector's limit reaches the block's
+ * end, so a count that runs past the first 64K is answered whole: Acrobat
+ * 2.0's installer copies its 266 by 68 banner out with GetBitmapBits into
+ * a 72,352-byte block and back with SetBitmapBits, and with a 64K cap the
+ * last six rows came back as whatever the new bitmap held.
+ */
 static uint32_t bits_room(DWORD lpbits, uint32_t want)
 {
     uint32_t off = (uint32_t)(lpbits & 0xFFFFu);
-    uint32_t room = 0x10000u - off;
+    uint32_t lim = ldt_limit((uint16_t)(lpbits >> 16));
+    uint32_t room = (off <= lim) ? lim + 1u - off : 0;
 
     return (want > room) ? room : want;
 }
@@ -1715,6 +1785,10 @@ LONG W16GetBitmapBits(WORD hbm, LONG count, DWORD lpbits)
     if ((uint32_t)count < n) n = (uint32_t)count;
     n = bits_room(lpbits, n);
     if (!rowbytes) return 0;
+    if (o->u.bitmap.mono) {
+        mono_get(o, out, n);
+        return (LONG)n;
+    }
 
     for (y = 0; y * rowbytes < n; y++) {
         const uint32_t *src = o->u.bitmap.surf.bits
@@ -1743,6 +1817,10 @@ LONG W16SetBitmapBits(WORD hbm, LONG count, DWORD lpbits)
     if ((uint32_t)count < n) n = (uint32_t)count;
     n = bits_room(lpbits, n);
     if (!rowbytes) return 0;
+    if (o->u.bitmap.mono) {
+        mono_set(o, in, n);
+        return (LONG)n;
+    }
 
     for (y = 0; y * rowbytes < n; y++) {
         uint32_t *dst = o->u.bitmap.surf.bits
@@ -2168,6 +2246,7 @@ void gdi_ini_fonts(void)
     }
     if (added) kprintf("gdi: %d TrueType font file(s) from WIN.INI [fonts]\n",
                        added);
+    atm_add_fonts();
     done = 1;
     busy = 0;
 }

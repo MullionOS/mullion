@@ -109,6 +109,7 @@ int  tcp_close(int handle);
    for three duplicate acknowledgements. */
 uint32_t tcp_timeouts(void);
 uint32_t tcp_fast_retransmits(void);
+void tcp_orphan_selftest(void);
 
 /* `netdrop=N`: every Nth outgoing TCP segment with data thrown away, to
    exercise the recovery from a loss; and how many have been. */

@@ -20,6 +20,7 @@ typedef LRESULT (*WNDPROC)(HWND, UINT, WPARAM, LPARAM);
 #define WM_NULL           0x0000
 #define WM_CREATE         0x0001
 #define WM_DESTROY        0x0002
+#define WM_NCDESTROY      0x0082
 #define WM_MOVE           0x0003
 #define WM_SIZE           0x0005
 
@@ -635,6 +636,10 @@ void     wm_triangle(HDC hdc, int cx, int cy, int dir);
  * the triangle; the stem is on the far side of the base.
  */
 void     wm_arrow(HDC hdc, int cx, int cy, int dir);
+
+/* The same arrow on a button EnableScrollBar has disabled: grey, with
+   white below and to the right - the display driver's OBM_*ARROWI. */
+void     wm_arrow_inactive(HDC hdc, int cx, int cy, int dir);
 
 /*
  * And the system menu glyph, the third measured shape: a 13 by 3

@@ -130,6 +130,15 @@ static struct dlg *dlg_of(HWND hwnd)
     return NULL;
 }
 
+/* Whether a dialog's procedure is 16-bit, which is who reads a pointer
+   in a message sent to it - see ctl_ask_parent. */
+int dlg_proc_is16(HWND hwnd)
+{
+    struct dlg *d = dlg_of(hwnd);
+
+    return d && d->proc16;
+}
+
 static struct dlg *dlg_alloc(void)
 {
     int i;
@@ -1688,7 +1697,16 @@ HWND GetDlgItem(HWND dlg, int id)
     for (i = 0; i < n; i++) {
         struct window *w = win_get(kids[i]);
 
-        if (w && (int)w->id == id) return kids[i];
+        /*
+         * **AN ID IS SIXTEEN BITS, COMPARED AS SIXTEEN BITS.** It arrives
+         * here as a signed int and is stored unsigned, so 0xE900 - MFC's
+         * AFX_IDW_PANE_FIRST, its view pane's id, and the range MFC keeps
+         * every frame part in - was -5888 on one side and 59648 on the
+         * other, and no control at or above 0x8000 could be found.
+         * Acrobat Exchange asked for its document's view that way and
+         * used what the nought it got back led to.
+         */
+        if (w && (WORD)w->id == (WORD)id) return kids[i];
     }
 
     return 0;

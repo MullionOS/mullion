@@ -20792,3 +20792,164 @@ socket non-blocking through `sock_set_nonblock`.
 
 Not yet run with a real 16-bit Internet program, and UDP's half has no
 check beyond what `hellonet.c` gives the kernel's own sockets.
+
+## 29: MIDI, and a synthesiser that had to be drawn
+
+December 2026. Measured before anything was written: the 3.11 media's
+MCISEQ.DRV and MIDIMAP.DRV want `midiOut`, which this kernel did not
+have, and the Video for Windows runtime Office 4.2 installs - MSVIDEO,
+MCIAVI, AVIFILE, MSACM and the Cinepak, Indeo, RLE and Video 1 codecs -
+wants installable drivers (`OpenDriver`, `SendDriverMessage`,
+`DefDriverProc`, `DriverCallback`), MCI's driver half (`mciSetDriverData`
+and its relatives) and a few KERNEL selector calls. WinG has no WING.DLL
+and no program on hand. So MIDI came first: both routes need `midiOut`,
+and a sequencer of our own is the only one the release can ship.
+
+**The synthesiser** is `fmsynth.c`: nine two-operator voices on a YM3812
+of its own, sixteen channels mapped onto them as notes come and go,
+channel 10 as percussion with a patch and a fixed note per key. A note
+takes the free voice released longest ago, or the oldest sounding one;
+a voice is keyed off before it is reprogrammed, because the chip starts
+an attack only on a key-on edge. Pitch comes from a table of F-numbers
+with a sixty-fourth-of-a-semitone multiplier for the wheel, level from
+General MIDI's 40 log10(127/v) curve in the chip's 0.75 dB steps - both
+tables computed by `tools/mkfmbank.py`, because the kernel has no
+logarithms.
+
+**The instruments had to be drawn.** 3.1's MSADLIB.DRV carried a bank of
+patches and so did every card of the era; they are somebody's data. These
+are a template per General MIDI family - a hammer's fast attack and decay
+for the pianos, a held level for the organs, a bow's slow attack and
+vibrato for the strings, feedback for noise in the effects - and a
+variation per member read from a short list, on the terms
+`tools/mkcpico.py` made four icons. The timbres are approximations and
+"Fidelity: still unverified" says so.
+
+**midiOut** is `midi.c`: one device, "Mullion FM Synthesizer", in a mixer
+stream of its own, rendered up to each message as adlib.c renders up to a
+register write, and by the timer while nothing is sent. A long message is
+system exclusive; the General MIDI reset is honoured and the rest
+accepted. `midiOutGetNumDevs` answers 1 exactly when there is a card.
+
+**The sequencer** is `seq.c`: a Standard MIDI File - formats 0 and 1,
+metrical or SMPTE timing, running status, tempo changes, an .RMI's RIFF
+wrapper - read once at open into a list of channel messages stamped in
+milliseconds, the tracks merged by a stable sort so that a program change
+written before a note at one tick reaches the synthesiser first. The
+timer plays it; a play from the middle sends each channel's last program,
+volume, expression and bend first. `mci.c` has a `sequencer` device type
+beside `waveaudio`, counting in milliseconds only.
+
+**Checked three ways and heard once.** `midi_selftest` asserts pitch by
+zero crossings, the octave, the velocity curve, note off, the pedal, the
+bend, voice stealing, a drum key and channel volume: 511 of 511.
+`seq_selftest` parses a file fabricated with a tempo change and running
+status: 255 of 255. The end-to-end check opens `CHECK.MID` - two seconds
+of scale and drum from `tools/mkmid.py` - by its extension and plays the
+first half second: 127 of 127, five notes. And a boot with QEMU's
+`-audiodev wav` recorded the card: C4 at 263 Hz, D4 at 294 and the second
+play's C5 at 525, each where it belongs.
+
+Four wrong-direction runs: the bend ignored cost its one bit, 503; the
+end of a sequence unnoticed cost two, 122, as predicted; tempo changes
+ignored cost 219 rather than the predicted 223, because the RMI bit
+asserts the length too, which depends on the same tempo; and the pedal
+ignored first cost NOTHING - the bit asked whether a held note was
+audible, which a note in its release also is. It asserts the keyed level
+now, and the fault costs its bit, 495.
+
+**What it found on the way.** Three copies of "there is no synthesiser":
+apitest's census and its MCI sysinfo count, and `wave_selftest`'s census,
+the last caught only because a filter looked for WRONG and that check
+says FAILED. MCI_SYSINFO_QUANTITY writes its count into `dwNumber`, which
+the next call reads as the device to name. And **Media Player rewrites
+its own [Devices] whenever SYSTEM.INI's [mci] changes**, by opening each
+device by type with no element: that open was refused, so it recorded
+every device as "0," - true since 16.29 and hidden by disks rebuilt
+before each run. A device opens with no element now, and Media Player
+records both, `docs/screenshots/29-mplayer-devices.png`.
+
+An installed system keeps the INI files it was first given, so the
+sequencer's keys are added at boot where they are missing, per key, to
+files that already name waveaudio, behind the volume gate - checked on a
+disk with them taken out.
+
+**Closed at MIDI.** Installable drivers, MCI's driver half and Video for
+Windows were next, and the person whose project this is decided to stop
+here: the installers of Office 4.3, Photoshop 3 and Netscape 1.0 all fail
+to start, which blocks every real Win16 program, and that comes first.
+WinG waits for a program to measure.
+
+## 30: installers, and a font manager that was a hook
+
+Asked for in December 2026 and placed ahead of everything else, because
+an installer that fails blocks every real Win16 program behind it. The
+method is the one every milestone since 16 has used: run the real
+installer here, take its refusals from the top, and fix what each one
+names.
+
+**The stubs.** A module one entry point short is not run, so 221
+logging stubs answer what nothing else does. tools/mkstubs.py sizes them
+from the SDK headers and, where those are silent, from the module's own
+`retf N`, read by tools/retfscan.py: a PASCAL function pops its own
+arguments, so that number is the one a stub needs. Checked against the
+614 entry points the spec files already size, it agrees with 613; it
+also found GetInstanceData and CopyIcon sized wrongly in the spec.
+
+**The startup.** 3.1 started each task with its event set, so the first
+WaitEvent returned at once. Here it yielded, and Office 4.3's bootstrap,
+asking for Setup's window the moment WinExec returned, was told nothing
+was there and deleted its staged files.
+
+**Netscape 1.0** installs through InstallShield, makes its group by DDE
+and fetches its home page through milestone 28's Winsock. **Office 4.3's
+Setup** finishes once Program Manager's frame class is called "Progman",
+which MSSETUP looks it up by, and once the scheduler runs a context with
+messages ahead of one that is merely ready - Setup and Program Manager
+both poll, and the request sat for eight seconds until Setup gave up.
+
+**DDEML** became a module the kernel is, as MCI and Winsock are: string
+handles are global atoms, data handles shared global blocks, and an
+instance's callback runs on its own task's stack through a hidden
+window.
+
+**Acrobat 2.0** installs once INT 21h 440Ah answers that nothing is on a
+network and an EDIT control lower-cases text it is given as well as
+text typed. Exchange then needed more than any program before it.
+ACROGRAF.DLL and ACROFX.DLL are SELF-LOADING - 3 of the media's 615 NE
+files are - so selfload.c builds the module database their OptLink
+loader expects, calls its BootApp and LoadAppSeg, and answers the slots
+it calls back through. Their floating point arrives as emulator
+interrupts unless GetWinFlags says there is a coprocessor; with it, any
+left are rewritten in place. A plug-in loaded by path, a program item's
+working directory, WM_NCDESTROY - which MFC clears its handle map on -
+GetDlgItem for a control id above 0x7FFF, and monochrome bitmaps one
+bit a pixel brought it to its own README.
+
+**ATM** is the kernel's, as DDEML is: Acrobat finds it by
+GetModuleHandle("ATM") and fetches 46 functions by name. What each is
+asked was read off ACROCORE's own callers: EnumFonts' callback and its
+flags, InstallSubstFont's two structures - a PostScript name in, a face
+name and two style bits out - and SelectObject's old font.
+
+**Type 1 fonts are what ATM was for**, and t1.c reads them: the .PFB's
+clear text and eexec-encrypted Private dictionary, every charstring
+operator, flex, hint replacement, seac and multiple master blends, into
+the outline TrueType fills with cubic points marked. ATM hooked GDI to
+make its fonts usable by every program; this kernel is GDI, so they are
+faces in the font mapper under their .PFM names. The PDF printer embeds
+one as /Type1 with its own /FontFile.
+
+Checked twice, because neither check sees everything. tools/t1check.sh
+compares every glyph with fontTools' Type 1 interpreter: Symbol and Zapf
+Dingbats, 393 glyphs, none differs. But neither font uses flex, seac or a
+blend, and fontTools does not blend, so the boot asks those of
+tools/mkt1.py's own font, eleven questions whose answers are arithmetic.
+Seven faults put in on purpose each cost their bit - after the `div`
+fixture was changed from 1000/3, which rounds and truncates alike.
+
+**Not done**: `ATMSelectEncoding`'s table - set before drawing and
+cleared before a DC goes, its format unread; the outline and text calls
+nothing has made; multiple master instances other than the default; and
+Photoshop 3, which is Win32s. `docs/screenshots/30-acrobat.png` is
+Exchange showing its own online guide.

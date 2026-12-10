@@ -23,6 +23,7 @@
  * running under the next.
  */
 
+#include "registry.h"
 #include "winexec.h"
 #include "nedll.h"
 #include "neload.h"
@@ -326,6 +327,18 @@ int winexec_exists(const char *cmdline)
     return boot_module(file, &size) || exec_find(file, path, (int)sizeof(path));
 }
 
+/* A file name against NAME, without regard to case. */
+static int name_is(const char *a, const char *name)
+{
+    while (*a && *name) {
+        char x = *a++, y = *name++;
+
+        if (x >= 'a' && x <= 'z') x = (char)(x - 32);
+        if (x != y) return 0;
+    }
+    return !*a && !*name;
+}
+
 int WinExec(const char *cmdline, int show)
 {
     const uint8_t *image;
@@ -361,6 +374,35 @@ int WinExec(const char *cmdline, int show)
      * shell, a program - gets the child beside it.
      */
     sync = ctx_cur() == 0 && task_cur() != 0;
+
+    /*
+     * **`regedit [/s] FILE.REG` IS THE REGISTRY'S OWN JOB**, as it is
+     * the kernel's own database: a setup program runs it to merge its
+     * file associations, and REGEDIT.EXE is a program no public image
+     * carries. Anything else asked of REGEDIT goes to a REGEDIT there is.
+     */
+    {
+        const char *b = file, *p;
+
+        for (p = file; *p; p++)
+            if (*p == '\\' || *p == ':' || *p == '/') b = p + 1;
+        if (name_is(b, "REGEDIT") || name_is(b, "REGEDIT.EXE")) {
+            const char *a = args;
+            char reg[VFS_MAX_PATH];
+            int k = 0;
+
+            while ((a[0] == '/' || a[0] == '-') && a[1]) {
+                a += 2;
+                while (*a == ' ') a++;
+            }
+            while (a[k] && a[k] != ' ' && k < (int)sizeof(reg) - 1) {
+                reg[k] = a[k];
+                k++;
+            }
+            reg[k] = 0;
+            if (k && reg_merge_file(reg) >= 0) return 33;
+        }
+    }
 
     path[0] = 0;
     image = boot_module(file, &size);

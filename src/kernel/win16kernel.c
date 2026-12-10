@@ -35,6 +35,7 @@
 #include "dialog.h"
 #include "serial.h"
 #include "metafile.h"
+#include "gdi.h"
 
 /* ------------------------------------------------------------------ */
 /* The kernel's own 16-bit data, for things a program must be shown    */
@@ -171,9 +172,20 @@ void w16_kernel_init(void)
     }
 
     /*
-     * __WinFlags is the same value GetWinFlags returns, in memory a
-     * program can import the address of. Two spellings of one fact, so
-     * they are written from one place.
+     * __WinFlags is the same value GetWinFlags returns. Two spellings of
+     * one fact, so they are written from one place.
+     *
+     * **IT IS A CONSTANT, NOT A VARIABLE, AND SO ARE __AHSHIFT AND
+     * __AHINCR BELOW.** 3.1's KERNEL keeps all three in segment 0xFE of
+     * its entry table, where an entry's "offset" IS its value, and the
+     * SDK reads them as `(WORD)&__WinFlags`: the program takes the
+     * ADDRESS, and the address is the number. So what an offset fixup
+     * writes is the value itself. Until the installers these were
+     * exported as the address of a word holding the value, so MS Test's
+     * interpreter - which Photoshop 3's Setup runs - patched 0x0144 into
+     * `mov cx, __AHSHIFT`, shifted a huge pointer by four rather than
+     * three, stepped two tiles at a time and faulted. The words in
+     * g_kdata stay, harmless, for anybody reading them through a pointer.
      */
     {
         DWORD f = W16GetWinFlags();
@@ -182,8 +194,7 @@ void w16_kernel_init(void)
         for (i = 0; i < 4; i++)
             g_kdata[KD_WINFLAGS + i] = (uint8_t)((f >> (8 * i)) & 0xFF);
 
-        win16_export_data("KERNEL", 178, "__WINFLAGS",
-                          ((DWORD)g_kdata_sel << 16) | KD_WINFLAGS);
+        win16_export_data("KERNEL", 178, "__WINFLAGS", f & 0xFFFFu);
     }
 
     /*
@@ -206,11 +217,8 @@ void w16_kernel_init(void)
      * retrofitting tiling later is miserable") and this is the first
      * thing to depend on it from outside.
      *
-     * A program importing these still cannot make a huge pointer
-     * arithmetic work unless GlobalAlloc gave it one, and 16.5 records
-     * that an allocation over 64K is refused rather than truncated. So
-     * these are true about the selectors that exist rather than a
-     * promise about ones that do not.
+     * And GlobalAlloc gives out blocks past 64K since the installers,
+     * as runs of those consecutive descriptors - see the global heap.
      */
     {
         int i;
@@ -220,10 +228,8 @@ void w16_kernel_init(void)
             g_kdata[KD_AHINCR + i]  = (uint8_t)((8u >> (8 * i)) & 0xFF);
         }
 
-        win16_export_data("KERNEL", 113, "__AHSHIFT",
-                          ((DWORD)g_kdata_sel << 16) | KD_AHSHIFT);
-        win16_export_data("KERNEL", 114, "__AHINCR",
-                          ((DWORD)g_kdata_sel << 16) | KD_AHINCR);
+        win16_export_data("KERNEL", 113, "__AHSHIFT", 3u);
+        win16_export_data("KERNEL", 114, "__AHINCR", 8u);
     }
 
     w16_export_rombios();
@@ -911,9 +917,15 @@ BOOL W16LocalUnlock(WORD handle) { (void)handle; return 0; }
  * that is why GetInstanceData and the module database could be reached
  * from one.
  */
+/* The event every task starts with set - see Win16WaitEvent. */
+static uint8_t g_start_event[TASK_MAX + 1];
+
 void Win16InitTask(struct regs *r)
 {
     struct win16_ctx c;
+    int me = task_cur();
+
+    if (me >= 0 && me <= TASK_MAX) g_start_event[me] = 1;
 
     if (!win16_context(&c)) {
         kprintf("w16: InitTask with no 16-bit caller\n");
@@ -986,12 +998,25 @@ void Win16WaitEvent(WORD task)
 {
     /*
      * A YIELD RATHER THAN A WAIT, because the one place a program calls
-     * this is its startup - InitTask, WaitEvent(0), InitApp - and 3.1
-     * started every task with its event already set. Waiting here for
-     * work would wait for ever: a task that has no window yet has no
-     * queue anything can arrive in.
+     * this is its startup - InitTask, WaitEvent(0), InitApp - and a task
+     * that has no window yet has no queue anything can arrive in.
+     *
+     * **AND THE FIRST ONE DOES NOT EVEN YIELD**, because 3.1 started
+     * every task with its event already set: the startup WaitEvent took
+     * it and returned, and the new task ran on to its first real yield -
+     * GetMessage, after it had made its main window. WinExec returns to
+     * the parent then. Yielding here handed the processor back before
+     * the child had a window, and Office 4.3's Setup bootstrap, which
+     * asks FindWindow whether ACMSETUP is still running the moment
+     * WinExec returns, was told no and deleted every file it had staged.
      */
+    int me = task_cur();
+
     (void)task;
+    if (me >= 0 && me <= TASK_MAX && g_start_event[me]) {
+        g_start_event[me] = 0;
+        return;
+    }
     ctx_yield();
 }
 
@@ -1199,10 +1224,12 @@ WORD W16UnlockSegment(WORD segment)
  * It is also why a Win16 program could use more than 64K at all, and why
  * the limit on a single allocation was one segment: a selector describes
  * at most 64K, so anything larger needed the huge-pointer convention and
- * a run of consecutive selectors. That is not here - see the refusal in
- * GlobalAlloc - because nothing has asked and getting __AHINCR wrong
- * gives a pointer that works for the first 64K and then silently reads
- * somebody else's memory.
+ * a run of consecutive selectors, __AHINCR apart. **That is here as of
+ * the installers**: MS Test's interpreter, which Photoshop 3's Setup
+ * runs its script in, grows a block to 82K before it has read the
+ * script, and was refused with nothing on the screen. ldt_alloc has
+ * tiled a run from the start, so a large block is one call; and the
+ * handle is the first selector of the run.
  *
  * **THE HANDLE IS THE SELECTOR.** Windows made a moveable handle
  * something else - an entry in a table it could rewrite when it shuffled
@@ -1223,7 +1250,8 @@ WORD W16UnlockSegment(WORD segment)
 
 /* Word and Excel each hold hundreds, and run at once since tasks do. */
 #define GLOBAL_MAX   2048
-#define GLOBAL_LIMIT 65536u
+#define GLOBAL_LIMIT 65536u             /* one selector's worth */
+#define GLOBAL_HUGE  (16u << 20)        /* the most one block may be */
 
 struct global_block {
     uint16_t sel;               /* 0 when the slot is free; also the handle */
@@ -1286,14 +1314,13 @@ WORD W16GlobalAlloc(WORD flags, DWORD bytes)
 
     if (bytes == 0) bytes = 1;
 
-    if (bytes > GLOBAL_LIMIT) {
+    if (bytes > GLOBAL_HUGE) {
         /*
-         * Refused rather than truncated. A selector describes 64K, and a
-         * caller handed a handle covering less than it asked for writes
-         * off the end of it - which on a segmented machine is a fault at
-         * best and somebody else's data at worst.
+         * Refused rather than truncated: a caller handed a handle
+         * covering less than it asked for writes off the end of it.
          */
-        kprintf("w16: GlobalAlloc of %u bytes needs huge pointers\n", bytes);
+        kprintf("w16: GlobalAlloc of %u bytes is past the %u one block "
+                "may be\n", bytes, GLOBAL_HUGE);
         return 0;
     }
 
@@ -1540,9 +1567,9 @@ WORD W16GlobalReAlloc(WORD handle, DWORD bytes, WORD flags)
     if (flags & GMEM_MODIFY) return handle;
 
     if (bytes == 0) bytes = 1;
-    if (bytes > GLOBAL_LIMIT) {
-        kprintf("w16: GlobalReAlloc to %lu bytes needs huge pointers\n",
-                (unsigned long)bytes);
+    if (bytes > GLOBAL_HUGE) {
+        kprintf("w16: GlobalReAlloc to %lu bytes is past the %u one block "
+                "may be\n", (unsigned long)bytes, GLOBAL_HUGE);
         return 0;
     }
 
@@ -1589,10 +1616,31 @@ WORD W16GlobalReAlloc(WORD handle, DWORD bytes, WORD flags)
             for (k = keep; k < bytes; k++) ((uint8_t *)mem)[k] = 0;
 
         if (!ldt_move(b->sel, seg_linear(mem), bytes)) {
-            kprintf("w16: could not move 0x%04x to %lu bytes\n",
-                    (uint32_t)handle, (unsigned long)bytes);
-            kfree(mem);
-            return 0;
+            /*
+             * The run cannot grow where it is, because the selectors after
+             * it are in use. Then the handle changes, which the API allows
+             * a block to do - every caller of the era but the one 17.9
+             * found assigns the result - and the old run is given back.
+             */
+            uint16_t sel = ldt_alloc(seg_linear(mem), bytes, 0);
+
+            if (!sel || (flags & 0x0002) == 0 || b->lock) {
+                if (sel) ldt_free(sel);
+                kprintf("w16: could not move 0x%04x to %lu bytes\n",
+                        (uint32_t)handle, (unsigned long)bytes);
+                kfree(mem);
+                return 0;
+            }
+            kprintf("w16: global block 0x%04x grown to %lu bytes as 0x%04x\n",
+                    (uint32_t)handle, (unsigned long)bytes, (uint32_t)sel);
+            w16_heap_release(b->sel);
+            ldt_free(b->sel);
+            if (!b->borrowed) kfree(b->mem);
+            b->sel      = sel;
+            b->mem      = mem;
+            b->size     = bytes;
+            b->borrowed = 0;
+            return sel;
         }
         if (!b->borrowed) kfree(b->mem);
         b->mem      = mem;
@@ -1615,6 +1663,10 @@ WORD W16GlobalReAlloc(WORD handle, DWORD bytes, WORD flags)
  * because a kept handle that dropped or doubled its lock count is a
  * GlobalFree refused later for no reason anybody can see.
  */
+WORD W16CreateBitmap(int w, int h, WORD planes, WORD bits, DWORD lpbits);
+LONG W16GetBitmapBits(WORD hbm, LONG count, DWORD lpbits);
+LONG W16SetBitmapBits(WORD hbm, LONG count, DWORD lpbits);
+
 void global_selftest(void)
 {
     int score = 0;
@@ -1663,21 +1715,73 @@ void global_selftest(void)
     W16GlobalUnlock(h);
     W16GlobalFree(h);
 
-    kprintf("w16: global selftest %s, %d of 255\n",
-            score == 255 ? "OK" : "WRONG", score);
+    /*
+     * A HUGE BLOCK, at the 82,331 bytes MS Test's interpreter asked for.
+     * The second tile is __AHINCR (8) above the first and starts 64K into
+     * the block, and each tile's limit reaches the block's end - which is
+     * what a huge pointer's arithmetic relies on.
+     */
+    h = W16GlobalAlloc(0x0002, 82331ul);
+    if (h) {
+        uint32_t base = ldt_base(h);
+
+        /* 9. Two tiles, the second where a huge pointer looks for it. */
+        if (W16GlobalSize(h) == 82331ul && ldt_limit(h) == 82331u - 1
+            && ldt_base((uint16_t)(h + 8)) == base + 65536u
+            && ldt_limit((uint16_t)(h + 8)) == 82331u - 65536u - 1)
+            score |= 256;
+        /* 10. Grown to three tiles with the handle kept, the third tile
+               at 128K into the moved block. */
+        if (W16GlobalReAlloc(h, 150000ul, 0x0002) == h
+            && ldt_base((uint16_t)(h + 16)) == ldt_base(h) + 131072u
+            && ldt_limit((uint16_t)(h + 16)) == 150000u - 131072u - 1)
+            score |= 512;
+        W16GlobalFree(h);
+    }
+
+    /* 11. What a fixup to __AHINCR and __AHSHIFT writes is 8 and 3, the
+          values themselves - not where they are kept. */
+    if ((win16_thunk_by_ordinal("KERNEL", 114) & 0xFFFFu) == 8
+        && (win16_thunk_by_name("KERNEL", "__AHSHIFT") & 0xFFFFu) == 3)
+        score |= 1024;
+
+    /* 12. A bitmap's bits go out to a huge block and come back whole:
+          266 by 68 at four bytes a pixel is 72,352, past one tile - what
+          Acrobat 2.0's installer does with its banner. */
+    h = W16GlobalAlloc(0x0002, 266ul * 68 * 4);
+    if (h) {
+        WORD bm = W16CreateBitmap(266, 68, 1, 32, 0);
+        uint8_t *p = (uint8_t *)w16_ptr((DWORD)h << 16);
+        uint32_t n = 266ul * 68 * 4, last = n - 1;
+
+        if (bm && p) {
+            p[0] = 0x11; p[last] = 0x77;
+            if (W16SetBitmapBits(bm, (LONG)n, (DWORD)h << 16) == (LONG)n) {
+                p[0] = 0; p[last] = 0;
+                if (W16GetBitmapBits(bm, (LONG)n, (DWORD)h << 16) == (LONG)n
+                    && p[0] == 0x11 && p[last] == 0x77)
+                    score |= 2048;
+            }
+        }
+        if (bm) DeleteObject((HGDIOBJ)bm);
+        W16GlobalFree(h);
+    }
+
+    kprintf("w16: global selftest %s, %d of 4095\n",
+            score == 4095 ? "OK" : "WRONG", score);
 }
 
 /*
  * GlobalCompact asks how large a block could be made available by
  * shuffling. Nothing here shuffles, so the honest answer is how large a
- * block can still be allocated outright - and that is the segment limit,
- * because the low arena has far more than one segment's worth left on
- * any machine this kernel will boot on.
+ * block can still be allocated outright - and that is GLOBAL_HUGE, the
+ * most one block may be, which the low arena has room for on any
+ * machine this kernel will boot on.
  */
 DWORD W16GlobalCompact(DWORD wanted)
 {
     (void)wanted;
-    return GLOBAL_LIMIT;
+    return GLOBAL_HUGE;
 }
 
 /* The handle behind a selector, which here is the selector. */
@@ -1778,6 +1882,14 @@ int W16lstrcmp(DWORD lpa, DWORD lpb)
  * why that comparison is the right one. WF_CPU386 rather than a later
  * one: a program checking for a 486 is usually about to use an
  * instruction, and there is nothing to gain by claiming more.
+ *
+ * **AND WF_80x87, BECAUSE THERE IS ONE.** cpu.c turns the x87 on at boot
+ * and every program here computes on it, yet the flag was defined and
+ * never answered, so a program choosing between the coprocessor and the
+ * emulator chose the emulator. OptLink's self-loader is one: told there
+ * was no coprocessor it rewrote ACROGRAF.DLL's `fld1` into the emulator's
+ * INT 3Dh, which faults here, and Acrobat Exchange stopped on its first
+ * piece of arithmetic.
  */
 #define WF_PMODE     0x0001
 #define WF_CPU286    0x0002
@@ -1788,7 +1900,7 @@ int W16lstrcmp(DWORD lpa, DWORD lpb)
 
 DWORD W16GetWinFlags(void)
 {
-    return WF_PMODE | WF_CPU386 | WF_ENHANCED;
+    return WF_PMODE | WF_CPU386 | WF_ENHANCED | WF_80x87;
 }
 
 /*
@@ -2055,10 +2167,15 @@ DWORD W16SizeofResource(WORD inst, WORD res)
  * which is how a second copy inherited the first one's settings. There
  * is only ever one instance here - hPrevInstance is zero, see InitTask -
  * so there is nothing to copy from and zero is the true answer.
+ *
+ * **THE POINTER IS NEAR**, `BYTE NEAR *` in the SDK: an offset that means
+ * the same place in both instances' data segments. The spec had it as a
+ * far pointer until mkstubs.py's check compared every spec line with the
+ * vendor's headers, so a caller's stack was cleaned two bytes too far.
  */
-WORD W16GetInstanceData(WORD inst, DWORD lpdata, WORD count)
+WORD W16GetInstanceData(WORD inst, WORD off, WORD count)
 {
-    (void)inst; (void)lpdata; (void)count;
+    (void)inst; (void)off; (void)count;
     return 0;
 }
 
@@ -2221,7 +2338,19 @@ WORD W16LoadLibrary(DWORD lpname)
          * before it is refused, and the refusal is still the answer
          * when it genuinely is not there.
          */
-        uint16_t h = ne_dll_load(file);
+        uint16_t h;
+        int has_dir = 0;
+
+        for (i = 0; s[i]; i++)
+            if (s[i] == '\\' || s[i] == '/' || s[i] == ':') has_dir = 1;
+        if (has_dir) {
+            char full[VFS_MAX_PATH];
+            const char *p = dos_resolve(s, full, (int)sizeof(full));
+
+            h = p ? ne_dll_load_path(file, p) : ne_dll_load(file);
+        } else {
+            h = ne_dll_load(file);
+        }
 
         if (h) {
             kprintf("w16: LoadLibrary(\"%s\") - loaded, instance 0x%04x\n",
@@ -2275,12 +2404,33 @@ void W16FreeLibrary(WORD lib)
  */
 WORD W16GetModuleHandle(DWORD lpname)
 {
-    const char *s = (const char *)w16_ptr(lpname);
+    const char *s;
+
+    /*
+     * **AN INSTANCE IN THE LOW WORD, NOUGHT IN THE HIGH**, is the 3.x way
+     * to ask which module an instance belongs to, and it is not a string.
+     * A module handle is the instance itself here, so the answer is the
+     * same number for anything this kernel loaded. Acrobat Exchange asks
+     * it of its own instance and was told nought.
+     */
+    if ((lpname >> 16) == 0) {
+        WORD inst = (WORD)lpname;
+
+        return (inst && ldt_valid(inst)) ? inst : 0;
+    }
+    s = (const char *)w16_ptr(lpname);
+    if (!s) return 0;
+    return w16_module_handle(s);
+}
+
+/* The same question asked by the kernel, with the name in hand - which is
+   what a self-loading module's database needs for its references. */
+WORD w16_module_handle(const char *s)
+{
     char name[16];
     struct win16_ctx c;
     int i;
 
-    if (!s) return 0;
     lib_basename(s, name, (int)sizeof(name));
 
     if (win16_context(&c)) {
@@ -2353,7 +2503,7 @@ static const char *lib_name_of(WORD h)
  */
 DWORD W16GetProcAddress(WORD module, DWORD nameref)
 {
-    char name[32];
+    char name[256];         /* a counted string of up to 255 */
     const char *s;
     int i;
 
@@ -2391,6 +2541,11 @@ DWORD W16GetProcAddress(WORD module, DWORD nameref)
                                     "without");
             return got;
         }
+
+        /* A library read off a disk answers its own ordinals, as it
+           answers its own names below. */
+        got = ne_dll_proc_ord(module, ord);
+        if (got) return got;
 
         got = win16_thunk_by_ordinal("KERNEL", ord);
         if (!got) got = win16_thunk_by_ordinal("USER", ord);
@@ -3510,5 +3665,27 @@ DWORD W16FindEnvironmentString(DWORD lpname)
         while (i < ENV_SIZE && g_env[i]) i++;
         i++;
     }
+    return 0;
+}
+
+/*
+ * **GetExePtr: THE MODULE A HANDLE BELONGS TO.** Undocumented in the SDK
+ * and used by a good many programs of the era, Schulman and Pietrek both
+ * describe it: handed an instance, a module or a task, it answers the
+ * module. A module handle here IS the instance - the data segment - or
+ * one of the handles of a module this kernel is, so the work is telling
+ * which kind it was handed. Nought for a handle that names no module,
+ * which is what it answered for a selector it did not recognise.
+ */
+WORD W16GetExePtr(WORD h)
+{
+    int i = (int)h - LIB_HANDLE0;
+    WORD inst;
+
+    if (!h) return 0;
+    if (i >= 0 && i < LIB_MAX) return h;
+    if (w16_module_path(h)) return h;
+    inst = w16_instance_of_task(h);
+    if (inst && w16_module_path(inst)) return inst;
     return 0;
 }

@@ -22,6 +22,7 @@
 #include "olesvr.h"
 #include "olecli.h"
 #include "mmsys.h"
+#include "midi.h"
 #include "comm.h"
 #include "seg.h"
 #include "kalloc.h"
@@ -208,6 +209,31 @@ int win_set_text(struct window *w, const char *src)
     if (!w->text) return 0;
     for (i = 0; src && src[i] && i < w->text_max - 1; i++) w->text[i] = src[i];
     w->text[i] = 0;
+
+    /*
+     * **AN EDIT CONTROL'S CASE STYLE APPLIES TO TEXT IT IS GIVEN, NOT
+     * ONLY TO TEXT TYPED INTO IT.** ES_LOWERCASE and ES_UPPERCASE convert
+     * whatever goes in, SetWindowText and SetDlgItemText included.
+     * Acrobat 2.0's installer puts its source path into a lower-case
+     * field and reads it back: its drive is the letter minus 60h, so
+     * "H:" came back as drive E8h and it said the path did not exist.
+     */
+    if ((w->style & (ES_UPPERCASE | ES_LOWERCASE)) && w->cls >= 0
+        && w->cls < MAX_CLASSES && g_classes[w->cls].in_use) {
+        const char *n = g_classes[w->cls].name;
+
+        if ((n[0] | 0x20) == 'e' && (n[1] | 0x20) == 'd'
+            && (n[2] | 0x20) == 'i' && (n[3] | 0x20) == 't' && !n[4]) {
+            for (i = 0; w->text[i]; i++) {
+                char c = w->text[i];
+
+                if ((w->style & ES_UPPERCASE) && c >= 'a' && c <= 'z')
+                    w->text[i] = (char)(c - 32);
+                else if ((w->style & ES_LOWERCASE) && c >= 'A' && c <= 'Z')
+                    w->text[i] = (char)(c + 32);
+            }
+        }
+    }
     return 1;
 }
 
@@ -914,6 +940,7 @@ void win_task_ended(int task)
      * for ever.
      */
     wave_task_ended(task);
+    midi_task_ended(task);
 
     /* And the MCI devices over it, which hold a file image apiece as
        well as a wave device - so this one gives back memory rather than
@@ -2004,6 +2031,20 @@ BOOL DestroyWindow(HWND h)
             if (g_windows[i].in_use && g_windows[i].parent == h)
                 DestroyWindow(g_windows[i].handle);
     }
+
+    /*
+     * **WM_NCDESTROY IS THE LAST THING A WINDOW IS TOLD**, after its
+     * children have gone, and this never sent it. A program that keeps
+     * its own table from window handle to object takes the entry out
+     * there, because nothing reaches the window afterwards - and handles
+     * are reused, so an entry left behind is found again for the next
+     * window given the number. Acrobat Exchange's file dialog was such a
+     * window: the dialog before it had been window 11 too, the lookup
+     * found the old object, freed, and the call through it faulted.
+     * Before the properties are cleared, so a program can still read
+     * its own there.
+     */
+    SendMessage(h, WM_NCDESTROY, 0, 0);
 
     /*
      * The properties go before the slot does, because prop_clear finds

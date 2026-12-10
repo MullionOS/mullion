@@ -258,6 +258,8 @@ OBJS += build/shell.o build/progman.o
 OBJS += build/move.o build/menu.o build/icon.o build/icon_data.o
 OBJS += build/scroll.o build/filemgr.o build/fmglyph_data.o build/obm.o
 OBJS += build/rtc.o build/wave.o build/riff.o build/mci.o
+OBJS += build/midi.o build/fmsynth.o build/fmbank_gen.o build/seq.o
+OBJS += build/stubs_gen.o
 OBJS += build/mmio.o build/olesvr.o build/olecli.o
 OBJS += build/shellexec.o build/toolhelp.o
 OBJS += build/hlp.o build/winhelp.o build/dosprompt.o build/le.o build/dpmi.o
@@ -269,7 +271,7 @@ OBJS += build/sha256.o build/sha512.o build/aes.o build/x25519.o build/ed25519.o
 OBJS += build/cryptotest.o
 OBJS += build/rsa.o build/x509.o build/roots_gen.o build/tls.o
 OBJS += build/certtest.o build/certtest_gen.o
-OBJS += build/ttf.o build/raster.o build/glyph.o build/text.o build/tfont.o
+OBJS += build/ttf.o build/raster.o build/glyph.o build/text.o build/tfont.o build/t1.o build/t1test.o build/t1test_gen.o
 OBJS += build/ttftest.o build/ttftest_gen.o
 OBJS += build/inflate.o build/deflate.o build/pdf.o build/prdc.o build/prdlg.o build/pwg.o build/ipp.o build/mdns.o build/png.o build/jpeg.o
 OBJS += build/imagetest.o build/imagetest_gen.o
@@ -284,7 +286,7 @@ OBJS += build/gdt.o build/ldt.o build/win16.o build/win16api.o
 OBJS += build/win16user.o build/win16gdi.o build/win16kernel.o build/win16misc.o
 OBJS += build/compat.o
 OBJS += build/dosint.o build/neres.o build/wintimer.o build/profile.o
-OBJS += build/winexec.o build/task.o build/winsetup.o build/install.o build/errrep.o build/pwl.o build/logon.o build/winsock.o build/control.o build/dialog.o
+OBJS += build/winexec.o build/task.o build/winsetup.o build/install.o build/errrep.o build/pwl.o build/logon.o build/winsock.o build/ddeml.o build/selfload.o build/atm.o build/control.o build/dialog.o
 OBJS += build/dbwin.o
 OBJS += build/printman.o build/pmglyph_data.o
 OBJS += build/win87em.o build/dib.o build/voice.o build/keyboard.o
@@ -1012,6 +1014,11 @@ cur:
 wav:
 	python3 tools/mkwav.py src/win16/check.wav
 
+# And the MIDI file the sequencer checks itself against (milestone 29),
+# CANYON.MID being Microsoft's - see tools/mkmid.py.
+mid:
+	python3 tools/mkmid.py src/win16/check.mid
+
 # The control message numbers - BM_, EM_, LB_ and CB_ - out of the
 # vendor's own Win16 header. Run by hand for the same reason as
 # win16names below, and the output is checked in.
@@ -1377,11 +1384,20 @@ build/nedump: tools/ne.c | build
 opltab:
 	python3 tools/mkopltab.py src/kernel/opl_tab.c
 
+# The MIDI synthesiser's instruments and tables - see tools/mkfmbank.py.
+fmbank:
+	python3 tools/mkfmbank.py src/kernel/fmbank_gen.c
+
 font:
 	python3 tools/mkfont.py src/kernel/font_data.c
 
 thunks:
 	python3 tools/mkthunk.py spec/*.spec
+
+# Logging stubs for every entry point no spec file answers, sized from
+# the vendor SDK headers - then make thunks. See tools/mkstubs.py.
+stubs:
+	python3 tools/mkstubs.py
 
 splash:
 	python3 tools/mksplash.py src/kernel/splash_data.c
@@ -1406,6 +1422,10 @@ certtest:
 fonttest:
 	python3 tools/mkfonttest.py fonts/DejaVuSans.ttf src/kernel/ttftest_gen.c
 
+# The Type 1 font t1.c's boot check reads, written by tools/mkt1.py.
+t1test:
+	python3 tools/mkt1.py src/kernel/t1test_gen.c
+
 # Compressed streams and images, made by somebody else's encoders.
 # Needs python3-pil. Run by hand, not by the build.
 imagetest:
@@ -1424,4 +1444,4 @@ clean:
 # plainly declares.
 -include $(OBJS:.o=.d)
 
-.PHONY: fmglyph pmglyph helps wav opltab win16names all iso img test-img test-report release testbuild devbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks icons splash hello watcom clean
+.PHONY: t1test fmglyph pmglyph helps wav opltab win16names all iso img test-img test-report release testbuild devbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks stubs icons splash hello watcom clean

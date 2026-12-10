@@ -702,6 +702,79 @@ LONG RegEnumKey(HKEY key, DWORD index, char *out, LONG cb)
  * that spares a subtree, a case-sensitive compare, a length that
  * forgets the terminator.
  */
+/*
+ * **A .REG FILE, MERGED: WHAT `regedit /s` DID FOR A SETUP PROGRAM.**
+ * The 3.1 format is a first line of REGEDIT and then one key a line,
+ * `HKEY_CLASSES_ROOT\path = value`, the value possibly empty and a line
+ * with no " = " a key with none. There was one root, so the root's name
+ * is taken off and the rest is a path here. Acrobat 2.0's installer
+ * writes its file associations, its print command and its OLE server
+ * this way and runs Regedit.exe on them - a program decision 9 keeps out
+ * of every public image, so the registry's own code reads the file.
+ * TEXT is the whole file; the answer is how many keys were set, or -1
+ * when it is not a .REG file at all.
+ */
+int reg_merge_text(const char *text, int len)
+{
+    static const char root[] = "HKEY_CLASSES_ROOT";
+    char line[REG_PATH_MAX + REG_VALUE_MAX + 8];
+    int at = 0, n = 0, first = 1;
+
+    while (at < len) {
+        int k = 0, i, eq = -1;
+
+        while (at < len && text[at] != '\n' && text[at] != '\r') {
+            if (k < (int)sizeof(line) - 1) line[k++] = text[at];
+            at++;
+        }
+        while (at < len && (text[at] == '\n' || text[at] == '\r')) at++;
+        line[k] = 0;
+        while (k > 0 && line[k - 1] == ' ') line[--k] = 0;
+        if (first) {
+            first = 0;
+            if (k != 7 || (line[0] | 0x20) != 'r' || (line[1] | 0x20) != 'e'
+                || (line[2] | 0x20) != 'g' || (line[3] | 0x20) != 'e'
+                || (line[4] | 0x20) != 'd' || (line[5] | 0x20) != 'i'
+                || (line[6] | 0x20) != 't')
+                return -1;
+            continue;
+        }
+        for (i = 0; root[i]; i++)
+            if ((line[i] | 0x20) != (root[i] | 0x20)) break;
+        if (root[i] || line[i] != '\\') continue;       /* not ours */
+        for (i = (int)sizeof(root); line[i]; i++)
+            if (line[i] == ' ' && line[i + 1] == '=' &&
+                (line[i + 2] == ' ' || !line[i + 2])) {
+                eq = i;
+                break;
+            }
+        if (eq < 0) {
+            if (reg_create(line + sizeof(root))) n++;
+            continue;
+        }
+        line[eq] = 0;
+        if (reg_set(line + sizeof(root),
+                    line[eq + 2] ? line + eq + 3 : "")) n++;
+    }
+    return n;
+}
+
+int reg_merge_file(const char *path)
+{
+    struct vfs_file *f;
+    static char buf[32768];
+    int len, n;
+
+    if (vfs_open(path, &f) != 0) return -1;
+    len = vfs_read(f, buf, sizeof(buf) - 1);
+    vfs_close(f);
+    if (len < 0) return -1;
+    buf[len] = 0;
+    n = reg_merge_text(buf, len);
+    kprintf("reg: %s merged, %d keys\n", path, n);
+    return n;
+}
+
 static int expect(int ok, const char *what)
 {
     if (!ok) kprintf("reg: FAIL %s\n", what);
@@ -761,6 +834,30 @@ int reg_selftest(void)
     /* A delete takes the subtree, which is 16-bit behaviour. */
     total++; n += expect(reg_delete("W311Test") == 5, "delete takes 5");
     total++; n += expect(!reg_exists("W311Test\\shell\\open"), "subtree gone");
+
+    /* A .REG file as Acrobat 2.0's installer writes one: a value, an
+       empty value, a key with no " = ", and a root that is not ours. */
+    {
+        static const char text[] =
+            "REGEDIT\r\n"
+            "HKEY_CLASSES_ROOT\\W311Reg = Hello there\r\n"
+            "HKEY_CLASSES_ROOT\\W311Reg\\Insertable = \r\n"
+            "HKEY_CLASSES_ROOT\\W311Reg\\shell\r\n"
+            "HKEY_LOCAL_MACHINE\\W311Reg\\Other = no\r\n";
+
+        total++; n += expect(reg_merge_text(text, (int)sizeof(text) - 1) == 3,
+                             "merge sets three keys");
+        total++; n += expect(reg_get("W311Reg", buf, (int)sizeof buf) >= 0
+                             && buf[0] == 'H' && buf[11] == 0,
+                             "merged value whole");
+        total++; n += expect(reg_exists("W311Reg\\Insertable")
+                             && reg_exists("W311Reg\\shell")
+                             && !reg_exists("W311Reg\\Other"),
+                             "merged keys, and only ours");
+        total++; n += expect(reg_merge_text("REGEDIT4\r\n", 10) == -1,
+                             "not a 3.1 .REG file");
+        reg_delete("W311Reg");
+    }
 
     kprintf("reg: %d of %d checks passed, %d keys\n", n, total, reg_count());
     g_dirty = saved;

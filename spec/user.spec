@@ -264,7 +264,7 @@
 15  GETCURRENTTIME   -     dword  W16GetCurrentTime
 35  ISWINDOWENABLED  w     bool   IsWindowEnabled
 38  GETWINDOWTEXTLENGTH w  int    GetWindowTextLength
-46  GETPARENT        w     word   GetParent
+46  GETPARENT        w     word   W16GetParent
 50  FINDWINDOW       pp    word   W16FindWindow
 286 GETDESKTOPWINDOW -     word   GetDesktopWindow
 471 LSTRCMPI         pp    int    W16lstrcmpi
@@ -428,6 +428,8 @@
 456 LOADICONHANDLER    wb    dword W16LoadIconHandler
 266 SETMESSAGEQUEUE    i     bool  W16SetMessageQueue
 267 SHOWSCROLLBAR      wib   bool  W16ShowScrollBar
+# Acrobat Exchange 2.0 disables an arrow it has nothing to scroll by.
+482 ENABLESCROLLBAR    wii   bool  EnableScrollBar
 188 SETSYSMODALWINDOW  w     word  W16SetSysModalWindow
 189 GETSYSMODALWINDOW  -     word  W16GetSysModalWindow
 
@@ -523,7 +525,7 @@
 # LoadIcon has been a spec line since 16.2 and answered nothing for a
 # resource, because an HICON was an index into a two-entry table. It is
 # an object now - see icon.c - so these two mean something.
-368 COPYICON       w   word  W16CopyIcon
+368 COPYICON       ww  word  W16CopyIcon
 457 DESTROYICON    w   bool  W16DestroyIcon
 
 # ---- what Paintbrush asks USER, milestone 16.33 ---------------------

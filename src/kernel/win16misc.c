@@ -579,6 +579,46 @@ WORD W16GetCodeHandle(DWORD lpfn)
 
 /* ---- TOOLHELP ------------------------------------------------------ */
 
+WORD W16GetModuleHandle(DWORD lpname);
+WORD W16GetModuleUsage(WORD module);
+int  W16GetModuleFileName(WORD inst, DWORD lpbuf, int max);
+
+/*
+ * ModuleFindName fills a MODULEENTRY - a DWORD size the caller sets, a
+ * ten-byte name, hModule, wcUsage, a 256-byte path and wNext: 276 bytes,
+ * the vendor's toolhelp.h measured - for a module that is there, which
+ * is GetModuleHandle's question asked through a debugger's library.
+ * Acrobat 2.0's Setup asks it before it starts.
+ */
+WORD W16ModuleFindName(DWORD lpme, DWORD lpname)
+{
+    uint8_t *me = (uint8_t *)w16_ptr(lpme);
+    const char *n = (const char *)w16_ptr(lpname);
+    WORD h;
+    int i, j, k;
+
+    if (!me || !n) return 0;
+    if ((me[0] | (me[1] << 8) | (me[2] << 16) | ((uint32_t)me[3] << 24)) < 276)
+        return 0;
+    h = W16GetModuleHandle(lpname);
+    if (!h) return 0;
+    for (i = 4; i < 276; i++) me[i] = 0;
+    /* the name as the caller spelled it, without a path or extension */
+    for (i = j = 0; n[i]; i++) if (n[i] == '\\' || n[i] == ':') j = i + 1;
+    for (k = 0; k < 9 && n[j + k] && n[j + k] != '.'; k++) {
+        char c = n[j + k];
+        me[4 + k] = (uint8_t)(c >= 'a' && c <= 'z' ? c - 32 : c);
+    }
+    me[14] = (uint8_t)h; me[15] = (uint8_t)(h >> 8);
+    {
+        WORD u = W16GetModuleUsage(h);
+        if (!u) u = 1;
+        me[16] = (uint8_t)u; me[17] = (uint8_t)(u >> 8);
+    }
+    W16GetModuleFileName(h, lpme + 18, 256);
+    return h;
+}
+
 /*
  * TaskFindHandle fills a TASKENTRY: a DWORD size, then hTask,
  * hTaskParent, hInst, hModule, five stack words, wcEvents, hQueue, a
@@ -1178,6 +1218,24 @@ WORD W16PrestoChangoSelector(WORD src, WORD dst)
     return dst;
 }
 
+/*
+ * SelectorAccessRights(selector, op, rights): op 0 answers the access
+ * byte, op 1 sets it. What a caller sets is read for the one thing this
+ * kernel's descriptors vary in, code or data - present, ring 3 and a
+ * readable code or writable data segment are the only kinds there are.
+ * OptLink's loader turns a code segment into data while it unpacks it
+ * and back afterwards, which is all of what it asks.
+ */
+WORD W16SelectorAccessRights(WORD sel, WORD op, WORD rights)
+{
+    if (!ldt_valid(sel)) return 0;
+    if (op == 0) return ldt_is_code(sel) ? 0x00FA : 0x00F2;
+    if (!ldt_set16(sel, ldt_base(sel), ldt_limit(sel) + 1,
+                   (rights & 0x08) ? 1 : 0))
+        return 0;
+    return ldt_is_code(sel) ? 0x00FA : 0x00F2;
+}
+
 /* ---- MMSYSTEM: the multimedia timer -------------------------------- */
 
 /*
@@ -1365,6 +1423,59 @@ WORD W16AllocSelector(WORD sel)
     return sel;
 }
 
+/*
+ * **AN ALIAS IS A SECOND SELECTOR OVER THE SAME MEMORY, AS THE OTHER
+ * KIND**: AllocDStoCSAlias makes code out of data - how a program runs
+ * instructions it wrote, Office 4.3's ACMSETUP among them, which faulted
+ * on the zero its stub answered - and AllocCStoDSAlias data out of code,
+ * how one patches itself. One descriptor, freed with FreeSelector.
+ */
+static WORD alias_of(WORD sel, int code)
+{
+    WORD a;
+
+    if (!ldt_valid(sel)) return 0;
+    a = ldt_alloc_desc();
+    if (!a) return 0;
+    ldt_set16(a, ldt_base(sel), ldt_limit(sel) + 1, code);
+    return a;
+}
+
+WORD W16AllocDStoCSAlias(WORD sel)
+{
+    return alias_of(sel, 1);
+}
+
+WORD W16AllocCStoDSAlias(WORD sel)
+{
+    return alias_of(sel, 0);
+}
+
+DWORD W16GetSelectorBase(WORD sel)
+{
+    return ldt_valid(sel) ? ldt_base(sel) : 0;
+}
+
+/* The selector back, or nought when it is not one. */
+WORD W16SetSelectorBase(WORD sel, DWORD base)
+{
+    if (!ldt_valid(sel)) return 0;
+    ldt_set16(sel, base, ldt_limit(sel) + 1, -1);
+    return sel;
+}
+
+DWORD W16GetSelectorLimit(WORD sel)
+{
+    return ldt_valid(sel) ? ldt_limit(sel) : 0;
+}
+
+/* Nought, which is what 3.1 answered whatever happened. */
+WORD W16SetSelectorLimit(WORD sel, DWORD limit)
+{
+    if (ldt_valid(sel)) ldt_set16(sel, ldt_base(sel), limit + 1, -1);
+    return 0;
+}
+
 /* Nought on success, the selector back on failure, as 3.1 answered. */
 WORD W16FreeSelector(WORD sel)
 {
@@ -1443,10 +1554,73 @@ DWORD W16GetSpoolJob(int option, DWORD param)
     return 0;
 }
 
-/* __ROMBIOS: a selector over the 64K at F0000, where the BIOS is. */
+/*
+ * __ROMBIOS: a selector over the 64K at F0000, where the BIOS is. And
+ * the rest of 3.1's real-mode windows, on the same terms: a selector a
+ * program imports by name to read the BIOS data area, video memory or
+ * the ROMs as DOS laid them out. Office 4.3's MSSETUP.DLL imports
+ * __0000H, and a library one import short is refused whole.
+ */
 void w16_export_rombios(void)
 {
+    static const struct { int ord; const char *name; uint32_t base; } seg[] = {
+        { 183, "__0000H", 0x00000u }, { 193, "__0040H", 0x00400u },
+        { 174, "__A000H", 0xA0000u }, { 181, "__B000H", 0xB0000u },
+        { 182, "__B800H", 0xB8000u }, { 195, "__C000H", 0xC0000u },
+        { 179, "__D000H", 0xD0000u }, { 190, "__E000H", 0xE0000u },
+        { 194, "__F000H", 0xF0000u },
+    };
     uint16_t sel = ldt_alloc(0xF0000u, 0x10000u, 0);
+    unsigned i;
 
     if (sel) win16_export_data("KERNEL", 173, "__ROMBIOS", sel);
+    for (i = 0; i < sizeof seg / sizeof seg[0]; i++) {
+        sel = ldt_alloc(seg[i].base, 0x10000u, 0);
+        if (sel) win16_export_data("KERNEL", seg[i].ord, seg[i].name, sel);
+    }
+}
+
+/*
+ * **THE GENERIC THUNKS, ANSWERED AS 3.1 WOULD HAVE IF IT HAD THEM**:
+ * there is no 32-bit DLL a 16-bit program can load here, so the load
+ * fails and everything after it has nothing to act on. A Setup that
+ * probes with LoadLibraryEx32W reads the zero as "not Windows NT" and
+ * goes on as on 3.1. CallProc32W is variadic - its caller pushes a
+ * count and the callee pops that many - so its fixed signature is only
+ * safe because nothing can reach it without a module this never gives.
+ */
+DWORD W16LoadLibraryEx32W(DWORD lpname, DWORD hfile, DWORD flags)
+{
+    const char *n = (const char *)w16_ptr(lpname);
+
+    (void)hfile; (void)flags;
+    kprintf("w16: LoadLibraryEx32W(\"%s\") - no 32-bit library loads here\n",
+            n ? n : "?");
+    return 0;
+}
+
+DWORD W16FreeLibrary32W(DWORD hmod)
+{
+    (void)hmod;
+    return 0;
+}
+
+DWORD W16GetProcAddress32W(DWORD hmod, DWORD lpname)
+{
+    (void)hmod; (void)lpname;
+    return 0;
+}
+
+DWORD W16GetVDMPointer32W(DWORD lp, WORD mode)
+{
+    (void)lp; (void)mode;
+    return 0;
+}
+
+DWORD W16CallProc32W(DWORD a, DWORD b, DWORD c)
+{
+    (void)a; (void)b; (void)c;
+    kprintf("w16: CallProc32W reached with no 32-bit module - its stack "
+            "is now wrong\n");
+    return 0;
 }
