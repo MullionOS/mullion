@@ -35,6 +35,7 @@
 #include "dialog.h"
 #include "serial.h"
 #include "metafile.h"
+#include "gdi.h"
 
 /* ------------------------------------------------------------------ */
 /* The kernel's own 16-bit data, for things a program must be shown    */
@@ -1662,6 +1663,10 @@ WORD W16GlobalReAlloc(WORD handle, DWORD bytes, WORD flags)
  * because a kept handle that dropped or doubled its lock count is a
  * GlobalFree refused later for no reason anybody can see.
  */
+WORD W16CreateBitmap(int w, int h, WORD planes, WORD bits, DWORD lpbits);
+LONG W16GetBitmapBits(WORD hbm, LONG count, DWORD lpbits);
+LONG W16SetBitmapBits(WORD hbm, LONG count, DWORD lpbits);
+
 void global_selftest(void)
 {
     int score = 0;
@@ -1740,8 +1745,30 @@ void global_selftest(void)
         && (win16_thunk_by_name("KERNEL", "__AHSHIFT") & 0xFFFFu) == 3)
         score |= 1024;
 
-    kprintf("w16: global selftest %s, %d of 2047\n",
-            score == 2047 ? "OK" : "WRONG", score);
+    /* 12. A bitmap's bits go out to a huge block and come back whole:
+          266 by 68 at four bytes a pixel is 72,352, past one tile - what
+          Acrobat 2.0's installer does with its banner. */
+    h = W16GlobalAlloc(0x0002, 266ul * 68 * 4);
+    if (h) {
+        WORD bm = W16CreateBitmap(266, 68, 1, 32, 0);
+        uint8_t *p = (uint8_t *)w16_ptr((DWORD)h << 16);
+        uint32_t n = 266ul * 68 * 4, last = n - 1;
+
+        if (bm && p) {
+            p[0] = 0x11; p[last] = 0x77;
+            if (W16SetBitmapBits(bm, (LONG)n, (DWORD)h << 16) == (LONG)n) {
+                p[0] = 0; p[last] = 0;
+                if (W16GetBitmapBits(bm, (LONG)n, (DWORD)h << 16) == (LONG)n
+                    && p[0] == 0x11 && p[last] == 0x77)
+                    score |= 2048;
+            }
+        }
+        if (bm) DeleteObject((HGDIOBJ)bm);
+        W16GlobalFree(h);
+    }
+
+    kprintf("w16: global selftest %s, %d of 4095\n",
+            score == 4095 ? "OK" : "WRONG", score);
 }
 
 /*

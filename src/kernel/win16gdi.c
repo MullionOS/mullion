@@ -1694,10 +1694,19 @@ static uint32_t bitmap_bytes(struct gdi_obj *o)
  * to the segment, and what is returned is what was actually copied,
  * which is what the documentation says the answer is.
  */
+/*
+ * **THE ROOM IS THE SELECTOR'S LIMIT, NOT 64K.** A global block past 64K
+ * is one run of memory whose every selector's limit reaches the block's
+ * end, so a count that runs past the first 64K is answered whole: Acrobat
+ * 2.0's installer copies its 266 by 68 banner out with GetBitmapBits into
+ * a 72,352-byte block and back with SetBitmapBits, and with a 64K cap the
+ * last six rows came back as whatever the new bitmap held.
+ */
 static uint32_t bits_room(DWORD lpbits, uint32_t want)
 {
     uint32_t off = (uint32_t)(lpbits & 0xFFFFu);
-    uint32_t room = 0x10000u - off;
+    uint32_t lim = ldt_limit((uint16_t)(lpbits >> 16));
+    uint32_t room = (off <= lim) ? lim + 1u - off : 0;
 
     return (want > room) ? room : want;
 }
