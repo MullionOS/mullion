@@ -1,0 +1,50 @@
+name: A program that does not work
+description: A Windows 3.x or DOS program that will not install, start or run properly on Mullion.
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not attach the program itself or its install disks - they are somebody else's, and nothing of theirs can be in this repository. Its name and version are enough to find a copy.
+  - type: input
+    id: program
+    attributes:
+      label: Program and version
+      placeholder: "Microsoft Office 4.3, or Commander Keen 4 shareware"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of program
+      options:
+        - A Windows 3.x program
+        - A Windows 3.x installer
+        - A DOS program
+        - A DOS game with a DOS extender (DOS/4GW and similar)
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: The release in Control Panel's Updates applet, or on a test or dev build the build number in the bottom right-hand corner of the desktop.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: How far it got - the last thing on the screen, any message it showed, and what you did just before. A screenshot or photo helps.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log or error report
+      description: |
+        The boot log from that session (BOOTnnnn date time.LOG on the MULLIONLOG partition) names every call the program made that Mullion did not answer, which is usually the whole answer. Attach REPORTnnnn instead if Mullion offered to make an error report.
+        A raw boot log can contain the names of nearby Wi-Fi networks and local network addresses; read it first.
+    validations:
+      required: false

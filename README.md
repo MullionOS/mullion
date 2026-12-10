@@ -302,10 +302,14 @@ above may not boot. Expect things to break, and please report it when they do.
 
 ## Contributing and reporting problems
 
-Bug reports are very welcome, especially from real hardware. Every boot
-writes a log to the stick's `MULLIONLOG` partition (it appears as a drive
-when the stick is plugged back into another computer) - `BOOTnnnn date
-time.LOG`. Attaching it to an issue is the single most useful thing a report
+Bug reports are very welcome, especially from real hardware - the issue
+templates ask for what helps, and [CONTRIBUTING.md](CONTRIBUTING.md) says how
+to send a change. A security problem goes through private reporting; see
+[SECURITY.md](SECURITY.md).
+
+Every boot writes a log to the stick's `MULLIONLOG` partition (it appears as
+a drive when the stick is plugged back into another computer) - `BOOTnnnn
+date time.LOG`. Attaching it to an issue is the single most useful thing a report
 can contain. Logs can contain the names of nearby Wi-Fi networks and local
 network addresses; remove anything you would rather not publish.
 
