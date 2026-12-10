@@ -35,6 +35,7 @@
 #include "gdi.h"
 #include "vfs.h"
 #include "profile.h"
+#include "gdiobj.h"
 
 static WORD rd16p(const uint8_t *p) { return (WORD)(p[0] | (p[1] << 8)); }
 
@@ -223,6 +224,21 @@ static WORD enum_fonts(DWORD proc, DWORD data)
 }
 
 /*
+ * ATMSelectObject(hdc, hfont, options, LPHANDLE old): select the font
+ * into the DC and hand back the one it replaced, which is what each of
+ * ACROCORE's three callers reads afterwards. 0 is ATM's "no error"; what
+ * the options word asks for beyond that is not known yet.
+ */
+static WORD select_object(WORD hdc, WORD hfont, DWORD lpold)
+{
+    uint8_t *old = (uint8_t *)w16_ptr(lpold);
+    WORD prev = (WORD)SelectObject((HDC)hdc, (HGDIOBJ)hfont);
+
+    if (old) { old[0] = (uint8_t)prev; old[1] = (uint8_t)(prev >> 8); }
+    return 0;
+}
+
+/*
  * One call: say what it was, with its arguments in the order they were
  * declared, the first pushed first. The thunk's `retf` removes them.
  */
@@ -236,13 +252,16 @@ static void atm_call(struct regs *r, const char *name, int words)
     for (i = words - 1; st && i >= 0; i--)
         kprintf("%04x%s", (uint32_t)rd16p(st + 4 + 2 * i), i ? " " : "");
     kprintf(")\n");
-
     r->rax &= ~0xFFFFull;
     r->rdx &= ~0xFFFFull;
     if (str_same(name, "ATMIsUp"))
         r->rax |= 1;
     else if (str_same(name, "ATMGetVersion"))
         r->rax |= atm_version();
+    else if (str_same(name, "ATMSelectObject") && st)
+        r->rax |= select_object(rd16p(st + 4 + 2 * 4), rd16p(st + 4 + 2 * 3),
+                                ((DWORD)rd16p(st + 4 + 2) << 16)
+                                | rd16p(st + 4));
     else if (str_same(name, "ATMEnumFonts") && st)
         r->rax |= enum_fonts(((DWORD)rd16p(st + 4 + 2 * 3) << 16)
                              | rd16p(st + 4 + 2 * 2),
