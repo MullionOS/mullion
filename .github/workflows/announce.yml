@@ -1,0 +1,65 @@
+# announce.yml - a release's summary posted to X, Mastodon and Bluesky.
+#
+# Runs when a release is published, and only a release: the trigger
+# "released" does not fire for a pre-release, so the test and dev builds
+# are never announced. tools/announce.py takes the first paragraph of the
+# release notes, adds the version and the release's link, and posts it to
+# every network whose secrets are set (see that file for the names).
+#
+# The job runs in the environment "announce". Give it required reviewers
+# under Settings - Environments and every post waits for an approval
+# first; without them it posts as soon as the release is published.
+#
+# Run by hand from the Actions tab to try it: a tag, and dry run ticked,
+# prints the posts without sending anything.
+
+name: Announce a release
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, for example v2026.12.3
+        required: true
+      dry_run:
+        description: Print the posts instead of sending them
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    environment: announce
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/announce.py
+          sparse-checkout-cone-mode: false
+
+      # Everything the release says goes in through the environment and
+      # never into the command line, so its text cannot become shell.
+      - name: Post
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          URL: ${{ github.event.release.html_url }}
+          RELEASE_BODY: ${{ github.event.release.body }}
+          DRY_RUN: ${{ inputs.dry_run && 'yes' || '' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+          MASTODON_INSTANCE: ${{ secrets.MASTODON_INSTANCE }}
+          MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
+          BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+        run: |
+          set -- --tag "$TAG"
+          [ -n "$URL" ] && set -- "$@" --url "$URL"
+          [ -n "$DRY_RUN" ] && set -- "$@" --dry-run
+          python3 tools/announce.py "$@"
