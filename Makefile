@@ -271,7 +271,7 @@ OBJS += build/sha256.o build/sha512.o build/aes.o build/x25519.o build/ed25519.o
 OBJS += build/cryptotest.o
 OBJS += build/rsa.o build/x509.o build/roots_gen.o build/tls.o
 OBJS += build/certtest.o build/certtest_gen.o
-OBJS += build/ttf.o build/raster.o build/glyph.o build/text.o build/tfont.o
+OBJS += build/ttf.o build/raster.o build/glyph.o build/text.o build/tfont.o build/t1.o build/t1test.o build/t1test_gen.o
 OBJS += build/ttftest.o build/ttftest_gen.o
 OBJS += build/inflate.o build/deflate.o build/pdf.o build/prdc.o build/prdlg.o build/pwg.o build/ipp.o build/mdns.o build/png.o build/jpeg.o
 OBJS += build/imagetest.o build/imagetest_gen.o
@@ -1422,6 +1422,10 @@ certtest:
 fonttest:
 	python3 tools/mkfonttest.py fonts/DejaVuSans.ttf src/kernel/ttftest_gen.c
 
+# The Type 1 font t1.c's boot check reads, written by tools/mkt1.py.
+t1test:
+	python3 tools/mkt1.py src/kernel/t1test_gen.c
+
 # Compressed streams and images, made by somebody else's encoders.
 # Needs python3-pil. Run by hand, not by the build.
 imagetest:
@@ -1440,4 +1444,4 @@ clean:
 # plainly declares.
 -include $(OBJS:.o=.d)
 
-.PHONY: fmglyph pmglyph helps wav opltab win16names all iso img test-img test-report release testbuild devbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks stubs icons splash hello watcom clean
+.PHONY: t1test fmglyph pmglyph helps wav opltab win16names all iso img test-img test-report release testbuild devbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks stubs icons splash hello watcom clean

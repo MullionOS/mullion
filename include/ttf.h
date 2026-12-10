@@ -73,6 +73,10 @@ struct ttf {
     int16_t  strike_pos, strike_size;
     int16_t  under_pos, under_size;
     uint16_t max_advance;           /* hhea advanceWidthMax */
+
+    /* A Type 1 font opened by t1.c into this same structure, and then
+       none of the tables above: see t1.h. */
+    void    *t1;
 };
 
 int ttf_open(struct ttf *f, const uint8_t *data, uint32_t len);
@@ -100,6 +104,9 @@ int ttf_kern(const struct ttf *f, uint16_t left, uint16_t right);
 #define TTF_MAX_POINTS    1024
 #define TTF_MAX_CONTOURS    64
 
+/* `on` is 1 for a point on the curve and 0 for a quadratic control
+   point; a Type 1 outline's cubic control points come in pairs with `on`
+   2, which TrueType never makes. */
 struct ttf_outline {
     int32_t  x[TTF_MAX_POINTS];
     int32_t  y[TTF_MAX_POINTS];

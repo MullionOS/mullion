@@ -30,6 +30,7 @@
 #include "crypto.h"
 #include "ttf.h"
 #include "tfont.h"
+#include "t1.h"
 #include "image.h"
 #include "deflate.h"
 #include "pdf.h"
@@ -1431,6 +1432,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
         }
         splash_progress(820);
         tfont_selftest();
+        t1_selftest();
 
         image_selftest();
         deflate_selftest();

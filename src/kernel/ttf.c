@@ -21,6 +21,7 @@
  */
 
 #include "ttf.h"
+#include "t1.h"
 
 static uint16_t rd16(const uint8_t *p)
 {
@@ -321,6 +322,8 @@ uint16_t ttf_glyph(const struct ttf *f, uint32_t codepoint)
 {
     uint16_t g = 0;
 
+    if (f->t1) return t1_glyph(f, codepoint);
+
     if (f->symbol && codepoint < 0x100)
         g = cmap4_lookup(f, 0xF000 + codepoint);
     if (!g && f->cmap12) g = cmap12_lookup(f, codepoint);
@@ -332,6 +335,8 @@ uint16_t ttf_glyph(const struct ttf *f, uint32_t codepoint)
 int ttf_advance(const struct ttf *f, uint16_t glyph)
 {
     uint32_t at;
+
+    if (f->t1) return t1_advance(f, glyph);
 
     /*
      * Fonts with a long tail of equal-width glyphs store the advance
@@ -567,6 +572,7 @@ static int build_outline(const struct ttf *f, uint16_t glyph,
 
 int ttf_outline(const struct ttf *f, uint16_t glyph, struct ttf_outline *out)
 {
+    if (f->t1) return t1_outline(f, glyph, out);
     out->npoints = 0;
     out->ncontours = 0;
 

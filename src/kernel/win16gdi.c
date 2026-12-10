@@ -30,6 +30,7 @@
 #include "kalloc.h"
 #include "profile.h"
 #include "prdc.h"
+#include "atm.h"
 
 static int str_eq_nocase(const char *a, const char *b)
 {
@@ -2245,6 +2246,7 @@ void gdi_ini_fonts(void)
     }
     if (added) kprintf("gdi: %d TrueType font file(s) from WIN.INI [fonts]\n",
                        added);
+    atm_add_fonts();
     done = 1;
     busy = 0;
 }

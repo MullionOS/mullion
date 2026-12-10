@@ -36,6 +36,9 @@
 #include "vfs.h"
 #include "profile.h"
 #include "gdiobj.h"
+#include "tfont.h"
+#include "kalloc.h"
+#include "atm.h"
 
 static WORD rd16p(const uint8_t *p) { return (WORD)(p[0] | (p[1] << 8)); }
 
@@ -173,6 +176,37 @@ static void load_db(void)
         }
         k += len + 1;
     }
+}
+
+/*
+ * **WHAT ATM WAS FOR**: a Type 1 font usable by every program through
+ * GDI. Each [Fonts] entry's .PFB is handed to the font mapper under the
+ * .PFM's face name - "Symbol", which is what a program's CreateFont asks
+ * for - and in the .PFM's style; t1.c reads it. ATM hooked GDI to do
+ * this, and this kernel IS GDI, so there is nothing to hook.
+ */
+void atm_add_fonts(void)
+{
+    int i, added = 0;
+
+    load_db();
+    for (i = 0; i < g_nfont; i++) {
+        struct atm_font *f = &g_font[i];
+        uint32_t len = 0;
+        uint8_t *data;
+        int style = (f->weight >= 600 ? TF_BOLD : 0) |
+                    (f->italic ? TF_ITALIC : 0);
+
+        if (!f->pfb[0]) continue;
+        data = vfs_read_all(f->pfb, 4u * 1024 * 1024, &len, 0);
+        if (!data) {
+            kprintf("atm: \"%s\" has no outlines at %s\n", f->face, f->pfb);
+            continue;
+        }
+        if (tfont_add_type1(f->pfb, data, len, f->face, style)) added++;
+        else kfree(data);
+    }
+    if (added) kprintf("atm: %d Type 1 font(s) from ATM.INI\n", added);
 }
 
 /*

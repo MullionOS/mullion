@@ -23,6 +23,7 @@
  */
 #include "pdf.h"
 #include "ttf.h"
+#include "t1.h"
 #include "deflate.h"
 #include "image.h"
 #include "kalloc.h"
@@ -763,6 +764,73 @@ static void resources(struct buf *b, const struct pdf *p, int font0, int img0)
     bstr(b, " >>");
 }
 
+/*
+ * A Type 1 face - one of ATM's - goes in as itself: /Subtype /Type1 under
+ * its own PostScript name, the .PFB's three parts whole as /FontFile, and
+ * a symbol font left in its own encoding. Not cut down to what was drawn,
+ * because subsetting a Type 1 font means rewriting its charstrings.
+ */
+static void font_objects_t1(struct buf *b, uint32_t *offs, int num,
+                            const struct pdffont *f)
+{
+    const struct ttf *t = f->face;
+    int i, upem = t->units_per_em ? t->units_per_em : 1000;
+    uint8_t *file = NULL, *packed = NULL;
+    uint32_t l1 = 0, l2 = 0, l3 = 0, cap, z = 0;
+    const char *ps = t1_font_name(t);
+    char extra[96];
+    struct buf eb = { 0 };
+
+    obj_start(b, offs, num);
+    bstr(b, "<< /Type /Font /Subtype /Type1 /BaseFont /");
+    bstr(b, ps);
+    bstr(b, " /FirstChar 32 /LastChar 255 /Widths [");
+    for (i = 0; i < 224; i++) {
+        if (i) bsp(b);
+        bint(b, f->widths[i]);
+    }
+    bstr(b, "]");
+    if (!t->symbol) bstr(b, " /Encoding /WinAnsiEncoding");
+    bstr(b, " /FontDescriptor ");
+    ref(b, num + 1);
+    bstr(b, " >>\nendobj\n");
+
+    obj_start(b, offs, num + 1);
+    bstr(b, "<< /Type /FontDescriptor /FontName /");
+    bstr(b, ps);
+    bstr(b, " /Flags "); bint(b, t->symbol ? 4 : 32);
+    bstr(b, " /FontBBox [0 ");
+    bint(b, (long)t->descender * 1000 / upem); bsp(b);
+    bint(b, (long)t->max_advance * 1000 / upem); bsp(b);
+    bint(b, (long)t->ascender * 1000 / upem);
+    bstr(b, "] /ItalicAngle 0 /Ascent "); bint(b, (long)t->win_ascent * 1000 / upem);
+    bstr(b, " /Descent "); bint(b, -(long)t->win_descent * 1000 / upem);
+    bstr(b, " /CapHeight "); bint(b, (long)t->win_ascent * 700 / upem);
+    bstr(b, " /StemV "); bint(b, (f->style & TF_BOLD) ? 140 : 80);
+    bstr(b, " /FontFile ");
+    ref(b, num + 2);
+    bstr(b, " >>\nendobj\n");
+
+    obj_start(b, offs, num + 2);
+    if (t1_file(t, &file, &l1, &l2, &l3) == 0) {
+        cap = zlib_bound(l1 + l2 + l3);
+        packed = kalloc(cap);
+        z = packed ? zlib_compress(file, l1 + l2 + l3, packed, cap) : 0;
+        kfree(file);
+    }
+    bstr(&eb, " /Length1 "); bint(&eb, (long)l1);
+    bstr(&eb, " /Length2 "); bint(&eb, (long)l2);
+    bstr(&eb, " /Length3 "); bint(&eb, (long)l3);
+    bput(&eb, "", 1);
+    for (i = 0; i < (int)sizeof extra - 1 && eb.p && eb.p[i]; i++)
+        extra[i] = (char)eb.p[i];
+    extra[i] = 0;
+    bfree(&eb);
+    if (z) stream(b, packed, z, extra);
+    else b->bad = 1;
+    if (packed) kfree(packed);
+}
+
 static void font_objects(struct buf *b, uint32_t *offs, int num,
                          const struct pdffont *f)
 {
@@ -775,6 +843,10 @@ static void font_objects(struct buf *b, uint32_t *offs, int num,
     char extra[48];
     struct buf eb = { 0 };
 
+    if (t->t1) {
+        font_objects_t1(b, offs, num, f);
+        return;
+    }
     if (ttf_table(t, "head", &off, &len) == 0 && len >= 44)
         for (i = 0; i < 4; i++)
             bb[i] = (long)rd16s(t->data + off + 36 + i * 2) * 1000 / upem;
@@ -1092,6 +1164,61 @@ void pdf_selftest(void)
     }
 
     kfree(f);
+
+    /*
+     * **A TYPE 1 FACE GOES IN AS ITSELF**: t1test.c's MullionTest, drawn
+     * and finished, comes out as /Subtype /Type1 under its own PostScript
+     * name with no /Encoding, its /FontFile inflating to the .PFB's clear
+     * text, binary and trailer - Length1, Length2 and Length3 of them, the
+     * first starting where a Type 1 font starts.
+     */
+    total++;
+    {
+        extern const uint8_t t1test_font[];
+        extern const uint32_t t1test_font_len;
+        static struct ttf tf;
+        struct tfont tt;
+        int ok = 0, k;
+
+        f = NULL;
+        len = 0;
+        for (k = 0; k < (int)sizeof(tt); k++) ((uint8_t *)&tt)[k] = 0;
+        p = pdf_new(2480, 3508, 300);
+        if (p && t1_open(&tf, t1test_font, t1test_font_len) == 0) {
+            uint32_t l1 = 0, l2 = 0, l3 = 0, fs, st, sl, got = 0;
+            uint8_t *back2 = kalloc(t1test_font_len);
+
+            tt.face = &tf;
+            tt.family = TF_FAMILIES;
+            tt.px = 50;
+            tt.ascent = 45;
+            tt.descent = 5;
+            pdf_page_begin(p);
+            pdf_text(p, &tt, 300, 1200, (const uint8_t *)"DDD", 3, adv);
+            pdf_page_end(p);
+            if (pdf_finish(p, &f, &len) == 0 && f && back2) {
+                fs = find(f, len, 0, "/Length1 ");
+                l1 = num_at(f, len, fs + 9);
+                l2 = num_at(f, len, find(f, len, fs, "/Length2 ") + 9);
+                l3 = num_at(f, len, find(f, len, fs, "/Length3 ") + 9);
+                for (sl = fs; sl > 0 && !at(f, len, sl, "/Length "); sl--) ;
+                st = find(f, len, fs, "stream\n") + 7;
+                sl = num_at(f, len, sl + 8);
+                ok = find(f, len, 0, "/Subtype /Type1 /BaseFont /MullionTest") < len &&
+                     find(f, len, 0, "/Encoding") >= len &&
+                     find(f, len, 0, "/FontFile ") < len && fs < len &&
+                     inflate_zlib(f + st, sl, back2, t1test_font_len, &got) == 0 &&
+                     got == l1 + l2 + l3 && l1 > 0 && l2 > 0 && l3 > 0 &&
+                     at(back2, got, 0, "%!PS-AdobeFont-1.0") &&
+                     at(back2, got, l1 + l2 + l3 - 12, "cleartomark");
+            }
+            if (back2) kfree(back2);
+            t1_close(&tf);
+        }
+        if (p) pdf_free(p);
+        if (f) kfree(f);
+        pass += ok;
+    }
 report:
     kprintf("pdf: selftest %s, %d of %d, %u bytes\n",
             pass == total ? "OK" : "WRONG", pass, total, len);
