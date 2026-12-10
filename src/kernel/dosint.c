@@ -1034,6 +1034,17 @@ static int dos_int21_do(struct regs *r)
         return 1;
     }
 
+    case 0x0D:
+        /*
+         * **DISK RESET**: write back what DOS held in its buffers. Every
+         * write here has already reached the volume by the time it
+         * returned, so there is nothing to do - and OptLink's loader
+         * calls it in the middle of loading a module and gives up with
+         * "Error loading module" if the carry comes back set.
+         */
+        dos_ok(r);
+        return 1;
+
     case 0x0E: {
         /*
          * **SELECT A DRIVE, AND THE ANSWER IS HOW MANY THERE ARE** -
@@ -1649,9 +1660,13 @@ int dos_from_gp(struct regs *r)
     if (!(r->err_code & 2)) return 0;
     vector = (int)(r->err_code >> 3);
 
+    if ((r->cs & 3) != 3) return 0;
+    /* The floating-point emulator's: rewritten once and run again, so the
+       address is not stepped. See win87em.c. */
+    if (vector >= 0x34 && vector <= 0x3D)
+        return win87_int(r, vector);
     if (vector != 0x21 && vector != 0x2F && vector != 0x25
         && vector != 0x26) return 0;
-    if ((r->cs & 3) != 3) return 0;
 
     {
         int handled = vector == 0x2F ? dos_int2f(r)

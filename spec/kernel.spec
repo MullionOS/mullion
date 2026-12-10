@@ -275,6 +275,10 @@
 55  CATCH               p     regs   Win16Catch
 56  THROW               pi    regs   Win16Throw
 177 PRESTOCHANGOSELECTOR ww   word   W16PrestoChangoSelector
+# A self-loading module's loader calls both: see selfload.c, where what
+# they take was read off its own call sites.
+110 PATCHCODEHANDLE     w     word   W16PatchCodeHandle
+196 SELECTORACCESSRIGHTS www  word   W16SelectorAccessRights
 
 # ---- the real File Manager, run as an instrument ---------------------
 # See win16misc.c. __ROMBIOS is data, exported at init.

@@ -252,6 +252,7 @@ static int load_segments(struct ne_module *m)
 
         /* Below 4GB, because a selector is about to describe it and a
            segment base is 32 bits. */
+        s->global = 0;
         s->mem = (uint8_t *)kalloc_low(alloc);
         if (!s->mem) {
             kprintf("ne: no memory for segment %d, %u bytes\n", i + 1, alloc);
@@ -362,7 +363,21 @@ static int load_segments(struct ne_module *m)
  * 4196 exported entries in the shipped distribution's libraries carry
  * it, so both cases are ordinary.
  */
+static void patch_exports_in(struct ne_module *m, int only);
+
 static void patch_exports(struct ne_module *m)
+{
+    patch_exports_in(m, 0);
+}
+
+/* One segment's, once a self-loading module's own loader has put the
+   code there: PatchCodeHandle, which is what such a loader calls. */
+void ne_patch_code(struct ne_module *m, int segno)
+{
+    if (segno >= 1) patch_exports_in(m, segno);
+}
+
+static void patch_exports_in(struct ne_module *m, int only)
 {
     uint32_t p     = m->hdr + rd16(m, m->hdr + 0x04);
     uint32_t limit = p + rd16(m, m->hdr + 0x06);
@@ -405,13 +420,23 @@ static void patch_exports(struct ne_module *m)
 
             if (!(flags & 1)) continue;         /* not exported */
             if (seg < 1 || seg > m->nsegments) continue;
+            if (only && seg != only) continue;
 
             {
                 struct ne_segment *s = &m->seg[seg - 1];
                 uint8_t *at;
 
-                if (!s->mem || (uint32_t)off + 3 > s->alloc) continue;
-                at = s->mem + off;
+                /* A segment a self-loading module's loader placed is a
+                   global block, reached through its selector. */
+                if (s->global) {
+                    if (!s->sel || (uint32_t)off + 3 > ldt_limit(s->sel) + 1)
+                        continue;
+                    at = (uint8_t *)seg_pointer(ldt_flat(s->sel, off));
+                    if (!at) continue;
+                } else {
+                    if (!s->mem || (uint32_t)off + 3 > s->alloc) continue;
+                    at = s->mem + off;
+                }
                 /*
                  * **TWO SPELLINGS OF THE SAME THREE BYTES.** `1E 58 90`
                  * is push ds / pop ax / nop, which every library of the
@@ -693,7 +718,10 @@ static DWORD resolve(struct ne_module *m, uint8_t rtype,
     }
 
     case NRT_NAME: {
-        char module[16], name[32];
+        /* A name is a counted string of up to 255, and Acrobat's run past
+           thirty: `_AVAppFrontDocDidChangeBroadcast` read into 32 bytes is
+           a name its library does not export. */
+        char module[16], name[256];
         uint32_t name_off;
         DWORD got;
 
@@ -1004,6 +1032,8 @@ int ne_load(struct ne_module *m, const uint8_t *image, uint32_t size)
     m->image = image;
     m->size = size;
     m->default_sp = 0;      /* the struct is reused; see load_segments */
+    m->db_sel = 0;
+    m->db_mem = NULL;
 
     if (size < 0x40 || image[0] != 'M' || image[1] != 'Z') {
         kprintf("ne: no MZ signature\n");
@@ -1344,6 +1374,12 @@ void ne_unload(struct ne_module *m)
         ne_res_release(ds);
         w16_module_gone(ds);
     }
+    if (m->db_sel) {
+        ldt_free(m->db_sel);
+        kfree(m->db_mem);
+        m->db_sel = 0;
+        m->db_mem = NULL;
+    }
     if (m->stub_sel) {
         ne_res_release(m->stub_sel);
         w16_module_gone(m->stub_sel);
@@ -1355,7 +1391,10 @@ void ne_unload(struct ne_module *m)
 
     for (i = 0; i < m->nsegments; i++) {
         if (m->seg[i].sel) g_code_ds[m->seg[i].sel >> 3] = 0;
-        if (m->seg[i].sel) ldt_free(m->seg[i].sel);
+        if (m->seg[i].global) {
+            if (m->seg[i].sel) W16GlobalFree(m->seg[i].sel);
+            m->seg[i].global = 0;
+        } else if (m->seg[i].sel) ldt_free(m->seg[i].sel);
         if (m->seg[i].mem) kfree(m->seg[i].mem);
         m->seg[i].sel = 0;
         m->seg[i].mem = 0;

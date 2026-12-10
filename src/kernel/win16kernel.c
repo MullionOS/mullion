@@ -1882,6 +1882,14 @@ int W16lstrcmp(DWORD lpa, DWORD lpb)
  * why that comparison is the right one. WF_CPU386 rather than a later
  * one: a program checking for a 486 is usually about to use an
  * instruction, and there is nothing to gain by claiming more.
+ *
+ * **AND WF_80x87, BECAUSE THERE IS ONE.** cpu.c turns the x87 on at boot
+ * and every program here computes on it, yet the flag was defined and
+ * never answered, so a program choosing between the coprocessor and the
+ * emulator chose the emulator. OptLink's self-loader is one: told there
+ * was no coprocessor it rewrote ACROGRAF.DLL's `fld1` into the emulator's
+ * INT 3Dh, which faults here, and Acrobat Exchange stopped on its first
+ * piece of arithmetic.
  */
 #define WF_PMODE     0x0001
 #define WF_CPU286    0x0002
@@ -1892,7 +1900,7 @@ int W16lstrcmp(DWORD lpa, DWORD lpb)
 
 DWORD W16GetWinFlags(void)
 {
-    return WF_PMODE | WF_CPU386 | WF_ENHANCED;
+    return WF_PMODE | WF_CPU386 | WF_ENHANCED | WF_80x87;
 }
 
 /*
@@ -2384,12 +2392,33 @@ void W16FreeLibrary(WORD lib)
  */
 WORD W16GetModuleHandle(DWORD lpname)
 {
-    const char *s = (const char *)w16_ptr(lpname);
+    const char *s;
+
+    /*
+     * **AN INSTANCE IN THE LOW WORD, NOUGHT IN THE HIGH**, is the 3.x way
+     * to ask which module an instance belongs to, and it is not a string.
+     * A module handle is the instance itself here, so the answer is the
+     * same number for anything this kernel loaded. Acrobat Exchange asks
+     * it of its own instance and was told nought.
+     */
+    if ((lpname >> 16) == 0) {
+        WORD inst = (WORD)lpname;
+
+        return (inst && ldt_valid(inst)) ? inst : 0;
+    }
+    s = (const char *)w16_ptr(lpname);
+    if (!s) return 0;
+    return w16_module_handle(s);
+}
+
+/* The same question asked by the kernel, with the name in hand - which is
+   what a self-loading module's database needs for its references. */
+WORD w16_module_handle(const char *s)
+{
     char name[16];
     struct win16_ctx c;
     int i;
 
-    if (!s) return 0;
     lib_basename(s, name, (int)sizeof(name));
 
     if (win16_context(&c)) {
@@ -2462,7 +2491,7 @@ static const char *lib_name_of(WORD h)
  */
 DWORD W16GetProcAddress(WORD module, DWORD nameref)
 {
-    char name[32];
+    char name[256];         /* a counted string of up to 255 */
     const char *s;
     int i;
 
@@ -2500,6 +2529,11 @@ DWORD W16GetProcAddress(WORD module, DWORD nameref)
                                     "without");
             return got;
         }
+
+        /* A library read off a disk answers its own ordinals, as it
+           answers its own names below. */
+        got = ne_dll_proc_ord(module, ord);
+        if (got) return got;
 
         got = win16_thunk_by_ordinal("KERNEL", ord);
         if (!got) got = win16_thunk_by_ordinal("USER", ord);

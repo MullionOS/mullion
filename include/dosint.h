@@ -30,4 +30,8 @@ int  dos_search_count(void);
 void dos_dta_get(uint64_t *dta, DWORD *far);
 void dos_dta_set(uint64_t dta, DWORD far);
 
+/* The floating-point emulator's INT 34h to 3Dh, rewritten into the
+   coprocessor's instruction - see win87em.c. */
+int win87_int(struct regs *r, int vector);
+
 #endif

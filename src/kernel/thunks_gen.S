@@ -2300,4161 +2300,4223 @@ thunk_KERNEL_177:
     int  $0x30
     lret $4
 
+/* KERNEL.110 PATCHCODEHANDLE(w), 2 argument bytes */
+.global thunk_KERNEL_110
+thunk_KERNEL_110:
+    movw $324, %ax
+    int  $0x30
+    lret $2
+
+/* KERNEL.196 SELECTORACCESSRIGHTS(w,w,w), 6 argument bytes */
+.global thunk_KERNEL_196
+thunk_KERNEL_196:
+    movw $325, %ax
+    int  $0x30
+    lret $6
+
 /* KERNEL.175 ALLOCSELECTOR(w), 2 argument bytes */
 .global thunk_KERNEL_175
 thunk_KERNEL_175:
-    movw $324, %ax
+    movw $326, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.176 FREESELECTOR(w), 2 argument bytes */
 .global thunk_KERNEL_176
 thunk_KERNEL_176:
-    movw $325, %ax
+    movw $327, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.170 ALLOCCSTODSALIAS(w), 2 argument bytes */
 .global thunk_KERNEL_170
 thunk_KERNEL_170:
-    movw $326, %ax
+    movw $328, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.171 ALLOCDSTOCSALIAS(w), 2 argument bytes */
 .global thunk_KERNEL_171
 thunk_KERNEL_171:
-    movw $327, %ax
+    movw $329, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.186 GETSELECTORBASE(w), 2 argument bytes */
 .global thunk_KERNEL_186
 thunk_KERNEL_186:
-    movw $328, %ax
+    movw $330, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.187 SETSELECTORBASE(w,d), 6 argument bytes */
 .global thunk_KERNEL_187
 thunk_KERNEL_187:
-    movw $329, %ax
+    movw $331, %ax
     int  $0x30
     lret $6
 
 /* KERNEL.188 GETSELECTORLIMIT(w), 2 argument bytes */
 .global thunk_KERNEL_188
 thunk_KERNEL_188:
-    movw $330, %ax
+    movw $332, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.189 SETSELECTORLIMIT(w,d), 6 argument bytes */
 .global thunk_KERNEL_189
 thunk_KERNEL_189:
-    movw $331, %ax
+    movw $333, %ax
     int  $0x30
     lret $6
 
 /* KERNEL.180 LONGPTRADD(d,d), 8 argument bytes */
 .global thunk_KERNEL_180
 thunk_KERNEL_180:
-    movw $332, %ax
+    movw $334, %ax
     int  $0x30
     lret $8
 
 /* KERNEL.184 GLOBALDOSALLOC(d), 4 argument bytes */
 .global thunk_KERNEL_184
 thunk_KERNEL_184:
-    movw $333, %ax
+    movw $335, %ax
     int  $0x30
     lret $4
 
 /* KERNEL.185 GLOBALDOSFREE(w), 2 argument bytes */
 .global thunk_KERNEL_185
 thunk_KERNEL_185:
-    movw $334, %ax
+    movw $336, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.130 FILECDR(p), 4 argument bytes */
 .global thunk_KERNEL_130
 thunk_KERNEL_130:
-    movw $335, %ax
+    movw $337, %ax
     int  $0x30
     lret $4
 
 /* KERNEL.513 LOADLIBRARYEX32W(p,d,d), 12 argument bytes */
 .global thunk_KERNEL_513
 thunk_KERNEL_513:
-    movw $336, %ax
+    movw $338, %ax
     int  $0x30
     lret $12
 
 /* KERNEL.514 FREELIBRARY32W(d), 4 argument bytes */
 .global thunk_KERNEL_514
 thunk_KERNEL_514:
-    movw $337, %ax
+    movw $339, %ax
     int  $0x30
     lret $4
 
 /* KERNEL.515 GETPROCADDRESS32W(d,p), 8 argument bytes */
 .global thunk_KERNEL_515
 thunk_KERNEL_515:
-    movw $338, %ax
+    movw $340, %ax
     int  $0x30
     lret $8
 
 /* KERNEL.516 GETVDMPOINTER32W(p,w), 6 argument bytes */
 .global thunk_KERNEL_516
 thunk_KERNEL_516:
-    movw $339, %ax
+    movw $341, %ax
     int  $0x30
     lret $6
 
 /* KERNEL.517 CALLPROC32W(d,d,d), 12 argument bytes */
 .global thunk_KERNEL_517
 thunk_KERNEL_517:
-    movw $340, %ax
+    movw $342, %ax
     int  $0x30
     lret $12
 
 /* KERNEL.76 DELETEPATHNAME(p), 4 argument bytes */
 .global thunk_KERNEL_76
 thunk_KERNEL_76:
-    movw $341, %ax
+    movw $343, %ax
     int  $0x30
     lret $4
 
 /* KEYBOARD.5 ANSITOOEM(p,p), 8 argument bytes */
 .global thunk_KEYBOARD_5
 thunk_KEYBOARD_5:
-    movw $342, %ax
+    movw $344, %ax
     int  $0x30
     lret $8
 
 /* KEYBOARD.6 OEMTOANSI(p,p), 8 argument bytes */
 .global thunk_KEYBOARD_6
 thunk_KEYBOARD_6:
-    movw $343, %ax
+    movw $345, %ax
     int  $0x30
     lret $8
 
 /* KEYBOARD.129 VKKEYSCAN(w), 2 argument bytes */
 .global thunk_KEYBOARD_129
 thunk_KEYBOARD_129:
-    movw $344, %ax
+    movw $346, %ax
     int  $0x30
     lret $2
 
 /* KEYBOARD.131 MAPVIRTUALKEY(w,w), 4 argument bytes */
 .global thunk_KEYBOARD_131
 thunk_KEYBOARD_131:
-    movw $345, %ax
+    movw $347, %ax
     int  $0x30
     lret $4
 
 /* KEYBOARD.132 GETKBCODEPAGE(void), 0 argument bytes */
 .global thunk_KEYBOARD_132
 thunk_KEYBOARD_132:
-    movw $346, %ax
+    movw $348, %ax
     int  $0x30
     lret
 
 /* KEYBOARD.133 GETKEYNAMETEXT(d,p,i), 10 argument bytes */
 .global thunk_KEYBOARD_133
 thunk_KEYBOARD_133:
-    movw $347, %ax
+    movw $349, %ax
     int  $0x30
     lret $10
 
 /* KEYBOARD.134 ANSITOOEMBUFF(p,p,w), 10 argument bytes */
 .global thunk_KEYBOARD_134
 thunk_KEYBOARD_134:
-    movw $348, %ax
+    movw $350, %ax
     int  $0x30
     lret $10
 
 /* KEYBOARD.135 OEMTOANSIBUFF(p,p,w), 10 argument bytes */
 .global thunk_KEYBOARD_135
 thunk_KEYBOARD_135:
-    movw $349, %ax
+    movw $351, %ax
     int  $0x30
     lret $10
 
 /* KEYBOARD.4 TOASCII(w,w,p,p,w), 14 argument bytes */
 .global thunk_KEYBOARD_4
 thunk_KEYBOARD_4:
-    movw $350, %ax
+    movw $352, %ax
     int  $0x30
     lret $14
 
 /* LZEXPAND.1 LZCOPY(w,w), 4 argument bytes */
 .global thunk_LZEXPAND_1
 thunk_LZEXPAND_1:
-    movw $351, %ax
+    movw $353, %ax
     int  $0x30
     lret $4
 
 /* LZEXPAND.2 LZOPENFILE(p,p,w), 10 argument bytes */
 .global thunk_LZEXPAND_2
 thunk_LZEXPAND_2:
-    movw $352, %ax
+    movw $354, %ax
     int  $0x30
     lret $10
 
 /* LZEXPAND.3 LZINIT(w), 2 argument bytes */
 .global thunk_LZEXPAND_3
 thunk_LZEXPAND_3:
-    movw $353, %ax
+    movw $355, %ax
     int  $0x30
     lret $2
 
 /* LZEXPAND.4 LZSEEK(w,l,i), 8 argument bytes */
 .global thunk_LZEXPAND_4
 thunk_LZEXPAND_4:
-    movw $354, %ax
+    movw $356, %ax
     int  $0x30
     lret $8
 
 /* LZEXPAND.5 LZREAD(w,p,i), 8 argument bytes */
 .global thunk_LZEXPAND_5
 thunk_LZEXPAND_5:
-    movw $355, %ax
+    movw $357, %ax
     int  $0x30
     lret $8
 
 /* LZEXPAND.6 LZCLOSE(w), 2 argument bytes */
 .global thunk_LZEXPAND_6
 thunk_LZEXPAND_6:
-    movw $356, %ax
+    movw $358, %ax
     int  $0x30
     lret $2
 
 /* LZEXPAND.7 LZSTART(void), 0 argument bytes */
 .global thunk_LZEXPAND_7
 thunk_LZEXPAND_7:
-    movw $357, %ax
+    movw $359, %ax
     int  $0x30
     lret
 
 /* LZEXPAND.8 COPYLZFILE(w,w), 4 argument bytes */
 .global thunk_LZEXPAND_8
 thunk_LZEXPAND_8:
-    movw $358, %ax
+    movw $360, %ax
     int  $0x30
     lret $4
 
 /* LZEXPAND.9 LZDONE(void), 0 argument bytes */
 .global thunk_LZEXPAND_9
 thunk_LZEXPAND_9:
-    movw $359, %ax
+    movw $361, %ax
     int  $0x30
     lret
 
 /* LZEXPAND.10 GETEXPANDEDNAME(p,p), 8 argument bytes */
 .global thunk_LZEXPAND_10
 thunk_LZEXPAND_10:
-    movw $360, %ax
+    movw $362, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.5 MMSYSTEMGETVERSION(void), 0 argument bytes */
 .global thunk_MMSYSTEM_5
 thunk_MMSYSTEM_5:
-    movw $361, %ax
+    movw $363, %ax
     int  $0x30
     lret
 
 /* MMSYSTEM.201 MIDIOUTGETNUMDEVS(void), 0 argument bytes */
 .global thunk_MMSYSTEM_201
 thunk_MMSYSTEM_201:
-    movw $362, %ax
+    movw $364, %ax
     int  $0x30
     lret
 
 /* MMSYSTEM.202 MIDIOUTGETDEVCAPS(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_202
 thunk_MMSYSTEM_202:
-    movw $363, %ax
+    movw $365, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.203 MIDIOUTGETERRORTEXT(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_203
 thunk_MMSYSTEM_203:
-    movw $364, %ax
+    movw $366, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.204 MIDIOUTOPEN(p,w,d,d,d), 18 argument bytes */
 .global thunk_MMSYSTEM_204
 thunk_MMSYSTEM_204:
-    movw $365, %ax
+    movw $367, %ax
     int  $0x30
     lret $18
 
 /* MMSYSTEM.205 MIDIOUTCLOSE(w), 2 argument bytes */
 .global thunk_MMSYSTEM_205
 thunk_MMSYSTEM_205:
-    movw $366, %ax
+    movw $368, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.206 MIDIOUTPREPAREHEADER(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_206
 thunk_MMSYSTEM_206:
-    movw $367, %ax
+    movw $369, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.207 MIDIOUTUNPREPAREHEADER(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_207
 thunk_MMSYSTEM_207:
-    movw $368, %ax
+    movw $370, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.208 MIDIOUTSHORTMSG(w,d), 6 argument bytes */
 .global thunk_MMSYSTEM_208
 thunk_MMSYSTEM_208:
-    movw $369, %ax
+    movw $371, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.209 MIDIOUTLONGMSG(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_209
 thunk_MMSYSTEM_209:
-    movw $370, %ax
+    movw $372, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.210 MIDIOUTRESET(w), 2 argument bytes */
 .global thunk_MMSYSTEM_210
 thunk_MMSYSTEM_210:
-    movw $371, %ax
+    movw $373, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.211 MIDIOUTGETVOLUME(w,p), 6 argument bytes */
 .global thunk_MMSYSTEM_211
 thunk_MMSYSTEM_211:
-    movw $372, %ax
+    movw $374, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.212 MIDIOUTSETVOLUME(w,d), 6 argument bytes */
 .global thunk_MMSYSTEM_212
 thunk_MMSYSTEM_212:
-    movw $373, %ax
+    movw $375, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.213 MIDIOUTCACHEPATCHES(w,w,p,w), 10 argument bytes */
 .global thunk_MMSYSTEM_213
 thunk_MMSYSTEM_213:
-    movw $374, %ax
+    movw $376, %ax
     int  $0x30
     lret $10
 
 /* MMSYSTEM.214 MIDIOUTCACHEDRUMPATCHES(w,w,p,w), 10 argument bytes */
 .global thunk_MMSYSTEM_214
 thunk_MMSYSTEM_214:
-    movw $375, %ax
+    movw $377, %ax
     int  $0x30
     lret $10
 
 /* MMSYSTEM.215 MIDIOUTGETID(w,p), 6 argument bytes */
 .global thunk_MMSYSTEM_215
 thunk_MMSYSTEM_215:
-    movw $376, %ax
+    movw $378, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.216 MIDIOUTMESSAGE(w,w,d,d), 12 argument bytes */
 .global thunk_MMSYSTEM_216
 thunk_MMSYSTEM_216:
-    movw $377, %ax
+    movw $379, %ax
     int  $0x30
     lret $12
 
 /* MMSYSTEM.302 MIDIINGETDEVCAPS(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_302
 thunk_MMSYSTEM_302:
-    movw $378, %ax
+    movw $380, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.304 MIDIINOPEN(p,w,d,d,d), 18 argument bytes */
 .global thunk_MMSYSTEM_304
 thunk_MMSYSTEM_304:
-    movw $379, %ax
+    movw $381, %ax
     int  $0x30
     lret $18
 
 /* MMSYSTEM.301 MIDIINGETNUMDEVS(void), 0 argument bytes */
 .global thunk_MMSYSTEM_301
 thunk_MMSYSTEM_301:
-    movw $380, %ax
+    movw $382, %ax
     int  $0x30
     lret
 
 /* MMSYSTEM.350 AUXGETNUMDEVS(void), 0 argument bytes */
 .global thunk_MMSYSTEM_350
 thunk_MMSYSTEM_350:
-    movw $381, %ax
+    movw $383, %ax
     int  $0x30
     lret
 
 /* MMSYSTEM.401 WAVEOUTGETNUMDEVS(void), 0 argument bytes */
 .global thunk_MMSYSTEM_401
 thunk_MMSYSTEM_401:
-    movw $382, %ax
+    movw $384, %ax
     int  $0x30
     lret
 
 /* MMSYSTEM.501 WAVEINGETNUMDEVS(void), 0 argument bytes */
 .global thunk_MMSYSTEM_501
 thunk_MMSYSTEM_501:
-    movw $383, %ax
+    movw $385, %ax
     int  $0x30
     lret
 
 /* MMSYSTEM.607 TIMEGETTIME(void), 0 argument bytes */
 .global thunk_MMSYSTEM_607
 thunk_MMSYSTEM_607:
-    movw $384, %ax
+    movw $386, %ax
     int  $0x30
     lret
 
 /* MMSYSTEM.402 WAVEOUTGETDEVCAPS(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_402
 thunk_MMSYSTEM_402:
-    movw $385, %ax
+    movw $387, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.403 WAVEOUTGETERRORTEXT(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_403
 thunk_MMSYSTEM_403:
-    movw $386, %ax
+    movw $388, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.404 WAVEOUTOPEN(p,w,p,d,d,d), 22 argument bytes */
 .global thunk_MMSYSTEM_404
 thunk_MMSYSTEM_404:
-    movw $387, %ax
+    movw $389, %ax
     int  $0x30
     lret $22
 
 /* MMSYSTEM.405 WAVEOUTCLOSE(w), 2 argument bytes */
 .global thunk_MMSYSTEM_405
 thunk_MMSYSTEM_405:
-    movw $388, %ax
+    movw $390, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.406 WAVEOUTPREPAREHEADER(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_406
 thunk_MMSYSTEM_406:
-    movw $389, %ax
+    movw $391, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.407 WAVEOUTUNPREPAREHEADER(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_407
 thunk_MMSYSTEM_407:
-    movw $390, %ax
+    movw $392, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.408 WAVEOUTWRITE(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_408
 thunk_MMSYSTEM_408:
-    movw $391, %ax
+    movw $393, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.409 WAVEOUTPAUSE(w), 2 argument bytes */
 .global thunk_MMSYSTEM_409
 thunk_MMSYSTEM_409:
-    movw $392, %ax
+    movw $394, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.410 WAVEOUTRESTART(w), 2 argument bytes */
 .global thunk_MMSYSTEM_410
 thunk_MMSYSTEM_410:
-    movw $393, %ax
+    movw $395, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.411 WAVEOUTRESET(w), 2 argument bytes */
 .global thunk_MMSYSTEM_411
 thunk_MMSYSTEM_411:
-    movw $394, %ax
+    movw $396, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.412 WAVEOUTGETPOSITION(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_412
 thunk_MMSYSTEM_412:
-    movw $395, %ax
+    movw $397, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.420 WAVEOUTGETID(w,p), 6 argument bytes */
 .global thunk_MMSYSTEM_420
 thunk_MMSYSTEM_420:
-    movw $396, %ax
+    movw $398, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.413 WAVEOUTGETPITCH(w,p), 6 argument bytes */
 .global thunk_MMSYSTEM_413
 thunk_MMSYSTEM_413:
-    movw $397, %ax
+    movw $399, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.414 WAVEOUTSETPITCH(w,d), 6 argument bytes */
 .global thunk_MMSYSTEM_414
 thunk_MMSYSTEM_414:
-    movw $398, %ax
+    movw $400, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.415 WAVEOUTGETVOLUME(w,p), 6 argument bytes */
 .global thunk_MMSYSTEM_415
 thunk_MMSYSTEM_415:
-    movw $399, %ax
+    movw $401, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.416 WAVEOUTSETVOLUME(w,d), 6 argument bytes */
 .global thunk_MMSYSTEM_416
 thunk_MMSYSTEM_416:
-    movw $400, %ax
+    movw $402, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.502 WAVEINGETDEVCAPS(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_502
 thunk_MMSYSTEM_502:
-    movw $401, %ax
+    movw $403, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.504 WAVEINOPEN(p,w,p,d,d,d), 22 argument bytes */
 .global thunk_MMSYSTEM_504
 thunk_MMSYSTEM_504:
-    movw $402, %ax
+    movw $404, %ax
     int  $0x30
     lret $22
 
 /* MMSYSTEM.505 WAVEINCLOSE(w), 2 argument bytes */
 .global thunk_MMSYSTEM_505
 thunk_MMSYSTEM_505:
-    movw $403, %ax
+    movw $405, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.506 WAVEINPREPAREHEADER(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_506
 thunk_MMSYSTEM_506:
-    movw $404, %ax
+    movw $406, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.507 WAVEINUNPREPAREHEADER(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_507
 thunk_MMSYSTEM_507:
-    movw $405, %ax
+    movw $407, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.508 WAVEINADDBUFFER(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_508
 thunk_MMSYSTEM_508:
-    movw $406, %ax
+    movw $408, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.509 WAVEINSTART(w), 2 argument bytes */
 .global thunk_MMSYSTEM_509
 thunk_MMSYSTEM_509:
-    movw $407, %ax
+    movw $409, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.510 WAVEINSTOP(w), 2 argument bytes */
 .global thunk_MMSYSTEM_510
 thunk_MMSYSTEM_510:
-    movw $408, %ax
+    movw $410, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.511 WAVEINRESET(w), 2 argument bytes */
 .global thunk_MMSYSTEM_511
 thunk_MMSYSTEM_511:
-    movw $409, %ax
+    movw $411, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.512 WAVEINGETPOSITION(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_512
 thunk_MMSYSTEM_512:
-    movw $410, %ax
+    movw $412, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.513 WAVEINGETID(w,p), 6 argument bytes */
 .global thunk_MMSYSTEM_513
 thunk_MMSYSTEM_513:
-    movw $411, %ax
+    movw $413, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.701 MCISENDCOMMAND(w,w,d,d), 12 argument bytes */
 .global thunk_MMSYSTEM_701
 thunk_MMSYSTEM_701:
-    movw $412, %ax
+    movw $414, %ax
     int  $0x30
     lret $12
 
 /* MMSYSTEM.702 MCISENDSTRING(p,p,w,w), 12 argument bytes */
 .global thunk_MMSYSTEM_702
 thunk_MMSYSTEM_702:
-    movw $413, %ax
+    movw $415, %ax
     int  $0x30
     lret $12
 
 /* MMSYSTEM.706 MCIGETERRORSTRING(d,p,w), 10 argument bytes */
 .global thunk_MMSYSTEM_706
 thunk_MMSYSTEM_706:
-    movw $414, %ax
+    movw $416, %ax
     int  $0x30
     lret $10
 
 /* MMSYSTEM.2 SNDPLAYSOUND(p,w), 6 argument bytes */
 .global thunk_MMSYSTEM_2
 thunk_MMSYSTEM_2:
-    movw $415, %ax
+    movw $417, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.1210 MMIOOPEN(p,p,d), 12 argument bytes */
 .global thunk_MMSYSTEM_1210
 thunk_MMSYSTEM_1210:
-    movw $416, %ax
+    movw $418, %ax
     int  $0x30
     lret $12
 
 /* MMSYSTEM.1211 MMIOCLOSE(w,w), 4 argument bytes */
 .global thunk_MMSYSTEM_1211
 thunk_MMSYSTEM_1211:
-    movw $417, %ax
+    movw $419, %ax
     int  $0x30
     lret $4
 
 /* MMSYSTEM.1212 MMIOREAD(w,p,l), 10 argument bytes */
 .global thunk_MMSYSTEM_1212
 thunk_MMSYSTEM_1212:
-    movw $418, %ax
+    movw $420, %ax
     int  $0x30
     lret $10
 
 /* MMSYSTEM.1213 MMIOWRITE(w,p,l), 10 argument bytes */
 .global thunk_MMSYSTEM_1213
 thunk_MMSYSTEM_1213:
-    movw $419, %ax
+    movw $421, %ax
     int  $0x30
     lret $10
 
 /* MMSYSTEM.1214 MMIOSEEK(w,l,i), 8 argument bytes */
 .global thunk_MMSYSTEM_1214
 thunk_MMSYSTEM_1214:
-    movw $420, %ax
+    movw $422, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.1215 MMIOGETINFO(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_1215
 thunk_MMSYSTEM_1215:
-    movw $421, %ax
+    movw $423, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.1216 MMIOSETINFO(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_1216
 thunk_MMSYSTEM_1216:
-    movw $422, %ax
+    movw $424, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.1217 MMIOSETBUFFER(w,p,l,w), 12 argument bytes */
 .global thunk_MMSYSTEM_1217
 thunk_MMSYSTEM_1217:
-    movw $423, %ax
+    movw $425, %ax
     int  $0x30
     lret $12
 
 /* MMSYSTEM.1218 MMIOFLUSH(w,w), 4 argument bytes */
 .global thunk_MMSYSTEM_1218
 thunk_MMSYSTEM_1218:
-    movw $424, %ax
+    movw $426, %ax
     int  $0x30
     lret $4
 
 /* MMSYSTEM.1219 MMIOADVANCE(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_1219
 thunk_MMSYSTEM_1219:
-    movw $425, %ax
+    movw $427, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.1220 MMIOSTRINGTOFOURCC(p,w), 6 argument bytes */
 .global thunk_MMSYSTEM_1220
 thunk_MMSYSTEM_1220:
-    movw $426, %ax
+    movw $428, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.1221 MMIOINSTALLIOPROC(d,p,d), 12 argument bytes */
 .global thunk_MMSYSTEM_1221
 thunk_MMSYSTEM_1221:
-    movw $427, %ax
+    movw $429, %ax
     int  $0x30
     lret $12
 
 /* MMSYSTEM.1222 MMIOSENDMESSAGE(w,w,l,l), 12 argument bytes */
 .global thunk_MMSYSTEM_1222
 thunk_MMSYSTEM_1222:
-    movw $428, %ax
+    movw $430, %ax
     int  $0x30
     lret $12
 
 /* MMSYSTEM.1223 MMIODESCEND(w,p,p,w), 12 argument bytes */
 .global thunk_MMSYSTEM_1223
 thunk_MMSYSTEM_1223:
-    movw $429, %ax
+    movw $431, %ax
     int  $0x30
     lret $12
 
 /* MMSYSTEM.1224 MMIOASCEND(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_1224
 thunk_MMSYSTEM_1224:
-    movw $430, %ax
+    movw $432, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.1225 MMIOCREATECHUNK(w,p,w), 8 argument bytes */
 .global thunk_MMSYSTEM_1225
 thunk_MMSYSTEM_1225:
-    movw $431, %ax
+    movw $433, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.1226 MMIORENAME(p,p,p,d), 16 argument bytes */
 .global thunk_MMSYSTEM_1226
 thunk_MMSYSTEM_1226:
-    movw $432, %ax
+    movw $434, %ax
     int  $0x30
     lret $16
 
 /* MMSYSTEM.602 TIMESETEVENT(w,w,p,d,w), 14 argument bytes */
 .global thunk_MMSYSTEM_602
 thunk_MMSYSTEM_602:
-    movw $433, %ax
+    movw $435, %ax
     int  $0x30
     lret $14
 
 /* MMSYSTEM.603 TIMEKILLEVENT(w), 2 argument bytes */
 .global thunk_MMSYSTEM_603
 thunk_MMSYSTEM_603:
-    movw $434, %ax
+    movw $436, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.604 TIMEGETDEVCAPS(p,w), 6 argument bytes */
 .global thunk_MMSYSTEM_604
 thunk_MMSYSTEM_604:
-    movw $435, %ax
+    movw $437, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.605 TIMEBEGINPERIOD(w), 2 argument bytes */
 .global thunk_MMSYSTEM_605
 thunk_MMSYSTEM_605:
-    movw $436, %ax
+    movw $438, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.606 TIMEENDPERIOD(w), 2 argument bytes */
 .global thunk_MMSYSTEM_606
 thunk_MMSYSTEM_606:
-    movw $437, %ax
+    movw $439, %ax
     int  $0x30
     lret $2
 
 /* OLECLI.41 OLEREGISTERCLIENTDOC(p,p,l,p), 16 argument bytes */
 .global thunk_OLECLI_41
 thunk_OLECLI_41:
-    movw $438, %ax
+    movw $440, %ax
     int  $0x30
     lret $16
 
 /* OLECLI.42 OLEREVOKECLIENTDOC(l), 4 argument bytes */
 .global thunk_OLECLI_42
 thunk_OLECLI_42:
-    movw $439, %ax
+    movw $441, %ax
     int  $0x30
     lret $4
 
 /* OLECLI.43 OLERENAMECLIENTDOC(l,p), 8 argument bytes */
 .global thunk_OLECLI_43
 thunk_OLECLI_43:
-    movw $440, %ax
+    movw $442, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.44 OLEREVERTCLIENTDOC(l), 4 argument bytes */
 .global thunk_OLECLI_44
 thunk_OLECLI_44:
-    movw $441, %ax
+    movw $443, %ax
     int  $0x30
     lret $4
 
 /* OLECLI.45 OLESAVEDCLIENTDOC(l), 4 argument bytes */
 .global thunk_OLECLI_45
 thunk_OLECLI_45:
-    movw $442, %ax
+    movw $444, %ax
     int  $0x30
     lret $4
 
 /* OLECLI.47 OLEENUMOBJECTS(l,p), 8 argument bytes */
 .global thunk_OLECLI_47
 thunk_OLECLI_47:
-    movw $443, %ax
+    movw $445, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.10 OLEQUERYCREATEFROMCLIP(p,w,w), 8 argument bytes */
 .global thunk_OLECLI_10
 thunk_OLECLI_10:
-    movw $444, %ax
+    movw $446, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.9 OLEQUERYLINKFROMCLIP(p,w,w), 8 argument bytes */
 .global thunk_OLECLI_9
 thunk_OLECLI_9:
-    movw $445, %ax
+    movw $447, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.12 OLECREATEFROMCLIP(p,p,l,p,p,w,w), 24 argument bytes */
 .global thunk_OLECLI_12
 thunk_OLECLI_12:
-    movw $446, %ax
+    movw $448, %ax
     int  $0x30
     lret $24
 
 /* OLECLI.11 OLECREATELINKFROMCLIP(p,p,l,p,p,w,w), 24 argument bytes */
 .global thunk_OLECLI_11
 thunk_OLECLI_11:
-    movw $447, %ax
+    movw $449, %ax
     int  $0x30
     lret $24
 
 /* OLECLI.13 OLECOPYTOCLIPBOARD(p), 4 argument bytes */
 .global thunk_OLECLI_13
 thunk_OLECLI_13:
-    movw $448, %ax
+    movw $450, %ax
     int  $0x30
     lret $4
 
 /* OLECLI.34 OLECREATE(p,p,p,l,p,p,w,w), 28 argument bytes */
 .global thunk_OLECLI_34
 thunk_OLECLI_34:
-    movw $449, %ax
+    movw $451, %ax
     int  $0x30
     lret $28
 
 /* OLECLI.38 OLECREATEFROMFILE(p,p,p,p,l,p,p,w,w), 32 argument bytes */
 .global thunk_OLECLI_38
 thunk_OLECLI_38:
-    movw $450, %ax
+    movw $452, %ax
     int  $0x30
     lret $32
 
 /* OLECLI.39 OLECREATELINKFROMFILE(p,p,p,p,p,l,p,p,w,w), 36 argument bytes */
 .global thunk_OLECLI_39
 thunk_OLECLI_39:
-    movw $451, %ax
+    movw $453, %ax
     int  $0x30
     lret $36
 
 /* OLECLI.33 OLECREATEFROMTEMPLATE(p,p,p,l,p,p,w,w), 28 argument bytes */
 .global thunk_OLECLI_33
 thunk_OLECLI_33:
-    movw $452, %ax
+    movw $454, %ax
     int  $0x30
     lret $28
 
 /* OLECLI.58 OLECREATEINVISIBLE(p,p,p,l,p,p,w,w,b), 30 argument bytes */
 .global thunk_OLECLI_58
 thunk_OLECLI_58:
-    movw $453, %ax
+    movw $455, %ax
     int  $0x30
     lret $30
 
 /* OLECLI.7 OLECOPYFROMLINK(p,p,p,l,p,p), 24 argument bytes */
 .global thunk_OLECLI_7
 thunk_OLECLI_7:
-    movw $454, %ax
+    movw $456, %ax
     int  $0x30
     lret $24
 
 /* OLECLI.3 OLESAVETOSTREAM(p,p), 8 argument bytes */
 .global thunk_OLECLI_3
 thunk_OLECLI_3:
-    movw $455, %ax
+    movw $457, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.4 OLELOADFROMSTREAM(p,p,p,l,p,p), 24 argument bytes */
 .global thunk_OLECLI_4
 thunk_OLECLI_4:
-    movw $456, %ax
+    movw $458, %ax
     int  $0x30
     lret $24
 
 /* OLECLI.14 OLEQUERYTYPE(p,p), 8 argument bytes */
 .global thunk_OLECLI_14
 thunk_OLECLI_14:
-    movw $457, %ax
+    movw $459, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.48 OLEQUERYNAME(p,p,p), 12 argument bytes */
 .global thunk_OLECLI_48
 thunk_OLECLI_48:
-    movw $458, %ax
+    movw $460, %ax
     int  $0x30
     lret $12
 
 /* OLECLI.56 OLEQUERYSIZE(p,p), 8 argument bytes */
 .global thunk_OLECLI_56
 thunk_OLECLI_56:
-    movw $459, %ax
+    movw $461, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.18 OLEQUERYBOUNDS(p,p), 8 argument bytes */
 .global thunk_OLECLI_18
 thunk_OLECLI_18:
-    movw $460, %ax
+    movw $462, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.20 OLEQUERYOPEN(p), 4 argument bytes */
 .global thunk_OLECLI_20
 thunk_OLECLI_20:
-    movw $461, %ax
+    movw $463, %ax
     int  $0x30
     lret $4
 
 /* OLECLI.31 OLEQUERYOUTOFDATE(p), 4 argument bytes */
 .global thunk_OLECLI_31
 thunk_OLECLI_31:
-    movw $462, %ax
+    movw $464, %ax
     int  $0x30
     lret $4
 
 /* OLECLI.30 OLEQUERYPROTOCOL(p,p), 8 argument bytes */
 .global thunk_OLECLI_30
 thunk_OLECLI_30:
-    movw $463, %ax
+    movw $465, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.35 OLEQUERYRELEASESTATUS(p), 4 argument bytes */
 .global thunk_OLECLI_35
 thunk_OLECLI_35:
-    movw $464, %ax
+    movw $466, %ax
     int  $0x30
     lret $4
 
 /* OLECLI.36 OLEQUERYRELEASEERROR(p), 4 argument bytes */
 .global thunk_OLECLI_36
 thunk_OLECLI_36:
-    movw $465, %ax
+    movw $467, %ax
     int  $0x30
     lret $4
 
 /* OLECLI.37 OLEQUERYRELEASEMETHOD(p), 4 argument bytes */
 .global thunk_OLECLI_37
 thunk_OLECLI_37:
-    movw $466, %ax
+    movw $468, %ax
     int  $0x30
     lret $4
 
 /* OLECLI.59 OLEQUERYCLIENTVERSION(void), 0 argument bytes */
 .global thunk_OLECLI_59
 thunk_OLECLI_59:
-    movw $467, %ax
+    movw $469, %ax
     int  $0x30
     lret
 
 /* OLECLI.17 OLESETBOUNDS(p,p), 8 argument bytes */
 .global thunk_OLECLI_17
 thunk_OLECLI_17:
-    movw $468, %ax
+    movw $470, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.15 OLESETHOSTNAMES(p,p,p), 12 argument bytes */
 .global thunk_OLECLI_15
 thunk_OLECLI_15:
-    movw $469, %ax
+    movw $471, %ax
     int  $0x30
     lret $12
 
 /* OLECLI.16 OLESETTARGETDEVICE(p,w), 6 argument bytes */
 .global thunk_OLECLI_16
 thunk_OLECLI_16:
-    movw $470, %ax
+    movw $472, %ax
     int  $0x30
     lret $6
 
 /* OLECLI.49 OLESETCOLORSCHEME(p,p), 8 argument bytes */
 .global thunk_OLECLI_49
 thunk_OLECLI_49:
-    movw $471, %ax
+    movw $473, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.46 OLERENAME(p,p), 8 argument bytes */
 .global thunk_OLECLI_46
 thunk_OLECLI_46:
-    movw $472, %ax
+    movw $474, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.25 OLESETLINKUPDATEOPTIONS(p,w), 6 argument bytes */
 .global thunk_OLECLI_25
 thunk_OLECLI_25:
-    movw $473, %ax
+    movw $475, %ax
     int  $0x30
     lret $6
 
 /* OLECLI.24 OLEGETLINKUPDATEOPTIONS(p,p), 8 argument bytes */
 .global thunk_OLECLI_24
 thunk_OLECLI_24:
-    movw $474, %ax
+    movw $476, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.28 OLEGETDATA(p,w,p), 10 argument bytes */
 .global thunk_OLECLI_28
 thunk_OLECLI_28:
-    movw $475, %ax
+    movw $477, %ax
     int  $0x30
     lret $10
 
 /* OLECLI.29 OLESETDATA(p,w,w), 8 argument bytes */
 .global thunk_OLECLI_29
 thunk_OLECLI_29:
-    movw $476, %ax
+    movw $478, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.26 OLEENUMFORMATS(p,w), 6 argument bytes */
 .global thunk_OLECLI_26
 thunk_OLECLI_26:
-    movw $477, %ax
+    movw $479, %ax
     int  $0x30
     lret $6
 
 /* OLECLI.19 OLEDRAW(p,w,p,p,w), 16 argument bytes */
 .global thunk_OLECLI_19
 thunk_OLECLI_19:
-    movw $478, %ax
+    movw $480, %ax
     int  $0x30
     lret $16
 
 /* OLECLI.60 OLEISDCMETA(w), 2 argument bytes */
 .global thunk_OLECLI_60
 thunk_OLECLI_60:
-    movw $479, %ax
+    movw $481, %ax
     int  $0x30
     lret $2
 
 /* OLECLI.6 OLECLONE(p,p,l,p,p), 20 argument bytes */
 .global thunk_OLECLI_6
 thunk_OLECLI_6:
-    movw $480, %ax
+    movw $482, %ax
     int  $0x30
     lret $20
 
 /* OLECLI.8 OLEEQUAL(p,p), 8 argument bytes */
 .global thunk_OLECLI_8
 thunk_OLECLI_8:
-    movw $481, %ax
+    movw $483, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.32 OLEOBJECTCONVERT(p,p,p,l,p,p), 24 argument bytes */
 .global thunk_OLECLI_32
 thunk_OLECLI_32:
-    movw $482, %ax
+    movw $484, %ax
     int  $0x30
     lret $24
 
 /* OLECLI.2 OLEDELETE(p), 4 argument bytes */
 .global thunk_OLECLI_2
 thunk_OLECLI_2:
-    movw $483, %ax
+    movw $485, %ax
     int  $0x30
     lret $4
 
 /* OLECLI.40 OLERELEASE(p), 4 argument bytes */
 .global thunk_OLECLI_40
 thunk_OLECLI_40:
-    movw $484, %ax
+    movw $486, %ax
     int  $0x30
     lret $4
 
 /* OLECLI.21 OLEACTIVATE(p,w,b,b,w,p), 16 argument bytes */
 .global thunk_OLECLI_21
 thunk_OLECLI_21:
-    movw $485, %ax
+    movw $487, %ax
     int  $0x30
     lret $16
 
 /* OLECLI.57 OLEEXECUTE(p,w,w), 8 argument bytes */
 .global thunk_OLECLI_57
 thunk_OLECLI_57:
-    movw $486, %ax
+    movw $488, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.27 OLECLOSE(p), 4 argument bytes */
 .global thunk_OLECLI_27
 thunk_OLECLI_27:
-    movw $487, %ax
+    movw $489, %ax
     int  $0x30
     lret $4
 
 /* OLECLI.22 OLEUPDATE(p), 4 argument bytes */
 .global thunk_OLECLI_22
 thunk_OLECLI_22:
-    movw $488, %ax
+    movw $490, %ax
     int  $0x30
     lret $4
 
 /* OLECLI.23 OLERECONNECT(p), 4 argument bytes */
 .global thunk_OLECLI_23
 thunk_OLECLI_23:
-    movw $489, %ax
+    movw $491, %ax
     int  $0x30
     lret $4
 
 /* OLECLI.50 OLEREQUESTDATA(p,w), 6 argument bytes */
 .global thunk_OLECLI_50
 thunk_OLECLI_50:
-    movw $490, %ax
+    movw $492, %ax
     int  $0x30
     lret $6
 
 /* OLECLI.54 OLELOCKSERVER(p,p), 8 argument bytes */
 .global thunk_OLECLI_54
 thunk_OLECLI_54:
-    movw $491, %ax
+    movw $493, %ax
     int  $0x30
     lret $8
 
 /* OLECLI.55 OLEUNLOCKSERVER(l), 4 argument bytes */
 .global thunk_OLECLI_55
 thunk_OLECLI_55:
-    movw $492, %ax
+    movw $494, %ax
     int  $0x30
     lret $4
 
 /* OLESVR.2 OLEREGISTERSERVER(p,p,p,w,w), 16 argument bytes */
 .global thunk_OLESVR_2
 thunk_OLESVR_2:
-    movw $493, %ax
+    movw $495, %ax
     int  $0x30
     lret $16
 
 /* OLESVR.3 OLEREVOKESERVER(l), 4 argument bytes */
 .global thunk_OLESVR_3
 thunk_OLESVR_3:
-    movw $494, %ax
+    movw $496, %ax
     int  $0x30
     lret $4
 
 /* OLESVR.4 OLEBLOCKSERVER(l), 4 argument bytes */
 .global thunk_OLESVR_4
 thunk_OLESVR_4:
-    movw $495, %ax
+    movw $497, %ax
     int  $0x30
     lret $4
 
 /* OLESVR.5 OLEUNBLOCKSERVER(l,p), 8 argument bytes */
 .global thunk_OLESVR_5
 thunk_OLESVR_5:
-    movw $496, %ax
+    movw $498, %ax
     int  $0x30
     lret $8
 
 /* OLESVR.6 OLEREGISTERSERVERDOC(l,p,p,p), 16 argument bytes */
 .global thunk_OLESVR_6
 thunk_OLESVR_6:
-    movw $497, %ax
+    movw $499, %ax
     int  $0x30
     lret $16
 
 /* OLESVR.7 OLEREVOKESERVERDOC(l), 4 argument bytes */
 .global thunk_OLESVR_7
 thunk_OLESVR_7:
-    movw $498, %ax
+    movw $500, %ax
     int  $0x30
     lret $4
 
 /* OLESVR.8 OLERENAMESERVERDOC(l,p), 8 argument bytes */
 .global thunk_OLESVR_8
 thunk_OLESVR_8:
-    movw $499, %ax
+    movw $501, %ax
     int  $0x30
     lret $8
 
 /* OLESVR.10 OLESAVEDSERVERDOC(l), 4 argument bytes */
 .global thunk_OLESVR_10
 thunk_OLESVR_10:
-    movw $500, %ax
+    movw $502, %ax
     int  $0x30
     lret $4
 
 /* OLESVR.11 OLEREVOKEOBJECT(p), 4 argument bytes */
 .global thunk_OLESVR_11
 thunk_OLESVR_11:
-    movw $501, %ax
+    movw $503, %ax
     int  $0x30
     lret $4
 
 /* PDF.13 DEVICEMODE(w,w,p,p), 12 argument bytes */
 .global thunk_PDF_13
 thunk_PDF_13:
-    movw $502, %ax
+    movw $504, %ax
     int  $0x30
     lret $12
 
 /* PDF.90 EXTDEVICEMODE(w,w,p,p,p,p,p,w), 26 argument bytes */
 .global thunk_PDF_90
 thunk_PDF_90:
-    movw $503, %ax
+    movw $505, %ax
     int  $0x30
     lret $26
 
 /* PDF.91 DEVICECAPABILITIES(p,p,w,p,p), 18 argument bytes */
 .global thunk_PDF_91
 thunk_PDF_91:
-    movw $504, %ax
+    movw $506, %ax
     int  $0x30
     lret $18
 
 /* PDF.93 ADVANCEDSETUPDIALOG(w,w,p,p), 12 argument bytes */
 .global thunk_PDF_93
 thunk_PDF_93:
-    movw $505, %ax
+    movw $507, %ax
     int  $0x30
     lret $12
 
 /* PWLIST.1 PWLGETSTATE(void), 0 argument bytes */
 .global thunk_PWLIST_1
 thunk_PWLIST_1:
-    movw $506, %ax
+    movw $508, %ax
     int  $0x30
     lret
 
 /* PWLIST.2 PWLCOUNT(void), 0 argument bytes */
 .global thunk_PWLIST_2
 thunk_PWLIST_2:
-    movw $507, %ax
+    movw $509, %ax
     int  $0x30
     lret
 
 /* PWLIST.3 PWLCHANGE(p,p), 8 argument bytes */
 .global thunk_PWLIST_3
 thunk_PWLIST_3:
-    movw $508, %ax
+    movw $510, %ax
     int  $0x30
     lret $8
 
 /* PWLIST.4 PWLCREATE(p), 4 argument bytes */
 .global thunk_PWLIST_4
 thunk_PWLIST_4:
-    movw $509, %ax
+    movw $511, %ax
     int  $0x30
     lret $4
 
 /* PWLIST.5 PWLDELETE(void), 0 argument bytes */
 .global thunk_PWLIST_5
 thunk_PWLIST_5:
-    movw $510, %ax
+    movw $512, %ax
+    int  $0x30
+    lret
+
+/* SELFLOAD.1 SLOT0C(void), 0 argument bytes */
+.global thunk_SELFLOAD_1
+thunk_SELFLOAD_1:
+    pushw %ax
+    movw $513, %ax
+    int  $0x30
+    lret
+
+/* SELFLOAD.2 SLOT10(void), 0 argument bytes */
+.global thunk_SELFLOAD_2
+thunk_SELFLOAD_2:
+    pushw %ax
+    movw $514, %ax
+    int  $0x30
+    lret
+
+/* SELFLOAD.3 SLOT14(void), 0 argument bytes */
+.global thunk_SELFLOAD_3
+thunk_SELFLOAD_3:
+    pushw %ax
+    movw $515, %ax
+    int  $0x30
+    lret
+
+/* SELFLOAD.4 SLOT1C(void), 0 argument bytes */
+.global thunk_SELFLOAD_4
+thunk_SELFLOAD_4:
+    pushw %ax
+    movw $516, %ax
+    int  $0x30
+    lret
+
+/* SELFLOAD.5 SLOT20(void), 0 argument bytes */
+.global thunk_SELFLOAD_5
+thunk_SELFLOAD_5:
+    pushw %ax
+    movw $517, %ax
+    int  $0x30
+    lret
+
+/* SELFLOAD.6 SLOT24(void), 0 argument bytes */
+.global thunk_SELFLOAD_6
+thunk_SELFLOAD_6:
+    pushw %ax
+    movw $518, %ax
     int  $0x30
     lret
 
 /* SHELL.9 DRAGACCEPTFILES(w,b), 4 argument bytes */
 .global thunk_SHELL_9
 thunk_SHELL_9:
-    movw $511, %ax
+    movw $519, %ax
     int  $0x30
     lret $4
 
 /* SHELL.11 DRAGQUERYFILE(w,w,p,w), 10 argument bytes */
 .global thunk_SHELL_11
 thunk_SHELL_11:
-    movw $512, %ax
+    movw $520, %ax
     int  $0x30
     lret $10
 
 /* SHELL.12 DRAGFINISH(w), 2 argument bytes */
 .global thunk_SHELL_12
 thunk_SHELL_12:
-    movw $513, %ax
+    movw $521, %ax
     int  $0x30
     lret $2
 
 /* SHELL.13 DRAGQUERYPOINT(w,p), 6 argument bytes */
 .global thunk_SHELL_13
 thunk_SHELL_13:
-    movw $514, %ax
+    movw $522, %ax
     int  $0x30
     lret $6
 
 /* SHELL.22 SHELLABOUT(w,p,p,w), 12 argument bytes */
 .global thunk_SHELL_22
 thunk_SHELL_22:
-    movw $515, %ax
+    movw $523, %ax
     int  $0x30
     lret $12
 
 /* SHELL.1 REGOPENKEY(d,p,p), 12 argument bytes */
 .global thunk_SHELL_1
 thunk_SHELL_1:
-    movw $516, %ax
+    movw $524, %ax
     int  $0x30
     lret $12
 
 /* SHELL.2 REGCREATEKEY(d,p,p), 12 argument bytes */
 .global thunk_SHELL_2
 thunk_SHELL_2:
-    movw $517, %ax
+    movw $525, %ax
     int  $0x30
     lret $12
 
 /* SHELL.3 REGCLOSEKEY(d), 4 argument bytes */
 .global thunk_SHELL_3
 thunk_SHELL_3:
-    movw $518, %ax
+    movw $526, %ax
     int  $0x30
     lret $4
 
 /* SHELL.4 REGDELETEKEY(d,p), 8 argument bytes */
 .global thunk_SHELL_4
 thunk_SHELL_4:
-    movw $519, %ax
+    movw $527, %ax
     int  $0x30
     lret $8
 
 /* SHELL.5 REGSETVALUE(d,p,d,p,d), 20 argument bytes */
 .global thunk_SHELL_5
 thunk_SHELL_5:
-    movw $520, %ax
+    movw $528, %ax
     int  $0x30
     lret $20
 
 /* SHELL.6 REGQUERYVALUE(d,p,p,p), 16 argument bytes */
 .global thunk_SHELL_6
 thunk_SHELL_6:
-    movw $521, %ax
+    movw $529, %ax
     int  $0x30
     lret $16
 
 /* SHELL.7 REGENUMKEY(d,d,p,l), 16 argument bytes */
 .global thunk_SHELL_7
 thunk_SHELL_7:
-    movw $522, %ax
+    movw $530, %ax
     int  $0x30
     lret $16
 
 /* SHELL.20 SHELLEXECUTE(w,p,p,p,p,i), 20 argument bytes */
 .global thunk_SHELL_20
 thunk_SHELL_20:
-    movw $523, %ax
+    movw $531, %ax
     int  $0x30
     lret $20
 
 /* SHELL.21 FINDEXECUTABLE(p,p,p), 12 argument bytes */
 .global thunk_SHELL_21
 thunk_SHELL_21:
-    movw $524, %ax
+    movw $532, %ax
     int  $0x30
     lret $12
 
 /* SHELL.34 EXTRACTICON(w,p,w), 8 argument bytes */
 .global thunk_SHELL_34
 thunk_SHELL_34:
-    movw $525, %ax
+    movw $533, %ax
     int  $0x30
     lret $8
 
 /* SHELL.36 EXTRACTASSOCIATEDICON(w,p,p), 10 argument bytes */
 .global thunk_SHELL_36
 thunk_SHELL_36:
-    movw $526, %ax
+    movw $534, %ax
     int  $0x30
     lret $10
 
 /* SHELL.38 FINDENVIRONMENTSTRING(p), 4 argument bytes */
 .global thunk_SHELL_38
 thunk_SHELL_38:
-    movw $527, %ax
+    movw $535, %ax
     int  $0x30
     lret $4
 
 /* SOUND.1 OPENSOUND(void), 0 argument bytes */
 .global thunk_SOUND_1
 thunk_SOUND_1:
-    movw $528, %ax
+    movw $536, %ax
     int  $0x30
     lret
 
 /* SOUND.2 CLOSESOUND(void), 0 argument bytes */
 .global thunk_SOUND_2
 thunk_SOUND_2:
-    movw $529, %ax
+    movw $537, %ax
     int  $0x30
     lret
 
 /* SOUND.3 SETVOICEQUEUESIZE(i,i), 4 argument bytes */
 .global thunk_SOUND_3
 thunk_SOUND_3:
-    movw $530, %ax
+    movw $538, %ax
     int  $0x30
     lret $4
 
 /* SOUND.4 SETVOICENOTE(i,i,i,i), 8 argument bytes */
 .global thunk_SOUND_4
 thunk_SOUND_4:
-    movw $531, %ax
+    movw $539, %ax
     int  $0x30
     lret $8
 
 /* SOUND.5 SETVOICEACCENT(i,i,i,i,i), 10 argument bytes */
 .global thunk_SOUND_5
 thunk_SOUND_5:
-    movw $532, %ax
+    movw $540, %ax
     int  $0x30
     lret $10
 
 /* SOUND.9 STARTSOUND(void), 0 argument bytes */
 .global thunk_SOUND_9
 thunk_SOUND_9:
-    movw $533, %ax
+    movw $541, %ax
     int  $0x30
     lret
 
 /* SOUND.10 STOPSOUND(void), 0 argument bytes */
 .global thunk_SOUND_10
 thunk_SOUND_10:
-    movw $534, %ax
+    movw $542, %ax
     int  $0x30
     lret
 
 /* SOUND.17 DOBEEP(void), 0 argument bytes */
 .global thunk_SOUND_17
 thunk_SOUND_17:
-    movw $535, %ax
+    movw $543, %ax
     int  $0x30
     lret
 
 /* COMMDLG.5 CHOOSECOLOR(d), 4 argument bytes */
 .global thunk_COMMDLG_5
 thunk_COMMDLG_5:
-    movw $536, %ax
+    movw $544, %ax
     int  $0x30
     lret $4
 
 /* COMMDLG.6 FILEOPENDLGPROC(w,w,w,w,w), 10 argument bytes */
 .global thunk_COMMDLG_6
 thunk_COMMDLG_6:
-    movw $537, %ax
+    movw $545, %ax
     int  $0x30
     lret $10
 
 /* COMMDLG.7 FILESAVEDLGPROC(w,w,w,w,w), 10 argument bytes */
 .global thunk_COMMDLG_7
 thunk_COMMDLG_7:
-    movw $538, %ax
+    movw $546, %ax
     int  $0x30
     lret $10
 
 /* COMMDLG.8 COLORDLGPROC(w,w,w,w,w), 10 argument bytes */
 .global thunk_COMMDLG_8
 thunk_COMMDLG_8:
-    movw $539, %ax
+    movw $547, %ax
     int  $0x30
     lret $10
 
 /* COMMDLG.12 REPLACETEXT(d), 4 argument bytes */
 .global thunk_COMMDLG_12
 thunk_COMMDLG_12:
-    movw $540, %ax
+    movw $548, %ax
     int  $0x30
     lret $4
 
 /* COMMDLG.13 FINDTEXTDLGPROC(w,w,w,w,w), 10 argument bytes */
 .global thunk_COMMDLG_13
 thunk_COMMDLG_13:
-    movw $541, %ax
+    movw $549, %ax
     int  $0x30
     lret $10
 
 /* COMMDLG.16 FORMATCHARDLGPROC(w,w,w,w,w), 10 argument bytes */
 .global thunk_COMMDLG_16
 thunk_COMMDLG_16:
-    movw $542, %ax
+    movw $550, %ax
     int  $0x30
     lret $10
 
 /* COMMDLG.19 FONTFAMILYENUMPROC(w,w,w,w,w,w,w), 14 argument bytes */
 .global thunk_COMMDLG_19
 thunk_COMMDLG_19:
-    movw $543, %ax
+    movw $551, %ax
     int  $0x30
     lret $14
 
 /* COMMDLG.22 PRINTSETUPDLGPROC(w,w,w,w,w), 10 argument bytes */
 .global thunk_COMMDLG_22
 thunk_COMMDLG_22:
-    movw $544, %ax
+    movw $552, %ax
     int  $0x30
     lret $10
 
 /* COMMDLG.23 EDITINTEGERONLY(w,w,w,w,w), 10 argument bytes */
 .global thunk_COMMDLG_23
 thunk_COMMDLG_23:
-    movw $545, %ax
+    movw $553, %ax
     int  $0x30
     lret $10
 
 /* COMMDLG.25 WANTARROWS(w,w,w,w,w), 10 argument bytes */
 .global thunk_COMMDLG_25
 thunk_COMMDLG_25:
-    movw $546, %ax
+    movw $554, %ax
     int  $0x30
     lret $10
 
 /* COMMDLG.28 WEP(w), 2 argument bytes */
 .global thunk_COMMDLG_28
 thunk_COMMDLG_28:
-    movw $547, %ax
+    movw $555, %ax
     int  $0x30
     lret $2
 
 /* COMMDLG.29 DWLBSUBCLASS(w,w,w,w,w), 10 argument bytes */
 .global thunk_COMMDLG_29
 thunk_COMMDLG_29:
-    movw $548, %ax
+    movw $556, %ax
     int  $0x30
     lret $10
 
 /* COMMDLG.31 DWOKSUBCLASS(w,w,w,w,w), 10 argument bytes */
 .global thunk_COMMDLG_31
 thunk_COMMDLG_31:
-    movw $549, %ax
+    movw $557, %ax
     int  $0x30
     lret $10
 
 /* DDEML.28 CLIENTWNDPROC(w,w,w,w,w), 10 argument bytes */
 .global thunk_DDEML_28
 thunk_DDEML_28:
-    movw $550, %ax
+    movw $558, %ax
     int  $0x30
     lret $10
 
 /* DDEML.29 SERVERWNDPROC(w,w,w,w,w), 10 argument bytes */
 .global thunk_DDEML_29
 thunk_DDEML_29:
-    movw $551, %ax
+    movw $559, %ax
     int  $0x30
     lret $10
 
 /* DDEML.30 SUBFRAMEWNDPROC(w,w,w,w,w), 10 argument bytes */
 .global thunk_DDEML_30
 thunk_DDEML_30:
-    movw $552, %ax
+    movw $560, %ax
     int  $0x30
     lret $10
 
 /* DDEML.31 DMGWNDPROC(w,w,w,w,w), 10 argument bytes */
 .global thunk_DDEML_31
 thunk_DDEML_31:
-    movw $553, %ax
+    movw $561, %ax
     int  $0x30
     lret $10
 
 /* DDEML.32 CONVLISTWNDPROC(w,w,w,w,w), 10 argument bytes */
 .global thunk_DDEML_32
 thunk_DDEML_32:
-    movw $554, %ax
+    movw $562, %ax
     int  $0x30
     lret $10
 
 /* DDEML.33 MONITORWNDPROC(w,w,w,w,w), 10 argument bytes */
 .global thunk_DDEML_33
 thunk_DDEML_33:
-    movw $555, %ax
+    movw $563, %ax
     int  $0x30
     lret $10
 
 /* DDEML.34 DDESENDHOOKPROC(w,w,w,w), 8 argument bytes */
 .global thunk_DDEML_34
 thunk_DDEML_34:
-    movw $556, %ax
+    movw $564, %ax
     int  $0x30
     lret $8
 
 /* DDEML.35 DDEPOSTHOOKPROC(w,w,w,w), 8 argument bytes */
 .global thunk_DDEML_35
 thunk_DDEML_35:
-    movw $557, %ax
+    movw $565, %ax
     int  $0x30
     lret $8
 
 /* DDEML.38 INITENUM(w,w,w), 6 argument bytes */
 .global thunk_DDEML_38
 thunk_DDEML_38:
-    movw $558, %ax
+    movw $566, %ax
     int  $0x30
     lret $6
 
 /* DDEML.39 TERMDLGPROC(w,w,w,w,w), 10 argument bytes */
 .global thunk_DDEML_39
 thunk_DDEML_39:
-    movw $559, %ax
+    movw $567, %ax
     int  $0x30
     lret $10
 
 /* GDI.8 SETTEXTCHARACTEREXTRA(w,w), 4 argument bytes */
 .global thunk_GDI_8
 thunk_GDI_8:
-    movw $560, %ax
+    movw $568, %ax
     int  $0x30
     lret $4
 
 /* GDI.25 FLOODFILL(w,w,w,d), 10 argument bytes */
 .global thunk_GDI_25
 thunk_GDI_25:
-    movw $561, %ax
+    movw $569, %ax
     int  $0x30
     lret $10
 
 /* GDI.89 GETTEXTCHARACTEREXTRA(w), 2 argument bytes */
 .global thunk_GDI_89
 thunk_GDI_89:
-    movw $562, %ax
+    movw $570, %ax
     int  $0x30
     lret $2
 
 /* GDI.102 OFFSETVISRGN(w,w,w), 6 argument bytes */
 .global thunk_GDI_102
 thunk_GDI_102:
-    movw $563, %ax
+    movw $571, %ax
     int  $0x30
     lret $6
 
 /* GDI.105 SELECTVISRGN(w,w), 4 argument bytes */
 .global thunk_GDI_105
 thunk_GDI_105:
-    movw $564, %ax
+    movw $572, %ax
     int  $0x30
     lret $4
 
 /* GDI.121 DEATH(w), 2 argument bytes */
 .global thunk_GDI_121
 thunk_GDI_121:
-    movw $565, %ax
+    movw $573, %ax
     int  $0x30
     lret $2
 
 /* GDI.129 SAVEVISRGN(w), 2 argument bytes */
 .global thunk_GDI_129
 thunk_GDI_129:
-    movw $566, %ax
+    movw $574, %ax
     int  $0x30
     lret $2
 
 /* GDI.130 RESTOREVISRGN(w), 2 argument bytes */
 .global thunk_GDI_130
 thunk_GDI_130:
-    movw $567, %ax
+    movw $575, %ax
     int  $0x30
     lret $2
 
 /* GDI.132 SETENVIRONMENT(d,d,w), 10 argument bytes */
 .global thunk_GDI_132
 thunk_GDI_132:
-    movw $568, %ax
+    movw $576, %ax
     int  $0x30
     lret $10
 
 /* GDI.133 GETENVIRONMENT(d,d,w), 10 argument bytes */
 .global thunk_GDI_133
 thunk_GDI_133:
-    movw $569, %ax
+    movw $577, %ax
     int  $0x30
     lret $10
 
 /* GDI.155 QUERYABORT(w,w), 4 argument bytes */
 .global thunk_GDI_155
 thunk_GDI_155:
-    movw $570, %ax
+    movw $578, %ax
     int  $0x30
     lret $4
 
 /* GDI.169 ISDCDIRTY(w,w,w), 6 argument bytes */
 .global thunk_GDI_169
 thunk_GDI_169:
-    movw $571, %ax
+    movw $579, %ax
     int  $0x30
     lret $6
 
 /* GDI.179 GETDCSTATE(w), 2 argument bytes */
 .global thunk_GDI_179
 thunk_GDI_179:
-    movw $572, %ax
+    movw $580, %ax
     int  $0x30
     lret $2
 
 /* GDI.190 SETDCHOOK(w,w,w,w,w), 10 argument bytes */
 .global thunk_GDI_190
 thunk_GDI_190:
-    movw $573, %ax
+    movw $581, %ax
     int  $0x30
     lret $10
 
 /* GDI.191 GETDCHOOK(w,w,w), 6 argument bytes */
 .global thunk_GDI_191
 thunk_GDI_191:
-    movw $574, %ax
+    movw $582, %ax
     int  $0x30
     lret $6
 
 /* GDI.192 SETHOOKFLAGS(w,w), 4 argument bytes */
 .global thunk_GDI_192
 thunk_GDI_192:
-    movw $575, %ax
+    movw $583, %ax
     int  $0x30
     lret $4
 
 /* GDI.193 SETBOUNDSRECT(w,d,w), 8 argument bytes */
 .global thunk_GDI_193
 thunk_GDI_193:
-    movw $576, %ax
+    movw $584, %ax
     int  $0x30
     lret $8
 
 /* GDI.194 GETBOUNDSRECT(w,d,w), 8 argument bytes */
 .global thunk_GDI_194
 thunk_GDI_194:
-    movw $577, %ax
+    movw $585, %ax
     int  $0x30
     lret $8
 
 /* GDI.211 DMSTRBLT(w,w,w,w,w,w,w,w,w,w,w,w,w,w,w), 30 argument bytes */
 .global thunk_GDI_211
 thunk_GDI_211:
-    movw $578, %ax
+    movw $586, %ax
     int  $0x30
     lret $30
 
 /* GDI.230 CREATEPQ(w), 2 argument bytes */
 .global thunk_GDI_230
 thunk_GDI_230:
-    movw $579, %ax
+    movw $587, %ax
     int  $0x30
     lret $2
 
 /* GDI.232 EXTRACTPQ(w), 2 argument bytes */
 .global thunk_GDI_232
 thunk_GDI_232:
-    movw $580, %ax
+    movw $588, %ax
     int  $0x30
     lret $2
 
 /* GDI.233 INSERTPQ(w,w,w), 6 argument bytes */
 .global thunk_GDI_233
 thunk_GDI_233:
-    movw $581, %ax
+    movw $589, %ax
     int  $0x30
     lret $6
 
 /* GDI.234 SIZEPQ(w,w), 4 argument bytes */
 .global thunk_GDI_234
 thunk_GDI_234:
-    movw $582, %ax
+    movw $590, %ax
     int  $0x30
     lret $4
 
 /* GDI.235 DELETEPQ(w), 2 argument bytes */
 .global thunk_GDI_235
 thunk_GDI_235:
-    movw $583, %ax
+    movw $591, %ax
     int  $0x30
     lret $2
 
 /* GDI.248 QUERYJOB(w,w), 4 argument bytes */
 .global thunk_GDI_248
 thunk_GDI_248:
-    movw $584, %ax
+    movw $592, %ax
     int  $0x30
     lret $4
 
 /* GDI.254 SPOOLFILE(d,d,d,d), 16 argument bytes */
 .global thunk_GDI_254
 thunk_GDI_254:
-    movw $585, %ax
+    movw $593, %ax
     int  $0x30
     lret $16
 
 /* GDI.353 GETASPECTRATIOFILTER(w), 2 argument bytes */
 .global thunk_GDI_353
 thunk_GDI_353:
-    movw $586, %ax
+    movw $594, %ax
     int  $0x30
     lret $2
 
 /* GDI.362 GDIREALIZEPALETTE(w), 2 argument bytes */
 .global thunk_GDI_362
 thunk_GDI_362:
-    movw $587, %ax
+    movw $595, %ax
     int  $0x30
     lret $2
 
 /* GDI.365 REALIZEDEFAULTPALETTE(w), 2 argument bytes */
 .global thunk_GDI_365
 thunk_GDI_365:
-    movw $588, %ax
+    movw $596, %ax
     int  $0x30
     lret $2
 
 /* GDI.373 SETSYSTEMPALETTEUSE(w,w), 4 argument bytes */
 .global thunk_GDI_373
 thunk_GDI_373:
-    movw $589, %ax
+    movw $597, %ax
     int  $0x30
     lret $4
 
 /* GDI.374 GETSYSTEMPALETTEUSE(w), 2 argument bytes */
 .global thunk_GDI_374
 thunk_GDI_374:
-    movw $590, %ax
+    movw $598, %ax
     int  $0x30
     lret $2
 
 /* GDI.401 GDIMOVEBITMAP(w), 2 argument bytes */
 .global thunk_GDI_401
 thunk_GDI_401:
-    movw $591, %ax
+    movw $599, %ax
     int  $0x30
     lret $2
 
 /* GDI.405 FINALGDIINIT(w), 2 argument bytes */
 .global thunk_GDI_405
 thunk_GDI_405:
-    movw $592, %ax
+    movw $600, %ax
     int  $0x30
     lret $2
 
 /* GDI.411 GETCURLOGFONT(w), 2 argument bytes */
 .global thunk_GDI_411
 thunk_GDI_411:
-    movw $593, %ax
+    movw $601, %ax
     int  $0x30
     lret $2
 
 /* GDI.450 POLYPOLYGON(w,d,d,w), 12 argument bytes */
 .global thunk_GDI_450
 thunk_GDI_450:
-    movw $594, %ax
+    movw $602, %ax
     int  $0x30
     lret $12
 
 /* GDI.451 CREATEPOLYPOLYGONRGN(d,d,w,w), 12 argument bytes */
 .global thunk_GDI_451
 thunk_GDI_451:
-    movw $595, %ax
+    movw $603, %ax
     int  $0x30
     lret $12
 
 /* GDI.460 GDITASKTERMINATION(w), 2 argument bytes */
 .global thunk_GDI_460
 thunk_GDI_460:
-    movw $596, %ax
+    movw $604, %ax
     int  $0x30
     lret $2
 
 /* GDI.461 SETOBJECTOWNER(w,w), 4 argument bytes */
 .global thunk_GDI_461
 thunk_GDI_461:
-    movw $597, %ax
+    movw $605, %ax
     int  $0x30
     lret $4
 
 /* GDI.462 ISGDIOBJECT(w), 2 argument bytes */
 .global thunk_GDI_462
 thunk_GDI_462:
-    movw $598, %ax
+    movw $606, %ax
     int  $0x30
     lret $2
 
 /* GDI.486 GETASPECTRATIOFILTEREX(w,d), 6 argument bytes */
 .global thunk_GDI_486
 thunk_GDI_486:
-    movw $599, %ax
+    movw $607, %ax
     int  $0x30
     lret $6
 
 /* KERNEL.12 LOCALFLAGS(w), 2 argument bytes */
 .global thunk_KERNEL_12
 thunk_KERNEL_12:
-    movw $600, %ax
+    movw $608, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.14 LOCALNOTIFY(w,w), 4 argument bytes */
 .global thunk_KERNEL_14
 thunk_KERNEL_14:
-    movw $601, %ax
+    movw $609, %ax
     int  $0x30
     lret $4
 
 /* KERNEL.26 GLOBALFREEALL(w), 2 argument bytes */
 .global thunk_KERNEL_26
 thunk_KERNEL_26:
-    movw $602, %ax
+    movw $610, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.66 ALLOCRESOURCE(w,w,d), 8 argument bytes */
 .global thunk_KERNEL_66
 thunk_KERNEL_66:
-    movw $603, %ax
+    movw $611, %ax
     int  $0x30
     lret $8
 
 /* KERNEL.67 SETRESOURCEHANDLER(w,d,d), 10 argument bytes */
 .global thunk_KERNEL_67
 thunk_KERNEL_67:
-    movw $604, %ax
+    movw $612, %ax
     int  $0x30
     lret $10
 
 /* KERNEL.68 INITATOMTABLE(w), 2 argument bytes */
 .global thunk_KERNEL_68
 thunk_KERNEL_68:
-    movw $605, %ax
+    movw $613, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.73 GETATOMHANDLE(w), 2 argument bytes */
 .global thunk_KERNEL_73
 thunk_KERNEL_73:
-    movw $606, %ax
+    movw $614, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.94 DEFINEHANDLETABLE(w), 2 argument bytes */
 .global thunk_KERNEL_94
 thunk_KERNEL_94:
-    movw $607, %ax
+    movw $615, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.100 VALIDATECODESEGMENTS(void), 0 argument bytes */
 .global thunk_KERNEL_100
 thunk_KERNEL_100:
-    movw $608, %ax
+    movw $616, %ax
     int  $0x30
     lret
 
 /* KERNEL.104 GETCODEINFO(d,d), 8 argument bytes */
 .global thunk_KERNEL_104
 thunk_KERNEL_104:
-    movw $609, %ax
+    movw $617, %ax
     int  $0x30
     lret $8
 
 /* KERNEL.108 SWITCHSTACKTO(w,w,w), 6 argument bytes */
 .global thunk_KERNEL_108
 thunk_KERNEL_108:
-    movw $610, %ax
+    movw $618, %ax
     int  $0x30
     lret $6
 
 /* KERNEL.109 SWITCHSTACKBACK(void), 0 argument bytes */
 .global thunk_KERNEL_109
 thunk_KERNEL_109:
-    movw $611, %ax
+    movw $619, %ax
     int  $0x30
     lret
 
 /* KERNEL.126 MEMORYFREED(w), 2 argument bytes */
 .global thunk_KERNEL_126
 thunk_KERNEL_126:
-    movw $612, %ax
+    movw $620, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.138 GETHEAPSPACES(w), 2 argument bytes */
 .global thunk_KERNEL_138
 thunk_KERNEL_138:
-    movw $613, %ax
+    movw $621, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.156 LIMITEMSPAGES(d), 4 argument bytes */
 .global thunk_KERNEL_156
 thunk_KERNEL_156:
-    movw $614, %ax
+    movw $622, %ax
     int  $0x30
     lret $4
 
 /* KERNEL.159 GLOBALHANDLENORIP(w), 2 argument bytes */
 .global thunk_KERNEL_159
 thunk_KERNEL_159:
-    movw $615, %ax
+    movw $623, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.165 A20PROC(w), 2 argument bytes */
 .global thunk_KERNEL_165
 thunk_KERNEL_165:
-    movw $616, %ax
+    movw $624, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.172 ALLOCALIAS(w), 2 argument bytes */
 .global thunk_KERNEL_172
 thunk_KERNEL_172:
-    movw $617, %ax
+    movw $625, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.191 GLOBALPAGELOCK(w), 2 argument bytes */
 .global thunk_KERNEL_191
 thunk_KERNEL_191:
-    movw $618, %ax
+    movw $626, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.192 GLOBALPAGEUNLOCK(w), 2 argument bytes */
 .global thunk_KERNEL_192
 thunk_KERNEL_192:
-    movw $619, %ax
+    movw $627, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.197 GLOBALFIX(w), 2 argument bytes */
 .global thunk_KERNEL_197
 thunk_KERNEL_197:
-    movw $620, %ax
+    movw $628, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.198 GLOBALUNFIX(w), 2 argument bytes */
 .global thunk_KERNEL_198
 thunk_KERNEL_198:
-    movw $621, %ax
+    movw $629, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.200 VALIDATEFREESPACES(void), 0 argument bytes */
 .global thunk_KERNEL_200
 thunk_KERNEL_200:
-    movw $622, %ax
+    movw $630, %ax
     int  $0x30
     lret
 
 /* KERNEL.203 DEBUGBREAK(void), 0 argument bytes */
 .global thunk_KERNEL_203
 thunk_KERNEL_203:
-    movw $623, %ax
+    movw $631, %ax
     int  $0x30
     lret
 
 /* KERNEL.204 SWAPRECORDING(w), 2 argument bytes */
 .global thunk_KERNEL_204
 thunk_KERNEL_204:
-    movw $624, %ax
+    movw $632, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.311 GETSETKERNELDOSPROC(w,w), 4 argument bytes */
 .global thunk_KERNEL_311
 thunk_KERNEL_311:
-    movw $625, %ax
+    movw $633, %ax
     int  $0x30
     lret $4
 
 /* KERNEL.318 FATALEXITHOOK(w,w), 4 argument bytes */
 .global thunk_KERNEL_318
 thunk_KERNEL_318:
-    movw $626, %ax
+    movw $634, %ax
     int  $0x30
     lret $4
 
 /* KERNEL.324 LOGERROR(w,d), 6 argument bytes */
 .global thunk_KERNEL_324
 thunk_KERNEL_324:
-    movw $627, %ax
+    movw $635, %ax
     int  $0x30
     lret $6
 
 /* KERNEL.325 LOGPARAMERROR(w,d,d), 10 argument bytes */
 .global thunk_KERNEL_325
 thunk_KERNEL_325:
-    movw $628, %ax
+    movw $636, %ax
     int  $0x30
     lret $10
 
 /* KERNEL.329 K329(w,w,w), 6 argument bytes */
 .global thunk_KERNEL_329
 thunk_KERNEL_329:
-    movw $629, %ax
+    movw $637, %ax
     int  $0x30
     lret $6
 
 /* KERNEL.338 HASGPHANDLER(w,w), 4 argument bytes */
 .global thunk_KERNEL_338
 thunk_KERNEL_338:
-    movw $630, %ax
+    movw $638, %ax
     int  $0x30
     lret $4
 
 /* KERNEL.341 TOOLHELPHOOK(w,w), 4 argument bytes */
 .global thunk_KERNEL_341
 thunk_KERNEL_341:
-    movw $631, %ax
+    movw $639, %ax
     int  $0x30
     lret $4
 
 /* KERNEL.343 REGISTERWINOLDAPHOOK(w,w,w), 6 argument bytes */
 .global thunk_KERNEL_343
 thunk_KERNEL_343:
-    movw $632, %ax
+    movw $640, %ax
     int  $0x30
     lret $6
 
 /* KERNEL.345 ISSHAREDSELECTOR(w), 2 argument bytes */
 .global thunk_KERNEL_345
 thunk_KERNEL_345:
-    movw $633, %ax
+    movw $641, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.354 GETAPPCOMPATFLAGS(w), 2 argument bytes */
 .global thunk_KERNEL_354
 thunk_KERNEL_354:
-    movw $634, %ax
+    movw $642, %ax
     int  $0x30
     lret $2
 
 /* KERNEL.355 GETWINDEBUGINFO(d,w), 6 argument bytes */
 .global thunk_KERNEL_355
 thunk_KERNEL_355:
-    movw $635, %ax
+    movw $643, %ax
     int  $0x30
     lret $6
 
 /* KERNEL.356 SETWINDEBUGINFO(d), 4 argument bytes */
 .global thunk_KERNEL_356
 thunk_KERNEL_356:
-    movw $636, %ax
+    movw $644, %ax
     int  $0x30
     lret $4
 
 /* KERNEL.404 K404(w), 2 argument bytes */
 .global thunk_KERNEL_404
 thunk_KERNEL_404:
-    movw $637, %ax
+    movw $645, %ax
     int  $0x30
     lret $2
 
 /* KEYBOARD.1 INQUIRE(w,w), 4 argument bytes */
 .global thunk_KEYBOARD_1
 thunk_KEYBOARD_1:
-    movw $638, %ax
+    movw $646, %ax
     int  $0x30
     lret $4
 
 /* KEYBOARD.2 ENABLE(w,w,w,w), 8 argument bytes */
 .global thunk_KEYBOARD_2
 thunk_KEYBOARD_2:
-    movw $639, %ax
+    movw $647, %ax
     int  $0x30
     lret $8
 
 /* KEYBOARD.7 SETSPEED(w), 2 argument bytes */
 .global thunk_KEYBOARD_7
 thunk_KEYBOARD_7:
-    movw $640, %ax
+    movw $648, %ax
     int  $0x30
     lret $2
 
 /* KEYBOARD.100 SCREENSWITCHENABLE(w), 2 argument bytes */
 .global thunk_KEYBOARD_100
 thunk_KEYBOARD_100:
-    movw $641, %ax
+    movw $649, %ax
     int  $0x30
     lret $2
 
 /* KEYBOARD.128 OEMKEYSCAN(w), 2 argument bytes */
 .global thunk_KEYBOARD_128
 thunk_KEYBOARD_128:
-    movw $642, %ax
+    movw $650, %ax
     int  $0x30
     lret $2
 
 /* KEYBOARD.130 GETKEYBOARDTYPE(w), 2 argument bytes */
 .global thunk_KEYBOARD_130
 thunk_KEYBOARD_130:
-    movw $643, %ax
+    movw $651, %ax
     int  $0x30
     lret $2
 
 /* KEYBOARD.136 ENABLEKBSYSREQ(w), 2 argument bytes */
 .global thunk_KEYBOARD_136
 thunk_KEYBOARD_136:
-    movw $644, %ax
+    movw $652, %ax
     int  $0x30
     lret $2
 
 /* LZEXPAND.11 WEP(w), 2 argument bytes */
 .global thunk_LZEXPAND_11
 thunk_LZEXPAND_11:
-    movw $645, %ax
+    movw $653, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.30 OUTPUTDEBUGSTR(d), 4 argument bytes */
 .global thunk_MMSYSTEM_30
 thunk_MMSYSTEM_30:
-    movw $646, %ax
+    movw $654, %ax
     int  $0x30
     lret $4
 
 /* MMSYSTEM.31 DRIVERCALLBACK(w,w,w,w,w,w,w,w,w,w,w), 22 argument bytes */
 .global thunk_MMSYSTEM_31
 thunk_MMSYSTEM_31:
-    movw $647, %ax
+    movw $655, %ax
     int  $0x30
     lret $22
 
 /* MMSYSTEM.101 JOYGETNUMDEVS(void), 0 argument bytes */
 .global thunk_MMSYSTEM_101
 thunk_MMSYSTEM_101:
-    movw $648, %ax
+    movw $656, %ax
     int  $0x30
     lret
 
 /* MMSYSTEM.102 JOYGETDEVCAPS(w,d,w), 8 argument bytes */
 .global thunk_MMSYSTEM_102
 thunk_MMSYSTEM_102:
-    movw $649, %ax
+    movw $657, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.103 JOYGETPOS(w,d), 6 argument bytes */
 .global thunk_MMSYSTEM_103
 thunk_MMSYSTEM_103:
-    movw $650, %ax
+    movw $658, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.104 JOYGETTHRESHOLD(w,d), 6 argument bytes */
 .global thunk_MMSYSTEM_104
 thunk_MMSYSTEM_104:
-    movw $651, %ax
+    movw $659, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.105 JOYRELEASECAPTURE(w), 2 argument bytes */
 .global thunk_MMSYSTEM_105
 thunk_MMSYSTEM_105:
-    movw $652, %ax
+    movw $660, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.106 JOYSETCAPTURE(w,w,w,w), 8 argument bytes */
 .global thunk_MMSYSTEM_106
 thunk_MMSYSTEM_106:
-    movw $653, %ax
+    movw $661, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.107 JOYSETTHRESHOLD(w,w), 4 argument bytes */
 .global thunk_MMSYSTEM_107
 thunk_MMSYSTEM_107:
-    movw $654, %ax
+    movw $662, %ax
     int  $0x30
     lret $4
 
 /* MMSYSTEM.303 MIDIINGETERRORTEXT(w,d,w), 8 argument bytes */
 .global thunk_MMSYSTEM_303
 thunk_MMSYSTEM_303:
-    movw $655, %ax
+    movw $663, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.305 MIDIINCLOSE(w), 2 argument bytes */
 .global thunk_MMSYSTEM_305
 thunk_MMSYSTEM_305:
-    movw $656, %ax
+    movw $664, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.306 MIDIINPREPAREHEADER(w,d,w), 8 argument bytes */
 .global thunk_MMSYSTEM_306
 thunk_MMSYSTEM_306:
-    movw $657, %ax
+    movw $665, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.307 MIDIINUNPREPAREHEADER(w,d,w), 8 argument bytes */
 .global thunk_MMSYSTEM_307
 thunk_MMSYSTEM_307:
-    movw $658, %ax
+    movw $666, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.308 MIDIINADDBUFFER(w,d,w), 8 argument bytes */
 .global thunk_MMSYSTEM_308
 thunk_MMSYSTEM_308:
-    movw $659, %ax
+    movw $667, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.309 MIDIINSTART(w), 2 argument bytes */
 .global thunk_MMSYSTEM_309
 thunk_MMSYSTEM_309:
-    movw $660, %ax
+    movw $668, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.310 MIDIINSTOP(w), 2 argument bytes */
 .global thunk_MMSYSTEM_310
 thunk_MMSYSTEM_310:
-    movw $661, %ax
+    movw $669, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.311 MIDIINRESET(w), 2 argument bytes */
 .global thunk_MMSYSTEM_311
 thunk_MMSYSTEM_311:
-    movw $662, %ax
+    movw $670, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.312 MIDIINGETID(w,d), 6 argument bytes */
 .global thunk_MMSYSTEM_312
 thunk_MMSYSTEM_312:
-    movw $663, %ax
+    movw $671, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.313 MIDIINMESSAGE(w,w,d,d), 12 argument bytes */
 .global thunk_MMSYSTEM_313
 thunk_MMSYSTEM_313:
-    movw $664, %ax
+    movw $672, %ax
     int  $0x30
     lret $12
 
 /* MMSYSTEM.351 AUXGETDEVCAPS(w,d,w), 8 argument bytes */
 .global thunk_MMSYSTEM_351
 thunk_MMSYSTEM_351:
-    movw $665, %ax
+    movw $673, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.352 AUXGETVOLUME(w,d), 6 argument bytes */
 .global thunk_MMSYSTEM_352
 thunk_MMSYSTEM_352:
-    movw $666, %ax
+    movw $674, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.353 AUXSETVOLUME(w,d), 6 argument bytes */
 .global thunk_MMSYSTEM_353
 thunk_MMSYSTEM_353:
-    movw $667, %ax
+    movw $675, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.354 AUXOUTMESSAGE(w,w,d,d), 12 argument bytes */
 .global thunk_MMSYSTEM_354
 thunk_MMSYSTEM_354:
-    movw $668, %ax
+    movw $676, %ax
     int  $0x30
     lret $12
 
 /* MMSYSTEM.417 WAVEOUTGETPLAYBACKRATE(w,d), 6 argument bytes */
 .global thunk_MMSYSTEM_417
 thunk_MMSYSTEM_417:
-    movw $669, %ax
+    movw $677, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.418 WAVEOUTSETPLAYBACKRATE(w,d), 6 argument bytes */
 .global thunk_MMSYSTEM_418
 thunk_MMSYSTEM_418:
-    movw $670, %ax
+    movw $678, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.419 WAVEOUTBREAKLOOP(w), 2 argument bytes */
 .global thunk_MMSYSTEM_419
 thunk_MMSYSTEM_419:
-    movw $671, %ax
+    movw $679, %ax
     int  $0x30
     lret $2
 
 /* MMSYSTEM.421 WAVEOUTMESSAGE(w,w,d,d), 12 argument bytes */
 .global thunk_MMSYSTEM_421
 thunk_MMSYSTEM_421:
-    movw $672, %ax
+    movw $680, %ax
     int  $0x30
     lret $12
 
 /* MMSYSTEM.503 WAVEINGETERRORTEXT(w,d,w), 8 argument bytes */
 .global thunk_MMSYSTEM_503
 thunk_MMSYSTEM_503:
-    movw $673, %ax
+    movw $681, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.514 WAVEINMESSAGE(w,w,d,d), 12 argument bytes */
 .global thunk_MMSYSTEM_514
 thunk_MMSYSTEM_514:
-    movw $674, %ax
+    movw $682, %ax
     int  $0x30
     lret $12
 
 /* MMSYSTEM.601 TIMEGETSYSTEMTIME(d,w), 6 argument bytes */
 .global thunk_MMSYSTEM_601
 thunk_MMSYSTEM_601:
-    movw $675, %ax
+    movw $683, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.703 MCIGETDEVICEID(d), 4 argument bytes */
 .global thunk_MMSYSTEM_703
 thunk_MMSYSTEM_703:
-    movw $676, %ax
+    movw $684, %ax
     int  $0x30
     lret $4
 
 /* MMSYSTEM.714 MCISETYIELDPROC(w,d,d), 10 argument bytes */
 .global thunk_MMSYSTEM_714
 thunk_MMSYSTEM_714:
-    movw $677, %ax
+    movw $685, %ax
     int  $0x30
     lret $10
 
 /* MMSYSTEM.715 MCIGETDEVICEIDFROMELEMENTID(d,d), 8 argument bytes */
 .global thunk_MMSYSTEM_715
 thunk_MMSYSTEM_715:
-    movw $678, %ax
+    movw $686, %ax
     int  $0x30
     lret $8
 
 /* MMSYSTEM.716 MCIGETYIELDPROC(w,d), 6 argument bytes */
 .global thunk_MMSYSTEM_716
 thunk_MMSYSTEM_716:
-    movw $679, %ax
+    movw $687, %ax
     int  $0x30
     lret $6
 
 /* MMSYSTEM.717 MCIGETCREATORTASK(w), 2 argument bytes */
 .global thunk_MMSYSTEM_717
 thunk_MMSYSTEM_717:
-    movw $680, %ax
+    movw $688, %ax
     int  $0x30
     lret $2
 
 /* OLESVR.9 OLEREVERTSERVERDOC(d), 4 argument bytes */
 .global thunk_OLESVR_9
 thunk_OLESVR_9:
-    movw $681, %ax
+    movw $689, %ax
     int  $0x30
     lret $4
 
 /* OLESVR.12 OLEQUERYSERVERVERSION(void), 0 argument bytes */
 .global thunk_OLESVR_12
 thunk_OLESVR_12:
-    movw $682, %ax
+    movw $690, %ax
     int  $0x30
     lret
 
 /* SHELL.33 ABOUTDLGPROC(w,w,w,w,w), 10 argument bytes */
 .global thunk_SHELL_33
 thunk_SHELL_33:
-    movw $683, %ax
+    movw $691, %ax
     int  $0x30
     lret $10
 
 /* SHELL.37 DOENVIRONMENTSUBST(w,w,w), 6 argument bytes */
 .global thunk_SHELL_37
 thunk_SHELL_37:
-    movw $684, %ax
+    movw $692, %ax
     int  $0x30
     lret $6
 
 /* SHELL.39 INTERNALEXTRACTICON(w,w,w,w,w), 10 argument bytes */
 .global thunk_SHELL_39
 thunk_SHELL_39:
-    movw $685, %ax
+    movw $693, %ax
     int  $0x30
     lret $10
 
 /* SHELL.101 FINDEXEDLGPROC(w,w,w,w,w), 10 argument bytes */
 .global thunk_SHELL_101
 thunk_SHELL_101:
-    movw $686, %ax
+    movw $694, %ax
     int  $0x30
     lret $10
 
 /* SHELL.102 REGISTERSHELLHOOK(w,w), 4 argument bytes */
 .global thunk_SHELL_102
 thunk_SHELL_102:
-    movw $687, %ax
+    movw $695, %ax
     int  $0x30
     lret $4
 
 /* SHELL.103 SHELLHOOKPROC(w,w,w,w), 8 argument bytes */
 .global thunk_SHELL_103
 thunk_SHELL_103:
-    movw $688, %ax
+    movw $696, %ax
     int  $0x30
     lret $8
 
 /* SOUND.6 SETVOICEENVELOPE(w,w,w), 6 argument bytes */
 .global thunk_SOUND_6
 thunk_SOUND_6:
-    movw $689, %ax
+    movw $697, %ax
     int  $0x30
     lret $6
 
 /* SOUND.7 SETSOUNDNOISE(w,w), 4 argument bytes */
 .global thunk_SOUND_7
 thunk_SOUND_7:
-    movw $690, %ax
+    movw $698, %ax
     int  $0x30
     lret $4
 
 /* SOUND.8 SETVOICESOUND(w,d,w), 8 argument bytes */
 .global thunk_SOUND_8
 thunk_SOUND_8:
-    movw $691, %ax
+    movw $699, %ax
     int  $0x30
     lret $8
 
 /* SOUND.11 WAITSOUNDSTATE(w), 2 argument bytes */
 .global thunk_SOUND_11
 thunk_SOUND_11:
-    movw $692, %ax
+    movw $700, %ax
     int  $0x30
     lret $2
 
 /* SOUND.12 SYNCALLVOICES(void), 0 argument bytes */
 .global thunk_SOUND_12
 thunk_SOUND_12:
-    movw $693, %ax
+    movw $701, %ax
     int  $0x30
     lret
 
 /* SOUND.13 COUNTVOICENOTES(w), 2 argument bytes */
 .global thunk_SOUND_13
 thunk_SOUND_13:
-    movw $694, %ax
+    movw $702, %ax
     int  $0x30
     lret $2
 
 /* SOUND.14 GETTHRESHOLDEVENT(void), 0 argument bytes */
 .global thunk_SOUND_14
 thunk_SOUND_14:
-    movw $695, %ax
+    movw $703, %ax
     int  $0x30
     lret
 
 /* SOUND.15 GETTHRESHOLDSTATUS(void), 0 argument bytes */
 .global thunk_SOUND_15
 thunk_SOUND_15:
-    movw $696, %ax
+    movw $704, %ax
     int  $0x30
     lret
 
 /* SOUND.16 SETVOICETHRESHOLD(w,w), 4 argument bytes */
 .global thunk_SOUND_16
 thunk_SOUND_16:
-    movw $697, %ax
+    movw $705, %ax
     int  $0x30
     lret $4
 
 /* TOOLHELP.1 WEP(w), 2 argument bytes */
 .global thunk_TOOLHELP_1
 thunk_TOOLHELP_1:
-    movw $698, %ax
+    movw $706, %ax
     int  $0x30
     lret $2
 
 /* TOOLHELP.50 GLOBALHANDLETOSEL(w), 2 argument bytes */
 .global thunk_TOOLHELP_50
 thunk_TOOLHELP_50:
-    movw $699, %ax
+    movw $707, %ax
     int  $0x30
     lret $2
 
 /* TOOLHELP.51 GLOBALFIRST(d,w), 6 argument bytes */
 .global thunk_TOOLHELP_51
 thunk_TOOLHELP_51:
-    movw $700, %ax
+    movw $708, %ax
     int  $0x30
     lret $6
 
 /* TOOLHELP.52 GLOBALNEXT(d,w), 6 argument bytes */
 .global thunk_TOOLHELP_52
 thunk_TOOLHELP_52:
-    movw $701, %ax
+    movw $709, %ax
     int  $0x30
     lret $6
 
 /* TOOLHELP.53 GLOBALINFO(d), 4 argument bytes */
 .global thunk_TOOLHELP_53
 thunk_TOOLHELP_53:
-    movw $702, %ax
+    movw $710, %ax
     int  $0x30
     lret $4
 
 /* TOOLHELP.54 GLOBALENTRYHANDLE(d,w), 6 argument bytes */
 .global thunk_TOOLHELP_54
 thunk_TOOLHELP_54:
-    movw $703, %ax
+    movw $711, %ax
     int  $0x30
     lret $6
 
 /* TOOLHELP.55 GLOBALENTRYMODULE(d,w,w), 8 argument bytes */
 .global thunk_TOOLHELP_55
 thunk_TOOLHELP_55:
-    movw $704, %ax
+    movw $712, %ax
     int  $0x30
     lret $8
 
 /* TOOLHELP.56 LOCALINFO(d,w), 6 argument bytes */
 .global thunk_TOOLHELP_56
 thunk_TOOLHELP_56:
-    movw $705, %ax
+    movw $713, %ax
     int  $0x30
     lret $6
 
 /* TOOLHELP.57 LOCALFIRST(d,w), 6 argument bytes */
 .global thunk_TOOLHELP_57
 thunk_TOOLHELP_57:
-    movw $706, %ax
+    movw $714, %ax
     int  $0x30
     lret $6
 
 /* TOOLHELP.58 LOCALNEXT(d), 4 argument bytes */
 .global thunk_TOOLHELP_58
 thunk_TOOLHELP_58:
-    movw $707, %ax
+    movw $715, %ax
     int  $0x30
     lret $4
 
 /* TOOLHELP.59 MODULEFIRST(d), 4 argument bytes */
 .global thunk_TOOLHELP_59
 thunk_TOOLHELP_59:
-    movw $708, %ax
+    movw $716, %ax
     int  $0x30
     lret $4
 
 /* TOOLHELP.60 MODULENEXT(d), 4 argument bytes */
 .global thunk_TOOLHELP_60
 thunk_TOOLHELP_60:
-    movw $709, %ax
+    movw $717, %ax
     int  $0x30
     lret $4
 
 /* TOOLHELP.62 MODULEFINDHANDLE(d,w), 6 argument bytes */
 .global thunk_TOOLHELP_62
 thunk_TOOLHELP_62:
-    movw $710, %ax
+    movw $718, %ax
     int  $0x30
     lret $6
 
 /* TOOLHELP.63 TASKFIRST(d), 4 argument bytes */
 .global thunk_TOOLHELP_63
 thunk_TOOLHELP_63:
-    movw $711, %ax
+    movw $719, %ax
     int  $0x30
     lret $4
 
 /* TOOLHELP.64 TASKNEXT(d), 4 argument bytes */
 .global thunk_TOOLHELP_64
 thunk_TOOLHELP_64:
-    movw $712, %ax
+    movw $720, %ax
     int  $0x30
     lret $4
 
 /* TOOLHELP.66 STACKTRACEFIRST(d,w), 6 argument bytes */
 .global thunk_TOOLHELP_66
 thunk_TOOLHELP_66:
-    movw $713, %ax
+    movw $721, %ax
     int  $0x30
     lret $6
 
 /* TOOLHELP.67 STACKTRACECSIPFIRST(d,w,w,w,w), 12 argument bytes */
 .global thunk_TOOLHELP_67
 thunk_TOOLHELP_67:
-    movw $714, %ax
+    movw $722, %ax
     int  $0x30
     lret $12
 
 /* TOOLHELP.68 STACKTRACENEXT(d), 4 argument bytes */
 .global thunk_TOOLHELP_68
 thunk_TOOLHELP_68:
-    movw $715, %ax
+    movw $723, %ax
     int  $0x30
     lret $4
 
 /* TOOLHELP.69 CLASSFIRST(d), 4 argument bytes */
 .global thunk_TOOLHELP_69
 thunk_TOOLHELP_69:
-    movw $716, %ax
+    movw $724, %ax
     int  $0x30
     lret $4
 
 /* TOOLHELP.70 CLASSNEXT(d), 4 argument bytes */
 .global thunk_TOOLHELP_70
 thunk_TOOLHELP_70:
-    movw $717, %ax
+    movw $725, %ax
     int  $0x30
     lret $4
 
 /* TOOLHELP.71 SYSTEMHEAPINFO(d), 4 argument bytes */
 .global thunk_TOOLHELP_71
 thunk_TOOLHELP_71:
-    movw $718, %ax
+    movw $726, %ax
     int  $0x30
     lret $4
 
 /* TOOLHELP.72 MEMMANINFO(d), 4 argument bytes */
 .global thunk_TOOLHELP_72
 thunk_TOOLHELP_72:
-    movw $719, %ax
+    movw $727, %ax
     int  $0x30
     lret $4
 
 /* TOOLHELP.75 INTERRUPTREGISTER(w,d), 6 argument bytes */
 .global thunk_TOOLHELP_75
 thunk_TOOLHELP_75:
-    movw $720, %ax
+    movw $728, %ax
     int  $0x30
     lret $6
 
 /* TOOLHELP.76 INTERRUPTUNREGISTER(w), 2 argument bytes */
 .global thunk_TOOLHELP_76
 thunk_TOOLHELP_76:
-    movw $721, %ax
+    movw $729, %ax
     int  $0x30
     lret $2
 
 /* TOOLHELP.77 TERMINATEAPP(w,w), 4 argument bytes */
 .global thunk_TOOLHELP_77
 thunk_TOOLHELP_77:
-    movw $722, %ax
+    movw $730, %ax
     int  $0x30
     lret $4
 
 /* TOOLHELP.78 MEMORYREAD(w,d,d,d), 14 argument bytes */
 .global thunk_TOOLHELP_78
 thunk_TOOLHELP_78:
-    movw $723, %ax
+    movw $731, %ax
     int  $0x30
     lret $14
 
 /* TOOLHELP.79 MEMORYWRITE(w,d,d,d), 14 argument bytes */
 .global thunk_TOOLHELP_79
 thunk_TOOLHELP_79:
-    movw $724, %ax
+    movw $732, %ax
     int  $0x30
     lret $14
 
 /* TOOLHELP.80 TIMERCOUNT(d), 4 argument bytes */
 .global thunk_TOOLHELP_80
 thunk_TOOLHELP_80:
-    movw $725, %ax
+    movw $733, %ax
     int  $0x30
     lret $4
 
 /* TOOLHELP.81 TASKSETCSIP(w,w,w), 6 argument bytes */
 .global thunk_TOOLHELP_81
 thunk_TOOLHELP_81:
-    movw $726, %ax
+    movw $734, %ax
     int  $0x30
     lret $6
 
 /* TOOLHELP.82 TASKGETCSIP(w), 2 argument bytes */
 .global thunk_TOOLHELP_82
 thunk_TOOLHELP_82:
-    movw $727, %ax
+    movw $735, %ax
     int  $0x30
     lret $2
 
 /* TOOLHELP.83 TASKSWITCH(w,d), 6 argument bytes */
 .global thunk_TOOLHELP_83
 thunk_TOOLHELP_83:
-    movw $728, %ax
+    movw $736, %ax
     int  $0x30
     lret $6
 
 /* USER.11 BEAR11(w,w,w,w,w), 10 argument bytes */
 .global thunk_USER_11
 thunk_USER_11:
-    movw $729, %ax
+    movw $737, %ax
     int  $0x30
     lret $10
 
 /* USER.14 GETTIMERRESOLUTION(void), 0 argument bytes */
 .global thunk_USER_14
 thunk_USER_14:
-    movw $730, %ax
+    movw $738, %ax
     int  $0x30
     lret
 
 /* USER.27 ENUMPROPS(w,d), 6 argument bytes */
 .global thunk_USER_27
 thunk_USER_27:
-    movw $731, %ax
+    movw $739, %ax
     int  $0x30
     lret $6
 
 /* USER.52 ANYPOPUP(void), 0 argument bytes */
 .global thunk_USER_52
 thunk_USER_52:
-    movw $732, %ax
+    movw $740, %ax
     int  $0x30
     lret
 
 /* USER.132 SETCLASSLONG(w,w,d), 8 argument bytes */
 .global thunk_USER_132
 thunk_USER_132:
-    movw $733, %ax
+    movw $741, %ax
     int  $0x30
     lret $8
 
 /* USER.184 QUERYSENDMESSAGE(w,w,w,d), 10 argument bytes */
 .global thunk_USER_184
 thunk_USER_184:
-    movw $734, %ax
+    movw $742, %ax
     int  $0x30
     lret $10
 
 /* USER.194 DLGDIRSELECTCOMBOBOX(w,d,w), 8 argument bytes */
 .global thunk_USER_194
 thunk_USER_194:
-    movw $735, %ax
+    movw $743, %ax
     int  $0x30
     lret $8
 
 /* USER.195 DLGDIRLISTCOMBOBOX(w,d,w,w,w), 12 argument bytes */
 .global thunk_USER_195
 thunk_USER_195:
-    movw $736, %ax
+    movw $744, %ax
     int  $0x30
     lret $12
 
 /* USER.197 GETTABBEDTEXTEXTENT(w,d,w,w,d), 14 argument bytes */
 .global thunk_USER_197
 thunk_USER_197:
-    movw $737, %ax
+    movw $745, %ax
     int  $0x30
     lret $14
 
 /* USER.216 USERSEEUSERDO(w,w,w,w), 8 argument bytes */
 .global thunk_USER_216
 thunk_USER_216:
-    movw $738, %ax
+    movw $746, %ax
     int  $0x30
     lret $8
 
 /* USER.220 LOADMENUINDIRECT(d), 4 argument bytes */
 .global thunk_USER_220
 thunk_USER_220:
-    movw $739, %ax
+    movw $747, %ax
     int  $0x30
     lret $4
 
 /* USER.226 LOCKINPUT(w,w,w), 6 argument bytes */
 .global thunk_USER_226
 thunk_USER_226:
-    movw $740, %ax
+    movw $748, %ax
     int  $0x30
     lret $6
 
 /* USER.231 GETSYSTEMDEBUGSTATE(void), 0 argument bytes */
 .global thunk_USER_231
 thunk_USER_231:
-    movw $741, %ax
+    movw $749, %ax
     int  $0x30
     lret
 
 /* USER.251 SENDDRIVERMESSAGE(w,w,d,d), 12 argument bytes */
 .global thunk_USER_251
 thunk_USER_251:
-    movw $742, %ax
+    movw $750, %ax
     int  $0x30
     lret $12
 
 /* USER.255 DEFDRIVERPROC(d,w,w,d,d), 16 argument bytes */
 .global thunk_USER_255
 thunk_USER_255:
-    movw $743, %ax
+    movw $751, %ax
     int  $0x30
     lret $16
 
 /* USER.256 GETDRIVERINFO(w,d), 6 argument bytes */
 .global thunk_USER_256
 thunk_USER_256:
-    movw $744, %ax
+    movw $752, %ax
     int  $0x30
     lret $6
 
 /* USER.273 CONTROLPANELINFO(w,w,w,w), 8 argument bytes */
 .global thunk_USER_273
 thunk_USER_273:
-    movw $745, %ax
+    movw $753, %ax
     int  $0x30
     lret $8
 
 /* USER.274 GETNEXTQUEUEWINDOW(w,w), 4 argument bytes */
 .global thunk_USER_274
 thunk_USER_274:
-    movw $746, %ax
+    movw $754, %ax
     int  $0x30
     lret $4
 
 /* USER.280 SETSYSTEMMENU(w,w), 4 argument bytes */
 .global thunk_USER_280
 thunk_USER_280:
-    movw $747, %ax
+    movw $755, %ax
     int  $0x30
     lret $4
 
 /* USER.294 LOCKWINDOWUPDATE(w), 2 argument bytes */
 .global thunk_USER_294
 thunk_USER_294:
-    movw $748, %ax
+    movw $756, %ax
     int  $0x30
     lret $2
 
 /* USER.321 SETEVENTHOOK(w,w), 4 argument bytes */
 .global thunk_USER_321
 thunk_USER_321:
-    movw $749, %ax
+    movw $757, %ax
     int  $0x30
     lret $4
 
 /* USER.331 ENABLEHARDWAREINPUT(w), 2 argument bytes */
 .global thunk_USER_331
 thunk_USER_331:
-    movw $750, %ax
+    movw $758, %ax
     int  $0x30
     lret $2
 
 /* USER.356 LOADDIBCURSORHANDLER(w,w,w), 6 argument bytes */
 .global thunk_USER_356
 thunk_USER_356:
-    movw $751, %ax
+    movw $759, %ax
     int  $0x30
     lret $6
 
 /* USER.359 GETDCEX(w,w,d), 8 argument bytes */
 .global thunk_USER_359
 thunk_USER_359:
-    movw $752, %ax
+    movw $760, %ax
     int  $0x30
     lret $8
 
 /* USER.369 COPYCURSOR(w,w), 4 argument bytes */
 .global thunk_USER_369
 thunk_USER_369:
-    movw $753, %ax
+    movw $761, %ax
     int  $0x30
     lret $4
 
 /* USER.372 GETINTERNALICONHEADER(w,w,w,w), 8 argument bytes */
 .global thunk_USER_372
 thunk_USER_372:
-    movw $754, %ax
+    movw $762, %ax
     int  $0x30
     lret $8
 
 /* USER.402 GETPRIORITYCLIPBOARDFORMAT(d,w), 6 argument bytes */
 .global thunk_USER_402
 thunk_USER_402:
-    movw $755, %ax
+    movw $763, %ax
     int  $0x30
     lret $6
 
 /* USER.406 CREATECURSOR(w,w,w,w,w,d,d), 18 argument bytes */
 .global thunk_USER_406
 thunk_USER_406:
-    movw $756, %ax
+    movw $764, %ax
     int  $0x30
     lret $18
 
 /* USER.422 DLGDIRSELECTEX(w,d,w,w), 10 argument bytes */
 .global thunk_USER_422
 thunk_USER_422:
-    movw $757, %ax
+    movw $765, %ax
     int  $0x30
     lret $10
 
 /* USER.423 DLGDIRSELECTCOMBOBOXEX(w,d,w,w), 10 argument bytes */
 .global thunk_USER_423
 thunk_USER_423:
-    movw $758, %ax
+    movw $766, %ax
     int  $0x30
     lret $10
 
 /* USER.454 ADJUSTWINDOWRECTEX(d,d,w,d), 14 argument bytes */
 .global thunk_USER_454
 thunk_USER_454:
-    movw $759, %ax
+    movw $767, %ax
     int  $0x30
     lret $14
 
 /* USER.482 ENABLESCROLLBAR(w,w,w), 6 argument bytes */
 .global thunk_USER_482
 thunk_USER_482:
-    movw $760, %ax
+    movw $768, %ax
     int  $0x30
     lret $6
 
 /* USER.503 WNETABORTJOB(w,w,w), 6 argument bytes */
 .global thunk_USER_503
 thunk_USER_503:
-    movw $761, %ax
+    movw $769, %ax
     int  $0x30
     lret $6
 
 /* USER.507 WNETSETJOBCOPIES(w,w,w,w), 8 argument bytes */
 .global thunk_USER_507
 thunk_USER_507:
-    movw $762, %ax
+    movw $770, %ax
     int  $0x30
     lret $8
 
 /* USER.514 WNETDEVICEMODE(w), 2 argument bytes */
 .global thunk_USER_514
 thunk_USER_514:
-    movw $763, %ax
+    movw $771, %ax
     int  $0x30
     lret $2
 
 /* VER.2 GETFILERESOURCESIZE(d,d,d,d), 16 argument bytes */
 .global thunk_VER_2
 thunk_VER_2:
-    movw $764, %ax
+    movw $772, %ax
     int  $0x30
     lret $16
 
 /* VER.3 GETFILERESOURCE(d,d,d,d,d,d), 24 argument bytes */
 .global thunk_VER_3
 thunk_VER_3:
-    movw $765, %ax
+    movw $773, %ax
     int  $0x30
     lret $24
 
 /* TOOLHELP.73 NOTIFYREGISTER(w,p,w), 8 argument bytes */
 .global thunk_TOOLHELP_73
 thunk_TOOLHELP_73:
-    movw $766, %ax
+    movw $774, %ax
     int  $0x30
     lret $8
 
 /* TOOLHELP.74 NOTIFYUNREGISTER(w), 2 argument bytes */
 .global thunk_TOOLHELP_74
 thunk_TOOLHELP_74:
-    movw $767, %ax
+    movw $775, %ax
     int  $0x30
     lret $2
 
 /* TOOLHELP.65 TASKFINDHANDLE(p,w), 6 argument bytes */
 .global thunk_TOOLHELP_65
 thunk_TOOLHELP_65:
-    movw $768, %ax
+    movw $776, %ax
     int  $0x30
     lret $6
 
 /* TOOLHELP.61 MODULEFINDNAME(p,p), 8 argument bytes */
 .global thunk_TOOLHELP_61
 thunk_TOOLHELP_61:
-    movw $769, %ax
+    movw $777, %ax
     int  $0x30
     lret $8
 
 /* UPDATE.1 UPDATEGETINFO(p,w,w), 8 argument bytes */
 .global thunk_UPDATE_1
 thunk_UPDATE_1:
-    movw $770, %ax
+    movw $778, %ax
     int  $0x30
     lret $8
 
 /* UPDATE.2 UPDATERELOAD(void), 0 argument bytes */
 .global thunk_UPDATE_2
 thunk_UPDATE_2:
-    movw $771, %ax
+    movw $779, %ax
     int  $0x30
     lret
 
 /* UPDATE.3 UPDATECHECKNOW(void), 0 argument bytes */
 .global thunk_UPDATE_3
 thunk_UPDATE_3:
-    movw $772, %ax
+    movw $780, %ax
     int  $0x30
     lret
 
 /* UPDATE.4 UPDATEPROGRESS(void), 0 argument bytes */
 .global thunk_UPDATE_4
 thunk_UPDATE_4:
-    movw $773, %ax
+    movw $781, %ax
     int  $0x30
     lret
 
 /* USER.6 POSTQUITMESSAGE(i), 2 argument bytes */
 .global thunk_USER_6
 thunk_USER_6:
-    movw $774, %ax
+    movw $782, %ax
     int  $0x30
     lret $2
 
 /* USER.7 EXITWINDOWS(l,w), 6 argument bytes */
 .global thunk_USER_7
 thunk_USER_7:
-    movw $775, %ax
+    movw $783, %ax
     int  $0x30
     lret $6
 
 /* USER.18 SETCAPTURE(w), 2 argument bytes */
 .global thunk_USER_18
 thunk_USER_18:
-    movw $776, %ax
+    movw $784, %ax
     int  $0x30
     lret $2
 
 /* USER.19 RELEASECAPTURE(void), 0 argument bytes */
 .global thunk_USER_19
 thunk_USER_19:
-    movw $777, %ax
+    movw $785, %ax
     int  $0x30
     lret
 
 /* USER.31 ISICONIC(w), 2 argument bytes */
 .global thunk_USER_31
 thunk_USER_31:
-    movw $778, %ax
+    movw $786, %ax
     int  $0x30
     lret $2
 
 /* USER.42 SHOWWINDOW(w,i), 4 argument bytes */
 .global thunk_USER_42
 thunk_USER_42:
-    movw $779, %ax
+    movw $787, %ax
     int  $0x30
     lret $4
 
 /* USER.59 SETACTIVEWINDOW(w), 2 argument bytes */
 .global thunk_USER_59
 thunk_USER_59:
-    movw $780, %ax
+    movw $788, %ax
     int  $0x30
     lret $2
 
 /* USER.66 GETDC(w), 2 argument bytes */
 .global thunk_USER_66
 thunk_USER_66:
-    movw $781, %ax
+    movw $789, %ax
     int  $0x30
     lret $2
 
 /* USER.68 RELEASEDC(w,w), 4 argument bytes */
 .global thunk_USER_68
 thunk_USER_68:
-    movw $782, %ax
+    movw $790, %ax
     int  $0x30
     lret $4
 
 /* USER.107 DEFWINDOWPROC(w,w,w,l), 10 argument bytes */
 .global thunk_USER_107
 thunk_USER_107:
-    movw $783, %ax
+    movw $791, %ax
     int  $0x30
     lret $10
 
 /* USER.110 POSTMESSAGE(w,w,w,l), 10 argument bytes */
 .global thunk_USER_110
 thunk_USER_110:
-    movw $784, %ax
+    movw $792, %ax
     int  $0x30
     lret $10
 
 /* USER.134 SETWINDOWWORD(w,i,w), 6 argument bytes */
 .global thunk_USER_134
 thunk_USER_134:
-    movw $785, %ax
+    movw $793, %ax
     int  $0x30
     lret $6
 
 /* USER.135 GETWINDOWLONG(w,i), 4 argument bytes */
 .global thunk_USER_135
 thunk_USER_135:
-    movw $786, %ax
+    movw $794, %ax
     int  $0x30
     lret $4
 
 /* USER.136 SETWINDOWLONG(w,i,l), 8 argument bytes */
 .global thunk_USER_136
 thunk_USER_136:
-    movw $787, %ax
+    movw $795, %ax
     int  $0x30
     lret $8
 
 /* USER.157 GETMENU(w), 2 argument bytes */
 .global thunk_USER_157
 thunk_USER_157:
-    movw $788, %ax
+    movw $796, %ax
     int  $0x30
     lret $2
 
 /* USER.32 GETWINDOWRECT(w,p), 6 argument bytes */
 .global thunk_USER_32
 thunk_USER_32:
-    movw $789, %ax
+    movw $797, %ax
     int  $0x30
     lret $6
 
 /* USER.33 GETCLIENTRECT(w,p), 6 argument bytes */
 .global thunk_USER_33
 thunk_USER_33:
-    movw $790, %ax
+    movw $798, %ax
     int  $0x30
     lret $6
 
 /* USER.81 FILLRECT(w,p,w), 8 argument bytes */
 .global thunk_USER_81
 thunk_USER_81:
-    movw $791, %ax
+    movw $799, %ax
     int  $0x30
     lret $8
 
 /* USER.125 INVALIDATERECT(w,p,w), 8 argument bytes */
 .global thunk_USER_125
 thunk_USER_125:
-    movw $792, %ax
+    movw $800, %ax
     int  $0x30
     lret $8
 
 /* USER.39 BEGINPAINT(w,p), 6 argument bytes */
 .global thunk_USER_39
 thunk_USER_39:
-    movw $793, %ax
+    movw $801, %ax
     int  $0x30
     lret $6
 
 /* USER.40 ENDPAINT(w,p), 6 argument bytes */
 .global thunk_USER_40
 thunk_USER_40:
-    movw $794, %ax
+    movw $802, %ax
     int  $0x30
     lret $6
 
 /* USER.37 SETWINDOWTEXT(w,p), 6 argument bytes */
 .global thunk_USER_37
 thunk_USER_37:
-    movw $795, %ax
+    movw $803, %ax
     int  $0x30
     lret $6
 
 /* USER.411 APPENDMENU(w,w,w,p), 10 argument bytes */
 .global thunk_USER_411
 thunk_USER_411:
-    movw $796, %ax
+    movw $804, %ax
     int  $0x30
     lret $10
 
 /* USER.108 GETMESSAGE(p,w,w,w), 10 argument bytes */
 .global thunk_USER_108
 thunk_USER_108:
-    movw $797, %ax
+    movw $805, %ax
     int  $0x30
     lret $10
 
 /* USER.113 TRANSLATEMESSAGE(p), 4 argument bytes */
 .global thunk_USER_113
 thunk_USER_113:
-    movw $798, %ax
+    movw $806, %ax
     int  $0x30
     lret $4
 
 /* USER.114 DISPATCHMESSAGE(p), 4 argument bytes */
 .global thunk_USER_114
 thunk_USER_114:
-    movw $799, %ax
+    movw $807, %ax
     int  $0x30
     lret $4
 
 /* USER.41 CREATEWINDOW(p,p,d,i,i,i,i,w,w,w,p), 30 argument bytes */
 .global thunk_USER_41
 thunk_USER_41:
-    movw $800, %ax
+    movw $808, %ax
     int  $0x30
     lret $30
 
 /* USER.57 REGISTERCLASS(p), 4 argument bytes */
 .global thunk_USER_57
 thunk_USER_57:
-    movw $801, %ax
+    movw $809, %ax
     int  $0x30
     lret $4
 
 /* USER.28 CLIENTTOSCREEN(w,p), 6 argument bytes */
 .global thunk_USER_28
 thunk_USER_28:
-    movw $802, %ax
+    movw $810, %ax
     int  $0x30
     lret $6
 
 /* USER.29 SCREENTOCLIENT(w,p), 6 argument bytes */
 .global thunk_USER_29
 thunk_USER_29:
-    movw $803, %ax
+    movw $811, %ax
     int  $0x30
     lret $6
 
 /* USER.30 WINDOWFROMPOINT(d), 4 argument bytes */
 .global thunk_USER_30
 thunk_USER_30:
-    movw $804, %ax
+    movw $812, %ax
     int  $0x30
     lret $4
 
 /* USER.36 GETWINDOWTEXT(w,p,i), 8 argument bytes */
 .global thunk_USER_36
 thunk_USER_36:
-    movw $805, %ax
+    movw $813, %ax
     int  $0x30
     lret $8
 
 /* USER.45 BRINGWINDOWTOTOP(w), 2 argument bytes */
 .global thunk_USER_45
 thunk_USER_45:
-    movw $806, %ax
+    movw $814, %ax
     int  $0x30
     lret $2
 
 /* USER.47 ISWINDOW(w), 2 argument bytes */
 .global thunk_USER_47
 thunk_USER_47:
-    movw $807, %ax
+    movw $815, %ax
     int  $0x30
     lret $2
 
 /* USER.49 ISWINDOWVISIBLE(w), 2 argument bytes */
 .global thunk_USER_49
 thunk_USER_49:
-    movw $808, %ax
+    movw $816, %ax
     int  $0x30
     lret $2
 
 /* USER.53 DESTROYWINDOW(w), 2 argument bytes */
 .global thunk_USER_53
 thunk_USER_53:
-    movw $809, %ax
+    movw $817, %ax
     int  $0x30
     lret $2
 
 /* USER.56 MOVEWINDOW(w,i,i,i,i,b), 12 argument bytes */
 .global thunk_USER_56
 thunk_USER_56:
-    movw $810, %ax
+    movw $818, %ax
     int  $0x30
     lret $12
 
 /* USER.60 GETACTIVEWINDOW(void), 0 argument bytes */
 .global thunk_USER_60
 thunk_USER_60:
-    movw $811, %ax
+    movw $819, %ax
     int  $0x30
     lret
 
 /* USER.62 SETSCROLLPOS(w,i,i,b), 8 argument bytes */
 .global thunk_USER_62
 thunk_USER_62:
-    movw $812, %ax
+    movw $820, %ax
     int  $0x30
     lret $8
 
 /* USER.63 GETSCROLLPOS(w,i), 4 argument bytes */
 .global thunk_USER_63
 thunk_USER_63:
-    movw $813, %ax
+    movw $821, %ax
     int  $0x30
     lret $4
 
 /* USER.64 SETSCROLLRANGE(w,i,i,i,b), 10 argument bytes */
 .global thunk_USER_64
 thunk_USER_64:
-    movw $814, %ax
+    movw $822, %ax
     int  $0x30
     lret $10
 
 /* USER.65 GETSCROLLRANGE(w,i,p,p), 12 argument bytes */
 .global thunk_USER_65
 thunk_USER_65:
-    movw $815, %ax
+    movw $823, %ax
     int  $0x30
     lret $12
 
 /* USER.83 FRAMERECT(w,p,w), 8 argument bytes */
 .global thunk_USER_83
 thunk_USER_83:
-    movw $816, %ax
+    movw $824, %ax
     int  $0x30
     lret $8
 
 /* USER.84 DRAWICON(w,i,i,w), 8 argument bytes */
 .global thunk_USER_84
 thunk_USER_84:
-    movw $817, %ax
+    movw $825, %ax
     int  $0x30
     lret $8
 
 /* USER.109 PEEKMESSAGE(p,w,w,w,w), 12 argument bytes */
 .global thunk_USER_109
 thunk_USER_109:
-    movw $818, %ax
+    movw $826, %ax
     int  $0x30
     lret $12
 
 /* USER.111 SENDMESSAGE(w,w,w,l), 10 argument bytes */
 .global thunk_USER_111
 thunk_USER_111:
-    movw $819, %ax
+    movw $827, %ax
     int  $0x30
     lret $10
 
 /* USER.127 VALIDATERECT(w,p), 6 argument bytes */
 .global thunk_USER_127
 thunk_USER_127:
-    movw $820, %ax
+    movw $828, %ax
     int  $0x30
     lret $6
 
 /* USER.133 GETWINDOWWORD(w,i), 4 argument bytes */
 .global thunk_USER_133
 thunk_USER_133:
-    movw $821, %ax
+    movw $829, %ax
     int  $0x30
     lret $4
 
 /* USER.151 CREATEMENU(void), 0 argument bytes */
 .global thunk_USER_151
 thunk_USER_151:
-    movw $822, %ax
+    movw $830, %ax
     int  $0x30
     lret
 
 /* USER.152 DESTROYMENU(w), 2 argument bytes */
 .global thunk_USER_152
 thunk_USER_152:
-    movw $823, %ax
+    movw $831, %ax
     int  $0x30
     lret $2
 
 /* USER.158 SETMENU(w,w), 4 argument bytes */
 .global thunk_USER_158
 thunk_USER_158:
-    movw $824, %ax
+    movw $832, %ax
     int  $0x30
     lret $4
 
 /* USER.236 GETCAPTURE(void), 0 argument bytes */
 .global thunk_USER_236
 thunk_USER_236:
-    movw $825, %ax
+    movw $833, %ax
     int  $0x30
     lret
 
 /* USER.415 CREATEPOPUPMENU(void), 0 argument bytes */
 .global thunk_USER_415
 thunk_USER_415:
-    movw $826, %ax
+    movw $834, %ax
     int  $0x30
     lret
 
 /* USER.5 INITAPP(w), 2 argument bytes */
 .global thunk_USER_5
 thunk_USER_5:
-    movw $827, %ax
+    movw $835, %ax
     int  $0x30
     lret $2
 
 /* USER.124 UPDATEWINDOW(w), 2 argument bytes */
 .global thunk_USER_124
 thunk_USER_124:
-    movw $828, %ax
+    movw $836, %ax
     int  $0x30
     lret $2
 
 /* USER.173 LOADCURSOR(w,p), 6 argument bytes */
 .global thunk_USER_173
 thunk_USER_173:
-    movw $829, %ax
+    movw $837, %ax
     int  $0x30
     lret $6
 
 /* USER.174 LOADICON(w,p), 6 argument bytes */
 .global thunk_USER_174
 thunk_USER_174:
-    movw $830, %ax
+    movw $838, %ax
     int  $0x30
     lret $6
 
 /* USER.176 LOADSTRING(w,w,p,i), 10 argument bytes */
 .global thunk_USER_176
 thunk_USER_176:
-    movw $831, %ax
+    movw $839, %ax
     int  $0x30
     lret $10
 
 /* USER.1 MESSAGEBOX(w,p,p,w), 12 argument bytes */
 .global thunk_USER_1
 thunk_USER_1:
-    movw $832, %ax
+    movw $840, %ax
     int  $0x30
     lret $12
 
 /* USER.85 DRAWTEXT(w,p,i,p,w), 14 argument bytes */
 .global thunk_USER_85
 thunk_USER_85:
-    movw $833, %ax
+    movw $841, %ax
     int  $0x30
     lret $14
 
 /* USER.159 GETSUBMENU(w,i), 4 argument bytes */
 .global thunk_USER_159
 thunk_USER_159:
-    movw $834, %ax
+    movw $842, %ax
     int  $0x30
     lret $4
 
 /* USER.177 LOADACCELERATORS(w,p), 6 argument bytes */
 .global thunk_USER_177
 thunk_USER_177:
-    movw $835, %ax
+    movw $843, %ax
     int  $0x30
     lret $6
 
 /* USER.178 TRANSLATEACCELERATOR(w,w,p), 8 argument bytes */
 .global thunk_USER_178
 thunk_USER_178:
-    movw $836, %ax
+    movw $844, %ax
     int  $0x30
     lret $8
 
 /* USER.150 LOADMENU(w,p), 6 argument bytes */
 .global thunk_USER_150
 thunk_USER_150:
-    movw $837, %ax
+    movw $845, %ax
     int  $0x30
     lret $6
 
 /* USER.10 SETTIMER(w,w,w,p), 10 argument bytes */
 .global thunk_USER_10
 thunk_USER_10:
-    movw $838, %ax
+    movw $846, %ax
     int  $0x30
     lret $10
 
 /* USER.12 KILLTIMER(w,w), 4 argument bytes */
 .global thunk_USER_12
 thunk_USER_12:
-    movw $839, %ax
+    movw $847, %ax
     int  $0x30
     lret $4
 
 /* USER.13 GETTICKCOUNT(void), 0 argument bytes */
 .global thunk_USER_13
 thunk_USER_13:
-    movw $840, %ax
+    movw $848, %ax
     int  $0x30
     lret
 
 /* USER.22 SETFOCUS(w), 2 argument bytes */
 .global thunk_USER_22
 thunk_USER_22:
-    movw $841, %ax
+    movw $849, %ax
     int  $0x30
     lret $2
 
 /* USER.34 ENABLEWINDOW(w,b), 4 argument bytes */
 .global thunk_USER_34
 thunk_USER_34:
-    movw $842, %ax
+    movw $850, %ax
     int  $0x30
     lret $4
 
 /* USER.69 SETCURSOR(w), 2 argument bytes */
 .global thunk_USER_69
 thunk_USER_69:
-    movw $843, %ax
+    movw $851, %ax
     int  $0x30
     lret $2
 
 /* USER.71 SHOWCURSOR(b), 2 argument bytes */
 .global thunk_USER_71
 thunk_USER_71:
-    movw $844, %ax
+    movw $852, %ax
     int  $0x30
     lret $2
 
 /* USER.72 SETRECT(p,i,i,i,i), 12 argument bytes */
 .global thunk_USER_72
 thunk_USER_72:
-    movw $845, %ax
+    movw $853, %ax
     int  $0x30
     lret $12
 
 /* USER.77 OFFSETRECT(p,i,i), 8 argument bytes */
 .global thunk_USER_77
 thunk_USER_77:
-    movw $846, %ax
+    movw $854, %ax
     int  $0x30
     lret $8
 
 /* USER.78 INFLATERECT(p,i,i), 8 argument bytes */
 .global thunk_USER_78
 thunk_USER_78:
-    movw $847, %ax
+    movw $855, %ax
     int  $0x30
     lret $8
 
 /* USER.154 CHECKMENUITEM(w,w,w), 6 argument bytes */
 .global thunk_USER_154
 thunk_USER_154:
-    movw $848, %ax
+    movw $856, %ax
     int  $0x30
     lret $6
 
 /* USER.155 ENABLEMENUITEM(w,w,w), 6 argument bytes */
 .global thunk_USER_155
 thunk_USER_155:
-    movw $849, %ax
+    movw $857, %ax
     int  $0x30
     lret $6
 
 /* USER.156 GETSYSTEMMENU(w,b), 4 argument bytes */
 .global thunk_USER_156
 thunk_USER_156:
-    movw $850, %ax
+    movw $858, %ax
     int  $0x30
     lret $4
 
 /* USER.179 GETSYSTEMMETRICS(i), 2 argument bytes */
 .global thunk_USER_179
 thunk_USER_179:
-    movw $851, %ax
+    movw $859, %ax
     int  $0x30
     lret $2
 
 /* USER.180 GETSYSCOLOR(i), 2 argument bytes */
 .global thunk_USER_180
 thunk_USER_180:
-    movw $852, %ax
+    movw $860, %ax
     int  $0x30
     lret $2
 
 /* USER.232 SETWINDOWPOS(w,w,i,i,i,i,w), 14 argument bytes */
 .global thunk_USER_232
 thunk_USER_232:
-    movw $853, %ax
+    movw $861, %ax
     int  $0x30
     lret $14
 
 /* USER.243 GETDIALOGBASEUNITS(void), 0 argument bytes */
 .global thunk_USER_243
 thunk_USER_243:
-    movw $854, %ax
+    movw $862, %ax
     int  $0x30
     lret
 
 /* USER.272 ISZOOMED(w), 2 argument bytes */
 .global thunk_USER_272
 thunk_USER_272:
-    movw $855, %ax
+    movw $863, %ax
     int  $0x30
     lret $2
 
 /* USER.287 GETLASTACTIVEPOPUP(w), 2 argument bytes */
 .global thunk_USER_287
 thunk_USER_287:
-    movw $856, %ax
+    movw $864, %ax
     int  $0x30
     lret $2
 
 /* USER.430 LSTRCMP(p,p), 8 argument bytes */
 .global thunk_USER_430
 thunk_USER_430:
-    movw $857, %ax
+    movw $865, %ax
     int  $0x30
     lret $8
 
 /* USER.87 DIALOGBOX(w,p,w,p), 12 argument bytes */
 .global thunk_USER_87
 thunk_USER_87:
-    movw $858, %ax
+    movw $866, %ax
     int  $0x30
     lret $12
 
 /* USER.88 ENDDIALOG(w,i), 4 argument bytes */
 .global thunk_USER_88
 thunk_USER_88:
-    movw $859, %ax
+    movw $867, %ax
     int  $0x30
     lret $4
 
 /* USER.89 CREATEDIALOG(w,p,w,p), 12 argument bytes */
 .global thunk_USER_89
 thunk_USER_89:
-    movw $860, %ax
+    movw $868, %ax
     int  $0x30
     lret $12
 
 /* USER.90 ISDIALOGMESSAGE(w,p), 6 argument bytes */
 .global thunk_USER_90
 thunk_USER_90:
-    movw $861, %ax
+    movw $869, %ax
     int  $0x30
     lret $6
 
 /* USER.91 GETDLGITEM(w,i), 4 argument bytes */
 .global thunk_USER_91
 thunk_USER_91:
-    movw $862, %ax
+    movw $870, %ax
     int  $0x30
     lret $4
 
 /* USER.92 SETDLGITEMTEXT(w,i,p), 8 argument bytes */
 .global thunk_USER_92
 thunk_USER_92:
-    movw $863, %ax
+    movw $871, %ax
     int  $0x30
     lret $8
 
 /* USER.93 GETDLGITEMTEXT(w,i,p,i), 10 argument bytes */
 .global thunk_USER_93
 thunk_USER_93:
-    movw $864, %ax
+    movw $872, %ax
     int  $0x30
     lret $10
 
 /* USER.94 SETDLGITEMINT(w,i,w,b), 8 argument bytes */
 .global thunk_USER_94
 thunk_USER_94:
-    movw $865, %ax
+    movw $873, %ax
     int  $0x30
     lret $8
 
 /* USER.95 GETDLGITEMINT(w,i,p,b), 10 argument bytes */
 .global thunk_USER_95
 thunk_USER_95:
-    movw $866, %ax
+    movw $874, %ax
     int  $0x30
     lret $10
 
 /* USER.96 CHECKRADIOBUTTON(w,i,i,i), 8 argument bytes */
 .global thunk_USER_96
 thunk_USER_96:
-    movw $867, %ax
+    movw $875, %ax
     int  $0x30
     lret $8
 
 /* USER.97 CHECKDLGBUTTON(w,i,w), 6 argument bytes */
 .global thunk_USER_97
 thunk_USER_97:
-    movw $868, %ax
+    movw $876, %ax
     int  $0x30
     lret $6
 
 /* USER.98 ISDLGBUTTONCHECKED(w,i), 4 argument bytes */
 .global thunk_USER_98
 thunk_USER_98:
-    movw $869, %ax
+    movw $877, %ax
     int  $0x30
     lret $4
 
 /* USER.101 SENDDLGITEMMESSAGE(w,i,w,w,l), 12 argument bytes */
 .global thunk_USER_101
 thunk_USER_101:
-    movw $870, %ax
+    movw $878, %ax
     int  $0x30
     lret $12
 
 /* USER.103 MAPDIALOGRECT(w,p), 6 argument bytes */
 .global thunk_USER_103
 thunk_USER_103:
-    movw $871, %ax
+    movw $879, %ax
     int  $0x30
     lret $6
 
 /* USER.227 GETNEXTDLGGROUPITEM(w,w,b), 6 argument bytes */
 .global thunk_USER_227
 thunk_USER_227:
-    movw $872, %ax
+    movw $880, %ax
     int  $0x30
     lret $6
 
 /* USER.228 GETNEXTDLGTABITEM(w,w,b), 6 argument bytes */
 .global thunk_USER_228
 thunk_USER_228:
-    movw $873, %ax
+    movw $881, %ax
     int  $0x30
     lret $6
 
 /* USER.239 DIALOGBOXPARAM(w,p,w,p,l), 16 argument bytes */
 .global thunk_USER_239
 thunk_USER_239:
-    movw $874, %ax
+    movw $882, %ax
     int  $0x30
     lret $16
 
 /* USER.241 CREATEDIALOGPARAM(w,p,w,p,l), 16 argument bytes */
 .global thunk_USER_241
 thunk_USER_241:
-    movw $875, %ax
+    movw $883, %ax
     int  $0x30
     lret $16
 
 /* USER.277 GETDLGCTRLID(w), 2 argument bytes */
 .global thunk_USER_277
 thunk_USER_277:
-    movw $876, %ax
+    movw $884, %ax
     int  $0x30
     lret $2
 
 /* USER.308 DEFDLGPROC(w,w,w,l), 10 argument bytes */
 .global thunk_USER_308
 thunk_USER_308:
-    movw $877, %ax
+    movw $885, %ax
     int  $0x30
     lret $10
 
 /* USER.23 GETFOCUS(void), 0 argument bytes */
 .global thunk_USER_23
 thunk_USER_23:
-    movw $878, %ax
+    movw $886, %ax
     int  $0x30
     lret
 
 /* USER.163 CREATECARET(w,w,i,i), 8 argument bytes */
 .global thunk_USER_163
 thunk_USER_163:
-    movw $879, %ax
+    movw $887, %ax
     int  $0x30
     lret $8
 
 /* USER.164 DESTROYCARET(void), 0 argument bytes */
 .global thunk_USER_164
 thunk_USER_164:
-    movw $880, %ax
+    movw $888, %ax
     int  $0x30
     lret
 
 /* USER.165 SETCARETPOS(i,i), 4 argument bytes */
 .global thunk_USER_165
 thunk_USER_165:
-    movw $881, %ax
+    movw $889, %ax
     int  $0x30
     lret $4
 
 /* USER.166 HIDECARET(w), 2 argument bytes */
 .global thunk_USER_166
 thunk_USER_166:
-    movw $882, %ax
+    movw $890, %ax
     int  $0x30
     lret $2
 
 /* USER.167 SHOWCARET(w), 2 argument bytes */
 .global thunk_USER_167
 thunk_USER_167:
-    movw $883, %ax
+    movw $891, %ax
     int  $0x30
     lret $2
 
 /* USER.168 SETCARETBLINKTIME(w), 2 argument bytes */
 .global thunk_USER_168
 thunk_USER_168:
-    movw $884, %ax
+    movw $892, %ax
     int  $0x30
     lret $2
 
 /* USER.169 GETCARETBLINKTIME(void), 0 argument bytes */
 .global thunk_USER_169
 thunk_USER_169:
-    movw $885, %ax
+    movw $893, %ax
     int  $0x30
     lret
 
 /* USER.183 GETCARETPOS(p), 4 argument bytes */
 .global thunk_USER_183
 thunk_USER_183:
-    movw $886, %ax
+    movw $894, %ax
     int  $0x30
     lret $4
 
 /* USER.104 MESSAGEBEEP(w), 2 argument bytes */
 .global thunk_USER_104
 thunk_USER_104:
-    movw $887, %ax
+    movw $895, %ax
     int  $0x30
     lret $2
 
 /* USER.137 OPENCLIPBOARD(w), 2 argument bytes */
 .global thunk_USER_137
 thunk_USER_137:
-    movw $888, %ax
+    movw $896, %ax
     int  $0x30
     lret $2
 
 /* USER.138 CLOSECLIPBOARD(void), 0 argument bytes */
 .global thunk_USER_138
 thunk_USER_138:
-    movw $889, %ax
+    movw $897, %ax
     int  $0x30
     lret
 
 /* USER.139 EMPTYCLIPBOARD(void), 0 argument bytes */
 .global thunk_USER_139
 thunk_USER_139:
-    movw $890, %ax
+    movw $898, %ax
     int  $0x30
     lret
 
 /* USER.140 GETCLIPBOARDOWNER(void), 0 argument bytes */
 .global thunk_USER_140
 thunk_USER_140:
-    movw $891, %ax
+    movw $899, %ax
     int  $0x30
     lret
 
 /* USER.141 SETCLIPBOARDDATA(w,w), 4 argument bytes */
 .global thunk_USER_141
 thunk_USER_141:
-    movw $892, %ax
+    movw $900, %ax
     int  $0x30
     lret $4
 
 /* USER.142 GETCLIPBOARDDATA(w), 2 argument bytes */
 .global thunk_USER_142
 thunk_USER_142:
-    movw $893, %ax
+    movw $901, %ax
     int  $0x30
     lret $2
 
 /* USER.143 COUNTCLIPBOARDFORMATS(void), 0 argument bytes */
 .global thunk_USER_143
 thunk_USER_143:
-    movw $894, %ax
+    movw $902, %ax
     int  $0x30
     lret
 
 /* USER.144 ENUMCLIPBOARDFORMATS(w), 2 argument bytes */
 .global thunk_USER_144
 thunk_USER_144:
-    movw $895, %ax
+    movw $903, %ax
     int  $0x30
     lret $2
 
 /* USER.145 REGISTERCLIPBOARDFORMAT(p), 4 argument bytes */
 .global thunk_USER_145
 thunk_USER_145:
-    movw $896, %ax
+    movw $904, %ax
     int  $0x30
     lret $4
 
 /* USER.146 GETCLIPBOARDFORMATNAME(w,p,i), 8 argument bytes */
 .global thunk_USER_146
 thunk_USER_146:
-    movw $897, %ax
+    movw $905, %ax
     int  $0x30
     lret $8
 
 /* USER.171 WINHELP(w,p,w,d), 12 argument bytes */
 .global thunk_USER_171
 thunk_USER_171:
-    movw $898, %ax
+    movw $906, %ax
     int  $0x30
     lret $12
 
 /* USER.193 ISCLIPBOARDFORMATAVAILABLE(w), 2 argument bytes */
 .global thunk_USER_193
 thunk_USER_193:
-    movw $899, %ax
+    movw $907, %ax
     int  $0x30
     lret $2
 
 /* USER.431 ANSIUPPER(p), 4 argument bytes */
 .global thunk_USER_431
 thunk_USER_431:
-    movw $900, %ax
+    movw $908, %ax
     int  $0x30
     lret $4
 
 /* USER.432 ANSILOWER(p), 4 argument bytes */
 .global thunk_USER_432
 thunk_USER_432:
-    movw $901, %ax
+    movw $909, %ax
     int  $0x30
     lret $4
 
 /* USER.73 SETRECTEMPTY(p), 4 argument bytes */
 .global thunk_USER_73
 thunk_USER_73:
-    movw $902, %ax
+    movw $910, %ax
     int  $0x30
     lret $4
 
 /* USER.74 COPYRECT(p,p), 8 argument bytes */
 .global thunk_USER_74
 thunk_USER_74:
-    movw $903, %ax
+    movw $911, %ax
     int  $0x30
     lret $8
 
 /* USER.75 ISRECTEMPTY(p), 4 argument bytes */
 .global thunk_USER_75
 thunk_USER_75:
-    movw $904, %ax
+    movw $912, %ax
     int  $0x30
     lret $4
 
 /* USER.76 PTINRECT(p,d), 8 argument bytes */
 .global thunk_USER_76
 thunk_USER_76:
-    movw $905, %ax
+    movw $913, %ax
     int  $0x30
     lret $8
 
 /* USER.79 INTERSECTRECT(p,p,p), 12 argument bytes */
 .global thunk_USER_79
 thunk_USER_79:
-    movw $906, %ax
+    movw $914, %ax
     int  $0x30
     lret $12
 
 /* USER.80 UNIONRECT(p,p,p), 12 argument bytes */
 .global thunk_USER_80
 thunk_USER_80:
-    movw $907, %ax
+    movw $915, %ax
     int  $0x30
     lret $12
 
 /* USER.82 INVERTRECT(w,p), 6 argument bytes */
 .global thunk_USER_82
 thunk_USER_82:
-    movw $908, %ax
+    movw $916, %ax
     int  $0x30
     lret $6
 
 /* USER.244 EQUALRECT(p,p), 8 argument bytes */
 .global thunk_USER_244
 thunk_USER_244:
-    movw $909, %ax
+    movw $917, %ax
     int  $0x30
     lret $8
 
 /* USER.466 DRAWFOCUSRECT(w,p), 6 argument bytes */
 .global thunk_USER_466
 thunk_USER_466:
-    movw $910, %ax
+    movw $918, %ax
     int  $0x30
     lret $6
 
 /* USER.15 GETCURRENTTIME(void), 0 argument bytes */
 .global thunk_USER_15
 thunk_USER_15:
-    movw $911, %ax
+    movw $919, %ax
     int  $0x30
     lret
 
 /* USER.35 ISWINDOWENABLED(w), 2 argument bytes */
 .global thunk_USER_35
 thunk_USER_35:
-    movw $912, %ax
+    movw $920, %ax
     int  $0x30
     lret $2
 
 /* USER.38 GETWINDOWTEXTLENGTH(w), 2 argument bytes */
 .global thunk_USER_38
 thunk_USER_38:
-    movw $913, %ax
+    movw $921, %ax
     int  $0x30
     lret $2
 
 /* USER.46 GETPARENT(w), 2 argument bytes */
 .global thunk_USER_46
 thunk_USER_46:
-    movw $914, %ax
+    movw $922, %ax
     int  $0x30
     lret $2
 
 /* USER.50 FINDWINDOW(p,p), 8 argument bytes */
 .global thunk_USER_50
 thunk_USER_50:
-    movw $915, %ax
+    movw $923, %ax
     int  $0x30
     lret $8
 
 /* USER.286 GETDESKTOPWINDOW(void), 0 argument bytes */
 .global thunk_USER_286
 thunk_USER_286:
-    movw $916, %ax
+    movw $924, %ax
     int  $0x30
     lret
 
 /* USER.471 LSTRCMPI(p,p), 8 argument bytes */
 .global thunk_USER_471
 thunk_USER_471:
-    movw $917, %ax
+    movw $925, %ax
     int  $0x30
     lret $8
 
@@ -6462,1400 +6524,1400 @@ thunk_USER_471:
 .global thunk_USER_420
 thunk_USER_420:
     pushw %ax
-    movw $918, %ax
+    movw $926, %ax
     int  $0x30
     lret
 
 /* USER.421 WVSPRINTF(p,p,p), 12 argument bytes */
 .global thunk_USER_421
 thunk_USER_421:
-    movw $919, %ax
+    movw $927, %ax
     int  $0x30
     lret $12
 
 /* USER.106 GETKEYSTATE(i), 2 argument bytes */
 .global thunk_USER_106
 thunk_USER_106:
-    movw $920, %ax
+    movw $928, %ax
     int  $0x30
     lret $2
 
 /* USER.222 GETKEYBOARDSTATE(p), 4 argument bytes */
 .global thunk_USER_222
 thunk_USER_222:
-    movw $921, %ax
+    movw $929, %ax
     int  $0x30
     lret $4
 
 /* USER.223 SETKEYBOARDSTATE(p), 4 argument bytes */
 .global thunk_USER_223
 thunk_USER_223:
-    movw $922, %ax
+    movw $930, %ax
     int  $0x30
     lret $4
 
 /* USER.249 GETASYNCKEYSTATE(i), 2 argument bytes */
 .global thunk_USER_249
 thunk_USER_249:
-    movw $923, %ax
+    movw $931, %ax
     int  $0x30
     lret $2
 
 /* USER.61 SCROLLWINDOW(w,i,i,p,p), 14 argument bytes */
 .global thunk_USER_61
 thunk_USER_61:
-    movw $924, %ax
+    movw $932, %ax
     int  $0x30
     lret $14
 
 /* USER.67 GETWINDOWDC(w), 2 argument bytes */
 .global thunk_USER_67
 thunk_USER_67:
-    movw $925, %ax
+    movw $933, %ax
     int  $0x30
     lret $2
 
 /* USER.70 SETCURSORPOS(i,i), 4 argument bytes */
 .global thunk_USER_70
 thunk_USER_70:
-    movw $926, %ax
+    movw $934, %ax
     int  $0x30
     lret $4
 
 /* USER.102 ADJUSTWINDOWRECT(p,d,b), 10 argument bytes */
 .global thunk_USER_102
 thunk_USER_102:
-    movw $927, %ax
+    movw $935, %ax
     int  $0x30
     lret $10
 
 /* USER.118 REGISTERWINDOWMESSAGE(p), 4 argument bytes */
 .global thunk_USER_118
 thunk_USER_118:
-    movw $928, %ax
+    movw $936, %ax
     int  $0x30
     lret $4
 
 /* USER.119 GETMESSAGEPOS(void), 0 argument bytes */
 .global thunk_USER_119
 thunk_USER_119:
-    movw $929, %ax
+    movw $937, %ax
     int  $0x30
     lret
 
 /* USER.175 LOADBITMAP(w,p), 6 argument bytes */
 .global thunk_USER_175
 thunk_USER_175:
-    movw $930, %ax
+    movw $938, %ax
     int  $0x30
     lret $6
 
 /* USER.190 GETUPDATERECT(w,p,b), 8 argument bytes */
 .global thunk_USER_190
 thunk_USER_190:
-    movw $931, %ax
+    movw $939, %ax
     int  $0x30
     lret $8
 
 /* USER.413 DELETEMENU(w,w,w), 6 argument bytes */
 .global thunk_USER_413
 thunk_USER_413:
-    movw $932, %ax
+    movw $940, %ax
     int  $0x30
     lret $6
 
 /* USER.472 ANSINEXT(d), 4 argument bytes */
 .global thunk_USER_472
 thunk_USER_472:
-    movw $933, %ax
+    movw $941, %ax
     int  $0x30
     lret $4
 
 /* USER.473 ANSIPREV(d,d), 8 argument bytes */
 .global thunk_USER_473
 thunk_USER_473:
-    movw $934, %ax
+    movw $942, %ax
     int  $0x30
     lret $8
 
 /* USER.153 CHANGEMENU(w,w,p,w,w), 12 argument bytes */
 .global thunk_USER_153
 thunk_USER_153:
-    movw $935, %ax
+    movw $943, %ax
     int  $0x30
     lret $12
 
 /* USER.263 GETMENUITEMCOUNT(w), 2 argument bytes */
 .global thunk_USER_263
 thunk_USER_263:
-    movw $936, %ax
+    movw $944, %ax
     int  $0x30
     lret $2
 
 /* USER.196 TABBEDTEXTOUT(w,i,i,p,i,i,p,i), 20 argument bytes */
 .global thunk_USER_196
 thunk_USER_196:
-    movw $937, %ax
+    movw $945, %ax
     int  $0x30
     lret $20
 
 /* USER.121 SETWINDOWSHOOK(i,p), 6 argument bytes */
 .global thunk_USER_121
 thunk_USER_121:
-    movw $938, %ax
+    movw $946, %ax
     int  $0x30
     lret $6
 
 /* USER.234 UNHOOKWINDOWSHOOK(i,p), 6 argument bytes */
 .global thunk_USER_234
 thunk_USER_234:
-    movw $939, %ax
+    movw $947, %ax
     int  $0x30
     lret $6
 
 /* USER.235 DEFHOOKPROC(i,w,l,p), 12 argument bytes */
 .global thunk_USER_235
 thunk_USER_235:
-    movw $940, %ax
+    movw $948, %ax
     int  $0x30
     lret $12
 
 /* USER.410 INSERTMENU(w,w,w,w,p), 12 argument bytes */
 .global thunk_USER_410
 thunk_USER_410:
-    movw $941, %ax
+    movw $949, %ax
     int  $0x30
     lret $12
 
 /* USER.254 GETDRIVERMODULEHANDLE(w), 2 argument bytes */
 .global thunk_USER_254
 thunk_USER_254:
-    movw $942, %ax
+    movw $950, %ax
     int  $0x30
     lret $2
 
 /* USER.257 GETNEXTDRIVER(w,l), 6 argument bytes */
 .global thunk_USER_257
 thunk_USER_257:
-    movw $943, %ax
+    movw $951, %ax
     int  $0x30
     lret $6
 
 /* USER.370 GETWINDOWPLACEMENT(w,p), 6 argument bytes */
 .global thunk_USER_370
 thunk_USER_370:
-    movw $944, %ax
+    movw $952, %ax
     int  $0x30
     lret $6
 
 /* USER.483 SYSTEMPARAMETERSINFO(w,w,p,w), 10 argument bytes */
 .global thunk_USER_483
 thunk_USER_483:
-    movw $945, %ax
+    movw $953, %ax
     int  $0x30
     lret $10
 
 /* USER.445 DEFFRAMEPROC(w,w,w,w,l), 12 argument bytes */
 .global thunk_USER_445
 thunk_USER_445:
-    movw $946, %ax
+    movw $954, %ax
     int  $0x30
     lret $12
 
 /* USER.447 DEFMDICHILDPROC(w,w,w,l), 10 argument bytes */
 .global thunk_USER_447
 thunk_USER_447:
-    movw $947, %ax
+    movw $955, %ax
     int  $0x30
     lret $10
 
 /* USER.451 TRANSLATEMDISYSACCEL(w,p), 6 argument bytes */
 .global thunk_USER_451
 thunk_USER_451:
-    movw $948, %ax
+    movw $956, %ax
     int  $0x30
     lret $6
 
 /* USER.262 GETWINDOW(w,w), 4 argument bytes */
 .global thunk_USER_262
 thunk_USER_262:
-    movw $949, %ax
+    movw $957, %ax
     int  $0x30
     lret $4
 
 /* USER.24 REMOVEPROP(w,p), 6 argument bytes */
 .global thunk_USER_24
 thunk_USER_24:
-    movw $950, %ax
+    movw $958, %ax
     int  $0x30
     lret $6
 
 /* USER.25 GETPROP(w,p), 6 argument bytes */
 .global thunk_USER_25
 thunk_USER_25:
-    movw $951, %ax
+    movw $959, %ax
     int  $0x30
     lret $6
 
 /* USER.26 SETPROP(w,p,w), 8 argument bytes */
 .global thunk_USER_26
 thunk_USER_26:
-    movw $952, %ax
+    movw $960, %ax
     int  $0x30
     lret $8
 
 /* USER.99 DLGDIRSELECT(w,p,i), 8 argument bytes */
 .global thunk_USER_99
 thunk_USER_99:
-    movw $953, %ax
+    movw $961, %ax
     int  $0x30
     lret $8
 
 /* USER.100 DLGDIRLIST(w,p,i,i,w), 12 argument bytes */
 .global thunk_USER_100
 thunk_USER_100:
-    movw $954, %ax
+    movw $962, %ax
     int  $0x30
     lret $12
 
 /* USER.126 INVALIDATERGN(w,w,b), 6 argument bytes */
 .global thunk_USER_126
 thunk_USER_126:
-    movw $955, %ax
+    movw $963, %ax
     int  $0x30
     lret $6
 
 /* USER.17 GETCURSORPOS(p), 4 argument bytes */
 .global thunk_USER_17
 thunk_USER_17:
-    movw $956, %ax
+    movw $964, %ax
     int  $0x30
     lret $4
 
 /* USER.181 SETSYSCOLORS(i,p,p), 10 argument bytes */
 .global thunk_USER_181
 thunk_USER_181:
-    movw $957, %ax
+    movw $965, %ax
     int  $0x30
     lret $10
 
 /* USER.186 SWAPMOUSEBUTTON(b), 2 argument bytes */
 .global thunk_USER_186
 thunk_USER_186:
-    movw $958, %ax
+    movw $966, %ax
     int  $0x30
     lret $2
 
 /* USER.403 UNREGISTERCLASS(p,w), 6 argument bytes */
 .global thunk_USER_403
 thunk_USER_403:
-    movw $959, %ax
+    movw $967, %ax
     int  $0x30
     lret $6
 
 /* USER.48 ISCHILD(w,w), 4 argument bytes */
 .global thunk_USER_48
 thunk_USER_48:
-    movw $960, %ax
+    movw $968, %ax
     int  $0x30
     lret $4
 
 /* USER.54 ENUMWINDOWS(p,l), 8 argument bytes */
 .global thunk_USER_54
 thunk_USER_54:
-    movw $961, %ax
+    movw $969, %ax
     int  $0x30
     lret $8
 
 /* USER.55 ENUMCHILDWINDOWS(w,p,l), 10 argument bytes */
 .global thunk_USER_55
 thunk_USER_55:
-    movw $962, %ax
+    movw $970, %ax
     int  $0x30
     lret $10
 
 /* USER.58 GETCLASSNAME(w,p,i), 8 argument bytes */
 .global thunk_USER_58
 thunk_USER_58:
-    movw $963, %ax
+    movw $971, %ax
     int  $0x30
     lret $8
 
 /* USER.105 FLASHWINDOW(w,b), 4 argument bytes */
 .global thunk_USER_105
 thunk_USER_105:
-    movw $964, %ax
+    movw $972, %ax
     int  $0x30
     lret $4
 
 /* USER.21 GETDOUBLECLICKTIME(void), 0 argument bytes */
 .global thunk_USER_21
 thunk_USER_21:
-    movw $965, %ax
+    movw $973, %ax
     int  $0x30
     lret
 
 /* USER.20 SETDOUBLECLICKTIME(w), 2 argument bytes */
 .global thunk_USER_20
 thunk_USER_20:
-    movw $966, %ax
+    movw $974, %ax
     int  $0x30
     lret $2
 
 /* USER.437 ANSIUPPERBUFF(p,w), 6 argument bytes */
 .global thunk_USER_437
 thunk_USER_437:
-    movw $967, %ax
+    movw $975, %ax
     int  $0x30
     lret $6
 
 /* USER.438 ANSILOWERBUFF(p,w), 6 argument bytes */
 .global thunk_USER_438
 thunk_USER_438:
-    movw $968, %ax
+    movw $976, %ax
     int  $0x30
     lret $6
 
 /* USER.123 CALLMSGFILTER(p,i), 6 argument bytes */
 .global thunk_USER_123
 thunk_USER_123:
-    movw $969, %ax
+    movw $977, %ax
     int  $0x30
     lret $6
 
 /* USER.122 CALLWINDOWPROC(d,w,w,w,d), 14 argument bytes */
 .global thunk_USER_122
 thunk_USER_122:
-    movw $970, %ax
+    movw $978, %ax
     int  $0x30
     lret $14
 
 /* USER.452 CREATEWINDOWEX(d,p,p,d,i,i,i,i,w,w,w,p), 34 argument bytes */
 .global thunk_USER_452
 thunk_USER_452:
-    movw $971, %ax
+    movw $979, %ax
     int  $0x30
     lret $34
 
 /* USER.160 DRAWMENUBAR(w), 2 argument bytes */
 .global thunk_USER_160
 thunk_USER_160:
-    movw $972, %ax
+    movw $980, %ax
     int  $0x30
     lret $2
 
 /* USER.225 ENUMTASKWINDOWS(w,p,l), 10 argument bytes */
 .global thunk_USER_225
 thunk_USER_225:
-    movw $973, %ax
+    movw $981, %ax
     int  $0x30
     lret $10
 
 /* USER.230 GETNEXTWINDOW(w,w), 4 argument bytes */
 .global thunk_USER_230
 thunk_USER_230:
-    movw $974, %ax
+    movw $982, %ax
     int  $0x30
     lret $4
 
 /* USER.229 GETTOPWINDOW(w), 2 argument bytes */
 .global thunk_USER_229
 thunk_USER_229:
-    movw $975, %ax
+    movw $983, %ax
     int  $0x30
     lret $2
 
 /* USER.456 LOADICONHANDLER(w,b), 4 argument bytes */
 .global thunk_USER_456
 thunk_USER_456:
-    movw $976, %ax
+    movw $984, %ax
     int  $0x30
     lret $4
 
 /* USER.266 SETMESSAGEQUEUE(i), 2 argument bytes */
 .global thunk_USER_266
 thunk_USER_266:
-    movw $977, %ax
+    movw $985, %ax
     int  $0x30
     lret $2
 
 /* USER.267 SHOWSCROLLBAR(w,i,b), 6 argument bytes */
 .global thunk_USER_267
 thunk_USER_267:
-    movw $978, %ax
+    movw $986, %ax
     int  $0x30
     lret $6
 
 /* USER.188 SETSYSMODALWINDOW(w), 2 argument bytes */
 .global thunk_USER_188
 thunk_USER_188:
-    movw $979, %ax
+    movw $987, %ax
     int  $0x30
     lret $2
 
 /* USER.189 GETSYSMODALWINDOW(void), 0 argument bytes */
 .global thunk_USER_189
 thunk_USER_189:
-    movw $980, %ax
+    movw $988, %ax
     int  $0x30
     lret
 
 /* USER.282 SELECTPALETTE(w,w,w), 6 argument bytes */
 .global thunk_USER_282
 thunk_USER_282:
-    movw $981, %ax
+    movw $989, %ax
     int  $0x30
     lret $6
 
 /* USER.283 REALIZEPALETTE(w), 2 argument bytes */
 .global thunk_USER_283
 thunk_USER_283:
-    movw $982, %ax
+    movw $990, %ax
     int  $0x30
     lret $2
 
 /* USER.129 GETCLASSWORD(w,i), 4 argument bytes */
 .global thunk_USER_129
 thunk_USER_129:
-    movw $983, %ax
+    movw $991, %ax
     int  $0x30
     lret $4
 
 /* USER.130 SETCLASSWORD(w,i,w), 6 argument bytes */
 .global thunk_USER_130
 thunk_USER_130:
-    movw $984, %ax
+    movw $992, %ax
     int  $0x30
     lret $6
 
 /* USER.131 GETCLASSLONG(w,i), 4 argument bytes */
 .global thunk_USER_131
 thunk_USER_131:
-    movw $985, %ax
+    movw $993, %ax
     int  $0x30
     lret $4
 
 /* USER.250 GETMENUSTATE(w,w,w), 6 argument bytes */
 .global thunk_USER_250
 thunk_USER_250:
-    movw $986, %ax
+    movw $994, %ax
     int  $0x30
     lret $6
 
 /* USER.264 GETMENUITEMID(w,i), 4 argument bytes */
 .global thunk_USER_264
 thunk_USER_264:
-    movw $987, %ax
+    movw $995, %ax
     int  $0x30
     lret $4
 
 /* USER.161 GETMENUSTRING(w,w,p,i,w), 12 argument bytes */
 .global thunk_USER_161
 thunk_USER_161:
-    movw $988, %ax
+    movw $996, %ax
     int  $0x30
     lret $12
 
 /* USER.414 MODIFYMENU(w,w,w,w,p), 12 argument bytes */
 .global thunk_USER_414
 thunk_USER_414:
-    movw $989, %ax
+    movw $997, %ax
     int  $0x30
     lret $12
 
 /* USER.416 TRACKPOPUPMENU(w,w,i,i,i,w,p), 16 argument bytes */
 .global thunk_USER_416
 thunk_USER_416:
-    movw $990, %ax
+    movw $998, %ax
     int  $0x30
     lret $16
 
 /* USER.185 GRAYSTRING(w,w,d,d,i,i,i,i,i), 22 argument bytes */
 .global thunk_USER_185
 thunk_USER_185:
-    movw $991, %ax
+    movw $999, %ax
     int  $0x30
     lret $22
 
 /* USER.268 GLOBALADDATOM(p), 4 argument bytes */
 .global thunk_USER_268
 thunk_USER_268:
-    movw $992, %ax
+    movw $1000, %ax
     int  $0x30
     lret $4
 
 /* USER.269 GLOBALDELETEATOM(w), 2 argument bytes */
 .global thunk_USER_269
 thunk_USER_269:
-    movw $993, %ax
+    movw $1001, %ax
     int  $0x30
     lret $2
 
 /* USER.270 GLOBALFINDATOM(p), 4 argument bytes */
 .global thunk_USER_270
 thunk_USER_270:
-    movw $994, %ax
+    movw $1002, %ax
     int  $0x30
     lret $4
 
 /* USER.271 GLOBALGETATOMNAME(w,p,i), 8 argument bytes */
 .global thunk_USER_271
 thunk_USER_271:
-    movw $995, %ax
+    movw $1003, %ax
     int  $0x30
     lret $8
 
 /* USER.433 ISCHARALPHA(w), 2 argument bytes */
 .global thunk_USER_433
 thunk_USER_433:
-    movw $996, %ax
+    movw $1004, %ax
     int  $0x30
     lret $2
 
 /* USER.434 ISCHARALPHANUMERIC(w), 2 argument bytes */
 .global thunk_USER_434
 thunk_USER_434:
-    movw $997, %ax
+    movw $1005, %ax
     int  $0x30
     lret $2
 
 /* USER.200 OPENCOMM(p,w,w), 8 argument bytes */
 .global thunk_USER_200
 thunk_USER_200:
-    movw $998, %ax
+    movw $1006, %ax
     int  $0x30
     lret $8
 
 /* USER.201 SETCOMMSTATE(p), 4 argument bytes */
 .global thunk_USER_201
 thunk_USER_201:
-    movw $999, %ax
+    movw $1007, %ax
     int  $0x30
     lret $4
 
 /* USER.202 GETCOMMSTATE(i,p), 6 argument bytes */
 .global thunk_USER_202
 thunk_USER_202:
-    movw $1000, %ax
+    movw $1008, %ax
     int  $0x30
     lret $6
 
 /* USER.203 GETCOMMERROR(i,p), 6 argument bytes */
 .global thunk_USER_203
 thunk_USER_203:
-    movw $1001, %ax
+    movw $1009, %ax
     int  $0x30
     lret $6
 
 /* USER.204 READCOMM(i,p,i), 8 argument bytes */
 .global thunk_USER_204
 thunk_USER_204:
-    movw $1002, %ax
+    movw $1010, %ax
     int  $0x30
     lret $8
 
 /* USER.205 WRITECOMM(i,p,i), 8 argument bytes */
 .global thunk_USER_205
 thunk_USER_205:
-    movw $1003, %ax
+    movw $1011, %ax
     int  $0x30
     lret $8
 
 /* USER.206 TRANSMITCOMMCHAR(i,w), 4 argument bytes */
 .global thunk_USER_206
 thunk_USER_206:
-    movw $1004, %ax
+    movw $1012, %ax
     int  $0x30
     lret $4
 
 /* USER.207 CLOSECOMM(i), 2 argument bytes */
 .global thunk_USER_207
 thunk_USER_207:
-    movw $1005, %ax
+    movw $1013, %ax
     int  $0x30
     lret $2
 
 /* USER.208 SETCOMMEVENTMASK(i,w), 4 argument bytes */
 .global thunk_USER_208
 thunk_USER_208:
-    movw $1006, %ax
+    movw $1014, %ax
     int  $0x30
     lret $4
 
 /* USER.209 GETCOMMEVENTMASK(i,i), 4 argument bytes */
 .global thunk_USER_209
 thunk_USER_209:
-    movw $1007, %ax
+    movw $1015, %ax
     int  $0x30
     lret $4
 
 /* USER.210 SETCOMMBREAK(i), 2 argument bytes */
 .global thunk_USER_210
 thunk_USER_210:
-    movw $1008, %ax
+    movw $1016, %ax
     int  $0x30
     lret $2
 
 /* USER.211 CLEARCOMMBREAK(i), 2 argument bytes */
 .global thunk_USER_211
 thunk_USER_211:
-    movw $1009, %ax
+    movw $1017, %ax
     int  $0x30
     lret $2
 
 /* USER.212 UNGETCOMMCHAR(i,w), 4 argument bytes */
 .global thunk_USER_212
 thunk_USER_212:
-    movw $1010, %ax
+    movw $1018, %ax
     int  $0x30
     lret $4
 
 /* USER.213 BUILDCOMMDCB(p,p), 8 argument bytes */
 .global thunk_USER_213
 thunk_USER_213:
-    movw $1011, %ax
+    movw $1019, %ax
     int  $0x30
     lret $8
 
 /* USER.214 ESCAPECOMMFUNCTION(i,i), 4 argument bytes */
 .global thunk_USER_214
 thunk_USER_214:
-    movw $1012, %ax
+    movw $1020, %ax
     int  $0x30
     lret $4
 
 /* USER.215 FLUSHCOMM(i,i), 4 argument bytes */
 .global thunk_USER_215
 thunk_USER_215:
-    movw $1013, %ax
+    movw $1021, %ax
     int  $0x30
     lret $4
 
 /* USER.245 ENABLECOMMNOTIFICATION(i,w,i,i), 8 argument bytes */
 .global thunk_USER_245
 thunk_USER_245:
-    movw $1014, %ax
+    movw $1022, %ax
     int  $0x30
     lret $8
 
 /* USER.513 WNETGETCAPS(w), 2 argument bytes */
 .global thunk_USER_513
 thunk_USER_513:
-    movw $1015, %ax
+    movw $1023, %ax
     int  $0x30
     lret $2
 
 /* USER.368 COPYICON(w,w), 4 argument bytes */
 .global thunk_USER_368
 thunk_USER_368:
-    movw $1016, %ax
+    movw $1024, %ax
     int  $0x30
     lret $4
 
 /* USER.457 DESTROYICON(w), 2 argument bytes */
 .global thunk_USER_457
 thunk_USER_457:
-    movw $1017, %ax
+    movw $1025, %ax
     int  $0x30
     lret $2
 
 /* USER.16 CLIPCURSOR(p), 4 argument bytes */
 .global thunk_USER_16
 thunk_USER_16:
-    movw $1018, %ax
+    movw $1026, %ax
     int  $0x30
     lret $4
 
 /* USER.309 GETCLIPCURSOR(p), 4 argument bytes */
 .global thunk_USER_309
 thunk_USER_309:
-    movw $1019, %ax
+    movw $1027, %ax
     int  $0x30
     lret $4
 
 /* USER.288 GETMESSAGEEXTRAINFO(void), 0 argument bytes */
 .global thunk_USER_288
 thunk_USER_288:
-    movw $1020, %ax
+    movw $1028, %ax
     int  $0x30
     lret
 
 /* USER.162 HILITEMENUITEM(w,w,w,w), 8 argument bytes */
 .global thunk_USER_162
 thunk_USER_162:
-    movw $1021, %ax
+    movw $1029, %ax
     int  $0x30
     lret $8
 
 /* USER.192 INSENDMESSAGE(void), 0 argument bytes */
 .global thunk_USER_192
 thunk_USER_192:
-    movw $1022, %ax
+    movw $1030, %ax
     int  $0x30
     lret
 
 /* USER.221 SCROLLDC(w,i,i,p,p,w,p), 20 argument bytes */
 .global thunk_USER_221
 thunk_USER_221:
-    movw $1023, %ax
+    movw $1031, %ax
     int  $0x30
     lret $20
 
 /* USER.147 SETCLIPBOARDVIEWER(w), 2 argument bytes */
 .global thunk_USER_147
 thunk_USER_147:
-    movw $1024, %ax
+    movw $1032, %ax
     int  $0x30
     lret $2
 
 /* USER.148 GETCLIPBOARDVIEWER(void), 0 argument bytes */
 .global thunk_USER_148
 thunk_USER_148:
-    movw $1025, %ax
+    movw $1033, %ax
     int  $0x30
     lret
 
 /* USER.149 CHANGECLIPBOARDCHAIN(w,w), 4 argument bytes */
 .global thunk_USER_149
 thunk_USER_149:
-    movw $1026, %ax
+    movw $1034, %ax
     int  $0x30
     lret $4
 
 /* USER.371 SETWINDOWPLACEMENT(w,p), 6 argument bytes */
 .global thunk_USER_371
 thunk_USER_371:
-    movw $1027, %ax
+    movw $1035, %ax
     int  $0x30
     lret $6
 
 /* USER.191 CHILDWINDOWFROMPOINT(w,d), 6 argument bytes */
 .global thunk_USER_191
 thunk_USER_191:
-    movw $1028, %ax
+    movw $1036, %ax
     int  $0x30
     lret $6
 
 /* USER.373 SUBTRACTRECT(p,p,p), 12 argument bytes */
 .global thunk_USER_373
 thunk_USER_373:
-    movw $1029, %ax
+    movw $1037, %ax
     int  $0x30
     lret $12
 
 /* USER.404 GETCLASSINFO(w,p,p), 10 argument bytes */
 .global thunk_USER_404
 thunk_USER_404:
-    movw $1030, %ax
+    movw $1038, %ax
     int  $0x30
     lret $10
 
 /* USER.224 GETWINDOWTASK(w), 2 argument bytes */
 .global thunk_USER_224
 thunk_USER_224:
-    movw $1031, %ax
+    movw $1039, %ax
     int  $0x30
     lret $2
 
 /* USER.233 SETPARENT(w,w), 4 argument bytes */
 .global thunk_USER_233
 thunk_USER_233:
-    movw $1032, %ax
+    movw $1040, %ax
     int  $0x30
     lret $4
 
 /* USER.247 GETCURSOR(void), 0 argument bytes */
 .global thunk_USER_247
 thunk_USER_247:
-    movw $1033, %ax
+    movw $1041, %ax
     int  $0x30
     lret
 
 /* USER.238 EXCLUDEUPDATERGN(w,w), 4 argument bytes */
 .global thunk_USER_238
 thunk_USER_238:
-    movw $1034, %ax
+    movw $1042, %ax
     int  $0x30
     lret $4
 
 /* USER.412 REMOVEMENU(w,w,w), 6 argument bytes */
 .global thunk_USER_412
 thunk_USER_412:
-    movw $1035, %ax
+    movw $1043, %ax
     int  $0x30
     lret $6
 
 /* USER.246 EXITWINDOWSEXEC(p,p), 8 argument bytes */
 .global thunk_USER_246
 thunk_USER_246:
-    movw $1036, %ax
+    movw $1044, %ax
     int  $0x30
     lret $8
 
 /* USER.512 WNETGETCONNECTION(p,p,p), 12 argument bytes */
 .global thunk_USER_512
 thunk_USER_512:
-    movw $1037, %ax
+    movw $1045, %ax
     int  $0x30
     lret $12
 
 /* USER.517 WNETADDCONNECTION(p,p,p), 12 argument bytes */
 .global thunk_USER_517
 thunk_USER_517:
-    movw $1038, %ax
+    movw $1046, %ax
     int  $0x30
     lret $12
 
 /* USER.518 WNETCANCELCONNECTION(p,b), 6 argument bytes */
 .global thunk_USER_518
 thunk_USER_518:
-    movw $1039, %ax
+    movw $1047, %ax
     int  $0x30
     lret $6
 
 /* USER.291 SETWINDOWSHOOKEX(i,p,w,w), 10 argument bytes */
 .global thunk_USER_291
 thunk_USER_291:
-    movw $1040, %ax
+    movw $1048, %ax
     int  $0x30
     lret $10
 
 /* USER.292 UNHOOKWINDOWSHOOKEX(d), 4 argument bytes */
 .global thunk_USER_292
 thunk_USER_292:
-    movw $1041, %ax
+    movw $1049, %ax
     int  $0x30
     lret $4
 
 /* USER.293 CALLNEXTHOOKEX(d,i,w,l), 12 argument bytes */
 .global thunk_USER_293
 thunk_USER_293:
-    movw $1042, %ax
+    movw $1050, %ax
     int  $0x30
     lret $12
 
 /* USER.112 WAITMESSAGE(void), 0 argument bytes */
 .global thunk_USER_112
 thunk_USER_112:
-    movw $1043, %ax
+    movw $1051, %ax
     int  $0x30
     lret
 
 /* USER.334 GETQUEUESTATUS(w), 2 argument bytes */
 .global thunk_USER_334
 thunk_USER_334:
-    movw $1044, %ax
+    movw $1052, %ax
     int  $0x30
     lret $2
 
 /* USER.284 GETFREESYSTEMRESOURCES(w), 2 argument bytes */
 .global thunk_USER_284
 thunk_USER_284:
-    movw $1045, %ax
+    movw $1053, %ax
     int  $0x30
     lret $2
 
 /* USER.115 REPLYMESSAGE(l), 4 argument bytes */
 .global thunk_USER_115
 thunk_USER_115:
-    movw $1046, %ax
+    movw $1054, %ax
     int  $0x30
     lret $4
 
 /* USER.248 GETOPENCLIPBOARDWINDOW(void), 0 argument bytes */
 .global thunk_USER_248
 thunk_USER_248:
-    movw $1047, %ax
+    movw $1055, %ax
     int  $0x30
     lret
 
 /* USER.259 BEGINDEFERWINDOWPOS(i), 2 argument bytes */
 .global thunk_USER_259
 thunk_USER_259:
-    movw $1048, %ax
+    movw $1056, %ax
     int  $0x30
     lret $2
 
 /* USER.260 DEFERWINDOWPOS(w,w,w,i,i,i,i,w), 16 argument bytes */
 .global thunk_USER_260
 thunk_USER_260:
-    movw $1049, %ax
+    movw $1057, %ax
     int  $0x30
     lret $16
 
 /* USER.261 ENDDEFERWINDOWPOS(w), 2 argument bytes */
 .global thunk_USER_261
 thunk_USER_261:
-    movw $1050, %ax
+    movw $1058, %ax
     int  $0x30
     lret $2
 
 /* USER.170 ARRANGEICONICWINDOWS(w), 2 argument bytes */
 .global thunk_USER_170
 thunk_USER_170:
-    movw $1051, %ax
+    movw $1059, %ax
     int  $0x30
     lret $2
 
 /* USER.258 MAPWINDOWPOINTS(w,w,p,w), 10 argument bytes */
 .global thunk_USER_258
 thunk_USER_258:
-    movw $1052, %ax
+    movw $1060, %ax
     int  $0x30
     lret $10
 
 /* USER.237 GETUPDATERGN(w,w,b), 6 argument bytes */
 .global thunk_USER_237
 thunk_USER_237:
-    movw $1053, %ax
+    movw $1061, %ax
     int  $0x30
     lret $6
 
 /* USER.290 REDRAWWINDOW(w,p,w,w), 10 argument bytes */
 .global thunk_USER_290
 thunk_USER_290:
-    movw $1054, %ax
+    movw $1062, %ax
     int  $0x30
     lret $10
 
 /* USER.44 OPENICON(w), 2 argument bytes */
 .global thunk_USER_44
 thunk_USER_44:
-    movw $1055, %ax
+    movw $1063, %ax
     int  $0x30
     lret $2
 
 /* USER.335 GETINPUTSTATE(void), 0 argument bytes */
 .global thunk_USER_335
 thunk_USER_335:
-    movw $1056, %ax
+    movw $1064, %ax
     int  $0x30
     lret
 
 /* USER.435 ISCHARUPPER(w), 2 argument bytes */
 .global thunk_USER_435
 thunk_USER_435:
-    movw $1057, %ax
+    movw $1065, %ax
     int  $0x30
     lret $2
 
 /* USER.436 ISCHARLOWER(w), 2 argument bytes */
 .global thunk_USER_436
 thunk_USER_436:
-    movw $1058, %ax
+    movw $1066, %ax
     int  $0x30
     lret $2
 
 /* USER.265 SHOWOWNEDPOPUPS(w,b), 4 argument bytes */
 .global thunk_USER_265
 thunk_USER_265:
-    movw $1059, %ax
+    movw $1067, %ax
     int  $0x30
     lret $4
 
 /* USER.120 GETMESSAGETIME(void), 0 argument bytes */
 .global thunk_USER_120
 thunk_USER_120:
-    movw $1060, %ax
+    movw $1068, %ax
     int  $0x30
     lret
 
 /* USER.458 DESTROYCURSOR(w), 2 argument bytes */
 .global thunk_USER_458
 thunk_USER_458:
-    movw $1061, %ax
+    movw $1069, %ax
     int  $0x30
     lret $2
 
 /* USER.417 GETMENUCHECKMARKDIMENSIONS(void), 0 argument bytes */
 .global thunk_USER_417
 thunk_USER_417:
-    movw $1062, %ax
+    movw $1070, %ax
     int  $0x30
     lret
 
 /* USER.418 SETMENUITEMBITMAPS(w,w,w,w,w), 10 argument bytes */
 .global thunk_USER_418
 thunk_USER_418:
-    movw $1063, %ax
+    movw $1071, %ax
     int  $0x30
     lret $10
 
 /* USER.525 WNETCONNECTDIALOG(w,w), 4 argument bytes */
 .global thunk_USER_525
 thunk_USER_525:
-    movw $1064, %ax
+    movw $1072, %ax
     int  $0x30
     lret $4
 
 /* USER.527 WNETCONNECTIONDIALOG(w,w), 4 argument bytes */
 .global thunk_USER_527
 thunk_USER_527:
-    movw $1065, %ax
+    movw $1073, %ax
     int  $0x30
     lret $4
 
 /* USER.319 SCROLLWINDOWEX(w,i,i,p,p,w,p,w), 22 argument bytes */
 .global thunk_USER_319
 thunk_USER_319:
-    movw $1066, %ax
+    movw $1074, %ax
     int  $0x30
     lret $22
 
 /* USER.240 DIALOGBOXINDIRECTPARAM(w,w,w,p,l), 14 argument bytes */
 .global thunk_USER_240
 thunk_USER_240:
-    movw $1067, %ax
+    movw $1075, %ax
     int  $0x30
     lret $14
 
 /* USER.218 DIALOGBOXINDIRECT(w,w,w,p), 10 argument bytes */
 .global thunk_USER_218
 thunk_USER_218:
-    movw $1068, %ax
+    movw $1076, %ax
     int  $0x30
     lret $10
 
 /* USER.242 CREATEDIALOGINDIRECTPARAM(w,p,w,p,l), 16 argument bytes */
 .global thunk_USER_242
 thunk_USER_242:
-    movw $1069, %ax
+    movw $1077, %ax
     int  $0x30
     lret $16
 
 /* USER.219 CREATEDIALOGINDIRECT(w,p,w,p), 12 argument bytes */
 .global thunk_USER_219
 thunk_USER_219:
-    movw $1070, %ax
+    movw $1078, %ax
     int  $0x30
     lret $12
 
 /* USER.128 VALIDATERGN(w,w), 4 argument bytes */
 .global thunk_USER_128
 thunk_USER_128:
-    movw $1071, %ax
+    movw $1079, %ax
     int  $0x30
     lret $4
 
 /* USER.358 ISMENU(w), 2 argument bytes */
 .global thunk_USER_358
 thunk_USER_358:
-    movw $1072, %ax
+    movw $1080, %ax
     int  $0x30
     lret $2
 
 /* USER.407 CREATEICON(w,i,i,w,w,p,p), 18 argument bytes */
 .global thunk_USER_407
 thunk_USER_407:
-    movw $1073, %ax
+    movw $1081, %ax
     int  $0x30
     lret $18
 
 /* USER.43 CLOSEWINDOW(w), 2 argument bytes */
 .global thunk_USER_43
 thunk_USER_43:
-    movw $1074, %ax
+    movw $1082, %ax
     int  $0x30
     lret $2
 
 /* USER.116 POSTAPPMESSAGE(w,w,w,d), 10 argument bytes */
 .global thunk_USER_116
 thunk_USER_116:
-    movw $1075, %ax
+    movw $1083, %ax
     int  $0x30
     lret $10
 
 /* USER.499 WNETERRORTEXT(w,p,w), 8 argument bytes */
 .global thunk_USER_499
 thunk_USER_499:
-    movw $1076, %ax
+    movw $1084, %ax
     int  $0x30
     lret $8
 
 /* USER.515 WNETBROWSEDIALOG(w,w,p), 8 argument bytes */
 .global thunk_USER_515
 thunk_USER_515:
-    movw $1077, %ax
+    movw $1085, %ax
     int  $0x30
     lret $8
 
 /* USER.523 WNETRESTORECONNECTION(w,p), 6 argument bytes */
 .global thunk_USER_523
 thunk_USER_523:
-    movw $1078, %ax
+    movw $1086, %ax
     int  $0x30
     lret $6
 
 /* USER.526 WNETDISCONNECTDIALOG(w,w), 4 argument bytes */
 .global thunk_USER_526
 thunk_USER_526:
-    movw $1079, %ax
+    movw $1087, %ax
     int  $0x30
     lret $4
 
 /* USER.529 WNETPROPERTYDIALOG(w,w,w,p,w), 12 argument bytes */
 .global thunk_USER_529
 thunk_USER_529:
-    movw $1080, %ax
+    movw $1088, %ax
     int  $0x30
     lret $12
 
 /* USER.530 WNETGETDIRECTORYTYPE(p,p), 8 argument bytes */
 .global thunk_USER_530
 thunk_USER_530:
-    movw $1081, %ax
+    movw $1089, %ax
     int  $0x30
     lret $8
 
 /* USER.531 WNETDIRECTORYNOTIFY(w,p,w), 8 argument bytes */
 .global thunk_USER_531
 thunk_USER_531:
-    movw $1082, %ax
+    movw $1090, %ax
     int  $0x30
     lret $8
 
 /* USER.532 WNETGETPROPERTYTEXT(w,w,p,p,w,w), 16 argument bytes */
 .global thunk_USER_532
 thunk_USER_532:
-    movw $1083, %ax
+    movw $1091, %ax
     int  $0x30
     lret $16
 
 /* USER.252 OPENDRIVER(p,p,l), 12 argument bytes */
 .global thunk_USER_252
 thunk_USER_252:
-    movw $1084, %ax
+    movw $1092, %ax
     int  $0x30
     lret $12
 
 /* USER.253 CLOSEDRIVER(w,l,l), 10 argument bytes */
 .global thunk_USER_253
 thunk_USER_253:
-    movw $1085, %ax
+    movw $1093, %ax
     int  $0x30
     lret $10
 
 /* USER.464 DRAGOBJECT(w,w,w,d,w), 12 argument bytes */
 .global thunk_USER_464
 thunk_USER_464:
-    movw $1086, %ax
+    movw $1094, %ax
     int  $0x30
     lret $12
 
 /* USER.501 WNETOPENJOB(p,p,w,p), 14 argument bytes */
 .global thunk_USER_501
 thunk_USER_501:
-    movw $1087, %ax
+    movw $1095, %ax
     int  $0x30
     lret $14
 
 /* USER.502 WNETCLOSEJOB(w,p,p), 10 argument bytes */
 .global thunk_USER_502
 thunk_USER_502:
-    movw $1088, %ax
+    movw $1096, %ax
     int  $0x30
     lret $10
 
 /* USER.504 WNETHOLDJOB(p,w), 6 argument bytes */
 .global thunk_USER_504
 thunk_USER_504:
-    movw $1089, %ax
+    movw $1097, %ax
     int  $0x30
     lret $6
 
 /* USER.505 WNETRELEASEJOB(p,w), 6 argument bytes */
 .global thunk_USER_505
 thunk_USER_505:
-    movw $1090, %ax
+    movw $1098, %ax
     int  $0x30
     lret $6
 
 /* USER.506 WNETCANCELJOB(p,w), 6 argument bytes */
 .global thunk_USER_506
 thunk_USER_506:
-    movw $1091, %ax
+    movw $1099, %ax
     int  $0x30
     lret $6
 
 /* USER.508 WNETWATCHQUEUE(w,p,p,w), 12 argument bytes */
 .global thunk_USER_508
 thunk_USER_508:
-    movw $1092, %ax
+    movw $1100, %ax
     int  $0x30
     lret $12
 
 /* USER.509 WNETUNWATCHQUEUE(p), 4 argument bytes */
 .global thunk_USER_509
 thunk_USER_509:
-    movw $1093, %ax
+    movw $1101, %ax
     int  $0x30
     lret $4
 
 /* USER.510 WNETLOCKQUEUEDATA(p,p,p), 12 argument bytes */
 .global thunk_USER_510
 thunk_USER_510:
-    movw $1094, %ax
+    movw $1102, %ax
     int  $0x30
     lret $12
 
 /* USER.511 WNETUNLOCKQUEUEDATA(p), 4 argument bytes */
 .global thunk_USER_511
 thunk_USER_511:
-    movw $1095, %ax
+    movw $1103, %ax
     int  $0x30
     lret $4
 
 /* USER.516 WNETGETUSER(p,p), 8 argument bytes */
 .global thunk_USER_516
 thunk_USER_516:
-    movw $1096, %ax
+    movw $1104, %ax
     int  $0x30
     lret $8
 
 /* USER.519 WNETGETERROR(p), 4 argument bytes */
 .global thunk_USER_519
 thunk_USER_519:
-    movw $1097, %ax
+    movw $1105, %ax
     int  $0x30
     lret $4
 
 /* USER.520 WNETGETERRORTEXT(w,p,p), 10 argument bytes */
 .global thunk_USER_520
 thunk_USER_520:
-    movw $1098, %ax
+    movw $1106, %ax
     int  $0x30
     lret $10
 
 /* VER.6 GETFILEVERSIONINFOSIZE(p,p), 8 argument bytes */
 .global thunk_VER_6
 thunk_VER_6:
-    movw $1099, %ax
+    movw $1107, %ax
     int  $0x30
     lret $8
 
 /* VER.7 GETFILEVERSIONINFO(p,d,d,p), 16 argument bytes */
 .global thunk_VER_7
 thunk_VER_7:
-    movw $1100, %ax
+    movw $1108, %ax
     int  $0x30
     lret $16
 
 /* VER.8 VERFINDFILE(w,p,p,p,p,p,p,p), 30 argument bytes */
 .global thunk_VER_8
 thunk_VER_8:
-    movw $1101, %ax
+    movw $1109, %ax
     int  $0x30
     lret $30
 
 /* VER.11 VERQUERYVALUE(p,p,p,p), 16 argument bytes */
 .global thunk_VER_11
 thunk_VER_11:
-    movw $1102, %ax
+    movw $1110, %ax
     int  $0x30
     lret $16
 
 /* VER.9 VERINSTALLFILE(w,p,p,p,p,p,p,p), 30 argument bytes */
 .global thunk_VER_9
 thunk_VER_9:
-    movw $1103, %ax
+    movw $1111, %ax
     int  $0x30
     lret $30
 
 /* VER.10 VERLANGUAGENAME(w,p,w), 8 argument bytes */
 .global thunk_VER_10
 thunk_VER_10:
-    movw $1104, %ax
+    movw $1112, %ax
     int  $0x30
     lret $8
 
 /* WIN311.1 GETVERSION(void), 0 argument bytes */
 .global thunk_WIN311_1
 thunk_WIN311_1:
-    movw $1105, %ax
+    movw $1113, %ax
     int  $0x30
     lret
 
 /* WIN311.2 TESTADD(w,w), 4 argument bytes */
 .global thunk_WIN311_2
 thunk_WIN311_2:
-    movw $1106, %ax
+    movw $1114, %ax
     int  $0x30
     lret $4
 
 /* WIN311.3 TESTSTRING(p), 4 argument bytes */
 .global thunk_WIN311_3
 thunk_WIN311_3:
-    movw $1107, %ax
+    movw $1115, %ax
     int  $0x30
     lret $4
 
 /* WIN311.4 TESTLONG(d), 4 argument bytes */
 .global thunk_WIN311_4
 thunk_WIN311_4:
-    movw $1108, %ax
+    movw $1116, %ax
     int  $0x30
     lret $4
 
 /* WIN311.5 TESTBEEP(void), 0 argument bytes */
 .global thunk_WIN311_5
 thunk_WIN311_5:
-    movw $1109, %ax
+    movw $1117, %ax
     int  $0x30
     lret
 
 /* WIN311.6 LOPEN(p,w), 6 argument bytes */
 .global thunk_WIN311_6
 thunk_WIN311_6:
-    movw $1110, %ax
+    movw $1118, %ax
     int  $0x30
     lret $6
 
 /* WIN311.7 LCLOSE(w), 2 argument bytes */
 .global thunk_WIN311_7
 thunk_WIN311_7:
-    movw $1111, %ax
+    movw $1119, %ax
     int  $0x30
     lret $2
 
 /* WIN311.8 LREAD(w,p,w), 8 argument bytes */
 .global thunk_WIN311_8
 thunk_WIN311_8:
-    movw $1112, %ax
+    movw $1120, %ax
     int  $0x30
     lret $8
 
 /* WIN311.9 LLSEEK(w,d,w), 8 argument bytes */
 .global thunk_WIN311_9
 thunk_WIN311_9:
-    movw $1113, %ax
+    movw $1121, %ax
     int  $0x30
     lret $8
 
 /* WIN311.10 OPENFILE(p,p,w), 10 argument bytes */
 .global thunk_WIN311_10
 thunk_WIN311_10:
-    movw $1114, %ax
+    movw $1122, %ax
     int  $0x30
     lret $10
 
 /* WIN311.11 GETDRIVETYPE(w), 2 argument bytes */
 .global thunk_WIN311_11
 thunk_WIN311_11:
-    movw $1115, %ax
+    movw $1123, %ax
     int  $0x30
     lret $2
 
 /* WIN311.12 LCREAT(p,w), 6 argument bytes */
 .global thunk_WIN311_12
 thunk_WIN311_12:
-    movw $1116, %ax
+    movw $1124, %ax
     int  $0x30
     lret $6
 
 /* WIN311.13 LWRITE(w,p,w), 8 argument bytes */
 .global thunk_WIN311_13
 thunk_WIN311_13:
-    movw $1117, %ax
+    movw $1125, %ax
     int  $0x30
     lret $8
 
@@ -7863,392 +7925,392 @@ thunk_WIN311_13:
 .global thunk_WIN87EM_1
 thunk_WIN87EM_1:
     pushw %ax
-    movw $1118, %ax
+    movw $1126, %ax
     int  $0x30
     lret
 
 /* WINSOCK.1 ACCEPT(w,p,p), 10 argument bytes */
 .global thunk_WINSOCK_1
 thunk_WINSOCK_1:
-    movw $1119, %ax
+    movw $1127, %ax
     int  $0x30
     lret $10
 
 /* WINSOCK.2 BIND(w,p,i), 8 argument bytes */
 .global thunk_WINSOCK_2
 thunk_WINSOCK_2:
-    movw $1120, %ax
+    movw $1128, %ax
     int  $0x30
     lret $8
 
 /* WINSOCK.3 CLOSESOCKET(w), 2 argument bytes */
 .global thunk_WINSOCK_3
 thunk_WINSOCK_3:
-    movw $1121, %ax
+    movw $1129, %ax
     int  $0x30
     lret $2
 
 /* WINSOCK.4 CONNECT(w,p,i), 8 argument bytes */
 .global thunk_WINSOCK_4
 thunk_WINSOCK_4:
-    movw $1122, %ax
+    movw $1130, %ax
     int  $0x30
     lret $8
 
 /* WINSOCK.5 GETPEERNAME(w,p,p), 10 argument bytes */
 .global thunk_WINSOCK_5
 thunk_WINSOCK_5:
-    movw $1123, %ax
+    movw $1131, %ax
     int  $0x30
     lret $10
 
 /* WINSOCK.6 GETSOCKNAME(w,p,p), 10 argument bytes */
 .global thunk_WINSOCK_6
 thunk_WINSOCK_6:
-    movw $1124, %ax
+    movw $1132, %ax
     int  $0x30
     lret $10
 
 /* WINSOCK.7 GETSOCKOPT(w,i,i,p,p), 14 argument bytes */
 .global thunk_WINSOCK_7
 thunk_WINSOCK_7:
-    movw $1125, %ax
+    movw $1133, %ax
     int  $0x30
     lret $14
 
 /* WINSOCK.8 HTONL(d), 4 argument bytes */
 .global thunk_WINSOCK_8
 thunk_WINSOCK_8:
-    movw $1126, %ax
+    movw $1134, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.9 HTONS(w), 2 argument bytes */
 .global thunk_WINSOCK_9
 thunk_WINSOCK_9:
-    movw $1127, %ax
+    movw $1135, %ax
     int  $0x30
     lret $2
 
 /* WINSOCK.10 INET_ADDR(p), 4 argument bytes */
 .global thunk_WINSOCK_10
 thunk_WINSOCK_10:
-    movw $1128, %ax
+    movw $1136, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.11 INET_NTOA(d), 4 argument bytes */
 .global thunk_WINSOCK_11
 thunk_WINSOCK_11:
-    movw $1129, %ax
+    movw $1137, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.12 IOCTLSOCKET(w,l,p), 10 argument bytes */
 .global thunk_WINSOCK_12
 thunk_WINSOCK_12:
-    movw $1130, %ax
+    movw $1138, %ax
     int  $0x30
     lret $10
 
 /* WINSOCK.13 LISTEN(w,i), 4 argument bytes */
 .global thunk_WINSOCK_13
 thunk_WINSOCK_13:
-    movw $1131, %ax
+    movw $1139, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.14 NTOHL(d), 4 argument bytes */
 .global thunk_WINSOCK_14
 thunk_WINSOCK_14:
-    movw $1132, %ax
+    movw $1140, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.15 NTOHS(w), 2 argument bytes */
 .global thunk_WINSOCK_15
 thunk_WINSOCK_15:
-    movw $1133, %ax
+    movw $1141, %ax
     int  $0x30
     lret $2
 
 /* WINSOCK.16 RECV(w,p,i,i), 10 argument bytes */
 .global thunk_WINSOCK_16
 thunk_WINSOCK_16:
-    movw $1134, %ax
+    movw $1142, %ax
     int  $0x30
     lret $10
 
 /* WINSOCK.17 RECVFROM(w,p,i,i,p,p), 18 argument bytes */
 .global thunk_WINSOCK_17
 thunk_WINSOCK_17:
-    movw $1135, %ax
+    movw $1143, %ax
     int  $0x30
     lret $18
 
 /* WINSOCK.18 SELECT(i,p,p,p,p), 18 argument bytes */
 .global thunk_WINSOCK_18
 thunk_WINSOCK_18:
-    movw $1136, %ax
+    movw $1144, %ax
     int  $0x30
     lret $18
 
 /* WINSOCK.19 SEND(w,p,i,i), 10 argument bytes */
 .global thunk_WINSOCK_19
 thunk_WINSOCK_19:
-    movw $1137, %ax
+    movw $1145, %ax
     int  $0x30
     lret $10
 
 /* WINSOCK.20 SENDTO(w,p,i,i,p,i), 16 argument bytes */
 .global thunk_WINSOCK_20
 thunk_WINSOCK_20:
-    movw $1138, %ax
+    movw $1146, %ax
     int  $0x30
     lret $16
 
 /* WINSOCK.21 SETSOCKOPT(w,i,i,p,i), 12 argument bytes */
 .global thunk_WINSOCK_21
 thunk_WINSOCK_21:
-    movw $1139, %ax
+    movw $1147, %ax
     int  $0x30
     lret $12
 
 /* WINSOCK.22 SHUTDOWN(w,i), 4 argument bytes */
 .global thunk_WINSOCK_22
 thunk_WINSOCK_22:
-    movw $1140, %ax
+    movw $1148, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.23 SOCKET(i,i,i), 6 argument bytes */
 .global thunk_WINSOCK_23
 thunk_WINSOCK_23:
-    movw $1141, %ax
+    movw $1149, %ax
     int  $0x30
     lret $6
 
 /* WINSOCK.51 GETHOSTBYADDR(p,i,i), 8 argument bytes */
 .global thunk_WINSOCK_51
 thunk_WINSOCK_51:
-    movw $1142, %ax
+    movw $1150, %ax
     int  $0x30
     lret $8
 
 /* WINSOCK.52 GETHOSTBYNAME(p), 4 argument bytes */
 .global thunk_WINSOCK_52
 thunk_WINSOCK_52:
-    movw $1143, %ax
+    movw $1151, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.53 GETPROTOBYNAME(p), 4 argument bytes */
 .global thunk_WINSOCK_53
 thunk_WINSOCK_53:
-    movw $1144, %ax
+    movw $1152, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.54 GETPROTOBYNUMBER(i), 2 argument bytes */
 .global thunk_WINSOCK_54
 thunk_WINSOCK_54:
-    movw $1145, %ax
+    movw $1153, %ax
     int  $0x30
     lret $2
 
 /* WINSOCK.55 GETSERVBYNAME(p,p), 8 argument bytes */
 .global thunk_WINSOCK_55
 thunk_WINSOCK_55:
-    movw $1146, %ax
+    movw $1154, %ax
     int  $0x30
     lret $8
 
 /* WINSOCK.56 GETSERVBYPORT(i,p), 6 argument bytes */
 .global thunk_WINSOCK_56
 thunk_WINSOCK_56:
-    movw $1147, %ax
+    movw $1155, %ax
     int  $0x30
     lret $6
 
 /* WINSOCK.57 GETHOSTNAME(p,i), 6 argument bytes */
 .global thunk_WINSOCK_57
 thunk_WINSOCK_57:
-    movw $1148, %ax
+    movw $1156, %ax
     int  $0x30
     lret $6
 
 /* WINSOCK.101 WSAASYNCSELECT(w,w,w,l), 10 argument bytes */
 .global thunk_WINSOCK_101
 thunk_WINSOCK_101:
-    movw $1149, %ax
+    movw $1157, %ax
     int  $0x30
     lret $10
 
 /* WINSOCK.102 WSAASYNCGETHOSTBYADDR(w,w,p,i,i,p,i), 18 argument bytes */
 .global thunk_WINSOCK_102
 thunk_WINSOCK_102:
-    movw $1150, %ax
+    movw $1158, %ax
     int  $0x30
     lret $18
 
 /* WINSOCK.103 WSAASYNCGETHOSTBYNAME(w,w,p,p,i), 14 argument bytes */
 .global thunk_WINSOCK_103
 thunk_WINSOCK_103:
-    movw $1151, %ax
+    movw $1159, %ax
     int  $0x30
     lret $14
 
 /* WINSOCK.104 WSAASYNCGETPROTOBYNUMBER(w,w,i,p,i), 12 argument bytes */
 .global thunk_WINSOCK_104
 thunk_WINSOCK_104:
-    movw $1152, %ax
+    movw $1160, %ax
     int  $0x30
     lret $12
 
 /* WINSOCK.105 WSAASYNCGETPROTOBYNAME(w,w,p,p,i), 14 argument bytes */
 .global thunk_WINSOCK_105
 thunk_WINSOCK_105:
-    movw $1153, %ax
+    movw $1161, %ax
     int  $0x30
     lret $14
 
 /* WINSOCK.106 WSAASYNCGETSERVBYPORT(w,w,i,p,p,i), 16 argument bytes */
 .global thunk_WINSOCK_106
 thunk_WINSOCK_106:
-    movw $1154, %ax
+    movw $1162, %ax
     int  $0x30
     lret $16
 
 /* WINSOCK.107 WSAASYNCGETSERVBYNAME(w,w,p,p,p,i), 18 argument bytes */
 .global thunk_WINSOCK_107
 thunk_WINSOCK_107:
-    movw $1155, %ax
+    movw $1163, %ax
     int  $0x30
     lret $18
 
 /* WINSOCK.108 WSACANCELASYNCREQUEST(w), 2 argument bytes */
 .global thunk_WINSOCK_108
 thunk_WINSOCK_108:
-    movw $1156, %ax
+    movw $1164, %ax
     int  $0x30
     lret $2
 
 /* WINSOCK.109 WSASETBLOCKINGHOOK(p), 4 argument bytes */
 .global thunk_WINSOCK_109
 thunk_WINSOCK_109:
-    movw $1157, %ax
+    movw $1165, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.110 WSAUNHOOKBLOCKINGHOOK(void), 0 argument bytes */
 .global thunk_WINSOCK_110
 thunk_WINSOCK_110:
-    movw $1158, %ax
+    movw $1166, %ax
     int  $0x30
     lret
 
 /* WINSOCK.111 WSAGETLASTERROR(void), 0 argument bytes */
 .global thunk_WINSOCK_111
 thunk_WINSOCK_111:
-    movw $1159, %ax
+    movw $1167, %ax
     int  $0x30
     lret
 
 /* WINSOCK.112 WSASETLASTERROR(i), 2 argument bytes */
 .global thunk_WINSOCK_112
 thunk_WINSOCK_112:
-    movw $1160, %ax
+    movw $1168, %ax
     int  $0x30
     lret $2
 
 /* WINSOCK.113 WSACANCELBLOCKINGCALL(void), 0 argument bytes */
 .global thunk_WINSOCK_113
 thunk_WINSOCK_113:
-    movw $1161, %ax
+    movw $1169, %ax
     int  $0x30
     lret
 
 /* WINSOCK.114 WSAISBLOCKING(void), 0 argument bytes */
 .global thunk_WINSOCK_114
 thunk_WINSOCK_114:
-    movw $1162, %ax
+    movw $1170, %ax
     int  $0x30
     lret
 
 /* WINSOCK.115 WSASTARTUP(w,p), 6 argument bytes */
 .global thunk_WINSOCK_115
 thunk_WINSOCK_115:
-    movw $1163, %ax
+    movw $1171, %ax
     int  $0x30
     lret $6
 
 /* WINSOCK.116 WSACLEANUP(void), 0 argument bytes */
 .global thunk_WINSOCK_116
 thunk_WINSOCK_116:
-    movw $1164, %ax
+    movw $1172, %ax
     int  $0x30
     lret
 
 /* WINSOCK.151 __WSAFDISSET(w,p), 6 argument bytes */
 .global thunk_WINSOCK_151
 thunk_WINSOCK_151:
-    movw $1165, %ax
+    movw $1173, %ax
     int  $0x30
     lret $6
 
 /* WLAN.1 WLANGETSTATUS(p), 4 argument bytes */
 .global thunk_WLAN_1
 thunk_WLAN_1:
-    movw $1166, %ax
+    movw $1174, %ax
     int  $0x30
     lret $4
 
 /* WLAN.2 WLANGETNETWORKS(p,w), 6 argument bytes */
 .global thunk_WLAN_2
 thunk_WLAN_2:
-    movw $1167, %ax
+    movw $1175, %ax
     int  $0x30
     lret $6
 
 /* WLAN.3 WLANCONNECT(p,p), 8 argument bytes */
 .global thunk_WLAN_3
 thunk_WLAN_3:
-    movw $1168, %ax
+    movw $1176, %ax
     int  $0x30
     lret $8
 
 /* WLAN.4 WLANDISCONNECT(void), 0 argument bytes */
 .global thunk_WLAN_4
 thunk_WLAN_4:
-    movw $1169, %ax
+    movw $1177, %ax
     int  $0x30
     lret
 
 /* WLAN.5 WLANCONNECTON(p,p,w), 10 argument bytes */
 .global thunk_WLAN_5
 thunk_WLAN_5:
-    movw $1170, %ax
+    movw $1178, %ax
     int  $0x30
     lret $10
 
 /* WLAN.6 WLANSAVEKEY(p,p), 8 argument bytes */
 .global thunk_WLAN_6
 thunk_WLAN_6:
-    movw $1171, %ax
+    movw $1179, %ax
     int  $0x30
     lret $8
 
 /* WLAN.7 WLANCONNECTSAVED(p,w), 6 argument bytes */
 .global thunk_WLAN_7
 thunk_WLAN_7:
-    movw $1172, %ax
+    movw $1180, %ax
     int  $0x30
     lret $6
 
 /* WLAN.8 WLANFORGETKEY(p), 4 argument bytes */
 .global thunk_WLAN_8
 thunk_WLAN_8:
-    movw $1173, %ax
+    movw $1181, %ax
     int  $0x30
     lret $4
 

@@ -378,6 +378,8 @@ extern WORD W16GetCodeHandle(DWORD);
 extern void Win16Catch(struct regs *r);
 extern void Win16Throw(struct regs *r);
 extern WORD W16PrestoChangoSelector(WORD, WORD);
+extern WORD W16PatchCodeHandle(WORD);
+extern WORD W16SelectorAccessRights(WORD, WORD, WORD);
 extern WORD W16AllocSelector(WORD);
 extern WORD W16FreeSelector(WORD);
 extern WORD W16AllocCStoDSAlias(WORD);
@@ -565,6 +567,12 @@ extern WORD W16PwlCount(void);
 extern WORD W16PwlChange(DWORD, DWORD);
 extern WORD W16PwlCreate(DWORD);
 extern BOOL W16PwlDelete(void);
+extern void Win16SelfLoad0C(struct regs *r);
+extern void Win16SelfLoad10(struct regs *r);
+extern void Win16SelfLoad14(struct regs *r);
+extern void Win16SelfLoad1C(struct regs *r);
+extern void Win16SelfLoad20(struct regs *r);
+extern void Win16SelfLoad24(struct regs *r);
 extern void W16DragAcceptFiles(WORD, BOOL);
 extern WORD W16DragQueryFile(WORD, WORD, DWORD, WORD);
 extern void W16DragFinish(WORD);
@@ -4034,6 +4042,22 @@ static DWORD fwd_KERNEL_177(struct regs *r, const uint8_t *a)
     return (DWORD)W16PrestoChangoSelector(a0, a1);
 }
 
+static DWORD fwd_KERNEL_110(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16PatchCodeHandle(a0);
+}
+
+static DWORD fwd_KERNEL_196(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16SelectorAccessRights(a0, a1, a2);
+}
+
 static DWORD fwd_KERNEL_175(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -5636,6 +5660,48 @@ static DWORD fwd_PWLIST_5(struct regs *r, const uint8_t *a)
     (void)a;
     (void)r;
     return (DWORD)W16PwlDelete();
+}
+
+static DWORD fwd_SELFLOAD_1(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    Win16SelfLoad0C(r);
+    return 0;
+}
+
+static DWORD fwd_SELFLOAD_2(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    Win16SelfLoad10(r);
+    return 0;
+}
+
+static DWORD fwd_SELFLOAD_3(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    Win16SelfLoad14(r);
+    return 0;
+}
+
+static DWORD fwd_SELFLOAD_4(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    Win16SelfLoad1C(r);
+    return 0;
+}
+
+static DWORD fwd_SELFLOAD_5(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    Win16SelfLoad20(r);
+    return 0;
+}
+
+static DWORD fwd_SELFLOAD_6(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    Win16SelfLoad24(r);
+    return 0;
 }
 
 static DWORD fwd_SHELL_9(struct regs *r, const uint8_t *a)
@@ -11622,6 +11688,8 @@ extern char thunk_KERNEL_93[];
 extern char thunk_KERNEL_55[];
 extern char thunk_KERNEL_56[];
 extern char thunk_KERNEL_177[];
+extern char thunk_KERNEL_110[];
+extern char thunk_KERNEL_196[];
 extern char thunk_KERNEL_175[];
 extern char thunk_KERNEL_176[];
 extern char thunk_KERNEL_170[];
@@ -11809,6 +11877,12 @@ extern char thunk_PWLIST_2[];
 extern char thunk_PWLIST_3[];
 extern char thunk_PWLIST_4[];
 extern char thunk_PWLIST_5[];
+extern char thunk_SELFLOAD_1[];
+extern char thunk_SELFLOAD_2[];
+extern char thunk_SELFLOAD_3[];
+extern char thunk_SELFLOAD_4[];
+extern char thunk_SELFLOAD_5[];
+extern char thunk_SELFLOAD_6[];
 extern char thunk_SHELL_9[];
 extern char thunk_SHELL_11[];
 extern char thunk_SHELL_12[];
@@ -12798,6 +12872,8 @@ const struct win16_entry g_win16_entries[] = {
     { "KERNEL", 55, "CATCH", 4, 3, fwd_KERNEL_55, thunk_KERNEL_55 },
     { "KERNEL", 56, "THROW", 6, 3, fwd_KERNEL_56, thunk_KERNEL_56 },
     { "KERNEL", 177, "PRESTOCHANGOSELECTOR", 4, 1, fwd_KERNEL_177, thunk_KERNEL_177 },
+    { "KERNEL", 110, "PATCHCODEHANDLE", 2, 1, fwd_KERNEL_110, thunk_KERNEL_110 },
+    { "KERNEL", 196, "SELECTORACCESSRIGHTS", 6, 1, fwd_KERNEL_196, thunk_KERNEL_196 },
     { "KERNEL", 175, "ALLOCSELECTOR", 2, 1, fwd_KERNEL_175, thunk_KERNEL_175 },
     { "KERNEL", 176, "FREESELECTOR", 2, 1, fwd_KERNEL_176, thunk_KERNEL_176 },
     { "KERNEL", 170, "ALLOCCSTODSALIAS", 2, 1, fwd_KERNEL_170, thunk_KERNEL_170 },
@@ -12985,6 +13061,12 @@ const struct win16_entry g_win16_entries[] = {
     { "PWLIST", 3, "PWLCHANGE", 8, 1, fwd_PWLIST_3, thunk_PWLIST_3 },
     { "PWLIST", 4, "PWLCREATE", 4, 1, fwd_PWLIST_4, thunk_PWLIST_4 },
     { "PWLIST", 5, "PWLDELETE", 0, 1, fwd_PWLIST_5, thunk_PWLIST_5 },
+    { "SELFLOAD", 1, "SLOT0C", 0, 3, fwd_SELFLOAD_1, thunk_SELFLOAD_1 },
+    { "SELFLOAD", 2, "SLOT10", 0, 3, fwd_SELFLOAD_2, thunk_SELFLOAD_2 },
+    { "SELFLOAD", 3, "SLOT14", 0, 3, fwd_SELFLOAD_3, thunk_SELFLOAD_3 },
+    { "SELFLOAD", 4, "SLOT1C", 0, 3, fwd_SELFLOAD_4, thunk_SELFLOAD_4 },
+    { "SELFLOAD", 5, "SLOT20", 0, 3, fwd_SELFLOAD_5, thunk_SELFLOAD_5 },
+    { "SELFLOAD", 6, "SLOT24", 0, 3, fwd_SELFLOAD_6, thunk_SELFLOAD_6 },
     { "SHELL", 9, "DRAGACCEPTFILES", 4, 0, fwd_SHELL_9, thunk_SHELL_9 },
     { "SHELL", 11, "DRAGQUERYFILE", 10, 1, fwd_SHELL_11, thunk_SHELL_11 },
     { "SHELL", 12, "DRAGFINISH", 2, 0, fwd_SHELL_12, thunk_SHELL_12 },
@@ -13650,4 +13732,4 @@ const struct win16_entry g_win16_entries[] = {
     { "WLAN", 8, "WLANFORGETKEY", 4, 0, fwd_WLAN_8, thunk_WLAN_8 },
 };
 
-const int g_win16_count = 1174;
+const int g_win16_count = 1182;

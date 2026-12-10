@@ -439,6 +439,16 @@ static struct dll *load(const char *name)
     if (owned && d->mod.dgroup >= 1 && d->mod.dgroup <= d->mod.nsegments)
         w16_module_name(d->mod.seg[d->mod.dgroup - 1].sel, g_dll_path);
 
+    if (owned && ne_selfload(&d->mod, g_dll_path) != 0) {
+        kprintf("dll: \"%s\" loaded itself and failed\n", name);
+        ne_unload(&d->mod);
+        d->in_use = 0;
+        d->failed = 1;
+        kfree(owned);
+        d->image = NULL;
+        return NULL;
+    }
+
     if (!d->mod.is_dll) {
         /*
          * A file with the right name that is an APPLICATION is not a
@@ -629,6 +639,18 @@ DWORD ne_dll_proc(uint16_t hinst, const char *name)
         }
         return ne_entry_addr(&g_dll[i].mod, ord);
     }
+    return 0;
+}
+
+/* The same by ordinal: GetProcAddress with a MAKEINTRESOURCE, and a
+   self-loading module's loader resolving what it imports. */
+DWORD ne_dll_proc_ord(uint16_t hinst, int ord)
+{
+    int i;
+
+    for (i = 0; i < NE_DLL_MAX; i++)
+        if (g_dll[i].in_use && g_dll[i].hinst == hinst)
+            return ne_entry_addr(&g_dll[i].mod, (uint16_t)ord);
     return 0;
 }
 

@@ -83,6 +83,10 @@ char       *w16_local_ptr(WORD handle);
 WORD        W16LoadLibrary(DWORD lpname);
 void        W16FreeLibrary(WORD lib);
 WORD        W16GetModuleHandle(DWORD lpname);
+WORD        w16_module_handle(const char *name);
+WORD        W16PatchCodeHandle(WORD hseg);
+WORD        W16SelectorAccessRights(WORD sel, WORD op, WORD rights);
+DWORD       W16GetProcAddress(WORD module, DWORD nameref);
 
 /*
  * The global heap, for the callers inside the kernel that own memory a

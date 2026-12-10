@@ -95,6 +95,7 @@ void     ne_dll_task_dir(const char *path, char *saved, int max);
  * until 17.6 - a `.CPL`'s entry point is found by NAME at run time.
  */
 DWORD    ne_dll_proc(uint16_t hinst, const char *name);
+DWORD    ne_dll_proc_ord(uint16_t hinst, int ord);
 
 void     ne_dll_free(uint16_t hinst);
 

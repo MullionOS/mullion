@@ -52,6 +52,10 @@
 
 #include "win16.h"
 #include "serial.h"
+#include "idt.h"
+#include "seg.h"
+#include "ldt.h"
+#include "dosint.h"
 
 /*
  * The codes, named by what the calling code does around each one rather
@@ -136,4 +140,54 @@ void Win16FPMath(struct regs *r)
         answer(r, 0xFFFFFFFFul);
         return;
     }
+}
+
+/*
+ * **THE EMULATOR'S INTERRUPTS, ON A MACHINE THAT HAS A COPROCESSOR.** A
+ * floating-point instruction could also be written as a software
+ * interrupt into the emulator - INT 34h to 3Bh for the eight escape
+ * opcodes, INT 3Dh for a stand-alone FWAIT - and on a machine with an x87
+ * the emulator did not emulate it: it rewrote the site into the real
+ * instruction, the same length, and let it run, so each was paid for once.
+ * Microsoft's linker put the real form in the file; OptLink's leaves at
+ * least the FWAIT as INT 3Dh even after its loader has been told there is
+ * a coprocessor, and ACROGRAF.DLL executes one on its first sum.
+ *
+ *     CD 34+n  ->  9B D8+n      FWAIT and the escape, the operand bytes
+ *                               after them untouched
+ *     CD 3D    ->  90 9B        NOP and FWAIT
+ *
+ * INT 3Ch, the escape with a segment override, is three bytes whose third
+ * says which segment, and nothing on hand has been seen to use it, so it
+ * is refused with a line rather than rewritten from a guess.
+ *
+ * Returns non-zero when the site was rewritten; the caller resumes at the
+ * same address, which now holds the instruction.
+ */
+int win87_int(struct regs *r, int vector)
+{
+    static uint8_t said[16];
+    uint8_t *at = (uint8_t *)seg_pointer(ldt_flat((uint16_t)r->cs,
+                                                  (uint16_t)r->rip));
+
+    if (!at || at[0] != 0xCD || at[1] != (uint8_t)vector) return 0;
+
+    if (vector >= 0x34 && vector <= 0x3B) {
+        at[0] = 0x9B;
+        at[1] = (uint8_t)(0xD8 + (vector - 0x34));
+    } else if (vector == 0x3D) {
+        at[0] = 0x90;
+        at[1] = 0x9B;
+    } else {
+        if (!said[vector & 15]++)
+            kprintf("w87: emulator INT %02xh at %04x:%04x is not rewritten "
+                    "here\n", (uint32_t)vector, (uint32_t)(r->cs & 0xFFFF),
+                    (uint32_t)(r->rip & 0xFFFF));
+        return 0;
+    }
+    if (!said[vector & 15]++)
+        kprintf("w87: emulator INT %02xh at %04x:%04x rewritten as the "
+                "coprocessor's instruction\n", (uint32_t)vector,
+                (uint32_t)(r->cs & 0xFFFF), (uint32_t)(r->rip & 0xFFFF));
+    return 1;
 }

@@ -1218,6 +1218,24 @@ WORD W16PrestoChangoSelector(WORD src, WORD dst)
     return dst;
 }
 
+/*
+ * SelectorAccessRights(selector, op, rights): op 0 answers the access
+ * byte, op 1 sets it. What a caller sets is read for the one thing this
+ * kernel's descriptors vary in, code or data - present, ring 3 and a
+ * readable code or writable data segment are the only kinds there are.
+ * OptLink's loader turns a code segment into data while it unpacks it
+ * and back afterwards, which is all of what it asks.
+ */
+WORD W16SelectorAccessRights(WORD sel, WORD op, WORD rights)
+{
+    if (!ldt_valid(sel)) return 0;
+    if (op == 0) return ldt_is_code(sel) ? 0x00FA : 0x00F2;
+    if (!ldt_set16(sel, ldt_base(sel), ldt_limit(sel) + 1,
+                   (rights & 0x08) ? 1 : 0))
+        return 0;
+    return ldt_is_code(sel) ? 0x00FA : 0x00F2;
+}
+
 /* ---- MMSYSTEM: the multimedia timer -------------------------------- */
 
 /*
