@@ -428,6 +428,8 @@
 456 LOADICONHANDLER    wb    dword W16LoadIconHandler
 266 SETMESSAGEQUEUE    i     bool  W16SetMessageQueue
 267 SHOWSCROLLBAR      wib   bool  W16ShowScrollBar
+# Acrobat Exchange 2.0 disables an arrow it has nothing to scroll by.
+482 ENABLESCROLLBAR    wii   bool  EnableScrollBar
 188 SETSYSMODALWINDOW  w     word  W16SetSysModalWindow
 189 GETSYSMODALWINDOW  -     word  W16GetSysModalWindow
 

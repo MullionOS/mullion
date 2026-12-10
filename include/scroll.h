@@ -125,6 +125,10 @@ void sb_window_gone(HWND hwnd);
  */
 BOOL ShowScrollBar(HWND hwnd, int bar, BOOL show);
 
+/* Either arrow of a bar made one that cannot be pressed, drawn as the
+   display driver's inactive arrow; TRUE when anything changed. */
+BOOL EnableScrollBar(HWND hwnd, int which, int arrows);
+
 /* A press on a window bar: works out what it means and sends WM_VSCROLL
    or WM_HSCROLL. Screen coordinates, as the non-client messages carry. */
 void scroll_press(HWND hwnd, int ht, int x, int y);

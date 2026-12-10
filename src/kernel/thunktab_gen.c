@@ -868,7 +868,6 @@ extern WORD Stub_USER_406(WORD, WORD, WORD, WORD, WORD, DWORD, DWORD);
 extern WORD Stub_USER_422(WORD, DWORD, WORD, WORD);
 extern WORD Stub_USER_423(WORD, DWORD, WORD, WORD);
 extern void Stub_USER_454(DWORD, DWORD, WORD, DWORD);
-extern WORD Stub_USER_482(WORD, WORD, WORD);
 extern DWORD Stub_USER_503(WORD, WORD, WORD);
 extern DWORD Stub_USER_507(WORD, WORD, WORD, WORD);
 extern DWORD Stub_USER_514(WORD);
@@ -1088,6 +1087,7 @@ extern WORD W16GetTopWindow(WORD);
 extern DWORD W16LoadIconHandler(WORD, BOOL);
 extern BOOL W16SetMessageQueue(int);
 extern BOOL W16ShowScrollBar(WORD, int, BOOL);
+extern BOOL EnableScrollBar(WORD, int, int);
 extern WORD W16SetSysModalWindow(WORD);
 extern WORD W16GetSysModalWindow(void);
 extern WORD W16SelectPalette(WORD, WORD, WORD);
@@ -8199,15 +8199,6 @@ static DWORD fwd_USER_454(struct regs *r, const uint8_t *a)
     return 0;
 }
 
-static DWORD fwd_USER_482(struct regs *r, const uint8_t *a)
-{
-    (void)r;
-    WORD a0 = rd16(a + 4);
-    WORD a1 = rd16(a + 2);
-    WORD a2 = rd16(a + 0);
-    return (DWORD)Stub_USER_482(a0, a1, a2);
-}
-
 static DWORD fwd_USER_503(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -10060,6 +10051,15 @@ static DWORD fwd_USER_267(struct regs *r, const uint8_t *a)
     int a1 = (int)(int16_t)rd16(a + 2);
     BOOL a2 = (BOOL)rd16(a + 0);
     return (DWORD)W16ShowScrollBar(a0, a1, a2);
+}
+
+static DWORD fwd_USER_482(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    int a1 = (int)(int16_t)rd16(a + 2);
+    int a2 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)EnableScrollBar(a0, a1, a2);
 }
 
 static DWORD fwd_USER_188(struct regs *r, const uint8_t *a)
@@ -12554,7 +12554,6 @@ extern char thunk_USER_406[];
 extern char thunk_USER_422[];
 extern char thunk_USER_423[];
 extern char thunk_USER_454[];
-extern char thunk_USER_482[];
 extern char thunk_USER_503[];
 extern char thunk_USER_507[];
 extern char thunk_USER_514[];
@@ -12774,6 +12773,7 @@ extern char thunk_USER_229[];
 extern char thunk_USER_456[];
 extern char thunk_USER_266[];
 extern char thunk_USER_267[];
+extern char thunk_USER_482[];
 extern char thunk_USER_188[];
 extern char thunk_USER_189[];
 extern char thunk_USER_282[];
@@ -13785,7 +13785,6 @@ const struct win16_entry g_win16_entries[] = {
     { "USER", 422, "DLGDIRSELECTEX", 10, 1, fwd_USER_422, thunk_USER_422 },
     { "USER", 423, "DLGDIRSELECTCOMBOBOXEX", 10, 1, fwd_USER_423, thunk_USER_423 },
     { "USER", 454, "ADJUSTWINDOWRECTEX", 14, 0, fwd_USER_454, thunk_USER_454 },
-    { "USER", 482, "ENABLESCROLLBAR", 6, 1, fwd_USER_482, thunk_USER_482 },
     { "USER", 503, "WNETABORTJOB", 6, 2, fwd_USER_503, thunk_USER_503 },
     { "USER", 507, "WNETSETJOBCOPIES", 8, 2, fwd_USER_507, thunk_USER_507 },
     { "USER", 514, "WNETDEVICEMODE", 2, 2, fwd_USER_514, thunk_USER_514 },
@@ -14005,6 +14004,7 @@ const struct win16_entry g_win16_entries[] = {
     { "USER", 456, "LOADICONHANDLER", 4, 2, fwd_USER_456, thunk_USER_456 },
     { "USER", 266, "SETMESSAGEQUEUE", 2, 1, fwd_USER_266, thunk_USER_266 },
     { "USER", 267, "SHOWSCROLLBAR", 6, 1, fwd_USER_267, thunk_USER_267 },
+    { "USER", 482, "ENABLESCROLLBAR", 6, 1, fwd_USER_482, thunk_USER_482 },
     { "USER", 188, "SETSYSMODALWINDOW", 2, 1, fwd_USER_188, thunk_USER_188 },
     { "USER", 189, "GETSYSMODALWINDOW", 0, 1, fwd_USER_189, thunk_USER_189 },
     { "USER", 282, "SELECTPALETTE", 6, 1, fwd_USER_282, thunk_USER_282 },

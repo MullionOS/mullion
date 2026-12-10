@@ -54,7 +54,11 @@
 struct bar {
     int min, max, pos;
     int hidden;          /* taken away by a range of nothing; see below */
+    int disabled;        /* EnableScrollBar's ESB_DISABLE_LTUP and _RTDN */
 };
+
+#define ESB_DISABLE_LTUP 0x0001
+#define ESB_DISABLE_RTDN 0x0002
 
 struct sb_state {
     int         in_use;
@@ -345,6 +349,45 @@ void GetScrollRange(HWND hwnd, int which, int *min, int *max)
     if (max) *max = b ? b->max : 0;
 }
 
+/*
+ * EnableScrollBar(hwnd, bar, arrows), 3.1's: either arrow of a bar made
+ * one that cannot be pressed - drawn as the display driver's inactive
+ * arrow, wm_arrow_inactive - or made live again. SB_BOTH is both bars;
+ * the answer is whether anything changed, so asking twice for the same
+ * state answers FALSE the second time. A disabled arrow is refused where
+ * it is pressed, so the program is never told about it; the thumb and
+ * the track still work, as they did.
+ */
+static int esb_apply(struct bar *b, int arrows)
+{
+    int was = b->disabled;
+
+    b->disabled = arrows & (ESB_DISABLE_LTUP | ESB_DISABLE_RTDN);
+    return b->disabled != was;
+}
+
+BOOL EnableScrollBar(HWND hwnd, int which, int arrows)
+{
+    struct sb_state *s = state_for(hwnd, 1);
+    int changed = 0;
+
+    if (!s) return FALSE;
+    if (which == SB_BOTH) {
+        changed |= esb_apply(&s->v, arrows);
+        changed |= esb_apply(&s->h, arrows);
+    } else {
+        struct bar *b = bar_of(s, hwnd, which);
+
+        if (!b) return FALSE;
+        changed = esb_apply(b, arrows);
+    }
+    if (changed) {
+        if (which == SB_BOTH) { repaint(hwnd, SB_VERT); repaint(hwnd, SB_HORZ); }
+        else repaint(hwnd, which);
+    }
+    return changed ? TRUE : FALSE;
+}
+
 /* ------------------------------------------------------------------ */
 
 static void fill(HDC hdc, int x, int y, int w, int h, COLORREF c)
@@ -420,15 +463,19 @@ static void paint_bar(HDC hdc, const struct bar *b, int x, int y,
         if (h < SCROLL_SIZE * 2) return;
         wm_raised(hdc, x, y, w, SCROLL_SIZE);
         wm_raised(hdc, x, y + h - SCROLL_SIZE, w, SCROLL_SIZE);
-        wm_arrow(hdc, x + w / 2, y + 5, WM_TRI_UP);
-        wm_arrow(hdc, x + w / 2, y + h - SCROLL_SIZE + 8, WM_TRI_DOWN);
+        (b->disabled & ESB_DISABLE_LTUP ? wm_arrow_inactive : wm_arrow)
+            (hdc, x + w / 2, y + 5, WM_TRI_UP);
+        (b->disabled & ESB_DISABLE_RTDN ? wm_arrow_inactive : wm_arrow)
+            (hdc, x + w / 2, y + h - SCROLL_SIZE + 8, WM_TRI_DOWN);
         track = h - SCROLL_SIZE * 2;
     } else {
         if (w < SCROLL_SIZE * 2) return;
         wm_raised(hdc, x, y, SCROLL_SIZE, h);
         wm_raised(hdc, x + w - SCROLL_SIZE, y, SCROLL_SIZE, h);
-        wm_arrow(hdc, x + 5, y + h / 2, WM_TRI_LEFT);
-        wm_arrow(hdc, x + w - SCROLL_SIZE + 8, y + h / 2, WM_TRI_RIGHT);
+        (b->disabled & ESB_DISABLE_LTUP ? wm_arrow_inactive : wm_arrow)
+            (hdc, x + 5, y + h / 2, WM_TRI_LEFT);
+        (b->disabled & ESB_DISABLE_RTDN ? wm_arrow_inactive : wm_arrow)
+            (hdc, x + w - SCROLL_SIZE + 8, y + h / 2, WM_TRI_RIGHT);
         track = w - SCROLL_SIZE * 2;
     }
 
@@ -600,6 +647,11 @@ static void press_bar(HWND hwnd, int which, int sx, int sy)
     if (!track_of(hwnd, which, &start, &len)) return;
 
     at = (vertical ? sy : sx);
+
+    /* An arrow EnableScrollBar disabled does nothing when pressed. */
+    if ((at < start && (b->disabled & ESB_DISABLE_LTUP)) ||
+        (at >= start + len && (b->disabled & ESB_DISABLE_RTDN)))
+        return;
 
     g_tr.active   = 1;
     g_tr.dragging = 0;
@@ -913,7 +965,7 @@ void scrollbar_init(void)
  * still a plausible position. So it is checked here, against numbers
  * anyone can work out on paper.
  *
- * Ten bits, 1023 when every one holds.
+ * Fourteen bits, 16383 when every one holds.
  */
 void scroll_selftest(void)
 {
@@ -995,6 +1047,21 @@ void scroll_selftest(void)
     b.min = b.max = b.pos = 7;
     if (pos_at(&b, 100, SCROLL_SIZE, 40) == 7) score |= 1 << 9;
 
+    /* 14. EnableScrollBar's state - a change is answered TRUE, the same
+           state asked again FALSE, and the flags are the arrows asked
+           for. Acrobat Exchange disables an arrow it cannot scroll by. */
+    {
+        struct bar e = { 0, 100, 0, 0, 0 };
+        int ok = esb_apply(&e, ESB_DISABLE_LTUP | ESB_DISABLE_RTDN) == 1 &&
+                 esb_apply(&e, ESB_DISABLE_LTUP | ESB_DISABLE_RTDN) == 0 &&
+                 e.disabled == (ESB_DISABLE_LTUP | ESB_DISABLE_RTDN) &&
+                 esb_apply(&e, ESB_DISABLE_RTDN) == 1 &&
+                 e.disabled == ESB_DISABLE_RTDN &&
+                 esb_apply(&e, 0) == 1 && e.disabled == 0;
+
+        if (ok) score |= 1 << 13;
+    }
+
     /* 11. Hiding a window's bars gives their sixteen pixels back to the
            client AT ONCE, so that the WM_SIZE it sends - read off the
            same rectangle - carries the size the window now has. That is
@@ -1061,8 +1128,8 @@ void scroll_selftest(void)
         }
     }
 
-    if (score == 8191)
-        kprintf("sb: selftest OK, %d of 8191\n", score);
+    if (score == 16383)
+        kprintf("sb: selftest OK, %d of 16383\n", score);
     else
-        kprintf("sb: SELFTEST WRONG, %d of 8191\n", score);
+        kprintf("sb: SELFTEST WRONG, %d of 16383\n", score);
 }

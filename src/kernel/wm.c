@@ -325,9 +325,16 @@ void wm_pressed(HDC hdc, int x, int y, int w, int h)
  * And the glyph on it: 7 across, 4 tall, solid black, pointing whichever
  * way the caller needs. `cx` and `cy` are its centre.
  */
+static void triangle_in(HDC hdc, int cx, int cy, int dir, HBRUSH black);
+static void arrow_in(HDC hdc, int cx, int cy, int dir, HBRUSH black);
+
 void wm_triangle(HDC hdc, int cx, int cy, int dir)
 {
-    HBRUSH black = (HBRUSH)GetStockObject(BLACK_BRUSH);
+    triangle_in(hdc, cx, cy, dir, (HBRUSH)GetStockObject(BLACK_BRUSH));
+}
+
+static void triangle_in(HDC hdc, int cx, int cy, int dir, HBRUSH black)
+{
     int i;
 
     for (i = 0; i < 4; i++) {
@@ -382,10 +389,38 @@ void wm_triangle(HDC hdc, int cx, int cy, int dir)
  */
 void wm_arrow(HDC hdc, int cx, int cy, int dir)
 {
-    HBRUSH black = (HBRUSH)GetStockObject(BLACK_BRUSH);
+    arrow_in(hdc, cx, cy, dir, (HBRUSH)GetStockObject(BLACK_BRUSH));
+}
+
+/*
+ * **AN ARROW THAT CANNOT BE PRESSED**, which EnableScrollBar asks for:
+ * the same arrow in shadow grey, with white where the arrow would be one
+ * pixel right and one down and is not - an arrow cut into the button.
+ * Measured rather than chosen: the display driver's OBM_DNARROWI,
+ * OBM_RGARROWI and OBM_LFARROWI are exactly that, and 3.1's arrows at
+ * rest are its OBM_ bitmaps. OBM_UPARROWI is that with one white pixel
+ * moved, to the foot of the triangle's left side from beside the stem
+ * on its right, and it is drawn so here, as the driver draws it. 3.x
+ * engraved its inactive ARROWS; its disabled TEXT is plain grey - see
+ * "Looking like 1993, not 1995".
+ */
+void wm_arrow_inactive(HDC hdc, int cx, int cy, int dir)
+{
+    HBRUSH white = (HBRUSH)GetStockObject(WHITE_BRUSH);
+
+    arrow_in(hdc, cx + 1, cy + 1, dir, white);
+    arrow_in(hdc, cx, cy, dir, g_shadow_brush);
+    if (dir == WM_TRI_UP) {
+        fill(hdc, cx + 2, cy + 4, 1, 1, g_face_brush);
+        fill(hdc, cx - 3, cy + 4, 1, 1, white);
+    }
+}
+
+static void arrow_in(HDC hdc, int cx, int cy, int dir, HBRUSH black)
+{
     int i;
 
-    wm_triangle(hdc, cx, cy, dir);
+    triangle_in(hdc, cx, cy, dir, black);
 
     for (i = 0; i < 3; i++) {
         switch (dir) {

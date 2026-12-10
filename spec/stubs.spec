@@ -256,7 +256,6 @@
 422   DLGDIRSELECTEX           wdww       word   Stub_USER_422
 423   DLGDIRSELECTCOMBOBOXEX   wdww       word   Stub_USER_423
 454   ADJUSTWINDOWRECTEX       ddwd       void   Stub_USER_454
-482   ENABLESCROLLBAR          www        word   Stub_USER_482
 503   WNETABORTJOB             www        dword  Stub_USER_503
 507   WNETSETJOBCOPIES         wwww       dword  Stub_USER_507
 514   WNETDEVICEMODE           w          dword  Stub_USER_514

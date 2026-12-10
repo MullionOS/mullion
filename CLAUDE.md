@@ -6353,11 +6353,14 @@ manager, which is where 16.22 left it, and this is now a recorded
 negative result rather than an open item. What would reopen it is a
 program that paints enough for thirty to become thirty thousand.
 ~~Four of the eleven predefined cursors~~ - **all eleven are drawn as of
-16.55**. **The OBM_ bitmaps**: all 34 are measured and nine are drawn,
-composed from shapes this kernel already owns. The other 25 are the
-pressed and inactive states, the 3.0 forms and the check-box sheet,
-which nothing running here asks for, and `OBM_OLD_CLOSE`, whose profile
-does not resolve a shape. ~~SC_MOVE and SC_SIZE from the menu~~ - **done
+16.55**. **The OBM_ bitmaps**: all 34 are measured and eighteen are
+drawn, composed from shapes this kernel already owns - the inactive
+arrows since milestone 30, when EnableScrollBar wanted them and the
+driver showed them ENGRAVED: the arrow in shadow grey with white one
+pixel right and down, which is 3.x's own for an inactive arrow even
+though its disabled text is plain grey. The other sixteen are the
+pressed arrows and the 3.0 forms, which nothing running here asks for,
+and `OBM_OLD_CLOSE`, whose profile does not resolve a shape. ~~SC_MOVE and SC_SIZE from the menu~~ - **done
 in 16.55**, on the same outline as the mouse. And
 **submenus**, which `menu.c` tracks one level of: the whole distribution
 contains three items two levels down and all three are in FAXVIEW.EXE,
@@ -17926,6 +17929,11 @@ observation with a number attached, which is worth more than a theory.
   Dingbats never flex, seac or blend, so the reference comparison cannot
   see those paths; the boot's own font does. And its first `div` fixture
   was 1000/3, which rounds and truncates to the same 333.
+- **3.x ENGRAVED AN INACTIVE SCROLL ARROW**, measured in the driver's
+  OBM_*ARROWI: grey arrow, white one pixel right and down - three of
+  the four exactly, OBM_UPARROWI with one white pixel moved, drawn so.
+  Checking those pixels found obm.c's down and right arrows three
+  pixels too far in, unchecked since 16.50.
 - **A HOST BINARY BUILT DURING A FAULT RUN IS THE FAULTED ONE**: the
   harness restored the source and left build/t1check, and the next
   check reported two "failures" that were the fault. Rebuild after.

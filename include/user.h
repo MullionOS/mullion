@@ -637,6 +637,10 @@ void     wm_triangle(HDC hdc, int cx, int cy, int dir);
  */
 void     wm_arrow(HDC hdc, int cx, int cy, int dir);
 
+/* The same arrow on a button EnableScrollBar has disabled: grey, with
+   white below and to the right - the display driver's OBM_*ARROWI. */
+void     wm_arrow_inactive(HDC hdc, int cx, int cy, int dir);
+
 /*
  * And the system menu glyph, the third measured shape: a 13 by 3
  * bar, black outlined with a white interior and a shadow below and

@@ -9,7 +9,7 @@
 #include "win16.h"
 #include "stubs_gen.h"
 
-static uint8_t g_seen[229];
+static uint8_t g_seen[228];
 
 WORD Stub_COMMDLG_5(DWORD a0)
 {
@@ -1869,21 +1869,12 @@ void Stub_USER_454(DWORD a0, DWORD a1, WORD a2, DWORD a3)
     w16_stub_hit("USER", "ADJUSTWINDOWRECTEX", &g_seen[222]);
 }
 
-WORD Stub_USER_482(WORD a0, WORD a1, WORD a2)
-{
-    (void)a0;
-    (void)a1;
-    (void)a2;
-    w16_stub_hit("USER", "ENABLESCROLLBAR", &g_seen[223]);
-    return 0;
-}
-
 DWORD Stub_USER_503(WORD a0, WORD a1, WORD a2)
 {
     (void)a0;
     (void)a1;
     (void)a2;
-    w16_stub_hit("USER", "WNETABORTJOB", &g_seen[224]);
+    w16_stub_hit("USER", "WNETABORTJOB", &g_seen[223]);
     return 0;
 }
 
@@ -1893,14 +1884,14 @@ DWORD Stub_USER_507(WORD a0, WORD a1, WORD a2, WORD a3)
     (void)a1;
     (void)a2;
     (void)a3;
-    w16_stub_hit("USER", "WNETSETJOBCOPIES", &g_seen[225]);
+    w16_stub_hit("USER", "WNETSETJOBCOPIES", &g_seen[224]);
     return 0;
 }
 
 DWORD Stub_USER_514(WORD a0)
 {
     (void)a0;
-    w16_stub_hit("USER", "WNETDEVICEMODE", &g_seen[226]);
+    w16_stub_hit("USER", "WNETDEVICEMODE", &g_seen[225]);
     return 0;
 }
 
@@ -1910,7 +1901,7 @@ DWORD Stub_VER_2(DWORD a0, DWORD a1, DWORD a2, DWORD a3)
     (void)a1;
     (void)a2;
     (void)a3;
-    w16_stub_hit("VER", "GETFILERESOURCESIZE", &g_seen[227]);
+    w16_stub_hit("VER", "GETFILERESOURCESIZE", &g_seen[226]);
     return 0;
 }
 
@@ -1922,6 +1913,6 @@ WORD Stub_VER_3(DWORD a0, DWORD a1, DWORD a2, DWORD a3, DWORD a4, DWORD a5)
     (void)a3;
     (void)a4;
     (void)a5;
-    w16_stub_hit("VER", "GETFILERESOURCE", &g_seen[228]);
+    w16_stub_hit("VER", "GETFILERESOURCE", &g_seen[227]);
     return 0;
 }
