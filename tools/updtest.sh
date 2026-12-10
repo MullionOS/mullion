@@ -66,7 +66,10 @@ serve() {       # DIR [TESTDIR [DEVDIR]]: what the "release server" holds now
     [ -z "${2:-}" ] || cp -r "$2" "$SRV/test"
     [ -z "${3:-}" ] || cp -r "$3" "$SRV/dev"
 }
-python3 -m http.server 8000 --bind 127.0.0.1 --directory "$SRV" >/dev/null 2>&1 &
+# Every file over a megabyte is cut off part way the first time it is
+# served, so each download below is also a resumed one.
+mkdir -p "$SRV"
+python3 -I tools/updserve.py "$SRV" 8000 1000000 >/dev/null 2>&1 &
 HTTP=$!
 trap 'kill $HTTP 2>/dev/null || true' EXIT
 
@@ -148,6 +151,7 @@ cat "$OUT"
 grep -q "signature does not verify" "$OUT" \
     && grep -q "its SHA-256 is not the manifest's" "$OUT" \
     && grep -q "2026.12.2 is in slot B and will be tried" "$OUT" \
+    && grep -q "broke off at 1000000 of .* bytes; asking for the rest" "$OUT" \
     && grep -q "slot B reached the desktop and is the good slot now" "$OUT" \
     && grep -q "2026.12.2 is the latest release, and this is 2026.12.2" "$OUT" \
     && [ "$RELONLY" -eq 0 ] \

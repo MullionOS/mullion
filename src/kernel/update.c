@@ -464,18 +464,29 @@ static void xclose(int h) { if (x_tls) tls_close(h); else tcp_close(h); }
  * from HTTPS to plain HTTP is refused, and a body longer than `max`
  * stops the transfer rather than being cut. What is sent is the path,
  * the host, and "Mullion" - see update.h.
+ *
+ * **A TRANSFER THAT BREAKS OFF IS RESUMED, NOT STARTED AGAIN.** With
+ * `from` above nought the request asks for the rest with a Range header,
+ * a 206 answer is written on at `from`, and a 200 - a server that sends
+ * the whole thing anyway - from the start. On -1 *got says how much of
+ * dst is good, so the caller can ask again from there. A ten-megabyte
+ * file over Wi-Fi had been downloaded from byte nought five times running
+ * because one dropped connection threw all of it away.
  */
-static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
+static int http_get_from(const char *url, uint8_t *dst, uint32_t max,
+                         uint32_t from, uint32_t *got)
 {
     static struct url u;
     static char req[URL_MAX + 256], next[URL_MAX];
     static uint8_t head[16384];
     int hop, was_tls = -1;
 
+    *got = from;
     scopy(next, url, URL_MAX);
     for (hop = 0; hop < HOPS_MAX; hop++) {
-        uint32_t ip, kept = 0, body = 0, claimed = 0;
+        uint32_t ip, kept = 0, body = 0, claimed = 0, start = 0;
         int h, n, at, status, has_len = 0, r;
+        char range[40];
 
         if (url_parse(next, &u) != 0) {
             kprintf("update: %s is not a URL this updater follows\n", next);
@@ -503,13 +514,27 @@ static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
         }
 
         n = 0;
+        range[0] = 0;
+        if (from) {
+            char d[11];
+            int q = 10, k = 0;
+            uint32_t v = from;
+            const char *pre = "Range: bytes=";
+
+            d[10] = 0;
+            do { d[--q] = (char)('0' + v % 10); v /= 10; } while (v);
+            while (*pre) range[k++] = *pre++;
+            while (d[q]) range[k++] = d[q++];
+            range[k++] = '-'; range[k++] = '\r'; range[k++] = '\n';
+            range[k] = 0;
+        }
         {
             const char *parts[] = { "GET ", u.path, " HTTP/1.0\r\nHost: ", u.host,
-                                    "\r\nUser-Agent: Mullion\r\n"
+                                    "\r\nUser-Agent: Mullion\r\n", range,
                                     "Connection: close\r\n\r\n" };
             int p;
 
-            for (p = 0; p < 5; p++) {
+            for (p = 0; p < 7; p++) {
                 const char *s = parts[p];
                 while (*s && n < (int)sizeof req) req[n++] = *s++;
             }
@@ -561,11 +586,15 @@ static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
             next[k] = 0;
             continue;
         }
-        if (status != 200) {
+        if (status == 206 && from) {
+            start = from;               /* the rest, written on */
+        } else if (status != 200) {
             xclose(h);
             kprintf("update: %s answered %d\n", u.host, status);
             return status == 404 ? -1 : -2;
         }
+        body = start;
+        *got = start;
 
         n = find_ci(head, (uint32_t)at, "\r\ncontent-length:");
         if (n >= 0) {
@@ -573,7 +602,7 @@ static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
             while (*v == ' ') v++;
             while (*v >= '0' && *v <= '9') claimed = claimed * 10 + (uint32_t)(*v++ - '0');
             has_len = 1;
-            if (claimed > max) {
+            if (claimed > max - start) {
                 xclose(h);
                 kprintf("update: %u bytes offered where %u were expected\n", claimed, max);
                 return -2;
@@ -596,7 +625,13 @@ static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
                 }
                 break;
             }
-            if (r < 0) { xclose(h); kprintf("update: the transfer from %s broke off\n", u.host); return -1; }
+            if (r < 0) {
+                xclose(h);
+                *got = body;
+                kprintf("update: the transfer from %s broke off at %u bytes\n",
+                        u.host, body);
+                return -1;
+            }
             body += (uint32_t)r;
             if (g_phase == PH_DOWNLOAD) {
                 g_prog_done = g_prog_base + body;
@@ -604,8 +639,9 @@ static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
             }
         }
         xclose(h);
-        if (has_len && body != claimed) {
-            kprintf("update: %u of %u bytes arrived\n", body, claimed);
+        if (has_len && body - start != claimed) {
+            kprintf("update: %u of %u bytes arrived\n", body - start, claimed);
+            *got = body;
             return -1;
         }
         *got = body;
@@ -613,6 +649,11 @@ static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
     }
     kprintf("update: more than %d redirects\n", HOPS_MAX);
     return -2;
+}
+
+static int http_get(const char *url, uint8_t *dst, uint32_t max, uint32_t *got)
+{
+    return http_get_from(url, dst, max, 0, got);
 }
 
 /* ------------------------------------------------------------------ */
@@ -799,7 +840,22 @@ static int check(void)
             return C_RETRY;
         }
         file_url(M, g_pick_src, f->name, url);
-        r = http_get(url, f->data, f->size, &got);
+        {
+            /* Asked again from where it broke off: up to three tries in
+               a row that bring nothing, a few seconds apart. */
+            int idle = 0;
+            uint32_t had = 0;
+
+            for (;;) {
+                r = http_get_from(url, f->data, f->size, had, &got);
+                if (r == 0 || r == -2) break;
+                if (got > had) { had = got; idle = 0; }
+                else if (++idle >= 3) break;
+                kprintf("update: %s broke off at %u of %u bytes; asking "
+                        "for the rest\n", f->name, had, f->size);
+                thread_sleep(3000);
+            }
+        }
         if (r != 0 || got != f->size) {
             kprintf("update: %s did not download (%u of %u bytes)\n",
                     f->name, got, f->size);
