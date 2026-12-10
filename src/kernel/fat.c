@@ -233,6 +233,43 @@ static int fat_mount(struct vfs_mount *m)
     }
 
     /*
+     * **AND THE ROOT DIRECTORY'S LABEL ENTRY WINS**, because that is the
+     * one Windows writes: renaming a stick in Explorer changes the entry
+     * and leaves the boot sector saying what it said before - NO NAME,
+     * often. Read from the boot sector alone, a stick its owner had
+     * labelled MULLION stayed a stranger's, and read-only. The entry is
+     * looked for in the root's first sectors, where every tool puts it.
+     */
+    {
+        uint32_t lba = (v->type == FAT32)
+            ? v->data_start + (v->root_cluster - 2) * v->sectors_per_cluster
+            : v->root_start;
+        uint32_t n = (v->type == FAT32) ? v->sectors_per_cluster : v->root_sectors;
+        uint32_t k;
+        int done = 0;
+
+        if (n > 8) n = 8;
+        for (k = 0; k < n && !done; k++) {
+            int e;
+
+            if (blk_read(m->dev, lba + k, 1, s) < 0) break;
+            for (e = 0; e < BLK_SECTOR / DIR_ENTRY_SIZE; e++) {
+                const uint8_t *d = s + e * DIR_ENTRY_SIZE;
+                int j = 10;
+
+                if (d[0] == 0) { done = 1; break; }
+                if (d[0] == 0xE5 || (d[11] & 0x0F) == 0x0F || !(d[11] & 0x08))
+                    continue;
+                for (i = 0; i < 11; i++) m->label[i] = (char)d[i];
+                m->label[11] = 0;
+                while (j >= 0 && m->label[j] == ' ') m->label[j--] = 0;
+                done = 1;
+                break;
+            }
+        }
+    }
+
+    /*
      * **A VOLUME THIS PROJECT DID NOT BUILD IS READ-ONLY**, unless the
      * boot menu's command line says `rw=all`. Changed after the first
      * boot on real silicon, October 2026: until AHCI and NVMe this
