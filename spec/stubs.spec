@@ -26,6 +26,18 @@
 29    DWLBSUBCLASS             wwwww      dword  Stub_COMMDLG_29
 31    DWOKSUBCLASS             wwwww      dword  Stub_COMMDLG_31
 
+@module DDEML
+28    CLIENTWNDPROC            wwwww      dword  Stub_DDEML_28
+29    SERVERWNDPROC            wwwww      dword  Stub_DDEML_29
+30    SUBFRAMEWNDPROC          wwwww      dword  Stub_DDEML_30
+31    DMGWNDPROC               wwwww      dword  Stub_DDEML_31
+32    CONVLISTWNDPROC          wwwww      dword  Stub_DDEML_32
+33    MONITORWNDPROC           wwwww      dword  Stub_DDEML_33
+34    DDESENDHOOKPROC          wwww       dword  Stub_DDEML_34
+35    DDEPOSTHOOKPROC          wwww       dword  Stub_DDEML_35
+38    INITENUM                 www        dword  Stub_DDEML_38
+39    TERMDLGPROC              wwwww      dword  Stub_DDEML_39
+
 @module GDI
 8     SETTEXTCHARACTEREXTRA    ww         word   Stub_GDI_8
 25    FLOODFILL                wwwd       word   Stub_GDI_25
@@ -82,7 +94,6 @@
 108   SWITCHSTACKTO            www        void   Stub_KERNEL_108
 109   SWITCHSTACKBACK          -          void   Stub_KERNEL_109
 126   MEMORYFREED              w          dword  Stub_KERNEL_126
-133   GETEXEPTR                w          dword  Stub_KERNEL_133
 138   GETHEAPSPACES            w          dword  Stub_KERNEL_138
 156   LIMITEMSPAGES            d          void   Stub_KERNEL_156
 159   GLOBALHANDLENORIP        w          dword  Stub_KERNEL_159

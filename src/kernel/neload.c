@@ -31,6 +31,7 @@
 #include "serial.h"
 #include "dosfs.h"
 #include "dosint.h"
+#include "ddeml16.h"
 #include "vfs.h"
 #include "win16name.h"
 
@@ -1305,6 +1306,7 @@ DWORD ne_run(struct ne_module *m, int task)
     task_set(outer);
 
     dos_task_ended(task);
+    dde_task_ended(task);
     dos_set_curdir(curdir);
     return result;
 }

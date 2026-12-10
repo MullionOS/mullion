@@ -229,6 +229,7 @@
 # of its interface.
 154 GLOBALNOTIFY        p     void   W16GlobalNotify
 48  GETMODULEUSAGE      w     word   W16GetModuleUsage
+133 GETEXEPTR           w     word   W16GetExePtr
 92  GETTEMPDRIVE        w     word   W16GetTempDrive
 
 # ---- what Write asks KERNEL, milestone 16.37 ------------------------

@@ -6890,6 +6890,205 @@ int __far __pascal ApiTestWskProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
     return 1;
 }
 
+/* ------------------------------------------------------------------ */
+/*
+ * **PASS 35: DDEML**, the DDE Management Library, which is a module the
+ * kernel is (ddeml.c). Two instances in this one task, a server and a
+ * client, and one callback serving both - the module's own 16-bit code,
+ * called with the 28-byte frame the library's callback takes. A whole
+ * conversation: the service registered, a connect, a request, an execute,
+ * a poke, an advise loop, the conversation's state, a disconnect the
+ * server is told about, and the refusals.
+ */
+extern WORD  __far __pascal DDEINITIALIZE(DWORD __far *id, void __far *cb,
+                                          DWORD cmd, DWORD res);
+extern int   __far __pascal DDEUNINITIALIZE(DWORD id);
+extern DWORD __far __pascal DDECONNECT(DWORD id, DWORD svc, DWORD topic,
+                                       void __far *cc);
+extern int   __far __pascal DDEDISCONNECT(DWORD conv);
+extern WORD  __far __pascal DDEQUERYCONVINFO(DWORD conv, DWORD xact,
+                                             void __far *info);
+extern DWORD __far __pascal DDECLIENTTRANSACTION(void __far *data, DWORD cb,
+                                                 DWORD conv, DWORD item,
+                                                 WORD fmt, WORD type,
+                                                 DWORD timeout,
+                                                 DWORD __far *result);
+extern int   __far __pascal DDEPOSTADVISE(DWORD id, DWORD topic, DWORD item);
+extern DWORD __far __pascal DDECREATEDATAHANDLE(DWORD id, void __far *src,
+                                                DWORD cb, DWORD off,
+                                                DWORD item, WORD fmt,
+                                                WORD flags);
+extern DWORD __far __pascal DDEGETDATA(DWORD h, void __far *dst, DWORD max,
+                                       DWORD off);
+extern int   __far __pascal DDEFREEDATAHANDLE(DWORD h);
+extern WORD  __far __pascal DDEGETLASTERROR(DWORD id);
+extern DWORD __far __pascal DDECREATESTRINGHANDLE(DWORD id,
+                                                  const char __far *s,
+                                                  int cp);
+extern int   __far __pascal DDEFREESTRINGHANDLE(DWORD id, DWORD hsz);
+extern DWORD __far __pascal DDEQUERYSTRING(DWORD id, DWORD hsz,
+                                           char __far *buf, DWORD max,
+                                           int cp);
+extern DWORD __far __pascal DDENAMESERVICE(DWORD id, DWORD h1, DWORD h2,
+                                           WORD cmd);
+extern int   __far __pascal DDECMPSTRINGHANDLES(DWORD a, DWORD b);
+
+static DWORD dde_srv, dde_cli, dde_topic, dde_item;
+static int   dde_seen;          /* what the callback was told, a bit each */
+static char  dde_buf[16];
+
+static int dde_eq(const char __far *a, const char *b)
+{
+    while (*a && *a == *b) { a++; b++; }
+    return *a == *b;
+}
+
+DWORD __far __pascal ApiTestDdeCb(WORD type, WORD fmt, DWORD conv,
+                                  DWORD hsz1, DWORD hsz2, DWORD data,
+                                  DWORD d1, DWORD d2)
+{
+    (void)conv; (void)d1; (void)d2;
+    switch (type) {
+    case 0x1062:                                    /* XTYP_CONNECT */
+        if (hsz1 == dde_topic) { dde_seen |= 1; return 1; }
+        return 0;
+    case 0x20B0:                                    /* XTYP_REQUEST */
+        if (hsz2 == dde_item && fmt == 1)
+            return DDECREATEDATAHANDLE(dde_srv, "hello", 6, 0, hsz2, 1, 0);
+        return 0;
+    case 0x4050:                                    /* XTYP_EXECUTE */
+        dde_buf[0] = 0;
+        DDEGETDATA(data, dde_buf, sizeof dde_buf, 0);
+        if (dde_eq(dde_buf, "[go]")) { dde_seen |= 2; return 0x8000; }
+        return 0;
+    case 0x4090:                                    /* XTYP_POKE */
+        dde_buf[0] = 0;
+        DDEGETDATA(data, dde_buf, sizeof dde_buf, 0);
+        if (hsz2 == dde_item && dde_eq(dde_buf, "xyz")) {
+            dde_seen |= 4;
+            return 0x8000;
+        }
+        return 0;
+    case 0x1030:                                    /* XTYP_ADVSTART */
+        return hsz2 == dde_item;
+    case 0x2022:                                    /* XTYP_ADVREQ */
+        return DDECREATEDATAHANDLE(dde_srv, "advise", 7, 0, hsz2, 1, 0);
+    case 0x4010:                                    /* XTYP_ADVDATA */
+        dde_buf[0] = 0;
+        DDEGETDATA(data, dde_buf, sizeof dde_buf, 0);
+        if (dde_eq(dde_buf, "advise")) dde_seen |= 8;
+        return 0x8000;
+    case 0x80C2:                                    /* XTYP_DISCONNECT */
+        dde_seen |= 16;
+        return 0;
+    }
+    return 0;
+}
+
+int __far __pascal ApiTestDdeProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
+{
+    static char buf[16];
+    static unsigned char info[60];
+    static DWORD res;
+    DWORD svc, other, conv, h;
+    int score = 0;
+
+    (void)wp; (void)lp;
+    if (msg != WM_INITDIALOG) return 0;
+    dde_srv = dde_cli = 0;
+    dde_seen = 0;
+
+    /* 1. Two instances, a server and a client */
+    if (DDEINITIALIZE(&dde_srv, (void __far *)ApiTestDdeCb, 0, 0) == 0
+        && DDEINITIALIZE(&dde_cli, (void __far *)ApiTestDdeCb, 0x10, 0) == 0
+        && dde_srv && dde_cli && dde_srv != dde_cli)
+        score += 1;
+
+    /* 2. String handles: one string, two spellings, one handle */
+    svc = DDECREATESTRINGHANDLE(dde_srv, "ApiTestDde", 1004);
+    dde_topic = DDECREATESTRINGHANDLE(dde_srv, "Topic", 1004);
+    dde_item = DDECREATESTRINGHANDLE(dde_srv, "Item", 1004);
+    other = DDECREATESTRINGHANDLE(dde_cli, "APITESTDDE", 1004);
+    if (svc && svc == other && DDECMPSTRINGHANDLES(svc, dde_topic) != 0
+        && DDEQUERYSTRING(dde_cli, dde_item, buf, sizeof buf, 1004) == 4
+        && dde_eq(buf, "Item"))
+        score += 2;
+
+    /* 3. The service registered, and a client connected to it, the
+          server having been asked about the topic */
+    conv = 0;
+    if (DDENAMESERVICE(dde_srv, svc, 0, 1)) {
+        conv = DDECONNECT(dde_cli, svc, dde_topic, 0);
+        if (conv && (dde_seen & 1)) score += 4;
+    }
+
+    /* 4. A request answers the server's data */
+    h = DDECLIENTTRANSACTION(0, 0, conv, dde_item, 1, 0x20B0, 5000, &res);
+    buf[0] = 0;
+    if (h && DDEGETDATA(h, buf, sizeof buf, 0) == 6 && dde_eq(buf, "hello"))
+        score += 8;
+    if (h) DDEFREEDATAHANDLE(h);
+
+    /* 5. An execute reaches the server, which acknowledges it */
+    if (DDECLIENTTRANSACTION("[go]", 5, conv, 0, 0, 0x4050, 5000, &res) == 1
+        && (dde_seen & 2) && (res & 0x8000))
+        score += 16;
+
+    /* 6. A poke, with its item */
+    if (DDECLIENTTRANSACTION("xyz", 4, conv, dde_item, 1, 0x4090, 5000, &res)
+        == 1 && (dde_seen & 4))
+        score += 32;
+
+    /* 7. An advise loop: started, and the data the server posts reaches
+          the client's callback */
+    if (DDECLIENTTRANSACTION(0, 0, conv, dde_item, 1, 0x1030, 5000, &res) == 1
+        && DDEPOSTADVISE(dde_srv, dde_topic, dde_item) && (dde_seen & 8))
+        score += 64;
+
+    /* 8. The conversation's state: connected, a client, local, advising */
+    info[0] = 60; info[1] = 0;
+    if (DDEQUERYCONVINFO(conv, 0xFFFFFFFFL, info) == 60
+        && (*(WORD *)(info + 32) & 0x17) == 0x17
+        && *(DWORD *)(info + 20) == dde_topic)
+        score += 128;
+
+    /* 9. A data handle the program makes, read back at an offset */
+    h = DDECREATEDATAHANDLE(dde_cli, "abcdef", 7, 2, 0, 1, 0);
+    buf[0] = 0;
+    if (h && DDEGETDATA(h, 0, 0, 0) == 9 && DDEGETDATA(h, buf, 3, 2) == 3
+        && buf[0] == 'a' && buf[2] == 'c' && DDEFREEDATAHANDLE(h)
+        && !DDEFREEDATAHANDLE(h))
+        score += 256;
+
+    /* 10. Disconnected, and the server is told */
+    if (DDEDISCONNECT(conv) && (dde_seen & 16)) score += 512;
+
+    /* 11. Nothing more on a conversation that has ended */
+    if (DDECLIENTTRANSACTION(0, 0, conv, dde_item, 1, 0x20B0, 1000, &res)
+        == 0)
+        score += 1024;
+
+    /* 12. Nobody serves a name nobody registered, and the error says so */
+    if (DDECONNECT(dde_cli, dde_item, dde_topic, 0) == 0
+        && DDEGETLASTERROR(dde_cli) == 0x400A && DDEGETLASTERROR(dde_cli) == 0)
+        score += 2048;
+
+    /* 13. The strings given back */
+    if (DDEFREESTRINGHANDLE(dde_cli, other)
+        && DDEFREESTRINGHANDLE(dde_srv, svc)
+        && DDEFREESTRINGHANDLE(dde_srv, dde_topic)
+        && DDEFREESTRINGHANDLE(dde_srv, dde_item))
+        score += 4096;
+
+    /* 14. Both instances ended, and an ended one is not there any more */
+    if (DDEUNINITIALIZE(dde_srv) && DDEUNINITIALIZE(dde_cli)
+        && !DDEUNINITIALIZE(dde_cli))
+        score += 8192;
+
+    ENDDIALOG(hdlg, score);
+    return 1;
+}
+
 int __far __pascal ApiTestFindProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
 {
     if (msg == WM_INITDIALOG) {
@@ -7484,6 +7683,8 @@ DWORD __far __pascal apitest_main(void)
                                  (void __far *)ApiTestFindProc, inst);
             void __far *ws = MAKEPROCINSTANCE(
                                  (void __far *)ApiTestWskProc, inst);
+            void __far *dd = MAKEPROCINSTANCE(
+                                 (void __far *)ApiTestDdeProc, inst);
 
             /*
              * **WHAT THE WAVE PASS ANSWERS DEPENDS ON THE MACHINE**, and
@@ -7602,6 +7803,8 @@ DWORD __far __pascal apitest_main(void)
                 && DIALOGBOXPARAM(inst, dlgname, 0, fd, 33L) == findwant
                 && ws
                 && DIALOGBOXPARAM(inst, dlgname, 0, ws, 34L) == 16383
+                && dd
+                && DIALOGBOXPARAM(inst, dlgname, 0, dd, 35L) == 16383
                 && si
                 && DIALOGBOXPARAM(inst, dlgname, 0, si, 31L) == 4095
                 && gp
@@ -7633,6 +7836,7 @@ DWORD __far __pascal apitest_main(void)
                 total += 0x80000000L;
 
             UNHOOKWINDOWSHOOK(-1, (void __far *)ApiTestFilter);
+            if (dd) FREEPROCINSTANCE(dd);
             if (ob) FREEPROCINSTANCE(ob);
             if (mn) FREEPROCINSTANCE(mn);
             if (zm) FREEPROCINSTANCE(zm);

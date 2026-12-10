@@ -3621,3 +3621,25 @@ DWORD W16FindEnvironmentString(DWORD lpname)
     }
     return 0;
 }
+
+/*
+ * **GetExePtr: THE MODULE A HANDLE BELONGS TO.** Undocumented in the SDK
+ * and used by a good many programs of the era, Schulman and Pietrek both
+ * describe it: handed an instance, a module or a task, it answers the
+ * module. A module handle here IS the instance - the data segment - or
+ * one of the handles of a module this kernel is, so the work is telling
+ * which kind it was handed. Nought for a handle that names no module,
+ * which is what it answered for a selector it did not recognise.
+ */
+WORD W16GetExePtr(WORD h)
+{
+    int i = (int)h - LIB_HANDLE0;
+    WORD inst;
+
+    if (!h) return 0;
+    if (i >= 0 && i < LIB_MAX) return h;
+    if (w16_module_path(h)) return h;
+    inst = w16_instance_of_task(h);
+    if (inst && w16_module_path(inst)) return inst;
+    return 0;
+}

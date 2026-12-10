@@ -46,7 +46,7 @@ MODULE_FILES = {
     'SHELL': 'SHELL.DLL', 'MMSYSTEM': 'MMSYSTEM.DLL',
     'TOOLHELP': 'TOOLHELP.DLL', 'LZEXPAND': 'LZEXPAND.DLL',
     'VER': 'VER.DLL', 'OLECLI': 'OLECLI.DLL', 'OLESVR': 'OLESVR.DLL',
-    'WIN87EM': 'WIN87EM.DLL',
+    'WIN87EM': 'WIN87EM.DLL', 'DDEML': 'DDEML.DLL',
 }
 
 WALK = 4096          # bytes looked at past an entry before giving up

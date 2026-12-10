@@ -98,6 +98,7 @@
 #include "imgdev.h"
 #include "dosfs.h"
 #include "dosint.h"
+#include "ddeml16.h"
 #include "clipboard.h"
 #include "win16.h"
 #include "win16kernel.h"
@@ -1094,6 +1095,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     if (g_selftest) {
         win16_selftest();
         global_selftest();
+        ddeml_selftest();
         dib_selftest();
     }
     mark(32);

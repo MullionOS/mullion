@@ -1009,7 +1009,10 @@ DWORD win16_call_on(DWORD target, uint16_t ss, uint16_t sp, uint16_t ds,
 
         if (own) ds = own;
     }
-    if (nwords < 0 || nwords > 8) {
+    /* Sixteen words: DDEML's callback takes fourteen - two words and six
+       DWORDs - which the cap of eight this had refused as a nought, and a
+       nought from XTYP_CONNECT is a server turning the client away. */
+    if (nwords < 0 || nwords > 16) {
         kprintf("w16: call16 with %d words of arguments\n", nwords);
         return 0;
     }
