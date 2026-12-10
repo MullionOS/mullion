@@ -209,6 +209,31 @@ int win_set_text(struct window *w, const char *src)
     if (!w->text) return 0;
     for (i = 0; src && src[i] && i < w->text_max - 1; i++) w->text[i] = src[i];
     w->text[i] = 0;
+
+    /*
+     * **AN EDIT CONTROL'S CASE STYLE APPLIES TO TEXT IT IS GIVEN, NOT
+     * ONLY TO TEXT TYPED INTO IT.** ES_LOWERCASE and ES_UPPERCASE convert
+     * whatever goes in, SetWindowText and SetDlgItemText included.
+     * Acrobat 2.0's installer puts its source path into a lower-case
+     * field and reads it back: its drive is the letter minus 60h, so
+     * "H:" came back as drive E8h and it said the path did not exist.
+     */
+    if ((w->style & (ES_UPPERCASE | ES_LOWERCASE)) && w->cls >= 0
+        && w->cls < MAX_CLASSES && g_classes[w->cls].in_use) {
+        const char *n = g_classes[w->cls].name;
+
+        if ((n[0] | 0x20) == 'e' && (n[1] | 0x20) == 'd'
+            && (n[2] | 0x20) == 'i' && (n[3] | 0x20) == 't' && !n[4]) {
+            for (i = 0; w->text[i]; i++) {
+                char c = w->text[i];
+
+                if ((w->style & ES_UPPERCASE) && c >= 'a' && c <= 'z')
+                    w->text[i] = (char)(c - 32);
+                else if ((w->style & ES_LOWERCASE) && c >= 'A' && c <= 'Z')
+                    w->text[i] = (char)(c + 32);
+            }
+        }
+    }
     return 1;
 }
 

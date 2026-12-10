@@ -855,7 +855,27 @@ static int dos_int21_do(struct regs *r)
             return 1;
         }
 
+        /*
+         * **AND ONE ABOUT A HANDLE: AL=0Ah, IS IT ON A NETWORK DRIVE?**
+         * DX bit 15 set means remote, and nothing here is. Acrobat 2.0's
+         * installer asks it of the SETUP.EXE it has just opened, and
+         * refused, it took its own source disk for one that was not
+         * there and asked for "Installer - Disk 1" at the path it was
+         * reading from.
+         */
+        if (al == 0x0A) {
+            if (dos_handle_drive(bx) < 0 && bx >= 5) {
+                dos_fail(r, 0x0006);            /* invalid handle */
+                return 1;
+            }
+            r->rdx = (r->rdx & ~0xFFFFull) | 0;
+            dos_ok(r);
+            return 1;
+        }
+
         if (al != 0) {
+            kprintf("dos: IOCTL AL=%02xh refused - there is no device to "
+                    "configure\n", al);
             report_once(fn);
             dos_fail(r, 0x0001);
             return 1;
