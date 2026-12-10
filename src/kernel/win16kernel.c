@@ -2338,7 +2338,19 @@ WORD W16LoadLibrary(DWORD lpname)
          * before it is refused, and the refusal is still the answer
          * when it genuinely is not there.
          */
-        uint16_t h = ne_dll_load(file);
+        uint16_t h;
+        int has_dir = 0;
+
+        for (i = 0; s[i]; i++)
+            if (s[i] == '\\' || s[i] == '/' || s[i] == ':') has_dir = 1;
+        if (has_dir) {
+            char full[VFS_MAX_PATH];
+            const char *p = dos_resolve(s, full, (int)sizeof(full));
+
+            h = p ? ne_dll_load_path(file, p) : ne_dll_load(file);
+        } else {
+            h = ne_dll_load(file);
+        }
 
         if (h) {
             kprintf("w16: LoadLibrary(\"%s\") - loaded, instance 0x%04x\n",

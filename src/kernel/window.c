@@ -2033,6 +2033,20 @@ BOOL DestroyWindow(HWND h)
     }
 
     /*
+     * **WM_NCDESTROY IS THE LAST THING A WINDOW IS TOLD**, after its
+     * children have gone, and this never sent it. A program that keeps
+     * its own table from window handle to object takes the entry out
+     * there, because nothing reaches the window afterwards - and handles
+     * are reused, so an entry left behind is found again for the next
+     * window given the number. Acrobat Exchange's file dialog was such a
+     * window: the dialog before it had been window 11 too, the lookup
+     * found the old object, freed, and the call through it faulted.
+     * Before the properties are cleared, so a program can still read
+     * its own there.
+     */
+    SendMessage(h, WM_NCDESTROY, 0, 0);
+
+    /*
      * The properties go before the slot does, because prop_clear finds
      * them BY the window rather than by its handle. Doing it afterwards
      * would clear nothing and leave a name behind for the next window to

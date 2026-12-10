@@ -54,6 +54,53 @@ static DWORD rd32(const uint8_t *p)
          | ((DWORD)p[2] << 16) | ((DWORD)p[3] << 24);
 }
 
+extern void W16Atm_ATMIsUp(struct regs *r);
+extern void W16Atm_ATMAddFont(struct regs *r);
+extern void W16Atm_ATMBaseFillEnd(struct regs *r);
+extern void W16Atm_ATMBBoxBaseXYShowText(struct regs *r);
+extern void W16Atm_ATMBeginFontChange(struct regs *r);
+extern void W16Atm_ATMClearAllForce(struct regs *r);
+extern void W16Atm_ATMDBEnumFonts(struct regs *r);
+extern void W16Atm_ATMDBGetFontInfo(struct regs *r);
+extern void W16Atm_ATMForceFontChange(struct regs *r);
+extern void W16Atm_ATMEndFontChange(struct regs *r);
+extern void W16Atm_ATMEnumFonts(struct regs *r);
+extern void W16Atm_ATMEnumMMFonts(struct regs *r);
+extern void W16Atm_ATMFillClosePath(struct regs *r);
+extern void W16Atm_ATMFillCurveTo(struct regs *r);
+extern void W16Atm_ATMFillEnd(struct regs *r);
+extern void W16Atm_ATMFillGetCharBBox(struct regs *r);
+extern void W16Atm_ATMFillLineTo(struct regs *r);
+extern void W16Atm_ATMFillMoveTo(struct regs *r);
+extern void W16Atm_ATMFillStart(struct regs *r);
+extern void W16Atm_ATMFontAvailable(struct regs *r);
+extern void W16Atm_ATMFontSelected(struct regs *r);
+extern void W16Atm_ATMForceCreate(struct regs *r);
+extern void W16Atm_ATMForceDefer(struct regs *r);
+extern void W16Atm_ATMForceExactWidth(struct regs *r);
+extern void W16Atm_ATMGetBuildStr(struct regs *r);
+extern void W16Atm_ATMGetFontBBox(struct regs *r);
+extern void W16Atm_ATMGetFontInfo(struct regs *r);
+extern void W16Atm_ATMGetFontPaths(struct regs *r);
+extern void W16Atm_ATMGetFontType(struct regs *r);
+extern void W16Atm_ATMGetGlyphList(struct regs *r);
+extern void W16Atm_ATMGetMenuName(struct regs *r);
+extern void W16Atm_ATMGetOutline(struct regs *r);
+extern void W16Atm_ATMGetPostScriptName(struct regs *r);
+extern void W16Atm_ATMGetVersion(struct regs *r);
+extern void W16Atm_ATMInstallSubstFont(struct regs *r);
+extern void W16Atm_ATMMakePFM(struct regs *r);
+extern void W16Atm_ATMMakePSS(struct regs *r);
+extern void W16Atm_ATMMarkDC(struct regs *r);
+extern void W16Atm_ATMRemoveFont(struct regs *r);
+extern void W16Atm_ATMRemoveSubstFont(struct regs *r);
+extern void W16Atm_ATMSelectEncoding(struct regs *r);
+extern void W16Atm_ATMSelectObject(struct regs *r);
+extern void W16Atm_ATMSetDeferState(struct regs *r);
+extern void W16Atm_ATMSetFlags(struct regs *r);
+extern void W16Atm_ATMSetSubstState(struct regs *r);
+extern void W16Atm_ATMXYShowText(struct regs *r);
+extern void W16Atm_ATMClient(struct regs *r);
 extern BOOL W16GetOpenFileName(DWORD);
 extern BOOL W16GetSaveFileName(DWORD);
 extern DWORD W16CommDlgExtendedError(void);
@@ -1236,6 +1283,335 @@ extern BOOL W16WlanConnectOn(DWORD, DWORD, WORD);
 extern WORD W16WlanSaveKey(DWORD, DWORD);
 extern BOOL W16WlanConnectSaved(DWORD, WORD);
 extern void W16WlanForgetKey(DWORD);
+
+static DWORD fwd_ATM_1(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMIsUp(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_2(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMAddFont(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_3(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMBaseFillEnd(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_4(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMBBoxBaseXYShowText(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_5(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMBeginFontChange(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_6(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMClearAllForce(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_7(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMDBEnumFonts(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_8(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMDBGetFontInfo(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_9(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMForceFontChange(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_10(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMEndFontChange(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_11(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMEnumFonts(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_12(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMEnumMMFonts(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_13(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFillClosePath(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_14(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFillCurveTo(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_15(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFillEnd(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_16(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFillGetCharBBox(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_17(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFillLineTo(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_18(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFillMoveTo(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_19(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFillStart(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_20(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFontAvailable(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_21(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMFontSelected(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_22(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMForceCreate(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_23(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMForceDefer(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_24(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMForceExactWidth(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_25(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetBuildStr(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_26(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetFontBBox(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_27(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetFontInfo(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_28(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetFontPaths(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_29(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetFontType(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_30(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetGlyphList(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_31(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetMenuName(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_32(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetOutline(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_33(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetPostScriptName(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_34(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMGetVersion(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_35(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMInstallSubstFont(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_36(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMMakePFM(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_37(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMMakePSS(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_38(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMMarkDC(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_39(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMRemoveFont(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_40(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMRemoveSubstFont(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_41(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMSelectEncoding(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_42(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMSelectObject(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_43(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMSetDeferState(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_44(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMSetFlags(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_45(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMSetSubstState(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_46(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMXYShowText(r);
+    return 0;
+}
+
+static DWORD fwd_ATM_47(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    W16Atm_ATMClient(r);
+    return 0;
+}
 
 static DWORD fwd_COMMDLG_1(struct regs *r, const uint8_t *a)
 {
@@ -11364,6 +11740,53 @@ static DWORD fwd_WLAN_8(struct regs *r, const uint8_t *a)
     return 0;
 }
 
+extern char thunk_ATM_1[];
+extern char thunk_ATM_2[];
+extern char thunk_ATM_3[];
+extern char thunk_ATM_4[];
+extern char thunk_ATM_5[];
+extern char thunk_ATM_6[];
+extern char thunk_ATM_7[];
+extern char thunk_ATM_8[];
+extern char thunk_ATM_9[];
+extern char thunk_ATM_10[];
+extern char thunk_ATM_11[];
+extern char thunk_ATM_12[];
+extern char thunk_ATM_13[];
+extern char thunk_ATM_14[];
+extern char thunk_ATM_15[];
+extern char thunk_ATM_16[];
+extern char thunk_ATM_17[];
+extern char thunk_ATM_18[];
+extern char thunk_ATM_19[];
+extern char thunk_ATM_20[];
+extern char thunk_ATM_21[];
+extern char thunk_ATM_22[];
+extern char thunk_ATM_23[];
+extern char thunk_ATM_24[];
+extern char thunk_ATM_25[];
+extern char thunk_ATM_26[];
+extern char thunk_ATM_27[];
+extern char thunk_ATM_28[];
+extern char thunk_ATM_29[];
+extern char thunk_ATM_30[];
+extern char thunk_ATM_31[];
+extern char thunk_ATM_32[];
+extern char thunk_ATM_33[];
+extern char thunk_ATM_34[];
+extern char thunk_ATM_35[];
+extern char thunk_ATM_36[];
+extern char thunk_ATM_37[];
+extern char thunk_ATM_38[];
+extern char thunk_ATM_39[];
+extern char thunk_ATM_40[];
+extern char thunk_ATM_41[];
+extern char thunk_ATM_42[];
+extern char thunk_ATM_43[];
+extern char thunk_ATM_44[];
+extern char thunk_ATM_45[];
+extern char thunk_ATM_46[];
+extern char thunk_ATM_47[];
 extern char thunk_COMMDLG_1[];
 extern char thunk_COMMDLG_2[];
 extern char thunk_COMMDLG_26[];
@@ -12548,6 +12971,53 @@ extern char thunk_WLAN_7[];
 extern char thunk_WLAN_8[];
 
 const struct win16_entry g_win16_entries[] = {
+    { "ATM", 1, "ATMISUP", 0, 3, fwd_ATM_1, thunk_ATM_1 },
+    { "ATM", 2, "ATMADDFONT", 18, 3, fwd_ATM_2, thunk_ATM_2 },
+    { "ATM", 3, "ATMBASEFILLEND", 10, 3, fwd_ATM_3, thunk_ATM_3 },
+    { "ATM", 4, "ATMBBOXBASEXYSHOWTEXT", 36, 3, fwd_ATM_4, thunk_ATM_4 },
+    { "ATM", 5, "ATMBEGINFONTCHANGE", 0, 3, fwd_ATM_5, thunk_ATM_5 },
+    { "ATM", 6, "ATMCLEARALLFORCE", 0, 3, fwd_ATM_6, thunk_ATM_6 },
+    { "ATM", 7, "ATMDBENUMFONTS", 14, 3, fwd_ATM_7, thunk_ATM_7 },
+    { "ATM", 8, "ATMDBGETFONTINFO", 14, 3, fwd_ATM_8, thunk_ATM_8 },
+    { "ATM", 9, "ATMFORCEFONTCHANGE", 0, 3, fwd_ATM_9, thunk_ATM_9 },
+    { "ATM", 10, "ATMENDFONTCHANGE", 0, 3, fwd_ATM_10, thunk_ATM_10 },
+    { "ATM", 11, "ATMENUMFONTS", 10, 3, fwd_ATM_11, thunk_ATM_11 },
+    { "ATM", 12, "ATMENUMMMFONTS", 14, 3, fwd_ATM_12, thunk_ATM_12 },
+    { "ATM", 13, "ATMFILLCLOSEPATH", 0, 3, fwd_ATM_13, thunk_ATM_13 },
+    { "ATM", 14, "ATMFILLCURVETO", 12, 3, fwd_ATM_14, thunk_ATM_14 },
+    { "ATM", 15, "ATMFILLEND", 10, 3, fwd_ATM_15, thunk_ATM_15 },
+    { "ATM", 16, "ATMFILLGETCHARBBOX", 10, 3, fwd_ATM_16, thunk_ATM_16 },
+    { "ATM", 17, "ATMFILLLINETO", 4, 3, fwd_ATM_17, thunk_ATM_17 },
+    { "ATM", 18, "ATMFILLMOVETO", 4, 3, fwd_ATM_18, thunk_ATM_18 },
+    { "ATM", 19, "ATMFILLSTART", 0, 3, fwd_ATM_19, thunk_ATM_19 },
+    { "ATM", 20, "ATMFONTAVAILABLE", 16, 3, fwd_ATM_20, thunk_ATM_20 },
+    { "ATM", 21, "ATMFONTSELECTED", 2, 3, fwd_ATM_21, thunk_ATM_21 },
+    { "ATM", 22, "ATMFORCECREATE", 0, 3, fwd_ATM_22, thunk_ATM_22 },
+    { "ATM", 23, "ATMFORCEDEFER", 0, 3, fwd_ATM_23, thunk_ATM_23 },
+    { "ATM", 24, "ATMFORCEEXACTWIDTH", 0, 3, fwd_ATM_24, thunk_ATM_24 },
+    { "ATM", 25, "ATMGETBUILDSTR", 4, 3, fwd_ATM_25, thunk_ATM_25 },
+    { "ATM", 26, "ATMGETFONTBBOX", 6, 3, fwd_ATM_26, thunk_ATM_26 },
+    { "ATM", 27, "ATMGETFONTINFO", 18, 3, fwd_ATM_27, thunk_ATM_27 },
+    { "ATM", 28, "ATMGETFONTPATHS", 10, 3, fwd_ATM_28, thunk_ATM_28 },
+    { "ATM", 29, "ATMGETFONTTYPE", 16, 3, fwd_ATM_29, thunk_ATM_29 },
+    { "ATM", 30, "ATMGETGLYPHLIST", 12, 3, fwd_ATM_30, thunk_ATM_30 },
+    { "ATM", 31, "ATMGETMENUNAME", 10, 3, fwd_ATM_31, thunk_ATM_31 },
+    { "ATM", 32, "ATMGETOUTLINE", 28, 3, fwd_ATM_32, thunk_ATM_32 },
+    { "ATM", 33, "ATMGETPOSTSCRIPTNAME", 10, 3, fwd_ATM_33, thunk_ATM_33 },
+    { "ATM", 34, "ATMGETVERSION", 0, 3, fwd_ATM_34, thunk_ATM_34 },
+    { "ATM", 35, "ATMINSTALLSUBSTFONT", 10, 3, fwd_ATM_35, thunk_ATM_35 },
+    { "ATM", 36, "ATMMAKEPFM", 14, 3, fwd_ATM_36, thunk_ATM_36 },
+    { "ATM", 37, "ATMMAKEPSS", 14, 3, fwd_ATM_37, thunk_ATM_37 },
+    { "ATM", 38, "ATMMARKDC", 12, 3, fwd_ATM_38, thunk_ATM_38 },
+    { "ATM", 39, "ATMREMOVEFONT", 8, 3, fwd_ATM_39, thunk_ATM_39 },
+    { "ATM", 40, "ATMREMOVESUBSTFONT", 6, 3, fwd_ATM_40, thunk_ATM_40 },
+    { "ATM", 41, "ATMSELECTENCODING", 8, 3, fwd_ATM_41, thunk_ATM_41 },
+    { "ATM", 42, "ATMSELECTOBJECT", 10, 3, fwd_ATM_42, thunk_ATM_42 },
+    { "ATM", 43, "ATMSETDEFERSTATE", 2, 3, fwd_ATM_43, thunk_ATM_43 },
+    { "ATM", 44, "ATMSETFLAGS", 4, 3, fwd_ATM_44, thunk_ATM_44 },
+    { "ATM", 45, "ATMSETSUBSTSTATE", 2, 3, fwd_ATM_45, thunk_ATM_45 },
+    { "ATM", 46, "ATMXYSHOWTEXT", 26, 3, fwd_ATM_46, thunk_ATM_46 },
+    { "ATM", 47, "ATMCLIENT", 6, 3, fwd_ATM_47, thunk_ATM_47 },
     { "COMMDLG", 1, "GETOPENFILENAME", 4, 1, fwd_COMMDLG_1, thunk_COMMDLG_1 },
     { "COMMDLG", 2, "GETSAVEFILENAME", 4, 1, fwd_COMMDLG_2, thunk_COMMDLG_2 },
     { "COMMDLG", 26, "COMMDLGEXTENDEDERROR", 0, 2, fwd_COMMDLG_26, thunk_COMMDLG_26 },
@@ -13732,4 +14202,4 @@ const struct win16_entry g_win16_entries[] = {
     { "WLAN", 8, "WLANFORGETKEY", 4, 0, fwd_WLAN_8, thunk_WLAN_8 },
 };
 
-const int g_win16_count = 1182;
+const int g_win16_count = 1229;

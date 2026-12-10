@@ -225,6 +225,9 @@ static char g_dll_path[VFS_MAX_PATH];
 /* The directory of the program WinExec is loading, with its trailing
    backslash, or empty - see the fourth step of dll_image. */
 static char g_task_dir[VFS_MAX_PATH];
+/* The file LoadLibrary was handed by its full path, tried before the
+   search: Acrobat loads its plug-ins out of a folder of their own. */
+static char g_dll_explicit[VFS_MAX_PATH];
 
 void ne_dll_task_dir(const char *path, char *saved, int max)
 {
@@ -248,6 +251,18 @@ static const uint8_t *dll_image(const char *name, uint32_t *size,
     int i, d, add = !has_ext(name);
 
     *owned = NULL;
+
+    if (g_dll_explicit[0]) {
+        uint8_t *buf = read_file(g_dll_explicit, size);
+
+        if (buf) {
+            name_copy(g_dll_path, g_dll_explicit, (int)sizeof(g_dll_path));
+            kprintf("dll: \"%s\" from %s, as its caller named it\n", name,
+                    g_dll_path);
+            *owned = buf;
+            return buf;
+        }
+    }
 
     /* A boot module, named the way the ISO names them. */
     {
@@ -603,6 +618,18 @@ uint16_t ne_dll_load(const char *name)
     if (!d) return 0;
     d->refs++;
     return d->hinst;
+}
+
+/* The same, for a caller that named the file by a path with a folder in
+   it: that file is tried first, and the search is the fallback. */
+uint16_t ne_dll_load_path(const char *name, const char *path)
+{
+    uint16_t h;
+
+    name_copy(g_dll_explicit, path, (int)sizeof(g_dll_explicit));
+    h = ne_dll_load(name);
+    g_dll_explicit[0] = 0;
+    return h;
 }
 
 /*
