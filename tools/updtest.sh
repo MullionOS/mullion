@@ -106,9 +106,16 @@ sed -i '1s/^module2/modulE2/' /tmp/upd-bad/modules.cfg     # the same length
 serve /tmp/upd-bad
 boot "a file that is not the manifest's" "SHA-256 is not\|did not download\|will be tried"
 
-# 3 and 4: the release
-serve build/release
+# 3 and 4: the release - served at first without its kernel, so the
+# download fails, and put right while the updater waits to try again:
+# it must try again by itself and install it
+rm -rf /tmp/upd-part; cp -r build/release /tmp/upd-part
+rm -f /tmp/upd-part/kernel.elf
+serve /tmp/upd-part
+( sleep 45; serve build/release ) &
+FIX=$!
 boot "the release" "will be tried at the next start\|FAILED"
+wait $FIX       # this job alone: a bare wait waits for the server too
 boot "the boot after it" "is the latest release\|REFUSED\|FAILED"
 
 echo "== slot B holds: $(mtype -i "$IMG@@$SYSOFF" ::/slots/B/VERSION)" >> "$OUT"
@@ -152,6 +159,7 @@ grep -q "signature does not verify" "$OUT" \
     && grep -q "its SHA-256 is not the manifest's" "$OUT" \
     && grep -q "2026.12.2 is in slot B and will be tried" "$OUT" \
     && grep -q "broke off at 1000000 of .* bytes; asking for the rest" "$OUT" \
+    && grep -q "the download did not finish; trying again in 60 s" "$OUT" \
     && grep -q "slot B reached the desktop and is the good slot now" "$OUT" \
     && grep -q "2026.12.2 is the latest release, and this is 2026.12.2" "$OUT" \
     && [ "$RELONLY" -eq 0 ] \

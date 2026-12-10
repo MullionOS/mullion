@@ -687,7 +687,9 @@ static void file_url(const struct manifest *m, const char *src,
     out[n] = 0;
 }
 
-enum { C_NOTHING, C_RETRY, C_INSTALLED };
+/* C_AGAIN: an update was found and its download did not finish, which
+   is tried again within minutes rather than at the next check. */
+enum { C_NOTHING, C_RETRY, C_INSTALLED, C_AGAIN };
 
 /*
  * Which manifest a check installs from: 0 none, 1 the release, 2 the test
@@ -861,8 +863,7 @@ static int check(void)
                     f->name, got, f->size);
             free_files(M);
             g_phase = PH_NONE;
-            set_status("The last download did not finish.", 0);
-            return C_RETRY;
+            return C_AGAIN;
         }
         sha256_hash(f->data, f->size, h);
         for (k = 0; k < SHA256_LEN && h[k] == f->sha[k]; k++) { }
@@ -907,7 +908,8 @@ static void thread_main(void *arg)
         nap((DWORD)g_delay_s * 1000);
     }
     for (;;) {
-        int r = C_NOTHING;
+        static int again_s;
+        int r = C_NOTHING, forced = g_force;
 
         if (g_mode != MODE_OFF || g_force) {
             g_wake = 0;
@@ -917,8 +919,40 @@ static void thread_main(void *arg)
             g_force = 0;
         }
         if (r == C_INSTALLED) return;       /* until the machine restarts */
-        /* a failure is tried again in an hour, an answer in the interval */
         g_wake = 0;
+
+        /*
+         * **AN UPDATE WHOSE DOWNLOAD DID NOT FINISH IS TRIED AGAIN UNTIL IT
+         * DOES**: a minute, then two, four and so on to half an hour,
+         * for as long as it takes - each try resuming its files where they
+         * broke off - and one asked for with Update Now goes on being
+         * asked for, whatever the settings say about installing. Turning
+         * updates off in the applet stops it.
+         */
+        if (r == C_AGAIN && g_mode != MODE_OFF) {
+            char line[64];
+            int m;
+
+            again_s = again_s ? again_s * 2 : 60;
+            if (again_s > 1800) again_s = 1800;
+            m = again_s / 60;
+            scopy(line, "The download did not finish; trying again in ", 64);
+            {
+                int n = slen(line);
+
+                if (m >= 10) line[n++] = (char)('0' + m / 10);
+                line[n++] = (char)('0' + m % 10);
+                line[n] = 0;
+            }
+            set_status(line, m == 1 ? " minute." : " minutes.");
+            kprintf("update: the download did not finish; trying again in "
+                    "%d s\n", again_s);
+            if (forced) g_force = 1;
+            nap((DWORD)again_s * 1000);
+            continue;
+        }
+        again_s = 0;
+        /* a failure is tried again in an hour, an answer in the interval */
         nap(r == C_RETRY && g_interval_h > 1
             ? 3600000u : (DWORD)g_interval_h * 3600000u);
     }
