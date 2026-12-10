@@ -1566,7 +1566,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     /* The network check sleeps waiting for replies, so it too waits for
        the scheduler. It is also the first check that depends on
        something outside this machine agreeing with it. */
-    if (g_selftest) net_selftest();
+    if (g_selftest) { tcp_orphan_selftest(); net_selftest(); }
     else net_dhcp_background();
     write_resolv_conf();
 
