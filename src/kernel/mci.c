@@ -1465,6 +1465,10 @@ void mci_init(void)
 
         add_if_missing(w16_win_ini(), "MCI Extensions", "mid", "sequencer");
         add_if_missing(w16_win_ini(), "MCI Extensions", "rmi", "sequencer");
+        /* And a boot log opened from File Manager goes to Notepad, as a
+           .TXT does: an addition of this project's, December 2026,
+           because the logs are what a user is asked to send. */
+        add_if_missing(w16_win_ini(), "Extensions", "log", "notepad.exe ^.log");
         if (profile_get(w16_system_ini(), "mci", "waveaudio", "", got,
                         sizeof got) > 0)
             add_if_missing(w16_system_ini(), "mci", "sequencer",

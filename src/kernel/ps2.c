@@ -410,6 +410,12 @@ static void key_event(uint8_t sc, int extended, int up)
     char ch = 0;
     DWORD lparam;
 
+    /* E0 2A and E0 36 are the FAKE shifts a keyboard wraps round an
+       arrow or the keypad block while Shift or Num Lock is in play, so
+       that a set 1 reader without E0 support sees the plain key. They
+       carry nothing, and logged they were one line per arrow pressed. */
+    if (extended && (sc == 0x2a || sc == 0x36)) return;
+
     if (vk == 0) {
         kprintf("ps2: unmapped scancode %s0x%02x %s\n",
                 extended ? "e0 " : "", (uint32_t)sc, up ? "up" : "down");

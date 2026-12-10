@@ -150,6 +150,7 @@ mkdir -p "$WORK/mullion"
     printf '[Extensions]\015\012'
     printf 'txt=notepad.exe ^.txt\015\012'
     printf 'ini=notepad.exe ^.ini\015\012'
+    printf 'log=notepad.exe ^.log\015\012'
     printf 'cal=calendar.exe ^.cal\015\012'
     printf '\015\012'
     #
