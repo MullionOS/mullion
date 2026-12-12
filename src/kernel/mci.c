@@ -22,6 +22,7 @@
  */
 
 #include "task.h"
+#include "timer.h"
 #include "mci.h"
 #include "kalloc.h"
 #include "snd.h"
@@ -206,10 +207,18 @@ static uint32_t to_bytes(const struct mci_dev *d, uint32_t v)
     case MCI_FORMAT_BYTES:   return v;
     case MCI_FORMAT_SAMPLES: return v * d->fmt.align;
     case MCI_FORMAT_FRAMES: {
-        uint64_t b = (uint64_t)v * mciavi_usec(d->vid) * bytes_per_sec(d)
-                     / 1000000u;
+        /*
+         * **A FRAME STARTS AT THE FIRST BYTE AT OR AFTER ITS TIME**,
+         * rounded UP: at 11025 Hz and ten a second a frame is 1102.5
+         * bytes, and truncating both ways made frame 1 come back as
+         * frame 0 - a seek landing a frame early, and showing it.
+         */
+        uint64_t b = ((uint64_t)v * mciavi_usec(d->vid) * bytes_per_sec(d)
+                      + 999999u) / 1000000u;
 
-        if (d->fmt.align) b -= b % d->fmt.align;
+        if (d->fmt.align && b % d->fmt.align)
+            b += d->fmt.align - b % d->fmt.align;
+        if (b > d->len) b = d->len;
         return (uint32_t)b;
     }
     default:
@@ -1070,10 +1079,17 @@ static DWORD said(WORD id, WORD msg, DWORD flags, DWORD err)
     return err;
 }
 
-DWORD W16mciSendCommand(WORD id, WORD msg, DWORD flags, DWORD parms)
+static void wait_done(struct mci_dev *d);
+
+/*
+ * **ONE DISPATCHER, OVER A FLAT POINTER.** The command interface hands
+ * over a far one and the string interface builds its structures on the
+ * kernel's own stack, so the conversion is done once at the door and
+ * both reach the same handlers - the rule open_element already follows.
+ */
+static DWORD command(WORD id, WORD msg, DWORD flags, void *p)
 {
     struct mci_dev *d;
-    void *p = parms ? w16_ptr(parms) : 0;
 
     if (msg == MCI_OPEN)
         return said(id, msg, flags, do_open(flags, (struct mci_open16 *)p));
@@ -1116,9 +1132,13 @@ DWORD W16mciSendCommand(WORD id, WORD msg, DWORD flags, DWORD parms)
         release(d);
         return 0;
 
-    case MCI_PLAY:
-        return said(id, msg, flags,
-                    do_play(d, flags, (struct mci_play16 *)p));
+    case MCI_PLAY: {
+        DWORD err = do_play(d, flags, (struct mci_play16 *)p);
+
+        /* MCI_WAIT: the call returns when the play is over. */
+        if (!err && (flags & MCI_WAIT)) wait_done(d);
+        return said(id, msg, flags, err);
+    }
 
     case MCI_STOP:
         stop_playing(d);
@@ -1208,6 +1228,32 @@ DWORD W16mciSendCommand(WORD id, WORD msg, DWORD flags, DWORD parms)
     return MCIERR_UNRECOGNIZED_COMMAND;
 }
 
+DWORD W16mciSendCommand(WORD id, WORD msg, DWORD flags, DWORD parms)
+{
+    return command(id, msg, flags, parms ? w16_ptr(parms) : 0);
+}
+
+/*
+ * **WAIT IS A LOOP THAT KEEPS THE MACHINE GOING**: the caller does not
+ * return until the play ends, as MCI's wait meant, and meanwhile the
+ * film's frames are drawn and presented and every other task runs.
+ * Bounded by the play's own length and five seconds, so a device that
+ * never says it finished cannot hold a program for ever.
+ */
+static void wait_done(struct mci_dev *d)
+{
+    uint32_t ms = (uint32_t)(((uint64_t)d->len * 1000u) / bytes_per_sec(d));
+    uint32_t until = timer_ms() + ms + 5000u;
+
+    if (d->devtype == MCI_DEVTYPE_SEQUENCER) until = timer_ms() + d->len + 5000u;
+    while (d->used && d->mode == MCI_MODE_PLAY
+           && (int32_t)(timer_ms() - until) < 0) {
+        mci_deliver();
+        msg_present();
+        ctx_idle();
+    }
+}
+
 /* ------------------------------------------------------------------ */
 /* The string interface                                               */
 /*                                                                    */
@@ -1219,7 +1265,7 @@ DWORD W16mciSendCommand(WORD id, WORD msg, DWORD flags, DWORD parms)
 /* documented answer a caller checks for.                              */
 /* ------------------------------------------------------------------ */
 
-#define MCI_TOKENS 8
+#define MCI_TOKENS 16
 #define MCI_TOKLEN 64
 
 static int tokenize(const char *s, char tok[MCI_TOKENS][MCI_TOKLEN])
@@ -1319,14 +1365,15 @@ static DWORD str_status(struct mci_dev *d, const char *item,
     return put_string(lpret, retlen, buf);
 }
 
+static DWORD str_command(struct mci_dev *d, char tok[][MCI_TOKLEN], int n,
+                         DWORD lpret, WORD retlen, WORD hwnd);
+
 DWORD W16mciSendString(DWORD lpcmd, DWORD lpret, WORD retlen, WORD hwnd)
 {
     const char *cmd = (const char *)w16_ptr(lpcmd);
     char tok[MCI_TOKENS][MCI_TOKLEN];
     struct mci_dev *d;
     int n;
-
-    (void)hwnd;
 
     if (!cmd || !*cmd) return MCIERR_MISSING_COMMAND_STRING;
 
@@ -1362,6 +1409,14 @@ DWORD W16mciSendString(DWORD lpcmd, DWORD lpret, WORD retlen, WORD hwnd)
             } else if (ieq(tok[i], "type")) {
                 if (i + 1 >= n) return MCIERR_MISSING_PARAMETER;
                 type = tok[++i];
+            } else if (ieq(tok[i], "parent") && i + 1 < n) {
+                uint32_t h;
+
+                if (!parse_uint(tok[++i], &h)) return MCIERR_BAD_INTEGER;
+                g_open_parent = h;
+            } else if (ieq(tok[i], "style") && i + 1 < n) {
+                i++;        /* child, popup, overlapped: one window here */
+            } else if (ieq(tok[i], "notify") || ieq(tok[i], "wait")) {
             } else if (ieq(tok[i], "shareable")) {
                 /* Accepted and meaningless: nothing here opens a device
                    twice, so sharing one has nothing to arbitrate. */
@@ -1369,7 +1424,12 @@ DWORD W16mciSendString(DWORD lpcmd, DWORD lpret, WORD retlen, WORD hwnd)
                 return MCIERR_UNRECOGNIZED_KEYWORD;
             }
         }
-        return open_element(tok[1], type, alias, 0);
+        {
+            DWORD err = open_element(tok[1], type, alias, 0);
+
+            g_open_parent = 0;
+            return err;
+        }
     }
 
     if (n < 2) return MCIERR_MISSING_STRING_ARGUMENT;
@@ -1411,34 +1471,229 @@ DWORD W16mciSendString(DWORD lpcmd, DWORD lpret, WORD retlen, WORD hwnd)
         }
         return str_status(d, tok[2], lpret, retlen);
     }
-    if (ieq(tok[0], "play"))   return do_play(d, 0, 0);
-    if (ieq(tok[0], "stop"))   { stop_playing(d); return 0; }
-    if (ieq(tok[0], "pause")) {
-        if (d->wave) { W16WaveOutPause(d->wave); d->mode = MCI_MODE_PAUSE; }
-        return 0;
+    return str_command(d, tok, n, lpret, retlen, hwnd);
+}
+
+/*
+ * The device commands as sentences: each one builds the structure the
+ * command interface would have been handed and goes through command(),
+ * so there is one implementation of what a command means. The words
+ * and the flags are MCIAVI's and MCI's own command tables'.
+ */
+static int word_is(char tok[][MCI_TOKLEN], int n, int i, const char *w)
+{
+    return i < n && ieq(tok[i], w);
+}
+
+static DWORD str_command(struct mci_dev *d, char tok[][MCI_TOKLEN], int n,
+                         DWORD lpret, WORD retlen, WORD hwnd)
+{
+    WORD id = id_of(d);
+    DWORD flags = 0, err;
+    int i;
+
+    /* notify and wait may end any of them. */
+    for (i = 2; i < n; i++) {
+        if (ieq(tok[i], "notify")) flags |= MCI_NOTIFY;
+        else if (ieq(tok[i], "wait")) flags |= MCI_WAIT;
     }
-    if (ieq(tok[0], "resume")) {
-        if (d->wave) { W16WaveOutRestart(d->wave); d->mode = MCI_MODE_PLAY; }
-        return 0;
+
+    if (ieq(tok[0], "play")) {
+        struct mci_play16 p;
+
+        p.dwCallback = hwnd; p.dwFrom = 0; p.dwTo = 0;
+        for (i = 2; i < n; i++) {
+            if (ieq(tok[i], "from") && i + 1 < n) {
+                if (!parse_uint(tok[++i], &p.dwFrom)) return MCIERR_BAD_INTEGER;
+                flags |= MCI_FROM;
+            } else if (ieq(tok[i], "to") && i + 1 < n) {
+                if (!parse_uint(tok[++i], &p.dwTo)) return MCIERR_BAD_INTEGER;
+                flags |= MCI_TO;
+            }
+        }
+        return command(id, MCI_PLAY, flags, &p);
     }
-    if (ieq(tok[0], "close"))  { release(d); return 0; }
+    if (ieq(tok[0], "stop") || ieq(tok[0], "pause")
+        || ieq(tok[0], "resume") || ieq(tok[0], "close")) {
+        struct mci_generic16 g;
+
+        g.dwCallback = hwnd;
+        err = command(id, ieq(tok[0], "stop") ? MCI_STOP
+                          : ieq(tok[0], "pause") ? MCI_PAUSE
+                          : ieq(tok[0], "resume") ? MCI_RESUME : MCI_CLOSE,
+                      flags, &g);
+        return err;
+    }
     if (ieq(tok[0], "seek")) {
-        uint32_t to;
+        struct mci_seek16 sk;
 
-        stop_playing(d);
-        if (n >= 3 && ieq(tok[2], "to")) {
-            if (n < 4) return MCIERR_MISSING_PARAMETER;
-            if (ieq(tok[3], "start")) to = 0;
-            else if (ieq(tok[3], "end")) to = d->len;
-            else if (!parse_uint(tok[3], &to)) return MCIERR_BAD_INTEGER;
-            else to = to_bytes(d, to);
+        sk.dwCallback = hwnd; sk.dwTo = 0;
+        if (word_is(tok, n, 2, "to") && word_is(tok, n, 3, "start"))
+            flags |= MCI_SEEK_TO_START;
+        else if (word_is(tok, n, 2, "to") && word_is(tok, n, 3, "end"))
+            flags |= MCI_SEEK_TO_END;
+        else if (word_is(tok, n, 2, "to") && n > 3) {
+            if (!parse_uint(tok[3], &sk.dwTo)) return MCIERR_BAD_INTEGER;
+            flags |= MCI_TO;
         } else return MCIERR_MISSING_PARAMETER;
-
-        if (to > d->len) return MCIERR_OUTOFRANGE;
-        if (d->fmt.align) to -= to % d->fmt.align;
-        d->pos = to;
-        return 0;
+        return command(id, MCI_SEEK, flags, &sk);
     }
+    if (ieq(tok[0], "set")) {
+        struct mci_set16 st;
+
+        st.dwCallback = hwnd; st.dwTimeFormat = 0; st.dwAudio = 0;
+        for (i = 2; i < n; i++) {
+            if (ieq(tok[i], "time") && word_is(tok, n, i + 1, "format")
+                && i + 2 < n) {
+                const char *f = tok[i + 2];
+
+                if (ieq(f, "milliseconds") || ieq(f, "ms"))
+                    st.dwTimeFormat = MCI_FORMAT_MILLISECONDS;
+                else if (ieq(f, "frames")) st.dwTimeFormat = MCI_FORMAT_FRAMES;
+                else if (ieq(f, "bytes")) st.dwTimeFormat = MCI_FORMAT_BYTES;
+                else if (ieq(f, "samples")) st.dwTimeFormat = MCI_FORMAT_SAMPLES;
+                else return MCIERR_BAD_TIME_FORMAT;
+                flags |= MCI_SET_TIME_FORMAT;
+                i += 2;
+            } else if (ieq(tok[i], "audio")) {
+                flags |= MCI_SET_AUDIO;
+            } else if (ieq(tok[i], "on")) {
+                flags |= MCI_SET_ON;
+            } else if (ieq(tok[i], "off")) {
+                flags |= MCI_SET_OFF;
+            }
+        }
+        /* "set video on" and the like are accepted with nothing to do. */
+        if (!(flags & (MCI_SET_TIME_FORMAT | MCI_SET_AUDIO))) return 0;
+        return command(id, MCI_SET, flags, &st);
+    }
+    if (ieq(tok[0], "info")) {
+        const char *w = 0;
+
+        if (word_is(tok, n, 2, "file")) w = d->file;
+        else if (word_is(tok, n, 2, "product"))
+            w = d->devtype == MCI_DEVTYPE_SEQUENCER ? "Mullion MIDI Sequencer"
+              : d->devtype == MCI_DEVTYPE_DIGITAL_VIDEO ? "Mullion Video"
+              : "Mullion Waveform Audio";
+        if (!w) return MCIERR_MISSING_PARAMETER;
+        return put_string(lpret, retlen, w);
+    }
+
+    /* The digital video sentences. */
+    if (d->devtype == MCI_DEVTYPE_DIGITAL_VIDEO) {
+        if (ieq(tok[0], "window")) {
+            for (i = 2; i < n; i++) {
+                if (ieq(tok[i], "handle") && i + 1 < n) {
+                    uint32_t h = 0;
+
+                    if (!ieq(tok[i + 1], "default")
+                        && !parse_uint(tok[i + 1], &h))
+                        return MCIERR_BAD_INTEGER;
+                    mciavi_set_window(d->vid, (HWND)h);
+                    i++;
+                } else if (ieq(tok[i], "state") && i + 1 < n) {
+                    static const struct { const char *w; int c; } st[] = {
+                        { "hide", 0 }, { "show", 5 }, { "minimize", 6 },
+                        { "restore", 9 }, { "maximized", 3 },
+                        { "minimized", 2 }, { "na", 8 }, { "noactivate", 4 },
+                        { "normal", 1 },
+                    };
+                    int k, c = -1;
+
+                    /* "state show", and "state show normal" by its last
+                       word. */
+                    for (i++; i < n; i++)
+                        for (k = 0; k < (int)(sizeof st / sizeof st[0]); k++)
+                            if (ieq(tok[i], st[k].w)) c = st[k].c;
+                    if (c < 0) return MCIERR_MISSING_PARAMETER;
+                    mciavi_window_state(d->vid, c);
+                } else if (ieq(tok[i], "text") && i + 1 < n) {
+                    mciavi_window_text(d->vid, tok[++i]);
+                }
+            }
+            return 0;
+        }
+        if (ieq(tok[0], "put") || ieq(tok[0], "where")) {
+            int which = MCIAVI_DESTINATION;
+            RECT rc;
+
+            if (word_is(tok, n, 2, "source")) which = MCIAVI_SOURCE;
+            else if (word_is(tok, n, 2, "window")) which = MCIAVI_WINDOW;
+            if (!d->vid) return MCIERR_DEVICE_NOT_READY;
+            if (ieq(tok[0], "where")) {
+                char buf[48];
+                int16_t q[4];
+                int k, o = 0;
+
+                mciavi_where(d->vid, which, &rc);
+                q[0] = (int16_t)rc.left; q[1] = (int16_t)rc.top;
+                q[2] = (int16_t)rc.right; q[3] = (int16_t)rc.bottom;
+                for (k = 0; k < 4; k++) {
+                    int v = q[k], j = 0;
+                    char rev[8];
+
+                    if (k) buf[o++] = ' ';
+                    if (v < 0) { buf[o++] = '-'; v = -v; }
+                    do { rev[j++] = (char)('0' + v % 10); v /= 10; } while (v);
+                    while (j) buf[o++] = rev[--j];
+                }
+                buf[o] = 0;
+                return put_string(lpret, retlen, buf);
+            }
+            for (i = 3; i < n; i++)
+                if (ieq(tok[i], "at") && i + 4 < n) {
+                    uint32_t v[4];
+                    int k;
+
+                    for (k = 0; k < 4; k++) {
+                        const char *t = tok[i + 1 + k];
+                        int neg = *t == '-';
+
+                        if (!parse_uint(t + neg, &v[k])) return MCIERR_BAD_INTEGER;
+                        if (neg) v[k] = (uint32_t)-(int32_t)v[k];
+                    }
+                    rc.left = (int16_t)v[0]; rc.top = (int16_t)v[1];
+                    rc.right = (int16_t)v[2]; rc.bottom = (int16_t)v[3];
+                    mciavi_put(d->vid, which, &rc);
+                    return 0;
+                }
+            return MCIERR_MISSING_PARAMETER;
+        }
+        if (ieq(tok[0], "update")) {
+            struct mci_dgv_update16 u;
+
+            u.dwCallback = hwnd; u.hDC = 0; u.wReserved0 = 0;
+            u.rc.left = u.rc.top = u.rc.right = u.rc.bottom = 0;
+            for (i = 2; i < n; i++)
+                if (ieq(tok[i], "hdc") && i + 1 < n) {
+                    uint32_t h;
+
+                    if (!parse_uint(tok[++i], &h)) return MCIERR_BAD_INTEGER;
+                    u.hDC = (WORD)h;
+                    flags |= MCI_DGV_UPDATE_HDC;
+                }
+            return command(id, MCI_UPDATE, flags, &u);
+        }
+        if (ieq(tok[0], "step")) {
+            struct mci_dgv_step16 sp;
+
+            sp.dwCallback = hwnd; sp.dwFrames = 1;
+            for (i = 2; i < n; i++) {
+                if (ieq(tok[i], "reverse")) flags |= MCI_DGV_STEP_REVERSE;
+                else if (ieq(tok[i], "by") && i + 1 < n) {
+                    if (!parse_uint(tok[++i], &sp.dwFrames))
+                        return MCIERR_BAD_INTEGER;
+                    flags |= MCI_DGV_STEP_FRAMES;
+                }
+            }
+            return command(id, MCI_STEP, flags, &sp);
+        }
+        if (ieq(tok[0], "realize") || ieq(tok[0], "setaudio")
+            || ieq(tok[0], "setvideo") || ieq(tok[0], "signal")
+            || ieq(tok[0], "cue"))
+            return 0;
+    }
+    (void)lpret;
 
     kprintf("mci: \"%s\" is not a command this device answers\n", tok[0]);
     return MCIERR_UNRECOGNIZED_COMMAND;

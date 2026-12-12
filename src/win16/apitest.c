@@ -3733,6 +3733,167 @@ static const char mci_slen[]  = "status apicheck length";
 static const char mci_swib[]  = "wibble apicheck mode";
 static char mci_buf[64];
 
+/* ------------------------------------------------------------------ */
+/* The AVIVideo device, by sentences (milestone 32)                    */
+/*                                                                    */
+/* CHECK.AVI is tools/mkavi.py's: 32 by 24, six frames at ten a second, */
+/* each frame one colour from its number, with sound. Every sentence    */
+/* here is one a program of the era sent, and the picture is read back */
+/* out of a memory DC MCI_UPDATE drew into, so a decoder that drew the  */
+/* wrong colour, or the right one in the wrong place, is a bit lost.    */
+/* ------------------------------------------------------------------ */
+
+static char vid_file[80];
+static char vid_cmd[128];
+static char vid_buf[64];
+
+static void vid_cat(const char *a, const char *b)
+{
+    int i = 0, j = 0;
+
+    while (a[i] && i < (int)sizeof vid_cmd - 1) { vid_cmd[i] = a[i]; i++; }
+    while (b && b[j] && i < (int)sizeof vid_cmd - 1) vid_cmd[i++] = b[j++];
+    vid_cmd[i] = 0;
+}
+
+static void vid_num(char *out, unsigned v)
+{
+    char rev[8];
+    int i = 0, j = 0;
+
+    do { rev[i++] = (char)('0' + v % 10); v /= 10; } while (v);
+    while (i) out[j++] = rev[--i];
+    out[j] = 0;
+}
+
+static int vid_same(const char *a, const char *b)
+{
+    while (*a && *a == *b) { a++; b++; }
+    return *a == *b;
+}
+
+static DWORD vid_say(const char *cmd)
+{
+    vid_buf[0] = 0;
+    return MCISENDSTRING(cmd, vid_buf, sizeof vid_buf, 0);
+}
+
+/* Five bits a channel widened to eight by repeating its top bits, the
+   way the decoder widens them, from the colour mkavi.py gave frame k. */
+static unsigned long vid_colour(int k)
+{
+    unsigned r = 5 * k, g = 31 - 4 * k, b = 3 * k + 2;
+
+    r = (r << 3) | (r >> 2); g = (g << 3) | (g >> 2); b = (b << 3) | (b >> 2);
+    return (unsigned long)r | ((unsigned long)g << 8)
+           | ((unsigned long)b << 16);
+}
+
+int __far __pascal ApiTestVideoProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
+{
+    if (msg == WM_INITDIALOG) {
+        int score = 0;
+        char num[8];
+        DWORD err;
+
+        (void)wp; (void)lp;
+        in_windir(vid_file, sizeof vid_file, "\\CHECK.AVI");
+
+        /* 1. Opened by its extension, which WIN.INI maps to AVIVideo. */
+        vid_cat("open ", vid_file);
+        vid_cat(vid_cmd, " alias vid");
+        err = vid_say(vid_cmd);
+        if (err == MCIERR_FILE_NOT_FOUND) { ENDDIALOG(hdlg, 2); return 1; }
+        if (err) { ENDDIALOG(hdlg, 0); return 1; }
+        score |= 1;
+
+        /* 2. Six frames, which is the default time format's answer. */
+        if (vid_say("status vid length") == 0 && vid_same(vid_buf, "6"))
+            score |= 2;
+
+        /* 3. And 600 in milliseconds, and frames again. */
+        if (vid_say("set vid time format ms") == 0
+            && vid_say("status vid length") == 0 && vid_same(vid_buf, "600")
+            && vid_say("set vid time format frames") == 0)
+            score |= 4;
+
+        /* 4. A destination put is the destination asked for: left, top,
+              WIDTH and height, which is what MCI_PUT's rectangle holds. */
+        if (vid_say("put vid destination at 4 6 16 12") == 0
+            && vid_say("where vid destination") == 0
+            && vid_same(vid_buf, "4 6 16 12"))
+            score |= 8;
+
+        /* 5. The source is the whole frame, as the file sized it. */
+        if (vid_say("where vid source") == 0 && vid_same(vid_buf, "0 0 32 24"))
+            score |= 16;
+
+        /* 6. A window of the program's, and the device says it has it. */
+        vid_num(num, hdlg);
+        vid_cat("window vid handle ", num);
+        if (vid_say(vid_cmd) == 0
+            && vid_say("status vid window handle") == 0
+            && vid_same(vid_buf, num))
+            score |= 32;
+
+        /* 7. Played with wait: the call returns when frame 4 is reached,
+              stopped there. Needs a sound card, its sound the clock. */
+        if (WAVEOUTGETNUMDEVS()
+            && vid_say("play vid from 1 to 4 wait") == 0
+            && vid_say("status vid position") == 0 && vid_same(vid_buf, "4")
+            && vid_say("status vid mode") == 0
+            && vid_same(vid_buf, "stopped"))
+            score |= 64;
+
+        /* 8. A seek and two steps, forward and back. */
+        if (vid_say("seek vid to 2") == 0 && vid_say("step vid by 2") == 0
+            && vid_say("status vid position") == 0 && vid_same(vid_buf, "4")
+            && vid_say("step vid reverse by 3") == 0
+            && vid_say("status vid position") == 0 && vid_same(vid_buf, "1"))
+            score |= 128;
+
+        /* 9. Frame 3 drawn by update into a DC of the program's: inside
+              the destination it is frame 3's colour, at both corners. */
+        {
+            WORD dc = GETDC(hdlg), mem = CREATECOMPATIBLEDC(dc);
+            WORD bm = CREATECOMPATIBLEBITMAP(dc, 32, 24), old;
+
+            old = SELECTOBJECT(mem, bm);
+            vid_num(num, mem);
+            vid_cat("update vid hdc ", num);
+            if (vid_say("seek vid to 3") == 0 && vid_say(vid_cmd) == 0
+                && GETPIXEL(mem, 4, 6) == vid_colour(3)
+                && GETPIXEL(mem, 19, 17) == vid_colour(3)
+                && GETPIXEL(mem, 12, 12) == vid_colour(3))
+                score |= 256;
+            SELECTOBJECT(mem, old);
+            DELETEOBJECT(bm);
+            DELETEDC(mem);
+            RELEASEDC(hdlg, dc);
+        }
+
+        /* 10. Ten frames a second is 10000 frames a thousand seconds. */
+        if (vid_say("status vid frame rate") == 0
+            && vid_same(vid_buf, "10000"))
+            score |= 512;
+
+        /* 11. Two wrong sentences, refused with their own errors: a put
+               with no rectangle, and a time format that is not one. */
+        if (vid_say("put vid destination") == 273
+            && vid_say("set vid time format furlongs") == 293)
+            score |= 1024;
+
+        /* 12. Closed, the alias names nothing. */
+        if (vid_say("close vid") == 0
+            && vid_say("status vid mode") == MCIERR_INVALID_DEVICE_NAME)
+            score |= 2048;
+
+        ENDDIALOG(hdlg, score);
+        return 1;
+    }
+    return 0;
+}
+
 int __far __pascal ApiTestMciProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
 {
     if (msg == WM_INITDIALOG) {
@@ -7659,6 +7820,8 @@ DWORD __far __pascal apitest_main(void)
                                  (void __far *)ApiTestWaveProc, inst);
             void __far *yp = MAKEPROCINSTANCE(
                                  (void __far *)ApiTestMciProc, inst);
+            void __far *avp = MAKEPROCINSTANCE(
+                                 (void __far *)ApiTestVideoProc, inst);
             void __far *qp = MAKEPROCINSTANCE(
                                  (void __far *)ApiTestPaintProc, inst);
             void __far *zp = MAKEPROCINSTANCE(
@@ -7707,6 +7870,7 @@ DWORD __far __pascal apitest_main(void)
              */
             int findwant = GETDRIVETYPE(2) ? 16383 : 16128;
             int mciscore = 0;
+            int vscore = 0;
 
             /*
              * **ALL OF THEM, OR NONE.** One bit is left in the word and
@@ -7766,6 +7930,17 @@ DWORD __far __pascal apitest_main(void)
                  */
                 && ((mciscore = DIALOGBOXPARAM(inst, dlgname, 0, yp, 20L))
                     == 4095 || mciscore == 127)
+                /*
+                 * The video pass after it, and on the same census: its
+                 * play needs a sound card, so 4031 without one, and with
+                 * no test volume there is no CHECK.AVI to open - which
+                 * it answers 2 for, accepted only when the MCI pass
+                 * found no element either.
+                 */
+                && avp
+                && ((vscore = DIALOGBOXPARAM(inst, dlgname, 0, avp, 36L))
+                    == (WAVEOUTGETNUMDEVS() ? 4095 : 4031)
+                    || (vscore == 2 && mciscore != 4095))
                 && vp
                 && DIALOGBOXPARAM(inst, dlgname, 0, vp, 19L) == wavewant
                 && np

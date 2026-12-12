@@ -347,6 +347,11 @@ put_system() {
     if [ -f src/win16/check.wav ]; then
         mcopy -i "$img" src/win16/check.wav   ::/MULLION/CHECK.WAV
     fi
+    # And milestone 32's film, from tools/mkavi.py: SAMPLE.AVI is
+    # Microsoft's.
+    if [ -f src/win16/check.avi ]; then
+        mcopy -i "$img" src/win16/check.avi   ::/MULLION/CHECK.AVI
+    fi
     # And the MIDI file milestone 29's sequencer checks itself against,
     # from tools/mkmid.py, for the same reason: CANYON.MID is Microsoft's.
     if [ -f src/win16/check.mid ]; then

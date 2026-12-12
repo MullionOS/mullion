@@ -1015,6 +1015,11 @@ cur:
 wav:
 	python3 tools/mkwav.py src/win16/check.wav
 
+# And the film the AVIVideo device checks itself against (milestone 32),
+# the one on hand being Microsoft's - see tools/mkavi.py.
+avi:
+	python3 tools/mkavi.py src/win16/check.avi
+
 # And the MIDI file the sequencer checks itself against (milestone 29),
 # CANYON.MID being Microsoft's - see tools/mkmid.py.
 mid:
