@@ -14,6 +14,7 @@
 #include "nedll.h"
 #include "task.h"
 #include "mci.h"
+#include "mciavi.h"
 #include "mmio.h"
 #include "olecli.h"
 #include "toolhelp.h"
@@ -1551,6 +1552,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
          * free of GDI in 16.22.
          */
         riff_selftest();
+        mciavi_selftest();
         mci_selftest();
         mci_seq_selftest();
 

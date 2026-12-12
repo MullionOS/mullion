@@ -193,12 +193,14 @@ mkdir -p "$WORK/mullion"
     #
     # It names the two devices this kernel provides - on the same terms
     # the [boot] section below names svga.drv: `waveaudio`, and since
-    # milestone 29 the MIDI `sequencer`, which plays .MID and .RMI.
+    # milestone 29 the MIDI `sequencer`, which plays .MID and .RMI, and
+    # since 32 `AVIVideo`, Video for Windows' name for what plays .AVI.
     #
     printf '[MCI Extensions]\015\012'
     printf 'wav=waveaudio\015\012'
     printf 'mid=sequencer\015\012'
     printf 'rmi=sequencer\015\012'
+    printf 'avi=AVIVideo\015\012'
     printf '\015\012'
     # And what sndPlaySound looks a NAME up in before it falls back to
     # treating it as a filename. The entry is ours: there is no system
@@ -239,6 +241,7 @@ mkdir -p "$WORK/mullion"
     printf '[mci]\015\012'
     printf 'waveaudio=mciwave.drv\015\012'
     printf 'sequencer=mciseq.drv\015\012'
+    printf 'AVIVideo=mciavi.drv\015\012'
 } > "$WORK/mullion/SYSTEM.INI"
 
 #

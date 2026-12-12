@@ -29,6 +29,7 @@
 #include "mmsys.h"
 #include "profile.h"
 #include "riff.h"
+#include "mciavi.h"
 #include "seq.h"
 #include "midi.h"
 #include "serial.h"
@@ -85,7 +86,15 @@ struct mci_dev {
      */
     struct seq seq;
     uint32_t to;
+
+    /* An AVIVideo device's picture (milestone 32): its sound is `data`,
+       played as waveaudio's is, and this is the rest. See mciavi.h. */
+    struct mci_video *vid;
 };
+
+/* The window an MCI_OPEN named with MCI_DGV_OPEN_PARENT, for the one
+   open it was named for. */
+static DWORD g_open_parent;
 
 static struct mci_dev g_dev[MCI_DEVS];
 
@@ -196,6 +205,13 @@ static uint32_t to_bytes(const struct mci_dev *d, uint32_t v)
     switch (d->time_format) {
     case MCI_FORMAT_BYTES:   return v;
     case MCI_FORMAT_SAMPLES: return v * d->fmt.align;
+    case MCI_FORMAT_FRAMES: {
+        uint64_t b = (uint64_t)v * mciavi_usec(d->vid) * bytes_per_sec(d)
+                     / 1000000u;
+
+        if (d->fmt.align) b -= b % d->fmt.align;
+        return (uint32_t)b;
+    }
     default:
         return (uint32_t)(((uint64_t)v * bytes_per_sec(d)) / 1000u);
     }
@@ -207,6 +223,9 @@ static uint32_t from_bytes(const struct mci_dev *d, uint32_t v)
     switch (d->time_format) {
     case MCI_FORMAT_BYTES:   return v;
     case MCI_FORMAT_SAMPLES: return d->fmt.align ? v / d->fmt.align : v;
+    case MCI_FORMAT_FRAMES:
+        return (uint32_t)((uint64_t)v * 1000000u
+                          / ((uint64_t)bytes_per_sec(d) * mciavi_usec(d->vid)));
     default:
         return (uint32_t)(((uint64_t)v * 1000u) / bytes_per_sec(d));
     }
@@ -239,6 +258,7 @@ static WORD type_from_name(const char *type)
 {
     if (ieq(type, "waveaudio")) return MCI_DEVTYPE_WAVEFORM_AUDIO;
     if (ieq(type, "sequencer")) return MCI_DEVTYPE_SEQUENCER;
+    if (ieq(type, "avivideo"))  return MCI_DEVTYPE_DIGITAL_VIDEO;
     return 0;
 }
 
@@ -284,6 +304,18 @@ static DWORD load_file(struct mci_dev *d, const char *path)
         return MCIERR_FILE_READ;
     }
     vfs_close(f);
+
+    if (d->devtype == MCI_DEVTYPE_DIGITAL_VIDEO) {
+        uint8_t *pcm = 0;
+        uint32_t plen = 0;
+        DWORD r = mciavi_load(img, size, path, g_open_parent, &d->vid,
+                              &d->fmt, &pcm, &plen);
+
+        if (r) { kfree(img); return r; }
+        d->data = pcm;              /* data_off is nought: freed as is */
+        d->len = plen;
+        return 0;
+    }
 
     if (d->devtype == MCI_DEVTYPE_SEQUENCER) {
         err = seq_parse(img, size, &d->seq);
@@ -380,6 +412,7 @@ static void release(struct mci_dev *d)
     /* The allocation is the file image; `data` points into it. */
     img = d->data ? d->data - d->fmt.data_off : 0;
     if (img) kfree(img);
+    if (d->vid) { mciavi_free(d->vid); d->vid = 0; }
 
     d->used = 0;
     d->data = 0;
@@ -438,7 +471,8 @@ static DWORD open_element(const char *elem, const char *type,
             kprintf("mci: a sequencer needs a sound card, and there is none\n");
             return MCIERR_DEVICE_NOT_INSTALLED;
         }
-        if (want != MCI_DEVTYPE_WAVEFORM_AUDIO && want != MCI_DEVTYPE_SEQUENCER) {
+        if (want != MCI_DEVTYPE_WAVEFORM_AUDIO && want != MCI_DEVTYPE_SEQUENCER
+            && want != MCI_DEVTYPE_DIGITAL_VIDEO) {
             /* The type is one MCI defines and this kernel has no driver
                for, which is a different answer from "no such type". */
             kprintf("mci: device type %u has no driver here\n",
@@ -475,6 +509,10 @@ static DWORD open_element(const char *elem, const char *type,
     d->seq.ev = 0;
     d->seq.n = 0;
     d->to = 0;
+    d->vid = 0;
+    /* A video device counts in frames unless it is told otherwise, which
+       is MCIAVI's default and what a program asking for a length gets. */
+    if (want == MCI_DEVTYPE_DIGITAL_VIDEO) d->time_format = MCI_FORMAT_FRAMES;
     copy_str(d->file, elem, MCI_PATH_MAX);
 
     /*
@@ -497,7 +535,11 @@ static DWORD open_element(const char *elem, const char *type,
 
     if (out_id) *out_id = id_of(d);
 
-    if (d->devtype == MCI_DEVTYPE_SEQUENCER)
+    if (d->devtype == MCI_DEVTYPE_DIGITAL_VIDEO)
+        kprintf("mci: device %u open, \"%s\" as \"%s\", a film of %u "
+                "frames\n", (unsigned)id_of(d), d->file, d->alias,
+                mciavi_frames(d->vid));
+    else if (d->devtype == MCI_DEVTYPE_SEQUENCER)
         kprintf("mci: device %u open, \"%s\" as \"%s\", a sequence of %u "
                 "events in %u tracks, %u ms\n", (unsigned)id_of(d), d->file,
                 d->alias, d->seq.n, (unsigned)d->seq.tracks, d->len);
@@ -533,6 +575,7 @@ static DWORD do_open(DWORD flags, struct mci_open16 *p)
 
             if (t == MCI_DEVTYPE_SEQUENCER) type = "sequencer";
             else if (t == MCI_DEVTYPE_WAVEFORM_AUDIO) type = "waveaudio";
+            else if (t == MCI_DEVTYPE_DIGITAL_VIDEO) type = "avivideo";
             else return MCIERR_DEVICE_NOT_INSTALLED;
         } else {
             type = (const char *)w16_ptr(p->lpstrDeviceType);
@@ -546,7 +589,10 @@ static DWORD do_open(DWORD flags, struct mci_open16 *p)
     if (flags & MCI_OPEN_ALIAS)
         alias = (const char *)w16_ptr(p->lpstrAlias);
 
+    g_open_parent = (flags & MCI_DGV_OPEN_PARENT)
+                    ? ((struct mci_dgv_open16 *)p)->hWndParent : 0;
     err = open_element(elem, type, alias, &id);
+    g_open_parent = 0;
     if (err) return err;
 
     p->wDeviceID = id;
@@ -634,6 +680,7 @@ static DWORD do_play(struct mci_dev *d, DWORD flags, struct mci_play16 *p)
     d->base    = from;
     d->written = to - from;
     d->mode    = MCI_MODE_PLAY;
+    if (d->vid) mciavi_started(d->vid);
 
     if (flags & MCI_NOTIFY)
         d->notify = p ? p->dwCallback : 0;
@@ -696,6 +743,21 @@ static DWORD do_status(struct mci_dev *d, DWORD flags,
         p->dwReturn = d->fmt.bits; return 0;
     }
 
+    if (d->vid) switch (p->dwItem) {
+    case MCI_DGV_STATUS_HWND:
+        p->dwReturn = (DWORD)mciavi_window(d->vid); return 0;
+    case MCI_DGV_STATUS_WINDOW_VISIBLE:
+        p->dwReturn = IsWindowVisible(mciavi_window(d->vid)) ? 1 : 0;
+        return 0;
+    case MCI_DGV_STATUS_WINDOW_MINIMIZED:
+        p->dwReturn = IsIconic(mciavi_window(d->vid)) ? 1 : 0; return 0;
+    case MCI_DGV_STATUS_WINDOW_MAXIMIZED:
+        p->dwReturn = 0; return 0;
+    case MCI_DGV_STATUS_FRAME_RATE:   /* frames per 1000 seconds */
+        p->dwReturn = (DWORD)(1000000000ull / mciavi_usec(d->vid));
+        return 0;
+    }
+
     return MCIERR_UNRECOGNIZED_KEYWORD;
 }
 
@@ -708,7 +770,7 @@ static DWORD do_getdevcaps(struct mci_dev *d, DWORD flags,
     switch (p->dwItem) {
     case MCI_GETDEVCAPS_DEVICE_TYPE: p->dwReturn = d->devtype; return 0;
     case MCI_GETDEVCAPS_HAS_AUDIO:   p->dwReturn = 1; return 0;
-    case MCI_GETDEVCAPS_HAS_VIDEO:   p->dwReturn = 0; return 0;
+    case MCI_GETDEVCAPS_HAS_VIDEO:   p->dwReturn = d->vid ? 1 : 0; return 0;
     case MCI_GETDEVCAPS_USES_FILES:  p->dwReturn = 1; return 0;
     case MCI_GETDEVCAPS_COMPOUND_DEVICE: p->dwReturn = 1; return 0;
     case MCI_GETDEVCAPS_CAN_PLAY:    p->dwReturn = 1; return 0;
@@ -730,6 +792,16 @@ static DWORD do_getdevcaps(struct mci_dev *d, DWORD flags,
         p->dwReturn = W16WaveOutGetNumDevs(); return 0;
     }
 
+    if (d->devtype == MCI_DEVTYPE_DIGITAL_VIDEO) switch (p->dwItem) {
+    case MCI_DGV_GETDEVCAPS_CAN_STRETCH:  p->dwReturn = 1; return 0;
+    case MCI_DGV_GETDEVCAPS_MAX_WINDOWS:  p->dwReturn = 1; return 0;
+    case MCI_DGV_GETDEVCAPS_CAN_FREEZE:   p->dwReturn = 0; return 0;
+    case MCI_DGV_GETDEVCAPS_HAS_STILL:    p->dwReturn = 0; return 0;
+    case MCI_DGV_GETDEVCAPS_MAXIMUM_RATE:
+    case MCI_DGV_GETDEVCAPS_MINIMUM_RATE: p->dwReturn = 1000; return 0;
+    default:                              p->dwReturn = 0; return 0;
+    }
+
     return MCIERR_UNRECOGNIZED_KEYWORD;
 }
 
@@ -744,6 +816,11 @@ static DWORD do_set(struct mci_dev *d, DWORD flags, struct mci_set16 *p)
         case MCI_FORMAT_MILLISECONDS:
         case MCI_FORMAT_BYTES:
         case MCI_FORMAT_SAMPLES:
+            d->time_format = p->dwTimeFormat;
+            break;
+        case MCI_FORMAT_FRAMES:
+            if (d->devtype != MCI_DEVTYPE_DIGITAL_VIDEO)
+                return MCIERR_BAD_TIME_FORMAT;
             d->time_format = p->dwTimeFormat;
             break;
         default:
@@ -786,7 +863,9 @@ static DWORD do_info(struct mci_dev *d, DWORD flags, struct mci_info16 *p)
     if (flags & MCI_INFO_PRODUCT)
         return put_string(p->lpstrReturn, p->dwRetSize,
                           d->devtype == MCI_DEVTYPE_SEQUENCER
-                          ? "Mullion MIDI Sequencer" : "Mullion Waveform Audio");
+                          ? "Mullion MIDI Sequencer"
+                          : d->devtype == MCI_DEVTYPE_DIGITAL_VIDEO
+                          ? "Mullion Video" : "Mullion Waveform Audio");
     return MCIERR_MISSING_PARAMETER;
 }
 
@@ -815,9 +894,10 @@ static DWORD do_sysinfo(DWORD flags, struct mci_sysinfo16 *p)
             int seq = W16MidiOutGetNumDevs() ? 1 : 0;
 
             if (p->wDeviceType == 0 || p->wDeviceType == MCI_ALL_DEVICE_ID)
-                n = 1 + seq;
+                n = 2 + seq;
             else if (p->wDeviceType == MCI_DEVTYPE_WAVEFORM_AUDIO) n = 1;
             else if (p->wDeviceType == MCI_DEVTYPE_SEQUENCER) n = seq;
+            else if (p->wDeviceType == MCI_DEVTYPE_DIGITAL_VIDEO) n = 1;
             else n = 0;
         }
         p->dwNumber = (DWORD)n;
@@ -844,11 +924,28 @@ static DWORD do_sysinfo(DWORD flags, struct mci_sysinfo16 *p)
                 return MCIERR_OUTOFRANGE;
             return put_string(p->lpstrReturn, p->dwRetSize, "sequencer");
         }
-        if (p->dwNumber == 2 && W16MidiOutGetNumDevs()
-            && p->wDeviceType != MCI_DEVTYPE_WAVEFORM_AUDIO)
-            return put_string(p->lpstrReturn, p->dwRetSize, "sequencer");
-        if (p->dwNumber != 1) return MCIERR_OUTOFRANGE;
-        return put_string(p->lpstrReturn, p->dwRetSize, "waveaudio");
+        if (p->wDeviceType == MCI_DEVTYPE_DIGITAL_VIDEO) {
+            if (p->dwNumber != 1) return MCIERR_OUTOFRANGE;
+            return put_string(p->lpstrReturn, p->dwRetSize, "avivideo");
+        }
+        if (p->wDeviceType == MCI_DEVTYPE_WAVEFORM_AUDIO) {
+            if (p->dwNumber != 1) return MCIERR_OUTOFRANGE;
+            return put_string(p->lpstrReturn, p->dwRetSize, "waveaudio");
+        }
+        /* All of them, in [mci]'s order: waveaudio, the sequencer where
+           there is a card for it, and avivideo. */
+        {
+            const char *names[3];
+            int k = 0;
+
+            names[k++] = "waveaudio";
+            if (W16MidiOutGetNumDevs()) names[k++] = "sequencer";
+            names[k++] = "avivideo";
+            if (p->dwNumber < 1 || p->dwNumber > (DWORD)k)
+                return MCIERR_OUTOFRANGE;
+            return put_string(p->lpstrReturn, p->dwRetSize,
+                              names[p->dwNumber - 1]);
+        }
     }
 
     return MCIERR_MISSING_PARAMETER;
@@ -865,6 +962,106 @@ static DWORD do_sysinfo(DWORD flags, struct mci_sysinfo16 *p)
  * about which command went wrong. Without this line the only evidence
  * of an MCI failure is a message box whose wording is Microsoft's.
  */
+/* The digital video commands, with RECTs as left, top, width, height. */
+static void rect_in(RECT *r, const struct mci_rect16 *m)
+{
+    r->left = m->left; r->top = m->top;
+    r->right = m->right; r->bottom = m->bottom;
+}
+
+static uint32_t cur_frame(struct mci_dev *d)
+{
+    uint32_t pos = d->wave ? d->base + wave_position(d->wave) : d->pos;
+    uint64_t per = (uint64_t)bytes_per_sec(d) * mciavi_usec(d->vid);
+
+    if (pos > d->len) pos = d->len;
+    return per ? (uint32_t)((uint64_t)pos * 1000000u / per) : 0;
+}
+
+static DWORD do_video(struct mci_dev *d, WORD msg, DWORD flags, void *p)
+{
+    switch (msg) {
+    case MCI_WINDOW: {
+        struct mci_dgv_window16 *w = (struct mci_dgv_window16 *)p;
+
+        if (!w) return MCIERR_NULL_PARAMETER_BLOCK;
+        if (flags & MCI_DGV_WINDOW_HWND)
+            mciavi_set_window(d->vid, (HWND)w->hWnd);
+        if (flags & MCI_DGV_WINDOW_STATE)
+            mciavi_window_state(d->vid, (int)w->nCmdShow);
+        if (flags & MCI_DGV_WINDOW_TEXT)
+            mciavi_window_text(d->vid, (const char *)w16_ptr(w->lpstrText));
+        return 0;
+    }
+    case MCI_PUT: {
+        struct mci_dgv_rect16 *r = (struct mci_dgv_rect16 *)p;
+        RECT rc;
+
+        if (!r) return MCIERR_NULL_PARAMETER_BLOCK;
+        if (!(flags & MCI_DGV_RECT)) return MCIERR_MISSING_PARAMETER;
+        rect_in(&rc, &r->rc);
+        if (flags & MCI_DGV_PUT_SOURCE)
+            mciavi_put(d->vid, MCIAVI_SOURCE, &rc);
+        if (flags & MCI_DGV_PUT_DESTINATION)
+            mciavi_put(d->vid, MCIAVI_DESTINATION, &rc);
+        if (flags & MCI_DGV_PUT_WINDOW)
+            mciavi_put(d->vid, MCIAVI_WINDOW, &rc);
+        return 0;
+    }
+    case MCI_WHERE: {
+        struct mci_dgv_rect16 *r = (struct mci_dgv_rect16 *)p;
+        RECT rc;
+        int which = (flags & MCI_DGV_WHERE_SOURCE) ? MCIAVI_SOURCE
+                  : (flags & MCI_DGV_WHERE_WINDOW) ? MCIAVI_WINDOW
+                  : MCIAVI_DESTINATION;
+
+        if (!r) return MCIERR_NULL_PARAMETER_BLOCK;
+        mciavi_where(d->vid, which, &rc);
+        r->rc.left = (int16_t)rc.left; r->rc.top = (int16_t)rc.top;
+        r->rc.right = (int16_t)rc.right; r->rc.bottom = (int16_t)rc.bottom;
+        return 0;
+    }
+    case MCI_UPDATE: {
+        struct mci_dgv_update16 *u = (struct mci_dgv_update16 *)p;
+
+        if (!u || !(flags & MCI_DGV_UPDATE_HDC)) return MCIERR_MISSING_PARAMETER;
+        if (!d->vid) return MCIERR_DEVICE_NOT_READY;
+        mciavi_show(d->vid, cur_frame(d));
+        mciavi_paint(d->vid, (HDC)u->hDC);
+        return 0;
+    }
+    case MCI_STEP: {
+        struct mci_dgv_step16 *st = (struct mci_dgv_step16 *)p;
+        uint32_t by = (flags & MCI_DGV_STEP_FRAMES) && st ? st->dwFrames : 1;
+        uint32_t f, save = d->time_format;
+
+        if (!d->vid || !mciavi_frames(d->vid)) return MCIERR_DEVICE_NOT_READY;
+        stop_playing(d);
+        f = cur_frame(d);
+        if (flags & MCI_DGV_STEP_REVERSE) f = f > by ? f - by : 0;
+        else f += by;
+        if (f >= mciavi_frames(d->vid)) f = mciavi_frames(d->vid) - 1;
+        d->time_format = MCI_FORMAT_FRAMES;
+        d->pos = to_bytes(d, f);
+        d->time_format = save;
+        mciavi_show(d->vid, f);
+        return 0;
+    }
+    /* Accepted with nothing to do: there is no palette to realize on a
+       65K-colour display, and no per-stream audio or video setting. */
+    case MCI_REALIZE:
+    case MCI_SETAUDIO:
+    case MCI_SETVIDEO:
+    case MCI_SIGNAL:
+        return 0;
+    case MCI_CONFIGURE:
+        return MCIERR_UNSUPPORTED_FUNCTION;
+    }
+    kprintf("mci: video command 0x%04x is not one this device answers\n",
+            (unsigned)msg);
+    return MCIERR_UNRECOGNIZED_COMMAND;
+}
+
 static DWORD said(WORD id, WORD msg, DWORD flags, DWORD err)
 {
     if (err)
@@ -880,12 +1077,39 @@ DWORD W16mciSendCommand(WORD id, WORD msg, DWORD flags, DWORD parms)
 
     if (msg == MCI_OPEN)
         return said(id, msg, flags, do_open(flags, (struct mci_open16 *)p));
+    /*
+     * **INSTALLNAME OF AN OPEN DEVICE NAMES ITS TYPE**: sent with that
+     * device's id rather than MCI_ALL_DEVICE_ID, which is how VfW's
+     * Media Player asks what it just opened - "AVIVideo" - to find the
+     * line of [mci] and of its own [Devices] that belongs to it.
+     */
+    if (msg == MCI_SYSINFO && (flags & MCI_SYSINFO_INSTALLNAME)
+        && (d = dev_of(id)) != 0) {
+        struct mci_sysinfo16 *si = (struct mci_sysinfo16 *)p;
+
+        if (!si) return said(id, msg, flags, MCIERR_NULL_PARAMETER_BLOCK);
+        return said(id, msg, flags,
+                    put_string(si->lpstrReturn, si->dwRetSize,
+                               d->devtype == MCI_DEVTYPE_DIGITAL_VIDEO
+                               ? "AVIVideo"
+                               : d->devtype == MCI_DEVTYPE_SEQUENCER
+                               ? "sequencer" : "waveaudio"));
+    }
     if (msg == MCI_SYSINFO)
         return said(id, msg, flags,
                     do_sysinfo(flags, (struct mci_sysinfo16 *)p));
 
     d = dev_of(id);
     if (!d) return said(id, msg, flags, MCIERR_INVALID_DEVICE_ID);
+
+    /*
+     * **MESSAGE 8 IS DRV_QUERYCONFIGURE**, a driver message rather than
+     * an MCI command, which mciSendCommand passed through to the driver:
+     * VfW's Media Player asks it of every device to decide whether
+     * Device - Configure is greyed. Nothing here has a dialog to
+     * configure, and nought says so.
+     */
+    if (msg == 0x0008) return 0;
 
     switch (msg) {
     case MCI_CLOSE:
@@ -968,6 +1192,9 @@ DWORD W16mciSendCommand(WORD id, WORD msg, DWORD flags, DWORD parms)
         return said(id, msg, flags,
                     do_info(d, flags, (struct mci_info16 *)p));
     }
+
+    if (d->devtype == MCI_DEVTYPE_DIGITAL_VIDEO)
+        return said(id, msg, flags, do_video(d, msg, flags, p));
 
     /*
      * Everything else MCI defines - record, save, cue, the video and
@@ -1073,6 +1300,7 @@ static DWORD str_status(struct mci_dev *d, const char *item,
 
         if (s.dwReturn == MCI_FORMAT_BYTES)   w = "bytes";
         if (s.dwReturn == MCI_FORMAT_SAMPLES) w = "samples";
+        if (s.dwReturn == MCI_FORMAT_FRAMES)  w = "frames";
         return put_string(lpret, retlen, w);
     }
 
@@ -1151,6 +1379,36 @@ DWORD W16mciSendString(DWORD lpcmd, DWORD lpret, WORD retlen, WORD hwnd)
 
     if (ieq(tok[0], "status")) {
         if (n < 3) return MCIERR_MISSING_PARAMETER;
+        /* The digital video items are two words: "window handle". */
+        if (n >= 4 && d->devtype == MCI_DEVTYPE_DIGITAL_VIDEO) {
+            struct mci_status16 st;
+            DWORD item = 0;
+
+            if (ieq(tok[2], "window") && ieq(tok[3], "handle"))
+                item = MCI_DGV_STATUS_HWND;
+            else if (ieq(tok[2], "window") && ieq(tok[3], "visible"))
+                item = MCI_DGV_STATUS_WINDOW_VISIBLE;
+            else if (ieq(tok[2], "frame") && ieq(tok[3], "rate"))
+                item = MCI_DGV_STATUS_FRAME_RATE;
+            if (item) {
+                char buf[16], rev[16];
+                uint32_t v;
+                int i = 0, j;
+                DWORD err;
+
+                st.dwCallback = 0; st.dwTrack = 0; st.dwItem = item;
+                err = do_status(d, MCI_STATUS_ITEM, &st);
+                if (err) return err;
+                v = st.dwReturn;
+                if (item == MCI_DGV_STATUS_WINDOW_VISIBLE)
+                    return put_string(lpret, retlen, v ? "true" : "false");
+                if (!v) rev[i++] = '0';
+                while (v) { rev[i++] = (char)('0' + v % 10); v /= 10; }
+                for (j = 0; j < i; j++) buf[j] = rev[i - 1 - j];
+                buf[i] = 0;
+                return put_string(lpret, retlen, buf);
+            }
+        }
         return str_status(d, tok[2], lpret, retlen);
     }
     if (ieq(tok[0], "play"))   return do_play(d, 0, 0);
@@ -1387,6 +1645,9 @@ void mci_deliver(void)
     for (i = 0; i < MCI_DEVS; i++) {
         struct mci_dev *d = &g_dev[i];
 
+        /* A film shows the frame its sound has reached. */
+        if (d->used && d->vid) mciavi_show(d->vid, cur_frame(d));
+
         /* A sequence that reached its end: the timer has said so and the
            notes are let go here, where a message may be posted. */
         if (d->used && d->devtype == MCI_DEVTYPE_SEQUENCER
@@ -1466,6 +1727,8 @@ void mci_init(void)
     char got[32];
     int have;
 
+    mciavi_init();
+
     /*
      * Say what the disk says, once, because it is the answer to the
      * question every later failure will raise: MPLAYER cannot play a
@@ -1493,6 +1756,7 @@ void mci_init(void)
         int n = 0;
 
         add_if_missing(w16_win_ini(), "MCI Extensions", "mid", "sequencer");
+        add_if_missing(w16_win_ini(), "MCI Extensions", "avi", "AVIVideo");
         add_if_missing(w16_win_ini(), "MCI Extensions", "rmi", "sequencer");
         /* And a boot log opened from File Manager goes to Notepad, as a
            .TXT does: an addition of this project's, December 2026,
@@ -1500,8 +1764,12 @@ void mci_init(void)
         add_if_missing(w16_win_ini(), "Extensions", "log", "notepad.exe ^.log");
         if (profile_get(w16_system_ini(), "mci", "waveaudio", "", got,
                         sizeof got) > 0)
+        {
             add_if_missing(w16_system_ini(), "mci", "sequencer",
                            "mciseq.drv");
+            add_if_missing(w16_system_ini(), "mci", "AVIVideo",
+                           "mciavi.drv");
+        }
         while (*dir && n < 50) mplayer[n++] = *dir++;
         while (*t) mplayer[n++] = *t++;
         mplayer[n] = 0;

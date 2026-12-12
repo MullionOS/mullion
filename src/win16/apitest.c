@@ -3776,7 +3776,8 @@ int __far __pascal ApiTestMciProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
          *    which is why it is the one command here that goes to no
          *    device id at all. The first is the waveform driver, and
          *    the sequencer is installed beside it exactly when there is
-         *    a card to play it on (milestone 29).
+         *    a card to play it on (milestone 29), and AVIVideo is always
+         *    there (milestone 32), its sound falling silent without one.
          */
         yp.dwCallback = 0;
         yp.lpstrReturn = mci_buf;
@@ -3786,7 +3787,7 @@ int __far __pascal ApiTestMciProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
         yp.wReserved0 = 0;
         mci_buf[0] = 0;
         if (MCISENDCOMMAND(0, MCI_SYSINFO, MCI_SYSINFO_QUANTITY, &yp) == 0
-            && yp.dwNumber == 1 + (DWORD)MIDIOUTGETNUMDEVS()
+            && yp.dwNumber == 2 + (DWORD)MIDIOUTGETNUMDEVS()
             && (yp.dwNumber = 1) != 0
             && MCISENDCOMMAND(0, MCI_SYSINFO, MCI_SYSINFO_NAME, &yp) == 0
             && mci_buf[0] == 'w' && mci_buf[4] == 'a')
