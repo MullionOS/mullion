@@ -19,6 +19,7 @@
 #include "mciavi.h"
 #include "avi.h"
 #include "cvid.h"
+#include "vdec.h"
 #include "mci.h"
 #include "kalloc.h"
 #include "serial.h"
@@ -36,6 +37,7 @@ struct mci_video {
 
     struct cvid *cv;            /* Cinepak state, for a cvid stream    */
     uint32_t *pic;              /* the picture, w*h 0x00RRGGBB          */
+    struct vdec dec;            /* the codec over `pic`                 */
     int       cur;              /* the frame `pic` holds, -1 for none   */
     int       said;             /* an unknown codec has been named      */
 
@@ -78,53 +80,6 @@ static void unbind(struct mci_video *v)
 /* Frames                                                             */
 /* ------------------------------------------------------------------ */
 
-/* An uncompressed frame: a DIB's rows, bottom up, padded to four bytes. */
-static void raw_frame(struct mci_video *v, const uint8_t *p, uint32_t len)
-{
-    uint32_t w = v->a.width, h = v->a.height, x, y;
-    uint32_t stride = ((w * v->a.bits + 31) / 32) * 4;
-
-    if ((uint64_t)stride * h > len) return;
-    for (y = 0; y < h; y++) {
-        const uint8_t *row = p + (h - 1 - y) * stride;
-        uint32_t *out = v->pic + y * w;
-
-        for (x = 0; x < w; x++) {
-            uint32_t c = 0;
-
-            switch (v->a.bits) {
-            case 8: {
-                uint8_t i = row[x];
-
-                if (v->a.palette && i < v->a.colours) {
-                    const uint8_t *q = v->a.palette + 4u * i;
-
-                    c = ((uint32_t)q[2] << 16) | ((uint32_t)q[1] << 8) | q[0];
-                }
-                break;
-            }
-            case 16: {
-                uint32_t s = (uint32_t)row[2 * x] | ((uint32_t)row[2 * x + 1] << 8);
-                uint32_t r = (s >> 10) & 31, g = (s >> 5) & 31, b = s & 31;
-
-                c = ((r << 3 | r >> 2) << 16) | ((g << 3 | g >> 2) << 8)
-                    | (b << 3 | b >> 2);
-                break;
-            }
-            case 24:
-                c = ((uint32_t)row[3 * x + 2] << 16) |
-                    ((uint32_t)row[3 * x + 1] << 8) | row[3 * x];
-                break;
-            case 32:
-                c = ((uint32_t)row[4 * x + 2] << 16) |
-                    ((uint32_t)row[4 * x + 1] << 8) | row[4 * x];
-                break;
-            }
-            out[x] = c;
-        }
-    }
-}
-
 static int is_cinepak(uint32_t cc)
 {
     return cc == AVI_FOURCC('c', 'v', 'i', 'd') ||
@@ -136,16 +91,11 @@ static void decode_one(struct mci_video *v, uint32_t f)
     const struct avi_chunk *c = &v->frames[f];
     const uint8_t *p = v->img + c->off;
 
-    if (!c->len) return;                /* a repeat of the last frame */
-    if (is_cinepak(v->a.compression)) {
-        cvid_decode(v->cv, p, c->len, v->pic);
-    } else if (v->a.compression == 0) {
-        raw_frame(v, p, c->len);
-    } else if (!v->said) {
+    if (vdec_frame(&v->dec, p, c->len) && !v->said) {
         v->said = 1;
-        kprintf("mciavi: frames in codec 0x%x are not decoded here; the "
-                "sound plays and the picture stays black\n",
-                v->a.compression);
+        kprintf("mciavi: frame %u in codec 0x%x, %u bit, was not decoded; "
+                "the sound plays on\n", f, v->a.compression,
+                (unsigned)v->a.bits);
     }
 }
 
@@ -158,10 +108,7 @@ static void decode_to(struct mci_video *v, uint32_t n)
     if (n >= v->nframes) n = v->nframes ? v->nframes - 1 : 0;
     if (!v->nframes || (int)n == v->cur) return;
     if (v->cur < 0 || (int)n < v->cur) {
-        uint32_t i;
-
-        for (i = 0; i < v->a.width * v->a.height; i++) v->pic[i] = 0;
-        if (v->cv) cvid_init(v->cv, (int)v->a.width, (int)v->a.height);
+        vdec_reset(&v->dec);
         f = 0;
     } else {
         f = (uint32_t)v->cur + 1;
@@ -425,6 +372,19 @@ DWORD mciavi_load(uint8_t *img, uint32_t size, const char *title,
         return MCIERR_OUT_OF_MEMORY;
     }
     avi_index(img, &v->a, v->frames, v->nframes, 0, 0);
+    v->dec.w = v->a.width;
+    v->dec.h = v->a.height;
+    v->dec.compression = v->a.compression;
+    v->dec.bits = v->a.bits;
+    v->dec.topdown = v->a.topdown;
+    v->dec.palette = v->a.palette;
+    v->dec.colours = v->a.colours;
+    v->dec.cv = v->cv;
+    v->dec.pic = v->pic;
+    if (!vdec_supported(v->a.compression, v->a.bits))
+        kprintf("mciavi: \"%s\" is in codec 0x%x at %u bit, which is not "
+                "decoded here; its sound plays\n", title, v->a.compression,
+                (unsigned)v->a.bits);
 
     r = make_sound(v, fmt, pcm, pcm_len);
     if (r) {

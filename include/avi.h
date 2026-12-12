@@ -35,6 +35,7 @@ struct avi {
     uint32_t usec_frame;        /* microseconds a frame, from the strh */
     uint32_t frames;            /* video chunks found in `movi`        */
     uint32_t width, height;
+    int      topdown;           /* a negative biHeight: rows top first */
 
     /* The video stream: its number in the chunk names, the codec it was
        written with (the BITMAPINFOHEADER's biCompression, 0 for none)

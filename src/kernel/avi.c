@@ -66,9 +66,17 @@ static void read_strl(const uint8_t *buf, uint32_t pos, uint32_t end,
                 && size >= 40) {
                 uint32_t hdr = le32(buf + body);
 
+                int32_t hh     = (int32_t)le32(buf + body + 8);
+
+                /*
+                 * **A NEGATIVE HEIGHT IS A PICTURE STORED TOP DOWN**, as
+                 * in any DIB: ffmpeg writes uncompressed frames so, and
+                 * read as a number it is four thousand million rows.
+                 */
                 a->vstream     = n;
                 a->width       = le32(buf + body + 4);
-                a->height      = le32(buf + body + 8);
+                a->topdown     = hh < 0;
+                a->height      = (uint32_t)(hh < 0 ? -hh : hh);
                 a->bits        = le16(buf + body + 14);
                 a->compression = le32(buf + body + 16);
                 a->colours     = le32(buf + body + 32);

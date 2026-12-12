@@ -18,6 +18,7 @@
 
 #include "avi.h"
 #include "cvid.h"
+#include "vdec.h"
 
 int kprintf(const char *fmt, ...)
 {
@@ -53,6 +54,7 @@ int main(int argc, char **argv)
     struct avi_chunk *v;
     static struct cvid c;
     uint32_t *pic, f, bad_frames = 0, worst = 0;
+    struct vdec *dec;
     int err;
 
     if (argc != 3) {
@@ -70,15 +72,24 @@ int main(int argc, char **argv)
            argv[1], a.width, a.height, a.frames, a.usec_frame,
            (char *)&a.compression, a.bits, a.astream, a.a_format,
            a.a_channels, a.a_rate, a.a_bits, a.a_bytes);
-    if (a.compression != AVI_FOURCC('c', 'v', 'i', 'd')) {
-        printf("  not Cinepak; nothing compared\n");
+    if (!vdec_supported(a.compression, a.bits)) {
+        printf("  a codec not decoded here; nothing compared\n");
         return 0;
     }
 
     v = calloc(a.frames, sizeof *v);
     avi_index(img, &a, v, a.frames, NULL, 0);
     pic = calloc(a.width * a.height, 4);
-    cvid_init(&c, (int)a.width, (int)a.height);
+    {
+        static struct vdec d;
+
+        d.w = a.width; d.h = a.height; d.compression = a.compression;
+        d.bits = a.bits; d.palette = a.palette; d.colours = a.colours;
+        d.topdown = a.topdown;
+        d.cv = &c; d.pic = pic;
+        vdec_reset(&d);
+        dec = &d;
+    }
 
     if ((uint32_t)rlen != a.frames * a.width * a.height * 3)
         printf("  the reference holds %ld bytes, not %u frames\n", rlen,
@@ -88,7 +99,7 @@ int main(int argc, char **argv)
         const uint8_t *r = ref + (size_t)f * a.width * a.height * 3;
         uint32_t i, diff = 0;
 
-        if (v[f].len && cvid_decode(&c, img + v[f].off, v[f].len, pic))
+        if (vdec_frame(dec, img + v[f].off, v[f].len))
             printf("  frame %u: the decoder refused it\n", f);
         if ((size_t)(f + 1) * a.width * a.height * 3 > (size_t)rlen) break;
         for (i = 0; i < a.width * a.height; i++) {

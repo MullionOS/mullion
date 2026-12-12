@@ -6,7 +6,7 @@
 #   sh tools/avicheck.sh FILE.AVI ...
 set -e
 cc -m32 -O2 -Wall -Iinclude -o build/avicheck tools/avicheck.c \
-    src/kernel/avi.c src/kernel/cvid.c
+    src/kernel/avi.c src/kernel/cvid.c src/kernel/vdec.c
 bad=0
 for f in "$@"; do
     ffmpeg -v error -i "$f" -f rawvideo -pix_fmt rgb24 -y build/avicheck.rgb
