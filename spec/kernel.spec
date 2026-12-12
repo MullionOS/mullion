@@ -313,3 +313,7 @@
 
 # ---- the real Print Manager, run as an instrument --------------------
 76  DELETEPATHNAME      p     word   W16DeletePathname
+
+# ---- the Visual Basic 3 runtime, December 2026 ----------------------
+197 GLOBALFIX           w     void   W16GlobalFix
+198 GLOBALUNFIX         w     bool   W16GlobalUnfix

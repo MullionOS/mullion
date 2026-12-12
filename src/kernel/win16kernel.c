@@ -920,6 +920,49 @@ BOOL W16LocalUnlock(WORD handle) { (void)handle; return 0; }
 /* The event every task starts with set - see Win16WaitEvent. */
 static uint8_t g_start_event[TASK_MAX + 1];
 
+/*
+ * **THE LOCAL HEAP GOES ABOVE THE STACK, WHEREVER THE STACK IS WHEN
+ * InitTask RUNS**, December 2026. Windows placed a task's heap in
+ * InitTask; the loader here places it at load, after the stack the
+ * header asks for, and for every program built with a C runtime the two
+ * are the same place.
+ *
+ * A Visual Basic 3 program is the exception. Its first segment is a far
+ * call into VBRUN300.DLL, which runs BEFORE InitTask: it grows the data
+ * segment, copies its own data into the bottom of it, moves the stack
+ * above that, records the stack's new bottom in the instance header at
+ * offset 0x0E, and only then lets the C runtime call InitTask. The heap
+ * the loader made was left in the middle of the moved stack, and the
+ * first LocalAlloc handed out memory the stack was using - which turned
+ * up two hundred calls later as a floating-point word in a table of
+ * selectors.
+ *
+ * So a heap that nothing has allocated from yet, below a stack bottom
+ * somebody has recorded, is moved to start at that bottom and run to the
+ * segment's end. Every other program has a zero there and is untouched.
+ */
+static void heap_after_stack(uint16_t ds)
+{
+    struct local_heap *h = heap_of(ds);
+    uint8_t *mem = heap_mem(ds);
+    uint16_t bottom, base;
+
+    if (!h || !mem) return;
+    bottom = rd16(mem + 0x0E);
+    if (!bottom || bottom <= h->base || bottom >= h->limit) return;
+    if (rd16(mem + h->base + 2) != LH_FREE ||
+        rd16(mem + h->base) != (WORD)(h->limit - h->base - LH_HDR))
+        return;                         /* something is in it already */
+
+    base = (uint16_t)((bottom + 15) & ~15);
+    if (base + LH_HDR + 16 > h->limit) return;
+    h->base = base;
+    wr16(mem + base, (WORD)(h->limit - base - LH_HDR));
+    wr16(mem + base + 2, LH_FREE);
+    kprintf("w16: local heap for 0x%04x moved above its stack, to 0x%04x "
+            "- 0x%04x\n", (uint32_t)ds, (uint32_t)base, (uint32_t)h->limit);
+}
+
 void Win16InitTask(struct regs *r)
 {
     struct win16_ctx c;
@@ -932,6 +975,8 @@ void Win16InitTask(struct regs *r)
         r->rax = 0;
         return;
     }
+
+    heap_after_stack(c.ds);
 
     r->rax = 1;                                   /* it worked */
     r->rdi = c.ds;                                /* hInstance */
@@ -1280,6 +1325,35 @@ static struct global_block *global_of(WORD handle)
 }
 
 static int module_seg(WORD sel);
+
+/*
+ * **HOW FAR A FAR POINTER REACHES INTO ITS GLOBAL BLOCK**, December 2026:
+ * the bytes from it to the end of the block, across the run of selectors
+ * a block past 64K is tiled as - its handle, then 8 apart - or nought for
+ * a pointer into no global block. The DIB calls ask it, because the
+ * Visual Basic 3 runtime loads a 512 by 384 picture of 151K into one
+ * huge block and hands over its first selector, and a decoder bounded at
+ * one selector's 64K left the top two thirds of it black.
+ */
+uint32_t w16_global_reach(DWORD far)
+{
+    WORD sel = (WORD)(far >> 16), off = (WORD)far;
+    struct global_block *best = NULL;
+    int i;
+
+    for (i = 0; i < GLOBAL_MAX; i++) {
+        struct global_block *b = &g_global[i];
+
+        if (!b->sel || b->sel > sel || ((sel - b->sel) & 7)) continue;
+        if (!best || b->sel > best->sel) best = b;
+    }
+    if (best) {
+        uint32_t at = (uint32_t)((sel - best->sel) >> 3) * 65536u + off;
+
+        if (at < best->size) return best->size - at;
+    }
+    return 0;
+}
 
 /* What GlobalSize answers for a block, set apart from the memory behind
    it - which LocalInit takes to the whole segment ahead of the heap
@@ -2956,6 +3030,23 @@ int W16GetTempFileName(WORD drive, DWORD lpprefix, WORD unique, DWORD lpbuf)
     if (letter < 'A' || letter > 'Z') letter = 'C';
 
     /*
+     * **A SCRATCH FILE IS THE SYSTEM'S, NOT THE PERSON'S**, so it never
+     * goes on a volume that is not ours: the October 2026 laptop's own
+     * system partition was where two of them landed. It goes beside the
+     * Windows directory instead, which is only ever on one of ours - and
+     * when there is none the name is still answered and nothing is made.
+     */
+    {
+        struct vfs_mount *tm = vfs_by_letter(letter);
+        struct vfs_mount *sm = vfs_by_letter(vfs_system_dir()[0]);
+
+        if (tm && tm->foreign) {
+            if (sm && !sm->foreign && !sm->read_only) letter = sm->letter;
+            else unique = unique ? unique : 1;
+        }
+    }
+
+    /*
      * The unique number when the caller did not choose one. The clock is
      * what everything else here uses for "something different each time"
      * and it is enough: the loop below is what actually guarantees the
@@ -3688,4 +3779,24 @@ WORD W16GetExePtr(WORD h)
     inst = w16_instance_of_task(h);
     if (inst && w16_module_path(inst)) return inst;
     return 0;
+}
+
+/*
+ * **GlobalFix KEEPS A BLOCK FROM MOVING IN LINEAR MEMORY**, and here no
+ * block ever moves - 16.5 settled that a global handle IS its selector
+ * and the memory behind it stays where it was put - so there is nothing
+ * to fix and nothing to unfix. GlobalUnfix answers whether the block is
+ * still fixed afterwards, which it never was. Two of the four entry
+ * points VBRUN300.DLL wanted, December 2026; LockSegment's answer in
+ * 16.3, one call along.
+ */
+void W16GlobalFix(WORD handle)
+{
+    (void)handle;
+}
+
+BOOL W16GlobalUnfix(WORD handle)
+{
+    (void)handle;
+    return FALSE;
 }

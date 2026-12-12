@@ -382,6 +382,13 @@ had been guessed in 9.4:
   whatever the host's mouse sends, which is not a measurement of a 1993
   mouse. The cursor is not drawn and an event handler is never called;
   version 6.26 and two buttons are what 24h and 00h answer, chosen.
+- **The film window, as of milestone 32**: an overlapped window whose
+  client area is the picture's size and whose caption is the file's
+  name, shown at play, hidden rather than closed by its close box, and
+  the picture drawn nearest-neighbour when it is stretched. MCIAVI's own
+  window was measured only through VfW's Media Player, which takes the
+  picture into its own window; a capture of a film played with no
+  window of the program's would settle the rest.
 - **The MIDI synthesiser's instruments, all of them**, as of milestone
   29: 3.1's MSADLIB.DRV carried a bank of two-operator patches, which
   is somebody's data, so these are family templates and variations made
@@ -1220,6 +1227,20 @@ did not create, so what protects one is worth stating plainly:
   disk before AHCI. **This changes 12.4's default** - FAT16 and FAT32
   had mounted read-write wherever they were - and `rw=all` is the way
   back.
+- **AND SINCE DECEMBER 2026 SUCH A VOLUME IS FOREIGN RATHER THAN
+  READ-ONLY**, decided by the person whose project this is, after File
+  Manager refused to copy the boot logs to their own stick: "this can't
+  be the default behaviour of the file manager". What a person does -
+  File Manager, the prompt, a program they started - writes to any FAT
+  or exFAT volume. What the system does on its own stays off a foreign
+  one, and that needs only one rule, because everything it keeps for
+  itself is in the Windows directory and the logs and slots are found by
+  label: on a foreign volume `\MULLION` and `\WIN311` refuse (`vfs.c`,
+  `system_refuses`), and a scratch file from GetTempFileName goes beside
+  the Windows directory instead. A refusal says why,
+  `vfs_why_read_only`. The label test ignores case, exFAT keeping a
+  label as typed, and FAT's comes from the root directory's entry, which
+  is where Windows writes a rename.
 - **Read-only is still the default at the layer above.** `vfs_mount_all`
   sets `read_only` before calling a driver's mount, so a driver that
   forgets gets the safe answer.
@@ -2843,6 +2864,24 @@ src/kernel/seq.c      MCI's MIDI sequencer: a Standard MIDI File into
                       milliseconds at open, played by the timer
 tools/mkmid.py        CHECK.MID, two seconds of scale and drum, which the
                       sequencer checks itself against - `make mid`
+src/kernel/avi.c      VIDEO FOR WINDOWS, 32: an AVI's header and the chunks
+                      in its movi list, stepping into rec lists - with no
+                      VFS or allocation, so the host builds it
+src/kernel/cvid.c     Cinepak decoded: two codebooks a strip, V1 and V4
+                      blocks, partial updates and inheritance
+src/kernel/vdec.c     one frame of any codec VfW 1.1 installed - Cinepak,
+                      Video 1 at 16 bits, RLE 8 and 4, uncompressed - one
+                      implementation for the device and the checker
+src/kernel/mciavi.c   MCI's AVIVideo device, the picture half: the film's
+                      sound is waveaudio's path, and the frame shown is
+                      the one the sound has reached. Its default window,
+                      window, put, where, update and step
+tools/avicheck.c      avi.c and vdec.c on the host against ffmpeg's
+                      decoding, frame by frame and pixel by pixel
+tools/mkavi.py        CHECK.AVI, six frames of known colours with sound,
+                      which apitest's video pass speaks to - `make avi`
+tools/mcitab.py       an MCI driver's command table out of its RCDATA:
+                      every command and flag it answered, unrun
 spec/winsock.spec     WINSOCK, 28: Windows Sockets 1.1 for 16-bit
                       programs, ordinals from Open Watcom's winsock.lib
 src/kernel/winsock.c  its entry points over sock.c: no kernel socket is
@@ -2865,6 +2904,10 @@ src/kernel/t1test.c   its boot check, against tools/mkt1.py's own font;
                       t1test_gen.c is GENERATED, `make t1test`
 tools/t1check.sh      t1.c on the host against fontTools, glyph by glyph,
                       over a builder's own .PFB files - none is in the tree
+tools/adpcmcheck.c    riff.c's Microsoft ADPCM decoder on the host, 31:
+                      each block's seeds are the encoder's own samples of
+                      the original, so a right decoder ends every block a
+                      neighbour's step from where the next begins
 tools/mkstubs.py      logging stubs for entry points nothing answers, sized
                       from the SDK headers or, failing them, from the
                       module's own `retf N` - tools/retfscan.py, which
@@ -2979,6 +3022,9 @@ src/kernel/sysexit.c  ending the session: ExitWindows, which asks every
                       because the case it is for is a program that will
                       never paint again; twice restarts
 tools/usbtest.sh      a USB keyboard and mouse driven and COUNTED
+tools/hottest.sh      USB plug and play: a stick plugged in, pulled out
+                      and plugged in again through the QEMU monitor,
+                      with File Manager open - HC=ehci for EHCI
 tools/sticktest.sh    a boot FROM a USB stick image, and the log read back
                       off it and compared with the serial log line for line
 src/kernel/event.c    the single input queue both devices feed - and the
@@ -3973,6 +4019,14 @@ make test-usb   # an xHCI controller with a USB keyboard and mouse,
                 # `HC=ehci` runs it on EHCI, as high-speed devices on
                 # root ports - all of EHCI that QEMU can reach.
 
+sh tools/hottest.sh
+HC=ehci sh tools/hottest.sh
+                # USB plug and play, December 2026: a FAT32 stick
+                # labelled STRANGER plugged in after the desktop is up,
+                # pulled out and plugged in again. Each arrival must
+                # mount, foreign, and File Manager be told; reads the
+                # ISO `make iso` left, and the test disk as a snapshot.
+
 HC=ehci BOOTS=2 sh tools/sticktest.sh
                 # boot the way the first real machine does: from the ISO
                 # written to a USB stick, no CD, the firmware reading
@@ -4110,6 +4164,19 @@ sh tools/t1check.sh FONT.PFB ...
                 # outline against fontTools' own Type 1 interpreter. Needs
                 # python3-fonttools and somebody's own fonts; a multiple
                 # master font is drawn and not compared
+sh tools/adpcmcheck.sh FILE.WAV ...
+                # src/kernel/riff.c built 32-bit on the host: its whole
+                # self-check, then every Microsoft ADPCM file named,
+                # decoded and judged by the distance at each block
+                # boundary against the sound's own step. OK under 1.5
+                # times it; the disc's ten measured 1.07 to 1.15
+sh tools/avicheck.sh FILE.AVI ...
+                # src/kernel/avi.c and vdec.c built 32-bit on the host,
+                # every frame compared pixel for pixel with ffmpeg's
+                # decoding of the same file - which is the instrument
+                # and nothing else. Needs ffmpeg and somebody's own films;
+                # ffmpeg can make one in Video 1, RLE or raw from another
+make avi        # regenerate src/win16/check.avi from tools/mkavi.py
 
 sh tools/mksqlite.sh   # build SQLite against our musl as a boot module,
                 # which is the measurement 12.15 was decided with. Needs
@@ -6239,6 +6306,15 @@ menu bar and "Frame - [Child]" in its caption, as 3.1's MDI did.
 `docs/screenshots/20-mdi-maximised.png`, `20-filemgr-search.png`,
 `20-filemgr-drag.png` and `20-filemgr-font.png`.
 
+**AND A STICK PLUGGED IN AFTER THE BOOT IS A DRIVE**, December 2026:
+the root USB ports are polled twice a second from the message loop
+(`usb_hotplug`), a new stick is enumerated, its partitions scanned and
+mounted at the next free letters, and File Manager's drive bar filled
+again; a stick pulled out is unmounted, or held until the last file
+open on it is closed, with every transfer to it refused meanwhile.
+xHCI and EHCI both, `tools/hottest.sh`. A device behind a HUB is
+found at boot and not after. `docs/screenshots/14-hotplug.png`.
+
 **AND A DISK IMAGE IS A DRIVE**, as of milestone 21: a floppy's .IMG or
 a CD's .ISO, on any mounted volume, mounted read-only by `IMGMOUNT` at
 the MS-DOS Prompt or by opening it in File Manager - a floppy on A: or
@@ -6314,6 +6390,24 @@ Exchange 2.0 - two self-loading libraries and Adobe Type Manager - opens
 and shows a PDF, with the kernel as its ATM and Adobe's Type 1 fonts
 drawn by t1.c. `docs/screenshots/30-acrobat.png`; see "30: installers, and a font manager that was a hook".
 
+**AND IT PLAYS VIDEO FOR WINDOWS FILMS**, as of milestone 32: MCI's
+AVIVideo device is the kernel's, as waveaudio and the sequencer are,
+with decoders of its own for every codec VfW 1.1 installed but Indeo -
+Cinepak, Video 1, RLE and uncompressed - each identical to ffmpeg's
+decoding. VfW 1.1's own Media Player plays Office 4.3's SAMPLE.AVI with
+its sound, and the string interface speaks the sentences a program of
+the era sent. `docs/screenshots/32-vfw-mplayer.png`; see "32: Video for
+Windows, and a frame of 1102.5 bytes".
+
+**AND VISUAL BASIC 3 PROGRAMS RUN**, as of milestone 31: the Multimedia
+Catalog on the Office 4.3 disc - VBRUN300.DLL, two VBX controls and a
+Timer - draws its splash, plays its greeting, shows its contents and
+opens each product's page with its narration. Microsoft ADPCM sound
+plays, decoded to PCM when MCI opens it; a WaitMessage no longer eats a
+program's timer; and a child made later goes beneath its siblings, as
+in Windows. `docs/screenshots/30-vb3-contents.png` and
+`30-vb3-encarta.png`; see "31: Visual Basic 3, and a timer a look took".
+
 **AND IT PLAYS MIDI**, as of milestone 29, with nothing of Microsoft's: a
 General MIDI synthesiser on the YM3812 the DOS games already have, as
 MMSYSTEM's `midiOut`, and an MCI `sequencer` that plays .MID and .RMI.
@@ -6323,7 +6417,11 @@ Media Player offers it. Instruments are this project's own.
 ### Still missing in USER
 
 A multi-line edit's OWN scroll bars - which nothing that runs here asks
-for - and a template held in memory rather than in a resource.
+for - and a template held in memory rather than in a resource. And
+SetWindowPos's insert-after honours HWND_TOPMOST and HWND_NOTOPMOST
+alone: HWND_TOP, HWND_BOTTOM and a window to go behind are ignored,
+which nothing measured has needed since 31 put a new child beneath its
+siblings.
 
 This is a HEADING rather than a paragraph because two places in this
 file name it in quotation marks, and the rule under "The milestone
@@ -10377,9 +10475,10 @@ movable entries.
           `docs/screenshots/29-mplayer-devices.png` is Microsoft's Media
           Player offering both devices.
     29.3  **Installable drivers, MCI's driver half, Video for Windows.**
-          Not started: the milestone was closed at MIDI on the user's
-          word, because installers failing blocks all real Win16
-          software and comes first.
+          Video for Windows is milestone 32, done by being the driver
+          rather than loading MCIAVI.DRV, which made the driver half
+          unnecessary for it. Installable drivers wait for a program
+          that loads one.
     29.4  **WinG.** Waits for a WinG program to measure.
 
     See "29: MIDI, and a synthesiser that had to be drawn".
@@ -10412,6 +10511,54 @@ movable entries.
 
     Photoshop 3 stops at Win32s, which left the non-goals in the same
     month. See "30: installers, and a font manager that was a hook".
+
+31. ~~**Visual Basic 3 programs.**~~ Done, December 2026, measured on the
+    Multimedia Catalog from the Office 4.3 disc: VBRUN300.DLL, the
+    PICCLIP and SPUSH controls, and a Timer that moves it off its splash.
+
+    31.1  ~~**The runtime starts.**~~ Four entry points, and five things
+          under them: a NOAUTODATA library's stand-in handle, the task
+          entry registers BX, CX and DI, a heap moved above a stack the
+          runtime moved first, `__FPMATH(10)` as the x87 stack's depth,
+          and GetParent answering a popup's owner only. And a DIB in a
+          huge block decoded whole, across its selectors.
+    31.2  ~~**Microsoft ADPCM.**~~ riff.c reads format 2 and decodes it,
+          allocating nothing; MCI decodes on open and plays PCM. Checked
+          against the files' own block seeds (tools/adpcmcheck.sh) and
+          a block worked out on paper.
+    31.3  ~~**A look does not take a timer.**~~ WaitMessage's PM_NOREMOVE
+          peek moved every due timer on, so a program waiting never got
+          a WM_TIMER. `win_timer_selftest`, 63 of 63.
+    31.4  ~~**A new child goes beneath its siblings**~~, as a dialog's tab
+          order shows Windows does, and a label or group box lets a click
+          through to what is under it.
+
+    See "31: Visual Basic 3, and a timer a look took".
+
+32. ~~**Video for Windows.**~~ Done, December 2026, after 31: the film
+    playback Office 4.2 installed and the CD-ROM titles of 1993 to 1995
+    needed. Measured first: VfW 1.1's own Media Player imports nothing
+    from MSVIDEO and plays through MCI alone, and only VfW's own tools
+    and codecs call MSVIDEO directly, so the work is MCI's AVIVideo
+    device. Every command and flag was read out of MCIAVI.DRV's command
+    table resource.
+
+    32.1  ~~**The reader.**~~ avi.c: the header and the movi list, rec
+          lists stepped into, a negative height top down.
+    32.2  ~~**The codecs.**~~ Cinepak (cvid.c), Video 1, RLE and raw
+          (vdec.c), each compared with ffmpeg frame by frame: Office
+          4.3's SAMPLE.AVI and seven films ffmpeg made from it, all
+          identical. Indeo is not done - no film to check it against.
+    32.3  ~~**The device.**~~ mciavi.c over waveaudio's path: the film's
+          sound decoded to PCM - or silence of its length - and the frame
+          shown the one the sound reached. window, put, where, update,
+          step, frames as a time format; VfW's Media Player plays.
+    32.4  ~~**The sentences.**~~ The string interface builds the command
+          interface's structures and goes through one dispatcher; wait
+          waits. apitest's video pass reads frame 3 back through update,
+          and found a frame of 1102.5 bytes landing a frame early.
+
+    See "32: Video for Windows, and a frame of 1102.5 bytes".
 
 ## Gotchas already paid for
 
@@ -17937,6 +18084,79 @@ observation with a number attached, which is worth more than a theory.
 - **A HOST BINARY BUILT DURING A FAULT RUN IS THE FAULTED ONE**: the
   harness restored the source and left build/t1check, and the next
   check reported two "failures" that were the fault. Rebuild after.
+
+### Visual Basic 3, paid for in 31
+
+- **A NOAUTODATA LIBRARY STILL HAS A HANDLE.** VBRUN300 has code and no
+  DGROUP, so its instance was nought and GetModuleHandle answered nought
+  for a library just loaded; it gets a stand-in selector, as a
+  resources-only library does.
+- **A TASK STARTS WITH BX THE STACK, CX THE HEAP AND DI THE INSTANCE.**
+  A VB3 program's first segment is one far call into the runtime, which
+  sizes the data segment from them. One-shot, so a callback does not
+  inherit them.
+- **__FPMATH(10) IS THE x87 STACK'S DEPTH**, read through the tag word;
+  answered 0xFFFF the runtime pushed sixty thousand registers through
+  its own data. The watchpoint found the writer, once it reported each
+  write and let the program go on.
+- **GetParent IS A POPUP'S OWNER AND NOUGHT FOR AN OVERLAPPED WINDOW**,
+  or a VB form is placed against the runtime's hidden window at 400,300.
+- **A FAR POINTER INTO A HUGE BLOCK REACHES PAST ITS SELECTOR.** The RLE
+  decoder stopped at 64K and the top two thirds of a 151K splash stayed
+  black; `w16_global_reach` says how far the block goes.
+- **A WAVE FILE NEED NOT BE PCM**: the catalog's ten are Microsoft
+  ADPCM, which WfW played through an ACM codec. Decoded once at open,
+  everything after reads as PCM.
+- **A LOOK MUST NOT TAKE A TIMER.** WaitMessage waits with a
+  PM_NOREMOVE peek, and the timer step moved the tick on regardless, so
+  the program's own PeekMessage after it found nothing, for ever. And
+  the range is asked before a timer is taken, or a filter refusing
+  WM_TIMER swallows it.
+- **A CHILD MADE LATER GOES BENEATH**, which a dialog's tab order - its
+  z order, first control on top - says. Made on top here, a blank VB
+  button covered the Contents button it overlapped. A shell that makes
+  MDI-like children with CreateWindow must raise each itself, as
+  WM_MDICREATE did.
+- **HTTRANSPARENT WAS ANSWERED AND NEVER ASKED.** Nothing sends
+  WM_NCHITTEST when routing the mouse, so WindowFromPoint passes over a
+  label or group box still on USER's own procedure; otherwise a group
+  box, now above its radio buttons, takes their clicks.
+- **A CHECK CAN ASSERT THE OLD WORLD**: apitest's paint pass made its
+  windows on the belief that a later child went on top, and failed when
+  the order was put right. And a leftover MMDC.DAT on the boot disk made
+  the directory pass fail one bit, `.DAT` tying `.TXT`: self-test on
+  disks `make disks` has just made.
+- **A `python -I -` FROM THIS SHELL HUNG THREE TIMES** in one session,
+  waiting on a stdin nothing fed; a script written to a file and run by
+  name has never hung.
+
+### Video for Windows, paid for in 32
+
+- **BE THE DRIVER AGAIN**, for the third time after waveaudio and the
+  sequencer: MCIAVI.DRV is Microsoft's, and its command table resource
+  is a measurement of every command and flag it answered, readable
+  without running it - `tools/mcitab.py` reads it, a string, a DWORD and
+  a WORD an entry.
+- **A FRAME IS NOT A WHOLE NUMBER OF BYTES OF SOUND**: 11025 Hz at ten
+  frames a second is 1102.5. Truncated both ways, frame 1 came back as
+  frame 0, so a seek landed a frame early and showed it. A frame starts
+  at the first byte at or after its time.
+- **THE SOUND IS THE CLOCK**, so picture and sound cannot drift; a
+  silent film is given silence of its length so one path times both.
+- **A NEGATIVE biHeight IS A PICTURE STORED TOP DOWN**, as in any DIB:
+  ffmpeg writes uncompressed frames so, and read as a number it was four
+  thousand million rows and a crash.
+- **ffmpeg IS AN INSTRUMENT, AS fontTools AND CUPS ARE**: it decodes
+  each film to compare with, and it encoded the films in the codecs the
+  disc has no sample of. Nothing in the tree needs it to build.
+- **MESSAGE 8 TO AN MCI DEVICE IS DRV_QUERYCONFIGURE**, a driver message
+  MCI passed through; VfW's Media Player asks it of every device. And
+  SYSINFO INSTALLNAME sent with an open device's id names that device's
+  type, which is how it finds its own [mci] line.
+- **kprintf HAS NO PRECISION, A THIRD TIME**: `%.4s` for a four-character
+  code shifted every argument after it.
+- **A `python -I -` hung twice more** in this milestone, once written by
+  habit at the front of a command. A script file, by name, every time.
 
 ## Conventions
 

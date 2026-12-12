@@ -91,6 +91,26 @@ int riff_wave_parse(const uint8_t *buf, uint32_t len, struct riff_wave *w)
             w->avg_bytes = le32(buf + body + 8);
             w->align     = le16(buf + body + 12);
             w->bits      = le16(buf + body + 14);
+            w->spb = 0;
+            w->ncoef = 0;
+            /*
+             * Microsoft ADPCM carries more after the sixteen: cbSize,
+             * the samples a block decodes to, and the predictor
+             * coefficients - seven pairs in every file ever written, and
+             * read from the file rather than assumed.
+             */
+            if (w->format == RIFF_MS_ADPCM && size >= 22) {
+                uint16_t n = le16(buf + body + 20), k;
+
+                w->spb = le16(buf + body + 18);
+                if (n > RIFF_ADPCM_COEFS || 22u + 4u * n > size)
+                    return RIFF_ERR_FORMAT;
+                w->ncoef = n;
+                for (k = 0; k < n; k++) {
+                    w->coef[k][0] = (int16_t)le16(buf + body + 22 + 4 * k);
+                    w->coef[k][1] = (int16_t)le16(buf + body + 24 + 4 * k);
+                }
+            }
             have_fmt = 1;
         } else if (tag_is(id, "data")) {
             w->data_off = body;
@@ -120,7 +140,22 @@ int riff_wave_parse(const uint8_t *buf, uint32_t len, struct riff_wave *w)
      * one or two channels; everything else in the world of WAVE is a
      * codec, and a codec nobody could check is 16.14's refusal.
      */
-    if (w->format != 1) return RIFF_ERR_FORMAT;
+    if (w->format == RIFF_MS_ADPCM) {
+        /*
+         * A block is a header of seven bytes a channel and then four
+         * bits a sample, so nBlockAlign and the samples a block holds
+         * say the same thing twice - and when they disagree the file is
+         * not one this decodes.
+         */
+        if ((w->channels != 1 && w->channels != 2) || w->bits != 4 ||
+            w->ncoef < 7 || w->align < 7u * w->channels ||
+            w->spb != (uint16_t)((w->align - 7u * w->channels) * 2u
+                                 / w->channels + 2u) ||
+            w->rate < 1000 || w->rate > 96000)
+            return RIFF_ERR_FORMAT;
+        return RIFF_OK;
+    }
+    if (w->format != RIFF_PCM) return RIFF_ERR_FORMAT;
     if (w->channels != 1 && w->channels != 2) return RIFF_ERR_FORMAT;
     if (w->bits != 8 && w->bits != 16) return RIFF_ERR_FORMAT;
     if (w->rate < 1000 || w->rate > 96000) return RIFF_ERR_FORMAT;
@@ -144,6 +179,90 @@ int riff_wave_parse(const uint8_t *buf, uint32_t len, struct riff_wave *w)
     }
 
     return RIFF_OK;
+}
+
+/* ------------------------------------------------------------------ */
+/* Microsoft ADPCM                                                    */
+/*                                                                    */
+/* Every block stands alone: per channel a predictor index, a step    */
+/* (iDelta) and the last two samples, which ARE the first two out -   */
+/* the older first - and then a nibble a sample, high nibble first,   */
+/* channels interleaved. Each nibble is a signed correction to a      */
+/* prediction from the two samples before it, scaled by the step,     */
+/* and the step adapts by a table after each one. The Multimedia      */
+/* Catalog on the Office 4.3 disc greets with one, and Windows for    */
+/* Workgroups 3.11 played it through MSADPCM.ACM; this kernel plays   */
+/* it by decoding the file to PCM when it is opened.                  */
+/* ------------------------------------------------------------------ */
+
+static const int16_t g_adapt[16] = {
+    230, 230, 230, 230, 307, 409, 512, 614,
+    768, 614, 512, 409, 307, 230, 230, 230
+};
+
+uint32_t riff_adpcm_samples(const struct riff_wave *w)
+{
+    uint32_t blocks, rest, n;
+
+    if (w->format != RIFF_MS_ADPCM || !w->align) return 0;
+    blocks = w->data_len / w->align;
+    rest = w->data_len % w->align;
+    n = blocks * w->spb;
+    if (rest > 7u * w->channels)                  /* a short last block */
+        n += (rest - 7u * w->channels) * 2u / w->channels + 2u;
+    return n * w->channels;
+}
+
+static int16_t clamp16(int32_t v)
+{
+    return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+}
+
+uint32_t riff_adpcm_decode(const uint8_t *file, const struct riff_wave *w,
+                           int16_t *out, uint32_t max)
+{
+    const uint8_t *p = file + w->data_off, *end = p + w->data_len;
+    int ch = w->channels;
+    uint32_t got = 0;
+
+    if (w->format != RIFF_MS_ADPCM) return 0;
+    while (p + 7 * ch <= end) {
+        const uint8_t *b = p, *bend = p + w->align;
+        int32_t c1[2], c2[2], delta[2], s1[2], s2[2];
+        int c, k, nibbles;
+
+        if (bend > end) bend = end;
+        for (c = 0; c < ch; c++) {
+            unsigned pi = b[c];
+
+            if (pi >= w->ncoef) pi = 0;
+            c1[c] = w->coef[pi][0];
+            c2[c] = w->coef[pi][1];
+            delta[c] = (int16_t)le16(b + ch + 2 * c);
+            s1[c] = (int16_t)le16(b + 3 * ch + 2 * c);
+            s2[c] = (int16_t)le16(b + 5 * ch + 2 * c);
+        }
+        for (c = 0; c < ch && got < max; c++) out[got++] = (int16_t)s2[c];
+        for (c = 0; c < ch && got < max; c++) out[got++] = (int16_t)s1[c];
+
+        b += 7 * ch;
+        nibbles = (int)(bend - b) * 2;
+        for (k = 0; k < nibbles && got < max; k++) {
+            unsigned n = (k & 1) ? (b[k >> 1] & 0x0F) : (b[k >> 1] >> 4);
+            int32_t sn = n >= 8 ? (int32_t)n - 16 : (int32_t)n;
+            int32_t pred;
+
+            c = ch == 2 ? (k & 1) : 0;
+            pred = (s1[c] * c1[c] + s2[c] * c2[c]) / 256 + sn * delta[c];
+            s2[c] = s1[c];
+            s1[c] = clamp16(pred);
+            out[got++] = (int16_t)s1[c];
+            delta[c] = (g_adapt[n] * delta[c]) / 256;
+            if (delta[c] < 16) delta[c] = 16;
+        }
+        p += w->align;
+    }
+    return got;
 }
 
 const char *riff_error(int err)
@@ -392,6 +511,57 @@ void riff_selftest(void)
         && w.avg_bytes == 96000 && w.data_off == 44 && w.data_len == 4)
         score += 256;
 
-    kprintf("riff: %s, %d of 511\n",
-            score == 511 ? "OK" : "WRONG", score);
+    /*
+     * 10. Microsoft ADPCM decodes to numbers worked out on paper. One
+     *     block, mono, predictor 1 - which is 2*s1 - s2, so both
+     *     coefficients are used and every division is exact - step 16,
+     *     seeds 100 and 50, and the nibbles 1 2 7 F 8 8 0 0: small and
+     *     large corrections both ways, and a step that grows by the
+     *     adaptation table and is never let below sixteen. Taken in the
+     *     wrong order the first two alone give 132 and 264.
+     */
+    {
+        static const int16_t coef[7][2] = {
+            { 256, 0 }, { 512, -256 }, { 0, 0 }, { 192, 64 },
+            { 240, 0 }, { 460, -208 }, { 392, -232 }
+        };
+        static const int16_t want[10] = {
+            50, 100, 166, 264, 474, 646, 546, -370, -1286, -2202
+        };
+        int16_t got[12];
+        uint32_t k, n;
+        int same = 1;
+
+        begin(&r);
+        put(&r, "fmt ", 4);
+        put32(&r, 50);
+        put16(&r, 2);               /* WAVE_FORMAT_ADPCM    */
+        put16(&r, 1);
+        put32(&r, 22050);
+        put32(&r, 22050 * 11 / 10);
+        put16(&r, 11);              /* nBlockAlign          */
+        put16(&r, 4);
+        put16(&r, 32);              /* cbSize               */
+        put16(&r, 10);              /* wSamplesPerBlock     */
+        put16(&r, 7);
+        for (k = 0; k < 7; k++) {
+            put16(&r, (uint16_t)coef[k][0]);
+            put16(&r, (uint16_t)coef[k][1]);
+        }
+        put(&r, "data", 4);
+        put32(&r, 11);
+        put(&r, "\x01\x10\x00\x64\x00\x32\x00\x12\x7F\x88\x00", 11);
+        put(&r, "\0", 1);
+        finish(&r);
+        if (riff_wave_parse(r.b, r.n, &w) == RIFF_OK &&
+            w.format == RIFF_MS_ADPCM && riff_adpcm_samples(&w) == 10) {
+            n = riff_adpcm_decode(r.b, &w, got, 12);
+            for (k = 0; k < 10; k++)
+                if (got[k] != want[k]) same = 0;
+            if (n == 10 && same) score += 512;
+        }
+    }
+
+    kprintf("riff: %s, %d of 1023\n",
+            score == 1023 ? "OK" : "WRONG", score);
 }

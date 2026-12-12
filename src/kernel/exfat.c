@@ -811,11 +811,12 @@ static int exf_mount(struct vfs_mount *m)
     v->used = 1;
     m->priv = v;
 
-    /* The write gate, as FAT's: a volume of ours, or `rw=all`. TexFAT,
-       two FATs, is read but not written. */
-    v->writable = nfats == 1 && blk_can_write(m->dev)
-                  && (vfs_label_is_ours(m->label) || vfs_foreign_writes());
+    /* The write gate, as FAT's: foreign unless a volume of ours or
+       `rw=all`. TexFAT, two FATs, is read but not written. */
+    v->writable = nfats == 1 && blk_can_write(m->dev);
     m->read_only = !v->writable;
+    m->foreign = v->writable && !vfs_label_is_ours(m->label)
+                 && !vfs_foreign_writes();
 
     kprintf("exfat: %u clusters of %u bytes on %s, \"%s\"%s%s\n",
             v->clusters, v->cbytes, m->dev->name, m->label,

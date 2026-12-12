@@ -196,8 +196,108 @@ typedef char mci_set16_is_12[(sizeof(struct mci_set16) == 12) ? 1 : -1];
 #define MCI_MODE_OPEN           (MCI_STRING_OFFSET + 18)
 
 #define MCI_FORMAT_MILLISECONDS 0
+#define MCI_FORMAT_FRAMES       3
 #define MCI_FORMAT_BYTES        8
 #define MCI_FORMAT_SAMPLES      9
+
+/*
+ * **DIGITAL VIDEO, milestone 32.** The device type is the vendor
+ * header's; every command number and flag below was read out of
+ * MCIAVI.DRV's own command table, the RCDATA resource "MCIAVI" that
+ * the string interface parses - which lists each keyword with its value
+ * and so is the measurement rather than a memory of digitalv.h.
+ */
+#define MCI_DEVTYPE_DIGITAL_VIDEO   (MCI_STRING_OFFSET + 8)
+
+#define MCI_STEP                0x080E
+#define MCI_REALIZE             0x0840
+#define MCI_WINDOW              0x0841
+#define MCI_PUT                 0x0842
+#define MCI_WHERE               0x0843
+#define MCI_UPDATE              0x0854
+#define MCI_SETAUDIO            0x0873
+#define MCI_SETVIDEO            0x0876
+#define MCI_SIGNAL              0x0875
+#define MCI_CONFIGURE           0x087A
+
+#define MCI_DGV_OPEN_WS         0x00010000ul
+#define MCI_DGV_OPEN_PARENT     0x00020000ul
+#define MCI_DGV_WINDOW_HWND     0x00010000ul
+#define MCI_DGV_WINDOW_STATE    0x00040000ul
+#define MCI_DGV_WINDOW_TEXT     0x00080000ul
+#define MCI_DGV_RECT            0x00010000ul
+#define MCI_DGV_PUT_SOURCE      0x00020000ul
+#define MCI_DGV_PUT_DESTINATION 0x00040000ul
+#define MCI_DGV_PUT_WINDOW      0x00200000ul
+#define MCI_DGV_WHERE_SOURCE    0x00020000ul
+#define MCI_DGV_WHERE_DESTINATION 0x00040000ul
+#define MCI_DGV_WHERE_WINDOW    0x00200000ul
+#define MCI_DGV_UPDATE_HDC      0x00020000ul
+#define MCI_DGV_STEP_REVERSE    0x00010000ul
+#define MCI_DGV_STEP_FRAMES     0x00020000ul
+
+#define MCI_DGV_STATUS_HWND     0x00004001ul
+#define MCI_DGV_STATUS_FRAME_RATE 0x0000400Eul
+#define MCI_DGV_STATUS_WINDOW_VISIBLE   0x00004021ul
+#define MCI_DGV_STATUS_WINDOW_MINIMIZED 0x00004022ul
+#define MCI_DGV_STATUS_WINDOW_MAXIMIZED 0x00004023ul
+#define MCI_DGV_GETDEVCAPS_CAN_STRETCH  0x00004001ul
+#define MCI_DGV_GETDEVCAPS_CAN_FREEZE   0x00004002ul
+#define MCI_DGV_GETDEVCAPS_MAX_WINDOWS  0x00004003ul
+#define MCI_DGV_GETDEVCAPS_HAS_STILL    0x00004005ul
+#define MCI_DGV_GETDEVCAPS_MAXIMUM_RATE 0x0000400Aul
+#define MCI_DGV_GETDEVCAPS_MINIMUM_RATE 0x0000400Bul
+
+#pragma pack(push, 1)
+struct mci_rect16 { int16_t left, top, right, bottom; };
+
+struct mci_dgv_open16 {         /* MCI_OPEN_PARMS, then the window's */
+    DWORD dwCallback;
+    WORD  wDeviceID;
+    WORD  wReserved0;
+    DWORD lpstrDeviceType;
+    DWORD lpstrElementName;
+    DWORD lpstrAlias;
+    DWORD dwStyle;
+    WORD  hWndParent;
+    WORD  wReserved1;
+};
+
+struct mci_dgv_window16 {
+    DWORD dwCallback;
+    WORD  hWnd;
+    WORD  wReserved1;
+    WORD  nCmdShow;
+    WORD  wReserved2;
+    DWORD lpstrText;
+};
+
+struct mci_dgv_rect16 {         /* PUT and WHERE: left, top, WIDTH, HEIGHT */
+    DWORD dwCallback;
+    struct mci_rect16 rc;
+};
+
+struct mci_dgv_update16 {
+    DWORD dwCallback;
+    struct mci_rect16 rc;
+    WORD  hDC;
+    WORD  wReserved0;
+};
+
+struct mci_dgv_step16 {
+    DWORD dwCallback;
+    DWORD dwFrames;
+};
+#pragma pack(pop)
+
+typedef char mci_dgv_open16_is_28[(sizeof(struct mci_dgv_open16) == 28)
+                                  ? 1 : -1];
+typedef char mci_dgv_window16_is_16[(sizeof(struct mci_dgv_window16) == 16)
+                                    ? 1 : -1];
+typedef char mci_dgv_rect16_is_12[(sizeof(struct mci_dgv_rect16) == 12)
+                                  ? 1 : -1];
+typedef char mci_dgv_update16_is_16[(sizeof(struct mci_dgv_update16) == 16)
+                                    ? 1 : -1];
 
 /* The waveform device's own status items, which are in the flag word
    rather than in the item's low bits - 0x4000 is what says "this is the

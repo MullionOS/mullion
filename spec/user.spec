@@ -675,3 +675,7 @@
 516 WNETGETUSER            pp        word   W16WNetGetUser
 519 WNETGETERROR           p         word   W16WNetGetError
 520 WNETGETERRORTEXT       wpp       word   W16WNetGetErrorText
+
+# ---- the Visual Basic 3 runtime, December 2026 ----------------------
+187 ENDMENU                -         void   W16EndMenu
+197 GETTABBEDTEXTEXTENT    wpiip     dword  W16GetTabbedTextExtent

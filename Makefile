@@ -258,6 +258,7 @@ OBJS += build/shell.o build/progman.o
 OBJS += build/move.o build/menu.o build/icon.o build/icon_data.o
 OBJS += build/scroll.o build/filemgr.o build/fmglyph_data.o build/obm.o
 OBJS += build/rtc.o build/wave.o build/riff.o build/mci.o
+OBJS += build/avi.o build/cvid.o build/vdec.o build/mciavi.o
 OBJS += build/midi.o build/fmsynth.o build/fmbank_gen.o build/seq.o
 OBJS += build/stubs_gen.o
 OBJS += build/mmio.o build/olesvr.o build/olecli.o
@@ -1013,6 +1014,11 @@ cur:
 # onto every volume this project builds.
 wav:
 	python3 tools/mkwav.py src/win16/check.wav
+
+# And the film the AVIVideo device checks itself against (milestone 32),
+# the one on hand being Microsoft's - see tools/mkavi.py.
+avi:
+	python3 tools/mkavi.py src/win16/check.avi
 
 # And the MIDI file the sequencer checks itself against (milestone 29),
 # CANYON.MID being Microsoft's - see tools/mkmid.py.

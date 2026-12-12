@@ -445,6 +445,8 @@ extern DWORD W16GetProcAddress32W(DWORD, DWORD);
 extern DWORD W16GetVDMPointer32W(DWORD, WORD);
 extern DWORD W16CallProc32W(DWORD, DWORD, DWORD);
 extern WORD W16DeletePathname(DWORD);
+extern void W16GlobalFix(WORD);
+extern BOOL W16GlobalUnfix(WORD);
 extern int W16AnsiToOem(DWORD, DWORD);
 extern int W16OemToAnsi(DWORD, DWORD);
 extern int VkKeyScan(WORD);
@@ -729,8 +731,6 @@ extern DWORD Stub_KERNEL_165(WORD);
 extern DWORD Stub_KERNEL_172(WORD);
 extern WORD Stub_KERNEL_191(WORD);
 extern WORD Stub_KERNEL_192(WORD);
-extern void Stub_KERNEL_197(WORD);
-extern void Stub_KERNEL_198(WORD);
 extern void Stub_KERNEL_200(void);
 extern void Stub_KERNEL_203(void);
 extern void Stub_KERNEL_204(WORD);
@@ -845,7 +845,6 @@ extern DWORD Stub_USER_132(WORD, WORD, DWORD);
 extern WORD Stub_USER_184(WORD, WORD, WORD, DWORD);
 extern WORD Stub_USER_194(WORD, DWORD, WORD);
 extern WORD Stub_USER_195(WORD, DWORD, WORD, WORD, WORD);
-extern DWORD Stub_USER_197(WORD, DWORD, WORD, WORD, DWORD);
 extern DWORD Stub_USER_216(WORD, WORD, WORD, WORD);
 extern WORD Stub_USER_220(DWORD);
 extern WORD Stub_USER_226(WORD, WORD, WORD);
@@ -1208,6 +1207,8 @@ extern WORD W16WNetUnlockQueueData(DWORD);
 extern WORD W16WNetGetUser(DWORD, DWORD);
 extern WORD W16WNetGetError(DWORD);
 extern WORD W16WNetGetErrorText(WORD, DWORD, DWORD);
+extern void W16EndMenu(void);
+extern DWORD W16GetTabbedTextExtent(WORD, DWORD, int, int, DWORD);
 extern DWORD W16GetFileVersionInfoSize(DWORD, DWORD);
 extern BOOL W16GetFileVersionInfo(DWORD, DWORD, DWORD, DWORD);
 extern WORD W16VerFindFile(WORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD);
@@ -4570,6 +4571,21 @@ static DWORD fwd_KERNEL_76(struct regs *r, const uint8_t *a)
     return (DWORD)W16DeletePathname(a0);
 }
 
+static DWORD fwd_KERNEL_197(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    W16GlobalFix(a0);
+    return 0;
+}
+
+static DWORD fwd_KERNEL_198(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 0);
+    return (DWORD)W16GlobalUnfix(a0);
+}
+
 static DWORD fwd_KEYBOARD_5(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -7037,22 +7053,6 @@ static DWORD fwd_KERNEL_192(struct regs *r, const uint8_t *a)
     return (DWORD)Stub_KERNEL_192(a0);
 }
 
-static DWORD fwd_KERNEL_197(struct regs *r, const uint8_t *a)
-{
-    (void)r;
-    WORD a0 = rd16(a + 0);
-    Stub_KERNEL_197(a0);
-    return 0;
-}
-
-static DWORD fwd_KERNEL_198(struct regs *r, const uint8_t *a)
-{
-    (void)r;
-    WORD a0 = rd16(a + 0);
-    Stub_KERNEL_198(a0);
-    return 0;
-}
-
 static DWORD fwd_KERNEL_200(struct regs *r, const uint8_t *a)
 {
     (void)a;
@@ -7988,17 +7988,6 @@ static DWORD fwd_USER_195(struct regs *r, const uint8_t *a)
     WORD a3 = rd16(a + 2);
     WORD a4 = rd16(a + 0);
     return (DWORD)Stub_USER_195(a0, a1, a2, a3, a4);
-}
-
-static DWORD fwd_USER_197(struct regs *r, const uint8_t *a)
-{
-    (void)r;
-    WORD a0 = rd16(a + 12);
-    DWORD a1 = rd32(a + 8);
-    WORD a2 = rd16(a + 6);
-    WORD a3 = rd16(a + 4);
-    DWORD a4 = rd32(a + 0);
-    return (DWORD)Stub_USER_197(a0, a1, a2, a3, a4);
 }
 
 static DWORD fwd_USER_216(struct regs *r, const uint8_t *a)
@@ -11089,6 +11078,25 @@ static DWORD fwd_USER_520(struct regs *r, const uint8_t *a)
     return (DWORD)W16WNetGetErrorText(a0, a1, a2);
 }
 
+static DWORD fwd_USER_187(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    W16EndMenu();
+    return 0;
+}
+
+static DWORD fwd_USER_197(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 12);
+    DWORD a1 = rd32(a + 8);
+    int a2 = (int)(int16_t)rd16(a + 6);
+    int a3 = (int)(int16_t)rd16(a + 4);
+    DWORD a4 = rd32(a + 0);
+    return (DWORD)W16GetTabbedTextExtent(a0, a1, a2, a3, a4);
+}
+
 static DWORD fwd_VER_6(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -12131,6 +12139,8 @@ extern char thunk_KERNEL_515[];
 extern char thunk_KERNEL_516[];
 extern char thunk_KERNEL_517[];
 extern char thunk_KERNEL_76[];
+extern char thunk_KERNEL_197[];
+extern char thunk_KERNEL_198[];
 extern char thunk_KEYBOARD_5[];
 extern char thunk_KEYBOARD_6[];
 extern char thunk_KEYBOARD_129[];
@@ -12415,8 +12425,6 @@ extern char thunk_KERNEL_165[];
 extern char thunk_KERNEL_172[];
 extern char thunk_KERNEL_191[];
 extern char thunk_KERNEL_192[];
-extern char thunk_KERNEL_197[];
-extern char thunk_KERNEL_198[];
 extern char thunk_KERNEL_200[];
 extern char thunk_KERNEL_203[];
 extern char thunk_KERNEL_204[];
@@ -12531,7 +12539,6 @@ extern char thunk_USER_132[];
 extern char thunk_USER_184[];
 extern char thunk_USER_194[];
 extern char thunk_USER_195[];
-extern char thunk_USER_197[];
 extern char thunk_USER_216[];
 extern char thunk_USER_220[];
 extern char thunk_USER_226[];
@@ -12894,6 +12901,8 @@ extern char thunk_USER_511[];
 extern char thunk_USER_516[];
 extern char thunk_USER_519[];
 extern char thunk_USER_520[];
+extern char thunk_USER_187[];
+extern char thunk_USER_197[];
 extern char thunk_VER_6[];
 extern char thunk_VER_7[];
 extern char thunk_VER_8[];
@@ -13362,6 +13371,8 @@ const struct win16_entry g_win16_entries[] = {
     { "KERNEL", 516, "GETVDMPOINTER32W", 6, 2, fwd_KERNEL_516, thunk_KERNEL_516 },
     { "KERNEL", 517, "CALLPROC32W", 12, 2, fwd_KERNEL_517, thunk_KERNEL_517 },
     { "KERNEL", 76, "DELETEPATHNAME", 4, 1, fwd_KERNEL_76, thunk_KERNEL_76 },
+    { "KERNEL", 197, "GLOBALFIX", 2, 0, fwd_KERNEL_197, thunk_KERNEL_197 },
+    { "KERNEL", 198, "GLOBALUNFIX", 2, 1, fwd_KERNEL_198, thunk_KERNEL_198 },
     { "KEYBOARD", 5, "ANSITOOEM", 8, 1, fwd_KEYBOARD_5, thunk_KEYBOARD_5 },
     { "KEYBOARD", 6, "OEMTOANSI", 8, 1, fwd_KEYBOARD_6, thunk_KEYBOARD_6 },
     { "KEYBOARD", 129, "VKKEYSCAN", 2, 1, fwd_KEYBOARD_129, thunk_KEYBOARD_129 },
@@ -13646,8 +13657,6 @@ const struct win16_entry g_win16_entries[] = {
     { "KERNEL", 172, "ALLOCALIAS", 2, 2, fwd_KERNEL_172, thunk_KERNEL_172 },
     { "KERNEL", 191, "GLOBALPAGELOCK", 2, 1, fwd_KERNEL_191, thunk_KERNEL_191 },
     { "KERNEL", 192, "GLOBALPAGEUNLOCK", 2, 1, fwd_KERNEL_192, thunk_KERNEL_192 },
-    { "KERNEL", 197, "GLOBALFIX", 2, 0, fwd_KERNEL_197, thunk_KERNEL_197 },
-    { "KERNEL", 198, "GLOBALUNFIX", 2, 0, fwd_KERNEL_198, thunk_KERNEL_198 },
     { "KERNEL", 200, "VALIDATEFREESPACES", 0, 0, fwd_KERNEL_200, thunk_KERNEL_200 },
     { "KERNEL", 203, "DEBUGBREAK", 0, 0, fwd_KERNEL_203, thunk_KERNEL_203 },
     { "KERNEL", 204, "SWAPRECORDING", 2, 0, fwd_KERNEL_204, thunk_KERNEL_204 },
@@ -13762,7 +13771,6 @@ const struct win16_entry g_win16_entries[] = {
     { "USER", 184, "QUERYSENDMESSAGE", 10, 1, fwd_USER_184, thunk_USER_184 },
     { "USER", 194, "DLGDIRSELECTCOMBOBOX", 8, 1, fwd_USER_194, thunk_USER_194 },
     { "USER", 195, "DLGDIRLISTCOMBOBOX", 12, 1, fwd_USER_195, thunk_USER_195 },
-    { "USER", 197, "GETTABBEDTEXTEXTENT", 14, 2, fwd_USER_197, thunk_USER_197 },
     { "USER", 216, "USERSEEUSERDO", 8, 2, fwd_USER_216, thunk_USER_216 },
     { "USER", 220, "LOADMENUINDIRECT", 4, 1, fwd_USER_220, thunk_USER_220 },
     { "USER", 226, "LOCKINPUT", 6, 1, fwd_USER_226, thunk_USER_226 },
@@ -14125,6 +14133,8 @@ const struct win16_entry g_win16_entries[] = {
     { "USER", 516, "WNETGETUSER", 8, 1, fwd_USER_516, thunk_USER_516 },
     { "USER", 519, "WNETGETERROR", 4, 1, fwd_USER_519, thunk_USER_519 },
     { "USER", 520, "WNETGETERRORTEXT", 10, 1, fwd_USER_520, thunk_USER_520 },
+    { "USER", 187, "ENDMENU", 0, 0, fwd_USER_187, thunk_USER_187 },
+    { "USER", 197, "GETTABBEDTEXTEXTENT", 14, 2, fwd_USER_197, thunk_USER_197 },
     { "VER", 6, "GETFILEVERSIONINFOSIZE", 8, 2, fwd_VER_6, thunk_VER_6 },
     { "VER", 7, "GETFILEVERSIONINFO", 16, 1, fwd_VER_7, thunk_VER_7 },
     { "VER", 8, "VERFINDFILE", 30, 1, fwd_VER_8, thunk_VER_8 },
@@ -14202,4 +14212,4 @@ const struct win16_entry g_win16_entries[] = {
     { "WLAN", 8, "WLANFORGETKEY", 4, 0, fwd_WLAN_8, thunk_WLAN_8 },
 };
 
-const int g_win16_count = 1229;
+const int g_win16_count = 1230;

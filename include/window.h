@@ -37,6 +37,7 @@ struct window {
     DWORD    proc16;
     HBRUSH   background;
     DWORD    style;
+    DWORD    exstyle;      /* WS_EX_, as CreateWindowEx was given */
     HMENU    menu;              /* 0 when the window has no menu bar */
 
     /*

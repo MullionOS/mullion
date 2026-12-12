@@ -20953,3 +20953,152 @@ cleared before a DC goes, its format unread; the outline and text calls
 nothing has made; multiple master instances other than the default; and
 Photoshop 3, which is Win32s. `docs/screenshots/30-acrobat.png` is
 Exchange showing its own online guide.
+
+## 31: Visual Basic 3, and a timer a look took
+
+Asked for in December 2026, after the installers: most small programs
+of 1993 to 1995 were written in Visual Basic, so its runtime is one
+piece of work in front of a great many programs. The program measured
+was the Multimedia Catalog on the Office 4.3 disc - CATALOG.EXE with
+VBRUN300.DLL, PICCLIP.VBX and SPUSH.VBX beside it, fifty-one DIBs and
+ten sounds - started from Program Manager's File - Run as its own setup
+would have left it.
+
+**The runtime** wanted four entry points this kernel lacked - EndMenu,
+GetTabbedTextExtent, GlobalFix and GlobalUnfix - and then five things
+underneath them, each found by a refusal or a fault:
+
+- VBRUN300 is NOAUTODATA, code with no DGROUP, so its instance was
+  nought and GetModuleHandle answered nought for a library just loaded.
+  It gets a stand-in selector as its handle, named and carrying its
+  resources, as a resources-only library already did.
+- A task starts with BX the stack size, CX the heap size and DI the
+  instance. A VB3 program's first segment is a single far call into the
+  runtime, which sizes the data segment from BX and CX. The registers
+  are set for a task's entry only, so a callback does not inherit them.
+- The runtime moves the stack before it calls InitTask, so a heap
+  nothing has used yet is moved above the recorded stack bottom there,
+  which is where Windows placed it.
+- `__FPMATH(10)` is the depth of the x87 stack. Answered 0xFFFF, the
+  runtime pushed sixty thousand registers through its own data segment.
+  The watchpoint found the writer once it was changed to report each
+  write and let the program run on, and a general protection fault now
+  names the selector it refused.
+- GetParent answers a popup's owner and nought for an overlapped
+  window. Answering the owner for both placed every VB form against the
+  runtime's hidden window at 400,300.
+
+GWL_EXSTYLE came with them, which VB reads and writes on every form.
+**The splash** then drew its bottom third: VB loads a 151K RLE8 picture
+into one huge global block and hands CreateDIBitmap its first selector,
+and the decoder stopped at that selector's 64K. `w16_global_reach` says
+how far a far pointer reaches into its block across the run of
+selectors, and the three DIB calls pass it on. `tracecalls=A,B` prints
+only the named calls of a traced module, because three serial lines a
+call slowed the program past the point where it painted.
+
+**Its greeting is Microsoft ADPCM**, format 2: four bits a sample in
+blocks of 512 bytes, each block starting with a predictor, a step and
+the last two samples, and every nibble a correction to a prediction
+from the two before. Windows for Workgroups played it through
+MSADPCM.ACM; riff.c decodes it, with nothing allocated so the host can
+build it, and MCI decodes on open and plays the PCM. There was no
+second decoder to compare with, and the format supplies a better
+witness: each block's seeds are the encoder's samples of the original
+sound, so a right decoder ends every block about one neighbour's step
+from where the next begins. On the disc's ten files that distance was
+1.07 to 1.15 times the step; with the nibbles taken in the wrong order
+on purpose, 2.3 to 5.7. The boot asks a block worked out on paper,
+which the two faults each cost exactly.
+
+**The catalog then sat on its splash**, its sound played. A trace of
+every call showed its 4-second Timer coming due during WaitMessage and
+the PeekMessage after it finding nothing - every tick. WaitMessage
+waits with a PM_NOREMOVE look, and the timer step moved a due timer a
+period on whether the message was removed or not, so the wait took the
+tick. Only a removal takes it now, and the caller's range is asked
+first. `win_timer_selftest` asks six things of a timer made due by
+hand; with the old behaviour it scores 51 of 63 while APITEST passes,
+which nothing else could have seen.
+
+**And the Contents button read "Co  nts".** The catalog makes a blank
+SPUSH button after Contents and moves it half over it. Windows puts a
+child made later beneath the ones made before - a dialog's tab order is
+its z order, first control on top - and this kernel put it on top. With
+the order right a group box sits above its radio buttons, and in
+Windows it answers WM_NCHITTEST with HTTRANSPARENT; nothing here sent
+that message when routing the mouse, so WindowFromPoint passes over a
+label or group box still on USER's own procedure. Program Manager makes
+its groups with CreateWindow and now raises each, as WM_MDICREATE did,
+so its desktop is pixel for pixel what it was. apitest's paint pass had
+made its windows on the old belief and was turned round.
+
+**Not done**: SetWindowPos still honours only the topmost insert-after;
+another VB program would be the next measurement, and the catalog has no
+video. `docs/screenshots/30-vb3-catalog.png`, `30-vb3-contents.png` and
+`30-vb3-encarta.png` are its splash, its contents and Encarta's page.
+
+## 32: Video for Windows, and a frame of 1102.5 bytes
+
+Asked for in December 2026, after 31: Video for Windows was step 3 of
+milestone 29, and the CD-ROM titles of 1993 to 1995 - encyclopedias,
+the Multimedia series the catalog advertises, game introductions -
+played their films through it. Office 4.3's bonus folder carries the
+whole VfW 1.1 runtime and one film, SAMPLE.AVI: Cinepak, 320 by 240,
+fifteen frames a second, with eight-bit sound.
+
+**The measurement chose the route.** VfW 1.1's own Media Player,
+measured with neimports, imports nothing from MSVIDEO and is one GDI
+call from starting here: it plays films through MCI alone. Across the
+559 binaries on hand only VfW's own tools, codecs and AVIFile call
+MSVIDEO. So the work is MCI's AVIVideo device, and, as for waveaudio
+and the sequencer, this kernel is the driver rather than a loader for
+MCIAVI.DRV, which is Microsoft's. What MCIAVI answered is in its own
+command table resource, a string, a DWORD and a WORD an entry, which
+lists every command and flag the string interface parses: window is
+0x0841 with handle 0x10000, state 0x40000 and text 0x80000; put and
+where carry a rectangle of left, top, width and height.
+
+**The codecs are this project's.** avi.c reads the header and the movi
+list, stepping into rec lists; cvid.c decodes Cinepak - two codebooks a
+strip, V1 and V4 blocks, partial updates, inheritance from the strip
+above; vdec.c adds Video 1 at 16 bits, RLE at 8 and 4, and uncompressed
+frames, one implementation for the device and the checker. ffmpeg is
+the instrument: tools/avicheck.sh compares every frame of ours with its
+decoding of the same file. SAMPLE.AVI's 105 frames are identical, and
+ffmpeg made seven more films from it in the codecs the disc has no
+sample of - Cinepak from its own encoder, Video 1 at two sizes, RLE,
+raw at 8, 16 and 24 bits - all identical. Six faults put in on purpose
+each made 40 to 104 frames differ. ffmpeg's raw films found that a
+negative biHeight is a picture stored top down. Indeo is not done:
+there is no film in it to check a decoder against.
+
+**The device is waveaudio's with a picture beside it.** The film's sound
+is decoded to PCM at open and played through the same path, and the
+frame shown is the one the sound has reached, so picture and sound
+cannot drift; a silent film is given silence of its length, so one
+clock serves both. mciavi.c holds the rest: the frames, a default
+window shown at play, and window, put, where, update and step. VfW's
+Media Player asked three things nothing had answered - driver message
+8, DRV_QUERYCONFIGURE; SYSINFO INSTALLNAME of an open device; and a
+two-word status, "window handle" - and then played SAMPLE.AVI with its
+sound, taking the picture into its own window above its transport bar.
+docs/screenshots/32-vfw-mplayer.png is it mid-jump.
+
+**And the sentences.** A program of the era drove MCI with mciSendString,
+and ours understood a bare play. Each sentence now builds the structure
+the command interface would have been handed and goes through one
+dispatcher, which takes a flat pointer so both interfaces reach the
+same handlers; "wait" returns when the play is over, the frames drawn
+and every other task running. tools/mkavi.py writes CHECK.AVI - 32 by
+24, six frames of known colours with sound - and apitest's video pass
+speaks twelve sentences to it, reading frame 3 back out of a memory DC
+through update. Its first run lost two bits: at 11025 Hz and ten frames
+a second a frame is 1102.5 bytes of sound, and truncating both ways
+brought frame 1 back as frame 0. A frame starts at the first byte at or
+after its time now, and the pass scores 4095.
+
+**Not done**: Indeo; MSVIDEO's own API - DrawDib, the ICM and MCIWnd -
+which nothing on hand outside VfW's tools calls; installable drivers;
+and the film window's exact 3.1 shape, measured only through Media
+Player's own window.

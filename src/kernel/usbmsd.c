@@ -26,6 +26,9 @@
 #include "usbmsd.h"
 #include "blk.h"
 #include "serial.h"
+#include "part.h"
+#include "vfs.h"
+#include "filemgr.h"
 
 #define MSD_MAX         4
 #define CBW_SIG         0x43425355u     /* "USBC" */
@@ -43,6 +46,10 @@ struct msd {
     uint32_t        tag;
     uint32_t        blocks;
     struct blk_dev *blk;
+    int             used;
+    int             gone;       /* unplugged: every transfer refused */
+    int             fresh;      /* attached, its partitions not mounted */
+    int             leaving;    /* unplugged, volumes still to let go of */
 };
 
 static struct msd g_msd[MSD_MAX];
@@ -186,6 +193,7 @@ static int msd_read(struct blk_dev *b, uint64_t lba, uint32_t count,
 {
     struct msd *m = (struct msd *)b->priv;
 
+    if (m->gone) return -1;
     while (count) {
         uint32_t n = count > CHUNK_SECTORS ? CHUNK_SECTORS : count;
         if (rw10(m, 0, (uint32_t)lba, n, buf) < 0) return -1;
@@ -201,6 +209,7 @@ static int msd_write(struct blk_dev *b, uint64_t lba, uint32_t count,
 {
     struct msd *m = (struct msd *)b->priv;
 
+    if (m->gone) return -1;
     while (count) {
         uint32_t n = count > CHUNK_SECTORS ? CHUNK_SECTORS : count;
         if (rw10(m, 1, (uint32_t)lba, n, (void *)buf) < 0) return -1;
@@ -218,6 +227,7 @@ static int msd_flush(struct blk_dev *b)
     struct msd *m = (struct msd *)b->priv;
     uint8_t cb[10] = { 0x35, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
+    if (m->gone) return -1;
     (void)bot(m, cb, 10, 0, 0, 0);
     return 0;
 }
@@ -262,15 +272,21 @@ void usbmsd_attach(struct usb_dev *d, uint8_t cfgval, int iface,
     uint32_t bsize;
     int i, r = -1;
 
-    if (g_nmsd >= MSD_MAX) {
-        kprintf("usb: a fifth stick, which this does not hold\n");
-        return;
-    }
     if (!d->ops->bulk_open) {
         kprintf("usb: this controller has no bulk transfers\n");
         return;
     }
-    m = &g_msd[g_nmsd];
+    for (i = 0; i < MSD_MAX; i++) if (!g_msd[i].used) break;
+    if (i == MSD_MAX) {
+        kprintf("usb: a fifth stick, which this does not hold\n");
+        return;
+    }
+    m = &g_msd[i];
+    {
+        int b;
+        for (b = 0; b < (int)sizeof *m; b++) ((uint8_t *)m)[b] = 0;
+    }
+    if (i >= g_nmsd) g_nmsd = i + 1;
     m->d = d;
     m->iface = iface;
     m->ep_in = ep_in;
@@ -329,13 +345,82 @@ void usbmsd_attach(struct usb_dev *d, uint8_t cfgval, int iface,
     }
 
     name[0] = 'u'; name[1] = 's'; name[2] = 'b';
-    name[3] = (char)('0' + g_nmsd); name[4] = 0;
+    name[3] = (char)('0' + (int)(m - g_msd)); name[4] = 0;
     m->blk = blk_register(name, &g_msd_ops, m->blocks, m);
     if (!m->blk) {
         kprintf("usb: no room for %s in the block device table\n", name);
+        d->cls = 0;
         return;
     }
-    g_nmsd++;
+    m->used = 1;
+    m->fresh = 1;
     kprintf("usb: %s is \"%s\", %u sectors, %u MB\n", name, vendor,
             m->blocks, m->blocks / 2048);
+}
+
+/* ------------------------------------------------------------------ */
+
+/*
+ * PLUG AND PLAY, December 2026. A stick plugged in after the boot is
+ * mounted here rather than by vfs_mount_all, which ran once; one pulled
+ * out has its volumes let go of - at once, or when the last file open
+ * on them is closed, because a volume with an open file cannot be
+ * unmounted under its holder. Until then every transfer to it is
+ * refused, which is what a stick that is not there would answer anyway.
+ */
+static void finish_leaving(struct msd *m)
+{
+    int i;
+
+    if (vfs_unmount_disk(m->blk) > 0) return;       /* still open */
+    for (i = 0; i < blk_count(); i++) {
+        struct blk_dev *p = blk_at(i);
+        if (p && p->in_use && p->parent == m->blk) blk_unregister(p);
+    }
+    kprintf("usb: %s let go of\n", m->blk->name);
+    blk_unregister(m->blk);
+    m->blk = 0;
+    m->leaving = 0;
+    m->used = 0;
+    filemgr_drives_changed();
+}
+
+void usbmsd_detach(struct usb_dev *d)
+{
+    struct msd *m = (struct msd *)d->cls;
+
+    d->cls = 0;
+    if (!m || !m->used) return;
+    m->gone = 1;
+    m->fresh = 0;
+    m->d = 0;
+    m->leaving = 1;
+    if (vfs_unmount_disk(m->blk) > 0)
+        kprintf("usb: %s was unplugged with a file open on it; its drive "
+                "stays until that file is closed\n", m->blk->name);
+    finish_leaving(m);
+}
+
+void usbmsd_boot_done(void)
+{
+    int i;
+
+    for (i = 0; i < g_nmsd; i++) g_msd[i].fresh = 0;
+}
+
+void usbmsd_hot(void)
+{
+    int i, n;
+
+    for (i = 0; i < g_nmsd; i++) {
+        struct msd *m = &g_msd[i];
+
+        if (m->leaving) finish_leaving(m);
+        if (!m->used || !m->fresh) continue;
+        m->fresh = 0;
+        part_scan(m->blk);
+        n = vfs_mount_disk(m->blk);
+        kprintf("usb: %s plugged in, %d volume(s) mounted\n", m->blk->name, n);
+        if (n) filemgr_drives_changed();
+    }
 }

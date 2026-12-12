@@ -2107,8 +2107,8 @@ DWORD W16GetTickCount(void)
  * answer for whatever font the DC holds, in its logical units, which is
  * what the pen is in.
  */
-DWORD tabbed_text_out(HDC hdc, int x, int y, const char *s, int n,
-                      int ntabs, const int16_t *tabs, int origin)
+static DWORD tabbed_walk(HDC hdc, int x, int y, const char *s, int n,
+                         int ntabs, const int16_t *tabs, int origin, int draw)
 {
     int start = 0, i, pen = x, height;
     int step;
@@ -2131,7 +2131,7 @@ DWORD tabbed_text_out(HDC hdc, int x, int y, const char *s, int n,
     for (i = 0; i <= n; i++) {
         if (i < n && s[i] != '\t') continue;
 
-        if (i > start) TextOut((HDC)hdc, pen, y, s + start, i - start);
+        if (i > start && draw) TextOut((HDC)hdc, pen, y, s + start, i - start);
         if (i > start) pen += (int)LOWORD(GetTextExtent(hdc, s + start, i - start));
 
         if (i == n) break;
@@ -2151,6 +2151,30 @@ DWORD tabbed_text_out(HDC hdc, int x, int y, const char *s, int n,
     }
 
     return MAKELONG(pen - x, height);
+}
+
+DWORD tabbed_text_out(HDC hdc, int x, int y, const char *s, int n,
+                      int ntabs, const int16_t *tabs, int origin)
+{
+    return tabbed_walk(hdc, x, y, s, n, ntabs, tabs, origin, 1);
+}
+
+/*
+ * **GetTabbedTextExtent IS THE SAME WALK WITHOUT THE INK**, which is
+ * why it is one function with a flag rather than a second copy of the
+ * three tab conventions: a program measures a line with this and draws
+ * it with TabbedTextOut, and the two must land the pen in the same
+ * place. The Visual Basic 3 runtime imports it, and it is one of the
+ * four entry points VBRUN300.DLL wanted that this kernel did not have.
+ * The origin is the line's own start, as the SDK documents.
+ */
+DWORD W16GetTabbedTextExtent(WORD hdc, DWORD lpsz, int n, int ntabs,
+                             DWORD lptabs)
+{
+    return tabbed_walk((HDC)hdc, 0, 0, (const char *)w16_ptr(lpsz), n,
+                       ntabs,
+                       ntabs > 0 ? (const int16_t *)w16_ptr(lptabs) : 0,
+                       0, 0);
 }
 
 DWORD W16TabbedTextOut(WORD hdc, int x, int y, DWORD lpsz, int n,
@@ -3368,6 +3392,11 @@ WORD W16CreateWindowEx(DWORD exstyle, DWORD cls, DWORD title, DWORD style,
     WORD hwnd = W16CreateWindow(cls, title, style, x, y, w, h,
                                 parent, menu, inst, param);
 
+    if (hwnd) {
+        struct window *w = win_get((HWND)hwnd);
+
+        if (w) w->exstyle = exstyle;
+    }
     if (hwnd && (exstyle & WS_EX_ACCEPTFILES)) {
         struct window *w = win_get((HWND)hwnd);
 
@@ -4069,21 +4098,28 @@ BOOL W16GetClassInfo(WORD hinst, DWORD lpname, DWORD lpwc)
  * windows have no instance and so no task.
  */
 /*
- * **GetParent, AS A 1993 PROGRAM READS IT: A CHILD'S PARENT AND
- * ANYTHING ELSE'S OWNER.** 3.1's USER answered the owner for a window
- * that is not a child, and a dialog finds the window it belongs to that
- * way: Acrobat 2.0's installer asks GetParent of its own dialog, reads a
- * window long of the answer and copies a string out of it - and on a
- * nought it copied from a null pointer and reported the installation
- * complete having installed nothing. Native code keeps GetParent's
- * narrower meaning, which its callers were written against.
+ * **GetParent, AS A 1993 PROGRAM READS IT: A CHILD'S PARENT AND A
+ * POPUP'S OWNER.** 3.1's USER answered the owner for a popup, and a
+ * dialog finds the window it belongs to that way: Acrobat 2.0's installer
+ * asks GetParent of its own dialog, reads a window long of the answer and
+ * copies a string out of it - and on a nought it copied from a null
+ * pointer and reported the installation complete having installed
+ * nothing. Native code keeps GetParent's narrower meaning, which its
+ * callers were written against.
+ *
+ * **AND NOUGHT FOR AN OVERLAPPED WINDOW, OWNED OR NOT**, December 2026,
+ * which is the rule Win32 kept for compatibility. A Visual Basic 3 form
+ * is overlapped and owned by the runtime's hidden window, and VB places a
+ * form by converting through GetParent's client area - so answered its
+ * owner, every form landed offset by where that hidden window was.
  */
 WORD W16GetParent(WORD hwnd)
 {
     struct window *w = win_get(hwnd);
 
     if (!w) return 0;
-    return (WORD)((w->style & WS_CHILD) ? w->parent : w->owner);
+    if (w->style & WS_CHILD) return (WORD)w->parent;
+    return (WORD)((w->style & WS_POPUP) ? w->owner : 0);
 }
 
 WORD W16GetWindowTask(WORD hwnd)
@@ -4343,4 +4379,15 @@ BOOL W16UnhookWindowsHookEx(DWORD hhook)
 LONG W16CallNextHookEx(DWORD hhook, int code, WORD wp, LONG lp)
 {
     return hook_next_ex(hhook, code, wp, lp);
+}
+
+/*
+ * **EndMenu, AND THE TWO THAT PIN A BLOCK**, for the Visual Basic 3
+ * runtime, December 2026: three of the four entry points VBRUN300.DLL
+ * wanted that this kernel did not answer. EndMenu closes whatever menu
+ * is being tracked, which is what menu_cancel already is.
+ */
+void W16EndMenu(void)
+{
+    menu_cancel();
 }

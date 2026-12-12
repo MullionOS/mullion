@@ -6,4 +6,6 @@
 void xhci_init(void);
 void xhci_tick(void);
 
+void xhci_hotplug(void);
+
 #endif

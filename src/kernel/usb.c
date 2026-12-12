@@ -16,6 +16,7 @@
 #include "ehci.h"
 #include "io.h"
 #include "serial.h"
+#include "timer.h"
 
 static struct usb_dev g_devs[USB_MAX_DEVS];
 static int            g_ndevs;
@@ -203,13 +204,14 @@ void usb_enumerate(void *hc, const struct usb_hc_ops *ops,
     char name[24];
 
     usb_place_name(at, name);
-    if (g_ndevs >= USB_MAX_DEVS) {
+    for (d = 0, k = 0; k < g_ndevs; k++)
+        if (g_devs[k].gone) { d = &g_devs[k]; break; }
+    if (!d && g_ndevs >= USB_MAX_DEVS) {
         kprintf("usb: %s ignored, %d devices are all this holds\n",
                 name, USB_MAX_DEVS);
         return;
     }
-
-    d = &g_devs[g_ndevs++];
+    if (!d) d = &g_devs[g_ndevs++];
     for (k = 0; k < (int)sizeof *d; k++) ((uint8_t *)d)[k] = 0;
     d->ops = ops;
     d->hc  = hc;
@@ -284,4 +286,42 @@ void usb_tick(void)
     xhci_tick();
     ehci_tick();
     usbhid_tick();
+}
+
+void usb_gone(const struct usb_hc_ops *ops, void *hc, int root_port)
+{
+    int k;
+
+    for (k = 0; k < g_ndevs; k++) {
+        struct usb_dev *d = &g_devs[k];
+        char name[24];
+
+        if (d->gone || d->ops != ops || d->hc != hc ||
+            d->at.root_port != root_port)
+            continue;
+        usb_place_name(&d->at, name);
+        kprintf("usb: %s unplugged\n", name);
+        if (d->cls) usbmsd_detach(d);
+        d->hid = 0;
+        if (ops->detach) ops->detach(d);
+        d->gone = 1;
+    }
+}
+
+void usb_hotplug(void)
+{
+    static DWORD next;
+    static int started;
+    DWORD now = timer_ms();
+
+    if ((int32_t)(now - next) < 0) return;
+    next = now + 500;
+
+    /* The first time, the boot has mounted what it found; nothing it
+       found is new. */
+    if (!started) { started = 1; usbmsd_boot_done(); }
+
+    xhci_hotplug();
+    ehci_hotplug();
+    usbmsd_hot();
 }

@@ -8,6 +8,11 @@
  */
 void control_init(void);
 
+/* Whether a click on `h` passes to what is beneath it: a label, or a
+   group box, still on USER's own procedure - which is what their
+   WM_NCHITTEST would answer, HTTRANSPARENT. See control.c. */
+int  ctl_hit_transparent(HWND h);
+
 /* A check box (13x13, measured) or a radio button at x,y: state 0, 1 or
    2, pushed for the two-pixel frame, dither for a one-bit sheet's middle
    state. BUTTON and USER's OBM_CHECKBOXES both draw with it. */
