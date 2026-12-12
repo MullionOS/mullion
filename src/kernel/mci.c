@@ -311,6 +311,35 @@ static DWORD load_file(struct mci_dev *d, const char *path)
      * allocation - so what is freed at close is one block rather than
      * two, and `data` is simply an offset into it.
      */
+    /*
+     * **A COMPRESSED FILE IS DECODED HERE, ONCE**, to the 16-bit PCM the
+     * waveform device plays, and the image is let go of: everything
+     * after open - positions, lengths, seeks - then reads as PCM, which
+     * is what a codec under MCIWAVE.DRV handed on too.
+     */
+    if (d->fmt.format == RIFF_MS_ADPCM) {
+        uint32_t n = riff_adpcm_samples(&d->fmt);
+        int16_t *pcm = n ? (int16_t *)kalloc(n * 2) : 0;
+
+        if (!pcm) {
+            kfree(img);
+            return MCIERR_OUT_OF_MEMORY;
+        }
+        n = riff_adpcm_decode(img, &d->fmt, pcm, n);
+        kfree(img);
+        d->fmt.format = RIFF_PCM;
+        d->fmt.bits = 16;
+        d->fmt.align = (uint16_t)(2 * d->fmt.channels);
+        d->fmt.avg_bytes = d->fmt.rate * d->fmt.align;
+        d->fmt.data_off = 0;
+        d->fmt.data_len = n * 2;
+        kprintf("mci: \"%s\" is Microsoft ADPCM, %u samples decoded\n",
+                path, n);
+        d->data = (uint8_t *)pcm;
+        d->len = n * 2;
+        return 0;
+    }
+
     d->data = img + d->fmt.data_off;
     d->len  = d->fmt.data_len;
     return 0;

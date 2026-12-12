@@ -30,8 +30,12 @@
 #define RIFF_ERR_FORMAT    5    /* not PCM, or a width nothing plays   */
 #define RIFF_ERR_TRUNCATED 6    /* a chunk runs off the end            */
 
+#define RIFF_PCM           1
+#define RIFF_MS_ADPCM      2    /* decoded to PCM by riff_adpcm_decode */
+#define RIFF_ADPCM_COEFS  32
+
 struct riff_wave {
-    uint16_t format;            /* WAVE_FORMAT_PCM, and only that      */
+    uint16_t format;            /* RIFF_PCM, or RIFF_MS_ADPCM          */
     uint16_t channels;
     uint32_t rate;
     uint32_t avg_bytes;         /* what the file SAYS, not what it is  */
@@ -40,6 +44,12 @@ struct riff_wave {
 
     uint32_t data_off;          /* where the samples start in the file */
     uint32_t data_len;          /* and how many bytes of them          */
+
+    /* Microsoft ADPCM: samples a block decodes to, and the predictor
+       coefficient pairs the fmt chunk carries. */
+    uint16_t spb;
+    uint16_t ncoef;
+    int16_t  coef[RIFF_ADPCM_COEFS][2];
 };
 
 /*
@@ -55,6 +65,16 @@ struct riff_wave {
 int riff_wave_parse(const uint8_t *buf, uint32_t len, struct riff_wave *w);
 
 const char *riff_error(int err);
+
+/*
+ * **MICROSOFT ADPCM, DECODED**, December 2026: how many 16-bit samples,
+ * all channels counted, the data chunk decodes to - and the decode
+ * itself into `out`, which holds at least that many. Answers the samples
+ * written. Nothing is allocated here, so the host can build it.
+ */
+uint32_t riff_adpcm_samples(const struct riff_wave *w);
+uint32_t riff_adpcm_decode(const uint8_t *file, const struct riff_wave *w,
+                           int16_t *out, uint32_t max);
 
 /* The 44 bytes in front of `data_bytes` of 16-bit PCM: what a capture of
    a card's output is written as, so that two cards keep one copy. */
