@@ -11,6 +11,11 @@
 </p>
 
 <p align="center">
+  <a href="https://mullionos.github.io"><b>mullionos.github.io</b></a> ·
+  <a href="https://github.com/MullionOS/mullion/releases/latest">Download</a>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/18-splash.png" width="640" alt="Mullion's boot screen">
 </p>
 
@@ -184,9 +189,10 @@ Mullion comes as two images:
 | `mullion.iso` | The **live image**: boot it, try it, change nothing. |
 | `mullion.img` | The **updatable stick**: the system in two slots, A and B, so updates install into the slot not running and fall back by themselves if they do not start. |
 
-Releases will be published on
-[GitHub Releases](https://github.com/MullionOS/mullion/releases). Until the
-first one, build the images yourself (below).
+Both are attached to every release on
+[GitHub Releases](https://github.com/MullionOS/mullion/releases/latest), and
+the [website](https://mullionos.github.io) walks through writing a stick and
+running them in QEMU. You can also build the images yourself (below).
 
 **On a PC:** write either image to a USB stick with
 [Rufus](https://rufus.ie) (choose *DD Image* mode),
