@@ -15,6 +15,7 @@
 #include "task.h"
 #include "mci.h"
 #include "mciavi.h"
+#include "winexec.h"
 #include "mmio.h"
 #include "olecli.h"
 #include "toolhelp.h"
@@ -383,6 +384,25 @@ static void message_loop(void)
     /* The logon box, once the desktop can be seen: the splash holds the
        panel until splash_done, and a box drawn behind it waits unseen. */
     logon_boot();
+
+    /*
+     * **A PROGRAM STARTED BY THE HARNESS**, December 2026: the command
+     * line in opt/mullion/autorun, run once the desktop is up, as File -
+     * Run would. It is how tools/smoke.sh starts each program of a
+     * library in a boot of its own, and it is asked only under a
+     * hypervisor, as every opt/mullion switch is.
+     */
+    {
+        static char cmd[160];
+
+        if (fwcfg_str("opt/mullion/autorun", cmd, sizeof cmd) > 0 && cmd[0]) {
+            int r;
+
+            kprintf("autorun: \"%s\"\n", cmd);
+            r = WinExec(cmd, SW_SHOWNORMAL);
+            kprintf("autorun: WinExec answered %d\n", r);
+        }
+    }
 
     /*
      * What is waiting for the shell before it has asked for anything.
