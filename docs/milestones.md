@@ -20953,3 +20953,87 @@ cleared before a DC goes, its format unread; the outline and text calls
 nothing has made; multiple master instances other than the default; and
 Photoshop 3, which is Win32s. `docs/screenshots/30-acrobat.png` is
 Exchange showing its own online guide.
+
+## 31: Visual Basic 3, and a timer a look took
+
+Asked for in December 2026, after the installers: most small programs
+of 1993 to 1995 were written in Visual Basic, so its runtime is one
+piece of work in front of a great many programs. The program measured
+was the Multimedia Catalog on the Office 4.3 disc - CATALOG.EXE with
+VBRUN300.DLL, PICCLIP.VBX and SPUSH.VBX beside it, fifty-one DIBs and
+ten sounds - started from Program Manager's File - Run as its own setup
+would have left it.
+
+**The runtime** wanted four entry points this kernel lacked - EndMenu,
+GetTabbedTextExtent, GlobalFix and GlobalUnfix - and then five things
+underneath them, each found by a refusal or a fault:
+
+- VBRUN300 is NOAUTODATA, code with no DGROUP, so its instance was
+  nought and GetModuleHandle answered nought for a library just loaded.
+  It gets a stand-in selector as its handle, named and carrying its
+  resources, as a resources-only library already did.
+- A task starts with BX the stack size, CX the heap size and DI the
+  instance. A VB3 program's first segment is a single far call into the
+  runtime, which sizes the data segment from BX and CX. The registers
+  are set for a task's entry only, so a callback does not inherit them.
+- The runtime moves the stack before it calls InitTask, so a heap
+  nothing has used yet is moved above the recorded stack bottom there,
+  which is where Windows placed it.
+- `__FPMATH(10)` is the depth of the x87 stack. Answered 0xFFFF, the
+  runtime pushed sixty thousand registers through its own data segment.
+  The watchpoint found the writer once it was changed to report each
+  write and let the program run on, and a general protection fault now
+  names the selector it refused.
+- GetParent answers a popup's owner and nought for an overlapped
+  window. Answering the owner for both placed every VB form against the
+  runtime's hidden window at 400,300.
+
+GWL_EXSTYLE came with them, which VB reads and writes on every form.
+**The splash** then drew its bottom third: VB loads a 151K RLE8 picture
+into one huge global block and hands CreateDIBitmap its first selector,
+and the decoder stopped at that selector's 64K. `w16_global_reach` says
+how far a far pointer reaches into its block across the run of
+selectors, and the three DIB calls pass it on. `tracecalls=A,B` prints
+only the named calls of a traced module, because three serial lines a
+call slowed the program past the point where it painted.
+
+**Its greeting is Microsoft ADPCM**, format 2: four bits a sample in
+blocks of 512 bytes, each block starting with a predictor, a step and
+the last two samples, and every nibble a correction to a prediction
+from the two before. Windows for Workgroups played it through
+MSADPCM.ACM; riff.c decodes it, with nothing allocated so the host can
+build it, and MCI decodes on open and plays the PCM. There was no
+second decoder to compare with, and the format supplies a better
+witness: each block's seeds are the encoder's samples of the original
+sound, so a right decoder ends every block about one neighbour's step
+from where the next begins. On the disc's ten files that distance was
+1.07 to 1.15 times the step; with the nibbles taken in the wrong order
+on purpose, 2.3 to 5.7. The boot asks a block worked out on paper,
+which the two faults each cost exactly.
+
+**The catalog then sat on its splash**, its sound played. A trace of
+every call showed its 4-second Timer coming due during WaitMessage and
+the PeekMessage after it finding nothing - every tick. WaitMessage
+waits with a PM_NOREMOVE look, and the timer step moved a due timer a
+period on whether the message was removed or not, so the wait took the
+tick. Only a removal takes it now, and the caller's range is asked
+first. `win_timer_selftest` asks six things of a timer made due by
+hand; with the old behaviour it scores 51 of 63 while APITEST passes,
+which nothing else could have seen.
+
+**And the Contents button read "Co  nts".** The catalog makes a blank
+SPUSH button after Contents and moves it half over it. Windows puts a
+child made later beneath the ones made before - a dialog's tab order is
+its z order, first control on top - and this kernel put it on top. With
+the order right a group box sits above its radio buttons, and in
+Windows it answers WM_NCHITTEST with HTTRANSPARENT; nothing here sent
+that message when routing the mouse, so WindowFromPoint passes over a
+label or group box still on USER's own procedure. Program Manager makes
+its groups with CreateWindow and now raises each, as WM_MDICREATE did,
+so its desktop is pixel for pixel what it was. apitest's paint pass had
+made its windows on the old belief and was turned round.
+
+**Not done**: SetWindowPos still honours only the topmost insert-after;
+another VB program would be the next measurement, and the catalog has no
+video. `docs/screenshots/30-vb3-catalog.png`, `30-vb3-contents.png` and
+`30-vb3-encarta.png` are its splash, its contents and Encarta's page.

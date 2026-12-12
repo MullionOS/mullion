@@ -2879,6 +2879,10 @@ src/kernel/t1test.c   its boot check, against tools/mkt1.py's own font;
                       t1test_gen.c is GENERATED, `make t1test`
 tools/t1check.sh      t1.c on the host against fontTools, glyph by glyph,
                       over a builder's own .PFB files - none is in the tree
+tools/adpcmcheck.c    riff.c's Microsoft ADPCM decoder on the host, 31:
+                      each block's seeds are the encoder's own samples of
+                      the original, so a right decoder ends every block a
+                      neighbour's step from where the next begins
 tools/mkstubs.py      logging stubs for entry points nothing answers, sized
                       from the SDK headers or, failing them, from the
                       module's own `retf N` - tools/retfscan.py, which
@@ -4135,6 +4139,12 @@ sh tools/t1check.sh FONT.PFB ...
                 # outline against fontTools' own Type 1 interpreter. Needs
                 # python3-fonttools and somebody's own fonts; a multiple
                 # master font is drawn and not compared
+sh tools/adpcmcheck.sh FILE.WAV ...
+                # src/kernel/riff.c built 32-bit on the host: its whole
+                # self-check, then every Microsoft ADPCM file named,
+                # decoded and judged by the distance at each block
+                # boundary against the sound's own step. OK under 1.5
+                # times it; the disc's ten measured 1.07 to 1.15
 
 sh tools/mksqlite.sh   # build SQLite against our musl as a boot module,
                 # which is the measurement 12.15 was decided with. Needs
@@ -6348,6 +6358,15 @@ Exchange 2.0 - two self-loading libraries and Adobe Type Manager - opens
 and shows a PDF, with the kernel as its ATM and Adobe's Type 1 fonts
 drawn by t1.c. `docs/screenshots/30-acrobat.png`; see "30: installers, and a font manager that was a hook".
 
+**AND VISUAL BASIC 3 PROGRAMS RUN**, as of milestone 31: the Multimedia
+Catalog on the Office 4.3 disc - VBRUN300.DLL, two VBX controls and a
+Timer - draws its splash, plays its greeting, shows its contents and
+opens each product's page with its narration. Microsoft ADPCM sound
+plays, decoded to PCM when MCI opens it; a WaitMessage no longer eats a
+program's timer; and a child made later goes beneath its siblings, as
+in Windows. `docs/screenshots/30-vb3-contents.png` and
+`30-vb3-encarta.png`; see "31: Visual Basic 3, and a timer a look took".
+
 **AND IT PLAYS MIDI**, as of milestone 29, with nothing of Microsoft's: a
 General MIDI synthesiser on the YM3812 the DOS games already have, as
 MMSYSTEM's `midiOut`, and an MCI `sequencer` that plays .MID and .RMI.
@@ -6357,7 +6376,11 @@ Media Player offers it. Instruments are this project's own.
 ### Still missing in USER
 
 A multi-line edit's OWN scroll bars - which nothing that runs here asks
-for - and a template held in memory rather than in a resource.
+for - and a template held in memory rather than in a resource. And
+SetWindowPos's insert-after honours HWND_TOPMOST and HWND_NOTOPMOST
+alone: HWND_TOP, HWND_BOTTOM and a window to go behind are ignored,
+which nothing measured has needed since 31 put a new child beneath its
+siblings.
 
 This is a HEADING rather than a paragraph because two places in this
 file name it in quotation marks, and the rule under "The milestone
@@ -10446,6 +10469,29 @@ movable entries.
 
     Photoshop 3 stops at Win32s, which left the non-goals in the same
     month. See "30: installers, and a font manager that was a hook".
+
+31. ~~**Visual Basic 3 programs.**~~ Done, December 2026, measured on the
+    Multimedia Catalog from the Office 4.3 disc: VBRUN300.DLL, the
+    PICCLIP and SPUSH controls, and a Timer that moves it off its splash.
+
+    31.1  ~~**The runtime starts.**~~ Four entry points, and five things
+          under them: a NOAUTODATA library's stand-in handle, the task
+          entry registers BX, CX and DI, a heap moved above a stack the
+          runtime moved first, `__FPMATH(10)` as the x87 stack's depth,
+          and GetParent answering a popup's owner only. And a DIB in a
+          huge block decoded whole, across its selectors.
+    31.2  ~~**Microsoft ADPCM.**~~ riff.c reads format 2 and decodes it,
+          allocating nothing; MCI decodes on open and plays PCM. Checked
+          against the files' own block seeds (tools/adpcmcheck.sh) and
+          a block worked out on paper.
+    31.3  ~~**A look does not take a timer.**~~ WaitMessage's PM_NOREMOVE
+          peek moved every due timer on, so a program waiting never got
+          a WM_TIMER. `win_timer_selftest`, 63 of 63.
+    31.4  ~~**A new child goes beneath its siblings**~~, as a dialog's tab
+          order shows Windows does, and a label or group box lets a click
+          through to what is under it.
+
+    See "31: Visual Basic 3, and a timer a look took".
 
 ## Gotchas already paid for
 
@@ -17971,6 +18017,51 @@ observation with a number attached, which is worth more than a theory.
 - **A HOST BINARY BUILT DURING A FAULT RUN IS THE FAULTED ONE**: the
   harness restored the source and left build/t1check, and the next
   check reported two "failures" that were the fault. Rebuild after.
+
+### Visual Basic 3, paid for in 31
+
+- **A NOAUTODATA LIBRARY STILL HAS A HANDLE.** VBRUN300 has code and no
+  DGROUP, so its instance was nought and GetModuleHandle answered nought
+  for a library just loaded; it gets a stand-in selector, as a
+  resources-only library does.
+- **A TASK STARTS WITH BX THE STACK, CX THE HEAP AND DI THE INSTANCE.**
+  A VB3 program's first segment is one far call into the runtime, which
+  sizes the data segment from them. One-shot, so a callback does not
+  inherit them.
+- **__FPMATH(10) IS THE x87 STACK'S DEPTH**, read through the tag word;
+  answered 0xFFFF the runtime pushed sixty thousand registers through
+  its own data. The watchpoint found the writer, once it reported each
+  write and let the program go on.
+- **GetParent IS A POPUP'S OWNER AND NOUGHT FOR AN OVERLAPPED WINDOW**,
+  or a VB form is placed against the runtime's hidden window at 400,300.
+- **A FAR POINTER INTO A HUGE BLOCK REACHES PAST ITS SELECTOR.** The RLE
+  decoder stopped at 64K and the top two thirds of a 151K splash stayed
+  black; `w16_global_reach` says how far the block goes.
+- **A WAVE FILE NEED NOT BE PCM**: the catalog's ten are Microsoft
+  ADPCM, which WfW played through an ACM codec. Decoded once at open,
+  everything after reads as PCM.
+- **A LOOK MUST NOT TAKE A TIMER.** WaitMessage waits with a
+  PM_NOREMOVE peek, and the timer step moved the tick on regardless, so
+  the program's own PeekMessage after it found nothing, for ever. And
+  the range is asked before a timer is taken, or a filter refusing
+  WM_TIMER swallows it.
+- **A CHILD MADE LATER GOES BENEATH**, which a dialog's tab order - its
+  z order, first control on top - says. Made on top here, a blank VB
+  button covered the Contents button it overlapped. A shell that makes
+  MDI-like children with CreateWindow must raise each itself, as
+  WM_MDICREATE did.
+- **HTTRANSPARENT WAS ANSWERED AND NEVER ASKED.** Nothing sends
+  WM_NCHITTEST when routing the mouse, so WindowFromPoint passes over a
+  label or group box still on USER's own procedure; otherwise a group
+  box, now above its radio buttons, takes their clicks.
+- **A CHECK CAN ASSERT THE OLD WORLD**: apitest's paint pass made its
+  windows on the belief that a later child went on top, and failed when
+  the order was put right. And a leftover MMDC.DAT on the boot disk made
+  the directory pass fail one bit, `.DAT` tying `.TXT`: self-test on
+  disks `make disks` has just made.
+- **A `python -I -` FROM THIS SHELL HUNG THREE TIMES** in one session,
+  waiting on a stdin nothing fed; a script written to a file and run by
+  name has never hung.
 
 ## Conventions
 
