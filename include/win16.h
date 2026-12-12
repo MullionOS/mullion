@@ -263,6 +263,7 @@ void     w16_block_free(DWORD blk);
  */
 extern int  g_trace;
 extern char g_trace_module[16];
+extern char g_trace_calls[96];     /* and which calls; empty is all */
 extern int  g_trace_quiet;
 int         w16_trace_wanted(const char *module_name);
 

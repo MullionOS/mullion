@@ -59,6 +59,20 @@
  */
 #define DIB_REACH  0xFFFFu
 
+/*
+ * **AND A HUGE BLOCK REACHES FURTHER**, which the sentence above stopped
+ * being the whole truth about when GlobalAlloc began giving out blocks
+ * past 64K: a far pointer to the start of one reaches the whole block
+ * through the run of selectors after it. The Win16 entry points say how
+ * far, from the block table, around the one call; see w16_global_reach.
+ */
+static uint32_t g_reach;
+
+void dib_set_reach(uint32_t bytes)
+{
+    g_reach = bytes;
+}
+
 /* ------------------------------------------------------------------ */
 
 static uint16_t rd16(const uint8_t *p)
@@ -237,8 +251,9 @@ int dib_parse_any(const void *bi, uint32_t avail, struct dib *d)
 static uint8_t *rle_unpack(const struct dib *d, const void *bits)
 {
     const uint8_t *in = (const uint8_t *)bits;
-    uint32_t n = d->size_image && d->size_image < DIB_REACH
-               ? d->size_image : DIB_REACH;
+    uint32_t limit = g_reach > DIB_REACH ? g_reach : DIB_REACH;
+    uint32_t n = d->size_image && d->size_image < limit
+               ? d->size_image : limit;
     uint32_t i = 0, total = dib_image_bytes(d);
     uint8_t *out;
     int x = 0, y = 0, four = d->comp == BI_RLE4;

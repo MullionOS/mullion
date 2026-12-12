@@ -199,6 +199,33 @@ char g_trace_module[16] = "";
 int g_trace_quiet = 0;
 
 /*
+ * **AND WHICH CALLS**, December 2026: a comma-separated list of entry
+ * point names - `tracecalls=SELECTOBJECT,BITBLT` on the boot line or
+ * opt/mullion/tracecalls through QEMU - and the full trace prints only
+ * those. Three lines a call at 38400 baud is about twenty-five calls a
+ * second, which is a program slowed past the point where a Visual Basic
+ * form had painted, and the question was about two calls among
+ * thousands. Empty is every call.
+ */
+char g_trace_calls[96] = "";
+
+static int trace_call_wanted(const char *name)
+{
+    const char *p = g_trace_calls;
+
+    if (!p[0]) return 1;
+    while (*p) {
+        int i = 0;
+
+        while (p[i] && p[i] != ',' && name[i] && p[i] == name[i]) i++;
+        if ((p[i] == ',' || p[i] == 0) && name[i] == 0) return 1;
+        while (*p && *p != ',') p++;
+        if (*p == ',') p++;
+    }
+    return 0;
+}
+
+/*
  * Does this module's name begin with what `g_trace_module` names? A
  * prefix rather than the whole name, because a module's own name and its
  * file's need not agree - RECORDER.EXE calls itself `Recmain` - and a
@@ -654,7 +681,7 @@ void win16_dispatch(struct regs *r)
      * INT that follows pushes its own frame on the ring 0 stack rather
      * than this one.
      */
-    if (g_trace == 1) {
+    if (g_trace == 1 && trace_call_wanted(e->name)) {
         const uint8_t *st = (const uint8_t *)seg_pointer(ldt_flat(ss, sp));
         uint32_t off = st ? (uint32_t)(st[0] | (st[1] << 8)) : 0;
         uint32_t seg = st ? (uint32_t)(st[2] | (st[3] << 8)) : 0;
@@ -728,7 +755,7 @@ void win16_dispatch(struct regs *r)
             kprintf("w16zero: %s.%s from %04x:%04x\n", e->module, e->name,
                     ra ? (uint32_t)(ra[2] | (ra[3] << 8)) : 0,
                     ra ? (uint32_t)(ra[0] | (ra[1] << 8)) : 0);
-        if (g_trace == 1) {
+        if (g_trace == 1 && trace_call_wanted(e->name)) {
             if (e->ret == W16_RET_REGS)
                 kprintf("w16trace:   %s.%s -> regs\n", e->module, e->name);
             else

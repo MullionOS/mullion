@@ -1044,8 +1044,13 @@ WORD W16CreateDIBitmap(WORD hdc, DWORD lpbmih, DWORD init,
     const void *bits = lpbits ? (const void *)w16_ptr(lpbits) : 0;
     const void *bmi  = lpbmi ? (const void *)w16_ptr(lpbmi) : 0;
 
+    WORD r;
+
     if (!hdr) return 0;
-    return (WORD)CreateDIBitmap((HDC)hdc, hdr, init, bits, bmi, usage);
+    dib_set_reach(lpbits ? w16_global_reach(lpbits) : 0);
+    r = (WORD)CreateDIBitmap((HDC)hdc, hdr, init, bits, bmi, usage);
+    dib_set_reach(0);
+    return r;
 }
 
 int W16SetDIBitsToDevice(WORD hdc, int x, int y, WORD cx, WORD cy,
@@ -1055,9 +1060,14 @@ int W16SetDIBitsToDevice(WORD hdc, int x, int y, WORD cx, WORD cy,
     const void *bits = (const void *)w16_ptr(lpbits);
     const void *bmi  = (const void *)w16_ptr(lpbmi);
 
+    int r;
+
     if (!bits || !bmi) return 0;
-    return SetDIBitsToDevice((HDC)hdc, x, y, (int)cx, (int)cy, sx, sy,
-                             start, scans, bits, bmi, usage);
+    dib_set_reach(w16_global_reach(lpbits));
+    r = SetDIBitsToDevice((HDC)hdc, x, y, (int)cx, (int)cy, sx, sy,
+                          start, scans, bits, bmi, usage);
+    dib_set_reach(0);
+    return r;
 }
 
 
@@ -1611,9 +1621,14 @@ int W16StretchDIBits(WORD hdc, int xd, int yd, int wd, int hd,
     const void *bits = w16_ptr(lpbits);
     const void *bmi = w16_ptr(lpbmi);
 
+    int r;
+
     if (!bmi) return 0;
-    return StretchDIBits((HDC)hdc, xd, yd, wd, hd, xs, ys, ws, hs,
-                         bits, bmi, usage, rop);
+    dib_set_reach(lpbits ? w16_global_reach(lpbits) : 0);
+    r = StretchDIBits((HDC)hdc, xd, yd, wd, hd, xs, ys, ws, hs,
+                      bits, bmi, usage, rop);
+    dib_set_reach(0);
+    return r;
 }
 
 /* ---- the two font questions TERMINAL asks, milestone 16.26 --------- */

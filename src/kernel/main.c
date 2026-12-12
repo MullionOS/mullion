@@ -805,6 +805,20 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
                     }
                     g_trace_module[k] = 0;
                 }
+                /* `tracecalls=A,B`: only those calls traced. */
+                if (m[0] == 't' && m[1] == 'r' && m[2] == 'a' &&
+                    m[3] == 'c' && m[4] == 'e' && m[5] == 'c' &&
+                    m[6] == 'a' && m[7] == 'l' && m[8] == 'l' &&
+                    m[9] == 's' && m[10] == '=') {
+                    int k = 0;
+
+                    while (m[11 + k] && m[11 + k] != ' ' &&
+                           k < (int)sizeof g_trace_calls - 1) {
+                        g_trace_calls[k] = m[11 + k];
+                        k++;
+                    }
+                    g_trace_calls[k] = 0;
+                }
                 /* `netdrop=N`: every Nth TCP segment with data thrown
                    away on the way out - see net_set_drop. */
                 if (m[0] == 'n' && m[1] == 'e' && m[2] == 't' &&
@@ -923,6 +937,8 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     /* And `trace=NAME` the same way. */
     if (!g_trace_module[0])
         fwcfg_str("opt/mullion/trace", g_trace_module, sizeof g_trace_module);
+    if (!g_trace_calls[0])
+        fwcfg_str("opt/mullion/tracecalls", g_trace_calls, sizeof g_trace_calls);
     /* `trace=!NAME` is the quiet trace: only the calls that answered
        zero or an error, which is what a long-running program needs. */
     if (g_trace_module[0] == '!') {

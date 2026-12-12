@@ -75,6 +75,10 @@ uint32_t dib_pixel(const struct dib *d, const uint8_t *row, int x);
 /* How many bytes the colour image occupies. */
 uint32_t dib_image_bytes(const struct dib *d);
 
+/* How many bytes of compressed bits the caller's memory holds, when it
+   is more than one selector's 64K; nought puts the bound back. */
+void dib_set_reach(uint32_t bytes);
+
 /*
  * The two entry points milestone 16.14 exists for. Both take the bits and
  * the BITMAPINFO separately, as the API does, because a program may hand

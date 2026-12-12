@@ -106,6 +106,7 @@ WORD  W16GlobalAlloc(WORD flags, DWORD bytes);
 DWORD W16GlobalLock(WORD handle);
 BOOL  W16GlobalUnlock(WORD handle);
 void  W16GlobalFix(WORD handle);
+uint32_t w16_global_reach(DWORD far);
 BOOL  W16GlobalUnfix(WORD handle);
 DWORD W16GlobalSize(WORD handle);
 WORD  W16GlobalFree(WORD handle);

@@ -1326,6 +1326,35 @@ static struct global_block *global_of(WORD handle)
 
 static int module_seg(WORD sel);
 
+/*
+ * **HOW FAR A FAR POINTER REACHES INTO ITS GLOBAL BLOCK**, December 2026:
+ * the bytes from it to the end of the block, across the run of selectors
+ * a block past 64K is tiled as - its handle, then 8 apart - or nought for
+ * a pointer into no global block. The DIB calls ask it, because the
+ * Visual Basic 3 runtime loads a 512 by 384 picture of 151K into one
+ * huge block and hands over its first selector, and a decoder bounded at
+ * one selector's 64K left the top two thirds of it black.
+ */
+uint32_t w16_global_reach(DWORD far)
+{
+    WORD sel = (WORD)(far >> 16), off = (WORD)far;
+    struct global_block *best = NULL;
+    int i;
+
+    for (i = 0; i < GLOBAL_MAX; i++) {
+        struct global_block *b = &g_global[i];
+
+        if (!b->sel || b->sel > sel || ((sel - b->sel) & 7)) continue;
+        if (!best || b->sel > best->sel) best = b;
+    }
+    if (best) {
+        uint32_t at = (uint32_t)((sel - best->sel) >> 3) * 65536u + off;
+
+        if (at < best->size) return best->size - at;
+    }
+    return 0;
+}
+
 /* What GlobalSize answers for a block, set apart from the memory behind
    it - which LocalInit takes to the whole segment ahead of the heap
    needing it, see W16LocalInit. */
