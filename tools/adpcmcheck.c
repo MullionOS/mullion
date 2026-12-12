@@ -115,6 +115,7 @@ int main(int argc, char **argv)
 {
     int i, bad = 0;
 
+    riff_selftest();
     for (i = 1; i < argc; i++) bad |= check(argv[i]);
     return bad;
 }

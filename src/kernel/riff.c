@@ -511,6 +511,57 @@ void riff_selftest(void)
         && w.avg_bytes == 96000 && w.data_off == 44 && w.data_len == 4)
         score += 256;
 
-    kprintf("riff: %s, %d of 511\n",
-            score == 511 ? "OK" : "WRONG", score);
+    /*
+     * 10. Microsoft ADPCM decodes to numbers worked out on paper. One
+     *     block, mono, predictor 1 - which is 2*s1 - s2, so both
+     *     coefficients are used and every division is exact - step 16,
+     *     seeds 100 and 50, and the nibbles 1 2 7 F 8 8 0 0: small and
+     *     large corrections both ways, and a step that grows by the
+     *     adaptation table and is never let below sixteen. Taken in the
+     *     wrong order the first two alone give 132 and 264.
+     */
+    {
+        static const int16_t coef[7][2] = {
+            { 256, 0 }, { 512, -256 }, { 0, 0 }, { 192, 64 },
+            { 240, 0 }, { 460, -208 }, { 392, -232 }
+        };
+        static const int16_t want[10] = {
+            50, 100, 166, 264, 474, 646, 546, -370, -1286, -2202
+        };
+        int16_t got[12];
+        uint32_t k, n;
+        int same = 1;
+
+        begin(&r);
+        put(&r, "fmt ", 4);
+        put32(&r, 50);
+        put16(&r, 2);               /* WAVE_FORMAT_ADPCM    */
+        put16(&r, 1);
+        put32(&r, 22050);
+        put32(&r, 22050 * 11 / 10);
+        put16(&r, 11);              /* nBlockAlign          */
+        put16(&r, 4);
+        put16(&r, 32);              /* cbSize               */
+        put16(&r, 10);              /* wSamplesPerBlock     */
+        put16(&r, 7);
+        for (k = 0; k < 7; k++) {
+            put16(&r, (uint16_t)coef[k][0]);
+            put16(&r, (uint16_t)coef[k][1]);
+        }
+        put(&r, "data", 4);
+        put32(&r, 11);
+        put(&r, "\x01\x10\x00\x64\x00\x32\x00\x12\x7F\x88\x00", 11);
+        put(&r, "\0", 1);
+        finish(&r);
+        if (riff_wave_parse(r.b, r.n, &w) == RIFF_OK &&
+            w.format == RIFF_MS_ADPCM && riff_adpcm_samples(&w) == 10) {
+            n = riff_adpcm_decode(r.b, &w, got, 12);
+            for (k = 0; k < 10; k++)
+                if (got[k] != want[k]) same = 0;
+            if (n == 10 && same) score += 512;
+        }
+    }
+
+    kprintf("riff: %s, %d of 1023\n",
+            score == 1023 ? "OK" : "WRONG", score);
 }
