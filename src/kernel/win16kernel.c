@@ -2194,7 +2194,21 @@ WORD W16FindResource(WORD inst, DWORD nameref, DWORD typeref)
     else typename = (const char *)w16_ptr(typeref);
 
     r = ne_res_find_typed(inst, (int)tid, typename, id, name, &len);
-    if (!r) return 0;
+    if (!r) {
+        /* Said, because a program goes on with the nought it was given
+           and fails somewhere else - SimCity 2000's map, December 2026. */
+        static int told;
+
+        if (told++ < 24) {
+            kprintf("w16: FindResource found nothing in instance 0x%04x: ",
+                    (unsigned)inst);
+            if (name) kprintf("name \"%s\", ", name);
+            else kprintf("name #%u, ", (unsigned)id);
+            if (typename) kprintf("type \"%s\"\n", typename);
+            else kprintf("type #%u\n", (unsigned)tid);
+        }
+        return 0;
+    }
 
     /*
      * A global handle, so that GlobalLock finds it - see w16_global_wrap.

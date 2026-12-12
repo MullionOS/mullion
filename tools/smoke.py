@@ -33,6 +33,8 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+KEEP = False      # --keep: what a program writes stays on the test disks
+KEYS = []        # --keys: monitor key names sent after the settle
 
 
 def ne_kind(path):
@@ -103,7 +105,7 @@ def find_programs(tops):
 
 
 def qemu_cmd(out, log, extra):
-    return ['qemu-system-x86_64', '-vga', 'std', '-snapshot',
+    return ['qemu-system-x86_64', '-vga', 'std'] + ([] if KEEP else ['-snapshot']) + [
             '-cdrom', os.path.join(ROOT, 'mullion.iso'),
             '-drive', 'file=%s,format=raw,if=ide,index=0'
             % os.path.join(ROOT, 'build/disk.img'),
@@ -144,6 +146,19 @@ def boot(out, log, extra, until, settle, ppm=None):
     if seen:
         time.sleep(settle)
     try:
+        n = 0
+        for k in (KEYS if ppm else []):
+            if k.startswith('wait='):
+                time.sleep(float(k[5:]))
+            elif k == 'shot':
+                n += 1
+                q.stdin.write(('screendump %s-%d.ppm\n' % (ppm[:-4], n)).encode())
+                q.stdin.flush()
+                time.sleep(2)
+            else:
+                q.stdin.write(('sendkey %s\n' % k).encode())
+                q.stdin.flush()
+                time.sleep(1.5)
         if ppm:
             q.stdin.write(('screendump %s\n' % ppm).encode())
             q.stdin.flush()
@@ -227,7 +242,17 @@ def main():
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--out', default=os.path.join(ROOT, 'build/smoke'))
     ap.add_argument('--trace', help='a module to trace call by call')
+    ap.add_argument('--tracecalls', help='only these calls, comma separated')
+    ap.add_argument('--keys', default='', help='monitor keys after the settle; '
+                    'wait=N pauses, shot takes a picture')
+    ap.add_argument('--keep', action='store_true',
+                    help='keep what the program writes on the test disks')
+    ap.add_argument('--args', default='', help='appended to the command line')
+    ap.add_argument('--cmd', help='run this one command line instead of the '
+                    "library's programs - one already installed, say")
     a = ap.parse_args()
+    global KEEP, KEYS
+    KEEP, KEYS = a.keep, a.keys.split()
     out = os.path.abspath(a.out)
     os.makedirs(os.path.join(out, 'log'), exist_ok=True)
     os.makedirs(os.path.join(out, 'png'), exist_ok=True)
@@ -239,6 +264,8 @@ def main():
         progs = [p for p in progs if a.only.lower() in p[0].lower()]
     if a.limit:
         progs = progs[:a.limit]
+    if a.cmd:
+        progs = [(None, a.cmd)]
     letter = library_letter(out)
     print('smoke: %d programs, a %d MB library on %s:' % (len(progs), mb,
                                                        letter or '?'))
@@ -248,7 +275,8 @@ def main():
 
     results = []
     for n, (dos, host) in enumerate(progs, 1):
-        cmdline = '%s:\\%s' % (letter, dos)
+        cmdline = (a.cmd if dos is None else '%s:\\%s' % (letter, dos)) \
+            + (' ' + a.args if a.args else '')
         log = os.path.join(out, 'log', '%03d.log' % n)
         ppm = os.path.join(out, 'png', '%03d.ppm' % n)
         t0 = time.time()
@@ -256,9 +284,19 @@ def main():
                  + cmdline.replace(',', ',,')]
         if a.trace:
             extra += ['-fw_cfg', 'name=opt/mullion/trace,string=' + a.trace]
+        if a.tracecalls:
+            extra += ['-fw_cfg', 'name=opt/mullion/tracecalls,string=' + a.tracecalls.replace(',', ',,')]
         boot(out, log, extra,
              r'autorun: WinExec answered', a.seconds, ppm)
         png = ppm[:-4] + '.png'
+        for extra_ppm in sorted(f for f in os.listdir(os.path.dirname(ppm))
+                                if f.startswith(os.path.basename(ppm)[:-4] + '-')
+                                and f.endswith('.ppm')):
+            ep = os.path.join(os.path.dirname(ppm), extra_ppm)
+            subprocess.run([sys.executable, '-I',
+                            os.path.join(ROOT, 'tools/ppm2png.py'), ep,
+                            ep[:-4] + '.png'], stdout=subprocess.DEVNULL)
+            os.remove(ep)
         if os.path.exists(ppm):
             subprocess.run([sys.executable, '-I',
                             os.path.join(ROOT, 'tools/ppm2png.py'), ppm, png],

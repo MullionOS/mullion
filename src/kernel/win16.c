@@ -28,6 +28,7 @@
 #include "types.h"
 #include "serial.h"
 #include "user.h"
+#include "wing.h"
 
 extern char thunk16_base[];
 extern char thunk16_end[];
@@ -731,6 +732,7 @@ void win16_dispatch(struct regs *r)
         g_ctx.valid = 1;
 
         result = e->forward(r, (const uint8_t *)seg_pointer(args));
+        wing_after_call();
 
         g_ctx = saved;
         fr('d', (uint16_t)index, (uint16_t)(r->rsp3 & 0xFFFF),

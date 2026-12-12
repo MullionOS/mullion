@@ -259,6 +259,7 @@ OBJS += build/move.o build/menu.o build/icon.o build/icon_data.o
 OBJS += build/scroll.o build/filemgr.o build/fmglyph_data.o build/obm.o
 OBJS += build/rtc.o build/wave.o build/riff.o build/mci.o
 OBJS += build/avi.o build/cvid.o build/vdec.o build/mciavi.o
+OBJS += build/wing.o
 OBJS += build/midi.o build/fmsynth.o build/fmbank_gen.o build/seq.o
 OBJS += build/stubs_gen.o
 OBJS += build/mmio.o build/olesvr.o build/olecli.o

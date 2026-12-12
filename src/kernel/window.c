@@ -32,6 +32,7 @@
 #include "icon.h"
 #include "fb.h"
 #include "wintimer.h"
+#include "wing.h"
 #include "control.h"
 #include "caret.h"
 #include "scroll.h"
@@ -953,6 +954,10 @@ void win_task_ended(int task)
     /* And its sockets, which would otherwise hold a port and a connection
        for a program that is not there to read them. */
     winsock_task_ended(task);
+
+    /* And its WinG bitmaps, whose pixels are behind a selector the
+       program held - see wing.c. */
+    wing_task_ended(task);
 
     /*
      * And any waveform device it opened. This one matters more than

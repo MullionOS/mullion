@@ -18,6 +18,7 @@
 #include "window.h"
 #include "fb.h"
 #include "serial.h"
+#include "wing.h"
 
 /*
  * **COMMON_DCS IS MEASURED AND MAX_DCS IS NOT.** Five is the cache
@@ -82,6 +83,7 @@ struct dc *dc_get(HDC h)
         g_dcs[i].own_gen = g_win_gen;
         dc_clip_to_window(h, g_dcs[i].own_wnd);
     }
+    if (g_wing_count && g_dcs[i].is_memory) wing_dc_touch(&g_dcs[i]);
     return &g_dcs[i];
 }
 

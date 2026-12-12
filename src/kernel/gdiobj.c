@@ -8,6 +8,7 @@
 
 #include "gdiobj.h"
 #include "tfont.h"
+#include "wing.h"
 #include "font.h"
 #include "metafile.h"
 #include "icon.h"
@@ -295,6 +296,8 @@ int DeleteObject(HGDIOBJ obj)
        what the original did and what callers of DeleteObject on the result
        of GetStockObject quietly rely on. */
     if (o->stock) return 1;
+
+    if (o->type == OBJ_BITMAP) wing_bitmap_gone((HBITMAP)obj);
 
     /*
      * **A METAFILE STILL RECORDING HAS TO BE TOLD**, or the handle stays

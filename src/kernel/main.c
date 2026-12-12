@@ -15,6 +15,7 @@
 #include "task.h"
 #include "mci.h"
 #include "mciavi.h"
+#include "wing.h"
 #include "winexec.h"
 #include "mmio.h"
 #include "olecli.h"
@@ -1573,6 +1574,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
          */
         riff_selftest();
         mciavi_selftest();
+        wing_selftest();
         mci_selftest();
         mci_seq_selftest();
 
