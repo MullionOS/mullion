@@ -117,6 +117,17 @@ static struct wndclass g_classes[MAX_CLASSES];
 static struct window   g_windows[MAX_WINDOWS];
 
 static int  g_next_z = 1;
+/*
+ * **A NEW CHILD GOES BENEATH ITS SIBLINGS**, counted down from here, and
+ * a new top-level window in front of its own. That is Windows: a
+ * dialog's tab order is its controls' z order with the first control
+ * in the template on top, which can only be if each later one goes
+ * under. It is invisible until two siblings overlap - and the
+ * Multimedia Catalog's last button, a blank one made after Contents and
+ * moved half over it, came out on top here as a white square through
+ * the word.
+ */
+static int  g_low_z = 0;
 static HWND g_active;
 
 /*
@@ -1236,7 +1247,8 @@ HWND FindWindow(const char *cls, const char *title)
  */
 static int order_children(HWND parent, HWND *out, int at, int max)
 {
-    int last = 0;       /* z of the sibling emitted previously */
+    int last = -0x7FFFFFFF - 1;  /* z of the sibling emitted before;
+                                    a child's z may be negative */
 
     /*
      * Repeatedly take the lowest z above the one just taken. The z values
@@ -1873,7 +1885,7 @@ HWND CreateWindow(LPCSTR className, LPCSTR windowName, DWORD style,
     win->parent      = parent;
     win->owner       = owner;
     win->active_child = 0;
-    win->z           = g_next_z++;
+    win->z           = (style & WS_CHILD) ? g_low_z-- : g_next_z++;
     win->topmost     = 0;
     keep_topmost(parent);
     win->needs_paint = 0;
@@ -2807,6 +2819,9 @@ HWND WindowFromPoint(POINT pt)
         if (!w) continue;
         win_visible_rect(order[i], &vis);
         if (!pt_in_rect(&vis, pt.x, pt.y)) continue;
+        /* A label or a group box lets the pointer through to what is
+           beneath it - see ctl_hit_transparent. */
+        if (w->parent && ctl_hit_transparent(order[i])) continue;
 
         /*
          * **A DISABLED CHILD IS NOT WHERE THE POINTER IS**: the SDK says
@@ -3535,6 +3550,7 @@ void user_init(void)
         g_windows[i].z = 0;
     }
     g_next_z = 1;
+    g_low_z = 0;
     g_active = 0;
     g_focus = 0;
     g_capture = 0;

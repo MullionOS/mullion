@@ -870,8 +870,12 @@ static void open_group(int i)
                      g_place[i].w, g_place[i].h,
                      g_progman, 0, 0, seg_pointer((uint32_t)i));
     /* A group is an MDI child in all but its parent, so it has that
-       system menu: Close Ctrl+F4 and Next Ctrl+F6. */
+       system menu: Close Ctrl+F4 and Next Ctrl+F6. And it comes up in
+       front of the groups made before it, as WM_MDICREATE brought a new
+       child to the top - a child made by CreateWindow alone goes
+       beneath its siblings. */
     menu_sys_mdi(g_groups[i].hwnd);
+    BringWindowToTop(g_groups[i].hwnd);
     group_refresh(&g_groups[i]);
 }
 

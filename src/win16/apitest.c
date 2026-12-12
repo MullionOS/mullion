@@ -4022,19 +4022,22 @@ int __far __pascal ApiTestPaintProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
 
         /*
          * Three children of the dialog, created in this order so that
-         * the z order is known: `hid` is at the bottom, `above` sits on
-         * top of it and overlaps it, and `away` is on top of both and
-         * overlaps neither.
+         * the z order is known: a child made later goes BENEATH the ones
+         * made before it, as a dialog's controls do in Windows, so
+         * `away` is made first and is on top of both and overlaps
+         * neither, `above` next and overlaps `hid`, and `hid` last, at
+         * the bottom. The first version made them the other way round,
+         * on the belief that a later child went on top.
          */
-        hid = CREATEWINDOW(staticclass, (const char __far *)0,
-                           WS_CHILD16, 10, 10, 120, 40,
-                           hdlg, 4401, 0, NULL16);
-        above = CREATEWINDOW(staticclass, (const char __far *)0,
-                             WS_CHILD16 | WS_VISIBLE16, 30, 20, 120, 40,
-                             hdlg, 4402, 0, NULL16);
         away = CREATEWINDOW(staticclass, (const char __far *)0,
                             WS_CHILD16 | WS_VISIBLE16, 10, 90, 120, 20,
                             hdlg, 4403, 0, NULL16);
+        above = CREATEWINDOW(staticclass, (const char __far *)0,
+                             WS_CHILD16 | WS_VISIBLE16, 30, 20, 120, 40,
+                             hdlg, 4402, 0, NULL16);
+        hid = CREATEWINDOW(staticclass, (const char __far *)0,
+                           WS_CHILD16, 10, 10, 120, 40,
+                           hdlg, 4401, 0, NULL16);
         if (!hid || !above || !away) { ENDDIALOG(hdlg, 0); return 1; }
 
         /* 1. A window created without WS_VISIBLE is not visible, and one

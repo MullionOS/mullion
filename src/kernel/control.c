@@ -937,3 +937,25 @@ void ctlmsg_check(void)
             agree, wrong ? ", SOME DO NOT" : "");
     (void)unknown;
 }
+
+/*
+ * **A LABEL AND A GROUP BOX ARE NOT WHERE THE POINTER IS.** Both answer
+ * WM_NCHITTEST with HTTRANSPARENT, and Windows then went on to the window
+ * beneath - which matters once a group box is ABOVE the buttons inside
+ * it, as it is in Windows: a control made earlier sits above one made
+ * later, so a group box listed first in a template covers its radio
+ * buttons and has to let their clicks through. This kernel sends no
+ * WM_NCHITTEST when routing the mouse, so the answer those procedures
+ * give is read here instead, and only while the window is still on them:
+ * a program that subclassed a label answers for itself, and is taken to
+ * be where the pointer is.
+ */
+int ctl_hit_transparent(HWND h)
+{
+    struct window *w = win_get(h);
+
+    if (!w || w->proc16) return 0;
+    if (w->proc == static_proc) return 1;
+    if (w->proc == button_proc && btn_type(w) == BS_GROUPBOX) return 1;
+    return 0;
+}
