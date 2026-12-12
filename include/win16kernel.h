@@ -105,6 +105,8 @@ DWORD       W16GetProcAddress(WORD module, DWORD nameref);
 WORD  W16GlobalAlloc(WORD flags, DWORD bytes);
 DWORD W16GlobalLock(WORD handle);
 BOOL  W16GlobalUnlock(WORD handle);
+void  W16GlobalFix(WORD handle);
+BOOL  W16GlobalUnfix(WORD handle);
 DWORD W16GlobalSize(WORD handle);
 WORD  W16GlobalFree(WORD handle);
 void  w16_export_rombios(void);

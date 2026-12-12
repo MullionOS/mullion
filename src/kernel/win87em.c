@@ -65,6 +65,7 @@
 #define FPM_INIT       0        /* before anything; CF is what is checked */
 #define FPM_TERMINATE  2        /* on the way out, beside the DOS exit */
 #define FPM_SETERROR   3        /* hands over a far pointer, result unused */
+#define FPM_DEPTH     10        /* how many values the x87 stack holds */
 
 #define FPM_MAX       12        /* the real dispatcher's own bound */
 
@@ -113,6 +114,34 @@ void Win16FPMath(struct regs *r)
         note(code, "terminate; nothing to take down");
         answer(r, 0);
         return;
+
+    case FPM_DEPTH: {
+        /*
+         * **HOW MANY VALUES ARE ON THE COPROCESSOR'S STACK**, read off
+         * the VB3 runtime's own caller: it takes AX as a count and pops
+         * that many registers onto the program's stack with FSTP TBYTE,
+         * ten bytes each, before calling into code that may use the x87
+         * itself. Answered as an unknown code - 0xFFFF - it pushed sixty
+         * thousand of them, ran the stack down through the runtime's own
+         * data and left -2.0 in a table of selectors. December 2026.
+         *
+         * The task's x87 state is live in the coprocessor here, so the
+         * tag word says which registers hold a value; FNSTENV masks every
+         * exception as a side effect, so the environment goes straight
+         * back with FLDENV.
+         */
+        uint8_t env[28];
+        uint16_t tag;
+        int n = 0, i;
+
+        __asm__ volatile("fnstenv %0\n\tfldenv %0" : "=m"(env) : : "memory");
+        tag = (uint16_t)(env[8] | (env[9] << 8));
+        for (i = 0; i < 8; i++)
+            if (((tag >> (2 * i)) & 3) != 3) n++;
+        note(code, "the depth of the x87 stack");
+        answer(r, (uint32_t)n);
+        return;
+    }
 
     case FPM_SETERROR:
         /*

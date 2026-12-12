@@ -1325,6 +1325,8 @@ DWORD ne_run(struct ne_module *m, int task)
     if (w16_watch_wanted(m->name)) w16_watch_arm(ds);
 
     base = win16_task_base(win16_depth() + 1);
+    win16_enter_regs(m->heap, ds, 0, 0);    /* CX heap, DI instance */
+    win16_enter_bx(m->stack);               /* BX stack */
     result = win16_call_on(((DWORD)m->cs << 16) | m->ip,
                            m->ss, m->sp, ds, NULL, 0);
     win16_task_base(base);

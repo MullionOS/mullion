@@ -464,6 +464,9 @@ LONG GetWindowLong(HWND h, int index)
 
     if (!w) return 0;
     if (index == GWL_STYLE) return (LONG)w->style;
+    /* The extended style: CreateWindowEx's, or what was set here. The
+       Visual Basic 3 runtime reads and writes it on every form. */
+    if (index == GWL_EXSTYLE) return (LONG)w->exstyle;
 
     /*
      * **THE WINDOW PROCEDURE, WHICH IS WHAT SUBCLASSING READS.** A
@@ -499,6 +502,15 @@ LONG SetWindowLong(HWND h, int index, LONG value)
     LONG prev;
 
     if (!w) return 0;
+
+    /* The extended style is kept as given; the one bit this kernel acts
+       on after creation, accepting dropped files, follows it. */
+    if (index == GWL_EXSTYLE) {
+        prev = (LONG)w->exstyle;
+        w->exstyle = (DWORD)value;
+        w->accept_files = (value & WS_EX_ACCEPTFILES) ? 1 : 0;
+        return prev;
+    }
 
     /*
      * **SUBCLASSING A WINDOW IS REPLACING ITS PROCEDURE, WHICH IS WHAT

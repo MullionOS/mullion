@@ -101,8 +101,6 @@
 172   ALLOCALIAS               w          dword  Stub_KERNEL_172
 191   GLOBALPAGELOCK           w          word   Stub_KERNEL_191
 192   GLOBALPAGEUNLOCK         w          word   Stub_KERNEL_192
-197   GLOBALFIX                w          void   Stub_KERNEL_197
-198   GLOBALUNFIX              w          void   Stub_KERNEL_198
 200   VALIDATEFREESPACES       -          void   Stub_KERNEL_200
 203   DEBUGBREAK               -          void   Stub_KERNEL_203
 204   SWAPRECORDING            w          void   Stub_KERNEL_204
@@ -233,7 +231,6 @@
 184   QUERYSENDMESSAGE         wwwd       word   Stub_USER_184
 194   DLGDIRSELECTCOMBOBOX     wdw        word   Stub_USER_194
 195   DLGDIRLISTCOMBOBOX       wdwww      word   Stub_USER_195
-197   GETTABBEDTEXTEXTENT      wdwwd      dword  Stub_USER_197
 216   USERSEEUSERDO            wwww       dword  Stub_USER_216
 220   LOADMENUINDIRECT         d          word   Stub_USER_220
 226   LOCKINPUT                www        word   Stub_USER_226
@@ -434,7 +431,6 @@
 #   USER.86 BEAR86 - no prototype in the SDK, and its retf could not be read
 #   USER.172 SWITCHTOTHISWINDOW - no prototype in the SDK, and its retf could not be read
 #   USER.182 BEAR182 - no prototype in the SDK, and its retf could not be read
-#   USER.187 ENDMENU - no prototype in the SDK, and its retf could not be read
 #   USER.198 CASCADECHILDWINDOWS - no prototype in the SDK, and its retf could not be read
 #   USER.199 TILECHILDWINDOWS - no prototype in the SDK, and its retf could not be read
 #   USER.217 LOOKUPMENUHANDLE - no prototype in the SDK, and its retf could not be read

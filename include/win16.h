@@ -102,6 +102,7 @@ void     win16_export_data(const char *module, int ordinal,
 DWORD    win16_call(DWORD target, const WORD *args, int nwords);
 DWORD    win16_call_ds(DWORD target, uint16_t ds, const WORD *args, int nwords);
 void     win16_enter_regs(uint16_t cx, uint16_t di, uint16_t si, uint16_t es);
+void     win16_enter_bx(uint16_t bx);
 /* The callback path's state and recent history, for a ring 0 fault. */
 void     win16_panic_report(void);
 /* That a ring 3 entry's frame landed under the live call16 stack. */

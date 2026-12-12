@@ -41,6 +41,9 @@
 #include "vfs.h"
 #include "kalloc.h"
 #include "serial.h"
+#include "ldt.h"
+#include "seg.h"
+#include "neres.h"
 #include "win16name.h"
 #include "dosfs.h"
 #include "user.h"
@@ -61,6 +64,8 @@ struct dll {
     int              refs;
     unsigned         users;         /* the tasks whose imports it satisfies */
     uint16_t         hinst;         /* the DGROUP selector */
+    uint16_t         stand_sel;     /* or, with no DGROUP, a stand-in */
+    uint8_t         *stand_mem;
     char             name[16];
     uint8_t         *image;         /* NULL when it came from a boot module */
     struct ne_module mod;
@@ -508,6 +513,28 @@ static struct dll *load(const char *name)
     d->hinst = (d->mod.dgroup >= 1 && d->mod.dgroup <= d->mod.nsegments)
              ? d->mod.seg[d->mod.dgroup - 1].sel : 0;
 
+    /*
+     * **A LIBRARY WITH CODE AND NO DGROUP STILL HAS A HANDLE**, December
+     * 2026. The Visual Basic 3 runtime is NOAUTODATA - it runs on the data
+     * segment of the VB program calling it - so it had an instance of
+     * nought, and GetModuleHandle("VBRUN300") answered nought for a
+     * library it had just loaded. Every VB3 program asks exactly that
+     * before anything else and quits on the answer. In Windows such a
+     * library's handle was its module handle; here it is a stand-in
+     * selector, as a resources-only library's is, keyed to its name and
+     * its resources.
+     */
+    if (!d->hinst && !d->mod.stub_sel) {
+        d->stand_mem = (uint8_t *)kalloc_low(16);
+        d->stand_sel = d->stand_mem
+                     ? ldt_alloc(seg_linear(d->stand_mem), 16, 0) : 0;
+        if (d->stand_sel) {
+            d->hinst = d->stand_sel;
+            w16_module_name(d->hinst, owned ? g_dll_path : d->mod.name);
+            ne_res_register(d->hinst, d->mod.image, d->mod.size, d->mod.hdr);
+        }
+    }
+
     /* Resources only: the loader's stand-in is the instance, and there
        is no LibMain to call. */
     if (d->mod.stub_sel) {
@@ -549,7 +576,7 @@ static struct dll *load(const char *name)
 
         win16_enter_regs(d->mod.heap, d->hinst, 0, 0);
         r = win16_call_ds(((DWORD)d->mod.cs << 16) | d->mod.ip,
-                          d->hinst, 0, 0);
+                          d->stand_sel ? 0 : d->hinst, 0, 0);
         win16_enter_regs(0, 0, 0, 0);
 
         /*
@@ -719,6 +746,14 @@ int ne_dll_task_ended(int task)
         if (d->refs > 0) continue;      /* somebody called LoadLibrary */
 
         win_module_gone(d->hinst);      /* the classes it registered */
+        if (d->stand_sel) {
+            ne_res_release(d->stand_sel);
+            w16_module_gone(d->stand_sel);
+            ldt_free(d->stand_sel);
+            kfree(d->stand_mem);
+            d->stand_sel = 0;
+            d->stand_mem = NULL;
+        }
         ne_unload(&d->mod);
         if (d->image) kfree(d->image);
         d->in_use = 0;

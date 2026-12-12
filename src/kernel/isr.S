@@ -476,6 +476,20 @@ win16_enter:
     movw  g_enter_di(%rip), %di
     movw  g_enter_si(%rip), %si
     movw  g_enter_es(%rip), %bx
+    movw  g_enter_bx(%rip), %r11w
+
+    /*
+     * **AND THEY ARE FOR ONE ENTRY**, December 2026: a task's own entry
+     * now sets them too, and a task's entry is a call that does not
+     * return until the task has ended - so values left standing would
+     * reach every window procedure called back into it. Cleared here,
+     * while kernel memory may still be written.
+     */
+    movw  $0, g_enter_cx(%rip)
+    movw  $0, g_enter_di(%rip)
+    movw  $0, g_enter_si(%rip)
+    movw  $0, g_enter_es(%rip)
+    movw  $0, g_enter_bx(%rip)
 
     movw  %r8w, %ax                 /* ds, last thing before the drop */
     movw  %ax, %ds
@@ -484,6 +498,7 @@ win16_enter:
     jz    2f
     movw  %bx, %es
 2:
+    movw  %r11w, %bx                /* BX, a task's stack size */
     iretq
 .size win16_enter, . - win16_enter
 

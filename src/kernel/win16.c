@@ -272,7 +272,8 @@ int w16_trace_wanted(const char *module_name)
 char g_watch_module[16] = "";
 WORD g_watch_off;
 
-static int g_watch_armed;
+static int g_watch_armed, g_watch_hits;
+static uint32_t g_watch_linear;
 
 void w16_watch_arm(uint16_t ds_sel)
 {
@@ -290,6 +291,8 @@ void w16_watch_arm(uint16_t ds_sel)
      * program stores in its own data, and a byte-wide watch would miss a
      * `rep stosw` that steps over the low half.
      */
+    g_watch_linear = linear;
+    g_watch_hits = 0;
     __asm__ volatile("mov %0, %%dr0" :: "r"((uint64_t)linear));
     __asm__ volatile("mov %0, %%dr7" :: "r"((uint64_t)0x00050101));
     g_watch_armed = 1;
@@ -784,15 +787,46 @@ int win16_fault(struct regs *r)
      * into the next program and ends that one too - at a linear address
      * that no longer means anything. 16.38 paid for that line.
      */
-    if (r->int_no == 1) {
-        w16_watch_disarm();
-        kprintf("w16watch: the write below is the one that was watched\n");
+    /*
+     * **A WATCHED WRITE IS REPORTED AND THE PROGRAM GOES ON**, December
+     * 2026. A data breakpoint is a TRAP - it fires after the write - so
+     * there is nothing to undo, and the first write to a word is very
+     * often the program filling it correctly: VBRUN300's start-up zeroes
+     * the table whose later overwrite was the question, and ending the
+     * task there answered the wrong one. Each write names the instruction
+     * and the value left, up to sixty-four, and then the watch is taken
+     * off rather than flooding the log.
+     */
+    if (r->int_no == 1 && g_watch_armed) {
+        uint64_t dr6;
+        const uint8_t *w = (const uint8_t *)seg_pointer(g_watch_linear);
+
+        __asm__ volatile("mov %%dr6, %0" : "=r"(dr6));
+        if (dr6 & 1) {
+            __asm__ volatile("mov %0, %%dr6" :: "r"((uint64_t)0));
+            kprintf("w16watch: write %d from %04x:%04x leaves 0x%04x\n",
+                    ++g_watch_hits, (uint32_t)(r->cs & 0xFFFF),
+                    (uint32_t)(r->rip & 0xFFFF),
+                    (uint32_t)(w ? (w[0] | (w[1] << 8)) : 0));
+            if (g_watch_hits >= 64) {
+                kprintf("w16watch: sixty-four writes, the watch taken off\n");
+                w16_watch_disarm();
+            }
+            return 1;
+        }
     }
+    if (r->int_no == 1) w16_watch_disarm();
 
     kprintf("w16: FAULT in 16-bit code: exception %u at 0x%04x:0x%04x, "
             "the task is ended\n",
             (uint32_t)r->int_no, (uint32_t)(r->cs & 0xFFFF),
             (uint32_t)(r->rip & 0xFFFF));
+    /* A general protection fault's error code is the selector it refused
+       when a segment register load is what faulted - which is most of
+       them in 16-bit code, and says which value was stale. */
+    if (r->int_no == 13 && r->err_code)
+        kprintf("w16: the selector refused was 0x%04x\n",
+                (uint32_t)(r->err_code & 0xFFFF));
 
     /*
      * **AND THE REGISTERS, AND THE TOP OF THE STACK.** This is the
@@ -1159,7 +1193,22 @@ DWORD win16_call_on(DWORD target, uint16_t ss, uint16_t sp, uint16_t ds,
  * It reads the heap size from CX, the instance from DI and the command
  * line from ES:SI, and pops no stack arguments at all.
  */
-uint16_t g_enter_cx, g_enter_di, g_enter_si, g_enter_es;
+uint16_t g_enter_cx, g_enter_di, g_enter_si, g_enter_es, g_enter_bx;
+
+/*
+ * **A TASK STARTS WITH ITS SIZES IN REGISTERS**: BX the stack, CX the
+ * heap, DI the instance, as the SDK documents an application's entry.
+ * Every program built with a C runtime calls InitTask and is handed them
+ * again, so none of the twenty-four ever looked. A Visual Basic 3
+ * program's whole first segment is one far call into VBRUN300.DLL, and
+ * the runtime grows the program's data segment by BX + CX + 0x2298 - so
+ * with nought in both it sized its own data wrongly and faulted a few
+ * hundred calls later. December 2026.
+ */
+void win16_enter_bx(uint16_t bx)
+{
+    g_enter_bx = bx;
+}
 
 void win16_enter_regs(uint16_t cx, uint16_t di, uint16_t si, uint16_t es)
 {

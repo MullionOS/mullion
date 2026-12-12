@@ -413,6 +413,7 @@ typedef LRESULT (*WNDPROC)(HWND, UINT, WPARAM, LPARAM);
 #define GWW_HWNDPARENT    (-8)
 #define GWW_HINSTANCE     (-6)
 #define GWL_STYLE        (-16)
+#define GWL_EXSTYLE      (-20)
 
 /*
  * **GWL_WNDPROC IS HOW SUBCLASSING WORKS**, and it is the other half of
