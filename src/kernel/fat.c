@@ -270,19 +270,18 @@ static int fat_mount(struct vfs_mount *m)
     }
 
     /*
-     * **A VOLUME THIS PROJECT DID NOT BUILD IS READ-ONLY**, unless the
-     * boot menu's command line says `rw=all`. Changed after the first
-     * boot on real silicon, October 2026: until AHCI and NVMe this
-     * kernel could not see a real machine's disk at all, and once it
-     * could, every boot put two scratch files in the root of the first
-     * FAT volume it found - which on that laptop was its own system
-     * partition. The write self-check was always gated on the label;
-     * now everything is, which is the same test applied to the rest.
+     * **A VOLUME THIS PROJECT DID NOT BUILD IS FOREIGN**, unless the boot
+     * menu's command line says `rw=all`. It was READ-ONLY from the first
+     * boot on real silicon, October 2026, when every boot put two
+     * scratch files in the root of the first FAT volume it found - on
+     * that laptop its own system partition. December 2026 kept the
+     * protection and moved it: a person copying their logs to their own
+     * stick was refused, which cannot be a File Manager's default. So the
+     * volume is writable and marked, and vfs.c keeps the system's own
+     * writes off it.
      */
-    if (v->writable && !vfs_foreign_writes() && !vfs_label_is_ours(m->label)) {
-        v->writable  = 0;
-        m->read_only = 1;
-    }
+    if (v->writable && !vfs_foreign_writes() && !vfs_label_is_ours(m->label))
+        m->foreign = 1;
 
     v->dev  = m->dev;
     v->used = 1;

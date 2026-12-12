@@ -8,6 +8,7 @@
  */
 
 #include "vfs.h"
+#include "blk.h"
 #include "profile.h"
 #include "serial.h"
 #include "kalloc.h"
@@ -104,6 +105,45 @@ int vfs_label_is_ours(const char *label)
 static int label_is_ours(const struct vfs_mount *m)
 {
     return vfs_label_is_ours(m->label);
+}
+
+/*
+ * **THE SYSTEM'S OWN FILES STAY OFF A FOREIGN VOLUME.** Everything the
+ * system writes for itself - the INI files, the registry, the password
+ * list, the help and applets an update copies - is in the Windows
+ * directory, \MULLION or \WIN311, and the boot logs and the slots are
+ * found by label. So on a volume that is not ours that directory
+ * refuses, which is the whole of the protection, and on a machine with
+ * no volume of ours C:\MULLION names a place nothing will be written.
+ * REST is the path after the drive letter and colon.
+ */
+static int sys_dir_name(const char *rest)
+{
+    static const char *const names[] = { "MULLION", "WIN311" };
+    int n;
+
+    while (*rest == '\\' || *rest == '/') rest++;
+    for (n = 0; n < 2; n++) {
+        const char *p = names[n], *s = rest;
+
+        while (*p) {
+            char c = *s++;
+
+            if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+            if (c != *p) break;
+            p++;
+        }
+        if (!*p && (*s == 0 || *s == '\\' || *s == '/')) return 1;
+    }
+    return 0;
+}
+
+static int system_refuses(const struct vfs_mount *m, const char *rest)
+{
+    if (!m->foreign || !sys_dir_name(rest)) return 0;
+    kprintf("vfs: %c: is not one of Mullion's disks, so the system keeps "
+            "its own files off it\n", m->letter);
+    return 1;
 }
 
 /* This boot's own system and C: volumes, by label; see vfs.h. */
@@ -302,11 +342,14 @@ int vfs_mount_all(void)
                read-only refuses a write, where one wrongly believed
                writable loses somebody's data. */
             m->read_only = 1;
+            m->foreign   = 0;
 
             if (drivers[d]->mount(m) == 0) {
                 kprintf("vfs: %c: is %s on %s, %s\n",
                         m->letter, m->label[0] ? m->label : "(no label)",
-                        dev->name, m->read_only ? "read-only" : "read-write");
+                        dev->name, m->read_only ? "read-only"
+                        : m->foreign ? "read-write for you, not the system"
+                        : "read-write");
                 letter++;
                 mounted++;
                 break;
@@ -345,11 +388,14 @@ int vfs_mount_dev(struct blk_dev *dev, char letter, int kind,
         m->priv      = NULL;
         m->label[0]  = 0;
         m->read_only = 1;
+        m->foreign   = 0;
         m->kind      = kind;
         if (ops[d]->mount(m) == 0) {
             kprintf("vfs: %c: is %s on %s, %s\n", m->letter,
                     m->label[0] ? m->label : "(no label)", dev->name,
-                    m->read_only ? "read-only" : "read-write");
+                    m->read_only ? "read-only"
+                    : m->foreign ? "read-write for you, not the system"
+                    : "read-write");
             return 0;
         }
         m->in_use = 0;
@@ -460,8 +506,9 @@ static int open_ex(const char *path, int writable, struct vfs_file **out)
 
     if (!m || !out) return -1;
 
-    if (writable && (m->read_only || !m->ops->write)) {
-        kprintf("vfs: %c: is read-only\n", m->letter);
+    if (writable && (m->read_only || !m->ops->write
+                     || system_refuses(m, rest))) {
+        if (m->read_only) kprintf("vfs: %c: is read-only\n", m->letter);
         return -1;
     }
 
@@ -489,7 +536,43 @@ int vfs_writable(const char *path)
     const char *rest;
     struct vfs_mount *m = split_path(path, &rest);
 
-    return m && !m->read_only && m->ops->write ? 1 : 0;
+    return m && !m->read_only && m->ops->write && !system_refuses(m, rest)
+           ? 1 : 0;
+}
+
+const char *vfs_why_read_only(const char *path)
+{
+    static char why[96];
+    const char *rest, *what;
+    struct vfs_mount *m = split_path(path, &rest);
+    char d[3];
+    int i = 0, k;
+
+    if (!m) return "There is no such drive.";
+    if (!m->read_only && m->ops->write && !(m->foreign && sys_dir_name(rest)))
+        return NULL;
+
+    if (m->foreign)
+        what = " is not one of Mullion's disks, so the system keeps its own "
+               "files off it.";
+    else if (!blk_can_write(m->dev))
+        what = " cannot be written to: the disk itself refuses.";
+    else if (m->kind == VFS_KIND_CDROM || m->ops == &g_iso_ops)
+        what = " is a CD, which is only read.";
+    else if (m->ops == &g_ntfs_ops)
+        what = " is NTFS, which Mullion can only read.";
+    else if (m->ops == &g_fat_ops)
+        what = " is a FAT12 disk, which Mullion can only read.";
+    else if (m->ops == &g_exfat_ops)
+        what = " is exFAT with two FATs, which Mullion can only read.";
+    else
+        what = " is read-only.";
+
+    d[0] = m->letter; d[1] = ':'; d[2] = 0;
+    for (k = 0; d[k] && i < (int)sizeof why - 1; k++) why[i++] = d[k];
+    for (k = 0; what[k] && i < (int)sizeof why - 1; k++) why[i++] = what[k];
+    why[i] = 0;
+    return why;
 }
 
 /*
@@ -507,8 +590,8 @@ int vfs_create_attr(const char *path, uint8_t attr, struct vfs_file **out)
 
     profile_vfs_touch(path, 0);
     if (!m || !out) return -1;
-    if (m->read_only || !m->ops->create) {
-        kprintf("vfs: %c: is read-only\n", m->letter);
+    if (m->read_only || !m->ops->create || system_refuses(m, rest)) {
+        if (m->read_only) kprintf("vfs: %c: is read-only\n", m->letter);
         return -1;
     }
 
@@ -530,8 +613,8 @@ int vfs_mkdir(const char *path)
     struct vfs_dirent e;
 
     if (!m) return -1;
-    if (m->read_only || !m->ops->create) {
-        kprintf("vfs: %c: is read-only\n", m->letter);
+    if (m->read_only || !m->ops->create || system_refuses(m, rest)) {
+        if (m->read_only) kprintf("vfs: %c: is read-only\n", m->letter);
         return -1;
     }
 
@@ -545,8 +628,8 @@ int vfs_unlink(const char *path)
 
     profile_vfs_touch(path, 0);
     if (!m) return -1;
-    if (m->read_only || !m->ops->unlink) {
-        kprintf("vfs: %c: is read-only\n", m->letter);
+    if (m->read_only || !m->ops->unlink || system_refuses(m, rest)) {
+        if (m->read_only) kprintf("vfs: %c: is read-only\n", m->letter);
         return -1;
     }
 
@@ -571,7 +654,8 @@ int vfs_rename(const char *from, const char *to)
     profile_vfs_touch(to, 0);
     if (!mf || !mt) return -1;
     if (mf != mt) return -2;
-    if (mf->read_only || !mf->ops->rename) {
+    if (mf->read_only || !mf->ops->rename || system_refuses(mf, rf)
+        || system_refuses(mf, rt)) {
         kprintf("vfs: %c: is read-only\n", mf->letter);
         return -1;
     }
@@ -584,7 +668,8 @@ int vfs_setattr(const char *path, uint8_t attr)
     struct vfs_mount *m = split_path(path, &rest);
 
     profile_vfs_touch(path, 0);
-    if (!m || m->read_only || !m->ops->setattr) return -1;
+    if (!m || m->read_only || !m->ops->setattr || system_refuses(m, rest))
+        return -1;
     return m->ops->setattr(m, rest, attr);
 }
 

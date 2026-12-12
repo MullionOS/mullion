@@ -2457,8 +2457,9 @@ static void menu_help(WPARAM item, LPARAM lp)
 /*
  * **DELETE WRITES TO A DISK, AND THAT WAS DECIDED IN NOVEMBER 2026** by
  * the person whose project this is, together with the MS-DOS Prompt's
- * writing commands. What still protects a stranger's disk is the mount:
- * `vfs_writable` is asked before anything is confirmed. The three dialogs
+ * writing commands. `vfs_writable` is asked before anything is
+ * confirmed, and since December 2026 its refusal says why - NTFS, a CD,
+ * or the system's own directory on a disk that is not ours. The three dialogs
  * are WINFILE.EXE's own templates, read with `dlgscan.py --dump`; the
  * confirmation's icon slot is empty, the message icons being the display
  * driver's. Every delete asks.
@@ -2674,7 +2675,8 @@ static void del_word(struct delrun *r, const char *word)
 
         str_copy(msg, "Cannot delete ", (int)sizeof(msg));
         str_cat(msg, path, (int)sizeof(msg));
-        str_cat(msg, ": the disk is read-only.", (int)sizeof(msg));
+        str_cat(msg, ": ", (int)sizeof(msg));
+        str_cat(msg, vfs_why_read_only(path), (int)sizeof(msg));
         MessageBox(r->owner, msg, "Error Deleting File", MB_OK);
         r->stop = 1;
         return;
@@ -2820,8 +2822,9 @@ static void delete_dialog(void)
  * files and patterns, the To field a directory or, for one file, a name;
  * a file already at the destination is asked about with WINFILE's own
  * Confirm File Replace; a move between volumes is a copy and a delete; a
- * rename stays in its directory. Every write goes through the volume gate
- * `vfs_writable`, so a stranger's disk refuses before anything is asked.
+ * rename stays in its directory. Every write goes through `vfs_writable`,
+ * so a disk that cannot be written refuses, saying why, before anything
+ * is asked.
  *
  * There is no "Copying..." window while it works - chosen, the copies
  * here being a few files on a local disk - and a file copied carries its
@@ -3159,7 +3162,7 @@ static void op_one(struct oprun *r, const char *src, const char *dst, int depth)
         return;
     }
     if (!vfs_writable(dst) || (r->kind != OP_COPY && !vfs_writable(src))) {
-        op_error(r, verb, src, "The disk is read-only.");
+        op_error(r, verb, src, vfs_why_read_only(vfs_writable(dst) ? src : dst));
         r->stop = 1;
         return;
     }
@@ -3531,9 +3534,12 @@ static void mkdir_dialog(void)
                    "Create Directory", MB_OK);
         return;
     }
-    if (!vfs_writable(path) || vfs_mkdir(path) != 0) {
-        MessageBox(g_fm, "The directory could not be made.\n\n"
-                   "The disk may be write-protected or read-only.",
+    if (!vfs_writable(path)) {
+        MessageBox(g_fm, vfs_why_read_only(path), "Create Directory", MB_OK);
+        return;
+    }
+    if (vfs_mkdir(path) != 0) {
+        MessageBox(g_fm, "The directory could not be made.",
                    "Create Directory", MB_OK);
         return;
     }
@@ -3710,9 +3716,13 @@ static void props_dialog(void)
              | VFS_ATTR_ARCHIVE | VFS_ATTR_DIRECTORY;
         if (a == f->attr) continue;
         entry_path(dw, i, p, (int)sizeof(p));
-        if (!vfs_writable(p) || vfs_setattr(p, a) != 0) {
-            MessageBox(g_fm, "File Manager cannot change the attributes: the "
-                       "disk is read-only.", "Properties", MB_OK);
+        if (!vfs_writable(p)) {
+            MessageBox(g_fm, vfs_why_read_only(p), "Properties", MB_OK);
+            return;
+        }
+        if (vfs_setattr(p, a) != 0) {
+            MessageBox(g_fm, "File Manager could not change the attributes.",
+                       "Properties", MB_OK);
             return;
         }
     }

@@ -2956,6 +2956,23 @@ int W16GetTempFileName(WORD drive, DWORD lpprefix, WORD unique, DWORD lpbuf)
     if (letter < 'A' || letter > 'Z') letter = 'C';
 
     /*
+     * **A SCRATCH FILE IS THE SYSTEM'S, NOT THE PERSON'S**, so it never
+     * goes on a volume that is not ours: the October 2026 laptop's own
+     * system partition was where two of them landed. It goes beside the
+     * Windows directory instead, which is only ever on one of ours - and
+     * when there is none the name is still answered and nothing is made.
+     */
+    {
+        struct vfs_mount *tm = vfs_by_letter(letter);
+        struct vfs_mount *sm = vfs_by_letter(vfs_system_dir()[0]);
+
+        if (tm && tm->foreign) {
+            if (sm && !sm->foreign && !sm->read_only) letter = sm->letter;
+            else unique = unique ? unique : 1;
+        }
+    }
+
+    /*
      * The unique number when the caller did not choose one. The clock is
      * what everything else here uses for "something different each time"
      * and it is enough: the loop below is what actually guarantees the

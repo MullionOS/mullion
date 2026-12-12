@@ -598,9 +598,57 @@ static int check_ini(char letter)
     return bad;
 }
 
+/*
+ * **THE FOREIGN RULE**, December 2026: a volume of ours marked foreign
+ * for the length of the check, since every test disk is ours. What a
+ * person writes goes through; the Windows directory refuses, whatever
+ * its case; the refusal says why; and a scratch file is not made there.
+ */
+static int check_foreign(char letter)
+{
+    struct vfs_mount *m = vfs_by_letter(letter);
+    char a[24], b[24], c[24];
+    struct vfs_file *f = NULL;
+    const char *why;
+    int score = 0, i;
+
+    for (i = 0; i < 24; i++) a[i] = b[i] = c[i] = 0;
+    a[0] = b[0] = c[0] = letter;
+    a[1] = b[1] = c[1] = ':';
+    {
+        const char *x = "\\FOREIGN.TXT", *y = "\\MULLION\\FOREIGN.TMP",
+                   *z = "\\win311";
+
+        for (i = 0; x[i]; i++) a[2 + i] = x[i];
+        for (i = 0; y[i]; i++) b[2 + i] = y[i];
+        for (i = 0; z[i]; i++) c[2 + i] = z[i];
+    }
+
+    m->foreign = 1;
+    if (vfs_writable(a) && vfs_create(a, &f) == 0 && f) {
+        if (vfs_write(f, "x", 1) == 1) score |= 1;
+        vfs_close(f);
+        if (vfs_unlink(a) == 0) score |= 2;
+    }
+    f = NULL;
+    if (!vfs_writable(b)) score |= 4;
+    if (vfs_create(b, &f) != 0) score |= 8;
+    else if (f) { vfs_close(f); vfs_unlink(b); }
+    if (!vfs_writable(c)) score |= 16;
+    why = vfs_why_read_only(b);
+    if (why && why[0] == letter) score |= 32;
+    if (!vfs_why_read_only(a)) score |= 64;
+    m->foreign = 0;
+    if (vfs_writable(b)) score |= 128;
+
+    kprintf("vfs: %c: the foreign rule %s, %d of 255\n", letter,
+            score == 255 ? "OK" : "WRONG", score);
+    return score == 255 ? 0 : -1;
+}
+
 void vfs_selftest(void)
 {
-    int letter;
+    int letter, foreign_done = 0;
     int volumes = 0, good = 0;
     int writable = 0, wrote = 0;
 
@@ -627,6 +675,7 @@ void vfs_selftest(void)
             if (check_write((char)letter) != 0) ok = 0;
             else wrote++;
             if (check_ini((char)letter) != 0) ok = 0;
+            if (!foreign_done++ && check_foreign((char)letter) != 0) ok = 0;
         }
 
         /* And the directory listing, including the long name, which is

@@ -1220,6 +1220,20 @@ did not create, so what protects one is worth stating plainly:
   disk before AHCI. **This changes 12.4's default** - FAT16 and FAT32
   had mounted read-write wherever they were - and `rw=all` is the way
   back.
+- **AND SINCE DECEMBER 2026 SUCH A VOLUME IS FOREIGN RATHER THAN
+  READ-ONLY**, decided by the person whose project this is, after File
+  Manager refused to copy the boot logs to their own stick: "this can't
+  be the default behaviour of the file manager". What a person does -
+  File Manager, the prompt, a program they started - writes to any FAT
+  or exFAT volume. What the system does on its own stays off a foreign
+  one, and that needs only one rule, because everything it keeps for
+  itself is in the Windows directory and the logs and slots are found by
+  label: on a foreign volume `\MULLION` and `\WIN311` refuse (`vfs.c`,
+  `system_refuses`), and a scratch file from GetTempFileName goes beside
+  the Windows directory instead. A refusal says why,
+  `vfs_why_read_only`. The label test ignores case, exFAT keeping a
+  label as typed, and FAT's comes from the root directory's entry, which
+  is where Windows writes a rename.
 - **Read-only is still the default at the layer above.** `vfs_mount_all`
   sets `read_only` before calling a driver's mount, so a driver that
   forgets gets the safe answer.

@@ -24,9 +24,10 @@
  *
  * **WRITING IS ON**, decided November 2026 by the person whose project
  * this is, together with File Manager's Delete: MD, RD, DEL, COPY and REN
- * write, and every one goes through `vfs_writable`, so a stranger's FAT
- * volume - mounted read-only unless the boot line says rw=all - answers
- * "Access denied". DOS_WRITES is the one line that reverses it.
+ * write, and every one goes through `vfs_writable`. Since December 2026
+ * that refuses only what cannot be written at all - NTFS, a CD, an image
+ * - and the Windows directory on a disk that is not ours, and says which
+ * after "Access denied". DOS_WRITES is the one line that reverses it.
  */
 #include "user.h"
 #include "window.h"
@@ -396,7 +397,9 @@ static int writes_ok(struct con *c, const char *path)
 {
 #if DOS_WRITES
     if (vfs_writable(path)) return 1;
-    puts_(c, "Access denied\n");
+    puts_(c, "Access denied - ");
+    puts_(c, vfs_why_read_only(path));
+    puts_(c, "\n");
     return 0;
 #else
     (void)path;

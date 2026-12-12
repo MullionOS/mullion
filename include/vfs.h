@@ -197,6 +197,14 @@ struct vfs_mount {
        exists. */
     int                   read_only;
     int                   kind;         /* VFS_KIND_ */
+
+    /* Writable, and not one of ours: its label does not begin MULLION.
+       December 2026, decided by the person whose project this is: what
+       a person does - File Manager, the prompt, a program they started -
+       writes here, and what the system does on its own does not. Every
+       file the system keeps for itself is in the Windows directory, so
+       on such a volume that directory refuses; see vfs.c. */
+    int                   foreign;
 };
 
 void vfs_init(void);
@@ -314,6 +322,10 @@ int  vfs_rename(const char *from, const char *to);   /* -2: two volumes */
 /* Whether the volume a path names will accept a write, asked before
    trying rather than discovered at the first failure. */
 int  vfs_writable(const char *path);
+
+/* Why a path cannot be written, as a sentence for a message box - or
+   NULL when it can. */
+const char *vfs_why_read_only(const char *path);
 
 /* SEEK_SET / SEEK_CUR / SEEK_END, with the values Win16's _llseek used. */
 #define VFS_SEEK_SET 0
