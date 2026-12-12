@@ -382,6 +382,13 @@ had been guessed in 9.4:
   whatever the host's mouse sends, which is not a measurement of a 1993
   mouse. The cursor is not drawn and an event handler is never called;
   version 6.26 and two buttons are what 24h and 00h answer, chosen.
+- **The film window, as of milestone 32**: an overlapped window whose
+  client area is the picture's size and whose caption is the file's
+  name, shown at play, hidden rather than closed by its close box, and
+  the picture drawn nearest-neighbour when it is stretched. MCIAVI's own
+  window was measured only through VfW's Media Player, which takes the
+  picture into its own window; a capture of a film played with no
+  window of the program's would settle the rest.
 - **The MIDI synthesiser's instruments, all of them**, as of milestone
   29: 3.1's MSADLIB.DRV carried a bank of two-operator patches, which
   is somebody's data, so these are family templates and variations made
@@ -2857,6 +2864,24 @@ src/kernel/seq.c      MCI's MIDI sequencer: a Standard MIDI File into
                       milliseconds at open, played by the timer
 tools/mkmid.py        CHECK.MID, two seconds of scale and drum, which the
                       sequencer checks itself against - `make mid`
+src/kernel/avi.c      VIDEO FOR WINDOWS, 32: an AVI's header and the chunks
+                      in its movi list, stepping into rec lists - with no
+                      VFS or allocation, so the host builds it
+src/kernel/cvid.c     Cinepak decoded: two codebooks a strip, V1 and V4
+                      blocks, partial updates and inheritance
+src/kernel/vdec.c     one frame of any codec VfW 1.1 installed - Cinepak,
+                      Video 1 at 16 bits, RLE 8 and 4, uncompressed - one
+                      implementation for the device and the checker
+src/kernel/mciavi.c   MCI's AVIVideo device, the picture half: the film's
+                      sound is waveaudio's path, and the frame shown is
+                      the one the sound has reached. Its default window,
+                      window, put, where, update and step
+tools/avicheck.c      avi.c and vdec.c on the host against ffmpeg's
+                      decoding, frame by frame and pixel by pixel
+tools/mkavi.py        CHECK.AVI, six frames of known colours with sound,
+                      which apitest's video pass speaks to - `make avi`
+tools/mcitab.py       an MCI driver's command table out of its RCDATA:
+                      every command and flag it answered, unrun
 spec/winsock.spec     WINSOCK, 28: Windows Sockets 1.1 for 16-bit
                       programs, ordinals from Open Watcom's winsock.lib
 src/kernel/winsock.c  its entry points over sock.c: no kernel socket is
@@ -4145,6 +4170,13 @@ sh tools/adpcmcheck.sh FILE.WAV ...
                 # decoded and judged by the distance at each block
                 # boundary against the sound's own step. OK under 1.5
                 # times it; the disc's ten measured 1.07 to 1.15
+sh tools/avicheck.sh FILE.AVI ...
+                # src/kernel/avi.c and vdec.c built 32-bit on the host,
+                # every frame compared pixel for pixel with ffmpeg's
+                # decoding of the same file - which is the instrument
+                # and nothing else. Needs ffmpeg and somebody's own films;
+                # ffmpeg can make one in Video 1, RLE or raw from another
+make avi        # regenerate src/win16/check.avi from tools/mkavi.py
 
 sh tools/mksqlite.sh   # build SQLite against our musl as a boot module,
                 # which is the measurement 12.15 was decided with. Needs
@@ -6357,6 +6389,15 @@ Office 4.3 and Acrobat 2.0 install from their own disks, and Acrobat
 Exchange 2.0 - two self-loading libraries and Adobe Type Manager - opens
 and shows a PDF, with the kernel as its ATM and Adobe's Type 1 fonts
 drawn by t1.c. `docs/screenshots/30-acrobat.png`; see "30: installers, and a font manager that was a hook".
+
+**AND IT PLAYS VIDEO FOR WINDOWS FILMS**, as of milestone 32: MCI's
+AVIVideo device is the kernel's, as waveaudio and the sequencer are,
+with decoders of its own for every codec VfW 1.1 installed but Indeo -
+Cinepak, Video 1, RLE and uncompressed - each identical to ffmpeg's
+decoding. VfW 1.1's own Media Player plays Office 4.3's SAMPLE.AVI with
+its sound, and the string interface speaks the sentences a program of
+the era sent. `docs/screenshots/32-vfw-mplayer.png`; see "32: Video for
+Windows, and a frame of 1102.5 bytes".
 
 **AND VISUAL BASIC 3 PROGRAMS RUN**, as of milestone 31: the Multimedia
 Catalog on the Office 4.3 disc - VBRUN300.DLL, two VBX controls and a
@@ -10434,9 +10475,10 @@ movable entries.
           `docs/screenshots/29-mplayer-devices.png` is Microsoft's Media
           Player offering both devices.
     29.3  **Installable drivers, MCI's driver half, Video for Windows.**
-          Not started: the milestone was closed at MIDI on the user's
-          word, because installers failing blocks all real Win16
-          software and comes first.
+          Video for Windows is milestone 32, done by being the driver
+          rather than loading MCIAVI.DRV, which made the driver half
+          unnecessary for it. Installable drivers wait for a program
+          that loads one.
     29.4  **WinG.** Waits for a WinG program to measure.
 
     See "29: MIDI, and a synthesiser that had to be drawn".
@@ -10492,6 +10534,31 @@ movable entries.
           through to what is under it.
 
     See "31: Visual Basic 3, and a timer a look took".
+
+32. ~~**Video for Windows.**~~ Done, December 2026, after 31: the film
+    playback Office 4.2 installed and the CD-ROM titles of 1993 to 1995
+    needed. Measured first: VfW 1.1's own Media Player imports nothing
+    from MSVIDEO and plays through MCI alone, and only VfW's own tools
+    and codecs call MSVIDEO directly, so the work is MCI's AVIVideo
+    device. Every command and flag was read out of MCIAVI.DRV's command
+    table resource.
+
+    32.1  ~~**The reader.**~~ avi.c: the header and the movi list, rec
+          lists stepped into, a negative height top down.
+    32.2  ~~**The codecs.**~~ Cinepak (cvid.c), Video 1, RLE and raw
+          (vdec.c), each compared with ffmpeg frame by frame: Office
+          4.3's SAMPLE.AVI and seven films ffmpeg made from it, all
+          identical. Indeo is not done - no film to check it against.
+    32.3  ~~**The device.**~~ mciavi.c over waveaudio's path: the film's
+          sound decoded to PCM - or silence of its length - and the frame
+          shown the one the sound reached. window, put, where, update,
+          step, frames as a time format; VfW's Media Player plays.
+    32.4  ~~**The sentences.**~~ The string interface builds the command
+          interface's structures and goes through one dispatcher; wait
+          waits. apitest's video pass reads frame 3 back through update,
+          and found a frame of 1102.5 bytes landing a frame early.
+
+    See "32: Video for Windows, and a frame of 1102.5 bytes".
 
 ## Gotchas already paid for
 
@@ -18062,6 +18129,34 @@ observation with a number attached, which is worth more than a theory.
 - **A `python -I -` FROM THIS SHELL HUNG THREE TIMES** in one session,
   waiting on a stdin nothing fed; a script written to a file and run by
   name has never hung.
+
+### Video for Windows, paid for in 32
+
+- **BE THE DRIVER AGAIN**, for the third time after waveaudio and the
+  sequencer: MCIAVI.DRV is Microsoft's, and its command table resource
+  is a measurement of every command and flag it answered, readable
+  without running it - `tools/mcitab.py` reads it, a string, a DWORD and
+  a WORD an entry.
+- **A FRAME IS NOT A WHOLE NUMBER OF BYTES OF SOUND**: 11025 Hz at ten
+  frames a second is 1102.5. Truncated both ways, frame 1 came back as
+  frame 0, so a seek landed a frame early and showed it. A frame starts
+  at the first byte at or after its time.
+- **THE SOUND IS THE CLOCK**, so picture and sound cannot drift; a
+  silent film is given silence of its length so one path times both.
+- **A NEGATIVE biHeight IS A PICTURE STORED TOP DOWN**, as in any DIB:
+  ffmpeg writes uncompressed frames so, and read as a number it was four
+  thousand million rows and a crash.
+- **ffmpeg IS AN INSTRUMENT, AS fontTools AND CUPS ARE**: it decodes
+  each film to compare with, and it encoded the films in the codecs the
+  disc has no sample of. Nothing in the tree needs it to build.
+- **MESSAGE 8 TO AN MCI DEVICE IS DRV_QUERYCONFIGURE**, a driver message
+  MCI passed through; VfW's Media Player asks it of every device. And
+  SYSINFO INSTALLNAME sent with an open device's id names that device's
+  type, which is how it finds its own [mci] line.
+- **kprintf HAS NO PRECISION, A THIRD TIME**: `%.4s` for a four-character
+  code shifted every argument after it.
+- **A `python -I -` hung twice more** in this milestone, once written by
+  habit at the front of a command. A script file, by name, every time.
 
 ## Conventions
 
