@@ -171,7 +171,15 @@ int win_timer_pending(int c)
     return 0;
 }
 
-int win_timer_due(MSG *m, HWND filter)
+/*
+ * **A LOOK DOES NOT TAKE A TIMER.** `take` is PM_REMOVE: only a message
+ * that leaves the queue moves the next one a period on. WaitMessage
+ * waits with a PM_NOREMOVE look, and when a look took the tick the
+ * program's own PeekMessage right after found nothing - every tick, for
+ * ever. The Multimedia Catalog on the Office 4.3 disc, a Visual Basic 3
+ * program, waited on its splash for a Timer event it was never given.
+ */
+int win_timer_due(MSG *m, HWND filter, int take)
 {
     uint32_t now = timer_ms();
     int i;
@@ -190,7 +198,7 @@ int win_timer_due(MSG *m, HWND filter)
          * is how a timer that fell behind catches up in a burst - which
          * is precisely what collapsing exists to prevent.
          */
-        t->due = now + t->period;
+        if (take) t->due = now + t->period;
 
         m->hwnd    = t->hwnd;
         m->message = WM_TIMER;
@@ -203,4 +211,54 @@ int win_timer_due(MSG *m, HWND filter)
     }
 
     return 0;
+}
+
+/*
+ * The check: a windowless timer of this context, made due by hand, with
+ * every other timer set aside for the length of it so that what comes
+ * back can only be this one. Each bit is a promise PeekMessage leans on.
+ */
+void win_timer_selftest(void)
+{
+    static struct wtimer saved[TIMER_MAX];   /* static: 2K off the stack */
+    int i, score = 0;
+    UINT id;
+    MSG m;
+    struct wtimer *t;
+
+    for (i = 0; i < TIMER_MAX; i++) {
+        saved[i] = g_timers[i];
+        g_timers[i].in_use = 0;
+    }
+
+    id = win_set_timer(0, 0, 1000, 0);
+    t = id ? find(0, id) : NULL;
+    if (t) {
+        /* 1. Not due yet: nothing, looked at or taken. */
+        if (!win_timer_due(&m, 0, 0) && !win_timer_due(&m, 0, 1))
+            score |= 1;
+
+        t->due = timer_ms() - 1;
+        /* 2. Due: a look sees it, as WM_TIMER with its id. */
+        if (win_timer_due(&m, 0, 0) && m.message == WM_TIMER
+            && m.wParam == id && m.hwnd == 0)
+            score |= 2;
+        /* 3. And a second look still does - the bit the Multimedia
+              Catalog lost every tick of. */
+        if (win_timer_due(&m, 0, 0) && m.wParam == id) score |= 4;
+        /* 4. Taking it answers it too... */
+        if (win_timer_due(&m, 0, 1) && m.wParam == id) score |= 8;
+        /* 5. ...and moves it a period on, so the next look is empty. */
+        if (!win_timer_due(&m, 0, 0)) score |= 16;
+        /* 6. A filter naming another window does not see a due one. */
+        t->due = timer_ms() - 1;
+        if (!win_timer_due(&m, (HWND)0x7FF0, 1) && win_timer_due(&m, 0, 0))
+            score |= 32;
+        win_kill_timer(0, id);
+    }
+
+    for (i = 0; i < TIMER_MAX; i++) g_timers[i] = saved[i];
+
+    kprintf("timer: WM_TIMER selftest %s, %d of 63\n",
+            score == 63 ? "OK" : "WRONG", score);
 }

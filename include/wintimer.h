@@ -12,8 +12,9 @@
 UINT win_set_timer(HWND hwnd, UINT id, UINT ms, DWORD proc);
 BOOL win_kill_timer(HWND hwnd, UINT id);
 void win_kill_timers_of(HWND hwnd);
-int  win_timer_due(MSG *m, HWND filter);
+int  win_timer_due(MSG *m, HWND filter, int take);
 int  win_timer_pending(int ctx);
 void win_kill_timers_of_task(int task);
+void win_timer_selftest(void);
 
 #endif

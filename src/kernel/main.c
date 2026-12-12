@@ -74,6 +74,7 @@
 #include "hook.h"
 #include "progman.h"
 #include "window.h"
+#include "wintimer.h"
 #include "icon.h"
 #include "scroll.h"
 #include "winhelp.h"
@@ -1486,6 +1487,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
         lb_multi_selftest();
         ed_clip_selftest();
         clip_selftest();
+        win_timer_selftest();
         stack_guard_report("the boot checks");
         kprintf("usr: %d of %d menus in use at the deepest\n",
                 menu_peak(), menu_count());

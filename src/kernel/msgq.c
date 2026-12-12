@@ -1301,7 +1301,11 @@ BOOL PeekMessage(MSG *m, HWND hwnd, UINT first, UINT last, UINT flags)
     {
         MSG t;
 
-        if (win_timer_due(&t, hwnd) && in_range(&t, first, last)) {
+        /* Asked about the range BEFORE taking: a timer handed to a
+           filter that then refuses it is a tick nobody gets. */
+        t.message = WM_TIMER;
+        if (in_range(&t, first, last)
+            && win_timer_due(&t, hwnd, (flags & PM_REMOVE) != 0)) {
             *m = t;
             return TRUE;
         }
