@@ -39,6 +39,7 @@
 #include "serial.h"
 #include "screenlog.h"
 #include "bootlog.h"
+#include "usb.h"
 #include "update.h"
 #include "registry.h"
 void mm_timer_deliver(void);
@@ -971,6 +972,7 @@ BOOL PeekMessage(MSG *m, HWND hwnd, UINT first, UINT last, UINT flags)
     screenlog_poll();
     sys_poll();
     bootlog_tick();
+    usb_hotplug();
     update_tick();
     winsock_tick();
     reg_tick();

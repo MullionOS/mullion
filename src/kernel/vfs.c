@@ -861,3 +861,47 @@ static int g_foreign_writes;
 
 void vfs_set_foreign_writes(int on) { g_foreign_writes = on; }
 int  vfs_foreign_writes(void)       { return g_foreign_writes; }
+
+/* ------------------------------------------------------------------ */
+
+static char free_letter(void)
+{
+    char c;
+
+    for (c = 'C'; c <= 'Z'; c++) if (!vfs_by_letter(c)) return c;
+    return 0;
+}
+
+int vfs_mount_disk(struct blk_dev *disk)
+{
+    static const struct vfs_ops *const drivers[] = { &g_fat_ops, &g_ntfs_ops,
+                                                     &g_exfat_ops };
+    int i, j, n = 0;
+
+    for (i = 0; i < blk_count(); i++) {
+        struct blk_dev *p = blk_at(i);
+        char letter;
+        int had = 0;
+
+        if (!p || !p->in_use || p->parent != disk) continue;
+        for (j = 0; j < VFS_MAX_MOUNTS; j++)
+            if (g_mounts[j].in_use && g_mounts[j].dev == p) had = 1;
+        if (had || !(letter = free_letter())) continue;
+        if (vfs_mount_dev(p, letter, VFS_KIND_FIXED, drivers, 3) == 0) n++;
+    }
+    return n;
+}
+
+int vfs_unmount_disk(struct blk_dev *disk)
+{
+    int j, left = 0;
+
+    for (j = 0; j < VFS_MAX_MOUNTS; j++) {
+        struct vfs_mount *m = &g_mounts[j];
+
+        if (!m->in_use || !m->dev || (m->dev != disk && m->dev->parent != disk))
+            continue;
+        if (vfs_unmount(m->letter) != 0) left++;
+    }
+    return left;
+}

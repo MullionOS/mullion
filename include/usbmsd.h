@@ -17,4 +17,12 @@ int  usbmsd_find(const uint8_t *cfg, int len, int *iface, int *ep_in,
 void usbmsd_attach(struct usb_dev *d, uint8_t cfgval, int iface,
                    int ep_in, int mps_in, int ep_out, int mps_out);
 
+/* Plug and play, from usb.c: a stick unplugged; what the boot found
+   taken as mounted already; and from the message loop, a new stick's
+   partitions mounted and a removed one's let go of once nothing on it
+   is open. */
+void usbmsd_detach(struct usb_dev *d);
+void usbmsd_boot_done(void);
+void usbmsd_hot(void);
+
 #endif

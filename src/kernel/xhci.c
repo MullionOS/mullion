@@ -98,6 +98,7 @@
 #define TRB_ADDRESS     11
 #define TRB_CONFIG_EP   12
 #define TRB_EVALUATE    13
+#define TRB_DISABLE_SLOT 10
 #define TRB_RESET_EP    14
 #define TRB_SET_DEQ     16
 #define TRB_EV_TRANSFER 32
@@ -150,6 +151,7 @@ struct xdev {
     struct ring bring[2];
     int      bdci[2];
     uint8_t *bbuf;  uint64_t bbuf_phys;
+    int      gone;                          /* detached; may be reused */
 };
 
 static volatile uint8_t *g_base, *g_op, *g_rt;
@@ -389,8 +391,17 @@ static int x_attach(struct usb_dev *d, int mps0)
     uint32_t *s, *e;
     const struct usb_place *at = &d->at;
 
-    if (g_nxdevs >= USB_MAX_DEVS) return -1;
-    x = &g_xdevs[g_nxdevs++];
+    {
+        int k, b;
+
+        for (x = 0, k = 0; k < g_nxdevs; k++)
+            if (g_xdevs[k].gone) { x = &g_xdevs[k]; break; }
+        if (!x && g_nxdevs >= USB_MAX_DEVS) return -1;
+        if (!x) x = &g_xdevs[g_nxdevs++];
+        /* A reused entry starts again from nothing: its old pages were
+           the controller's, and are left to it rather than reclaimed. */
+        for (b = 0; b < (int)sizeof *x; b++) ((uint8_t *)x)[b] = 0;
+    }
     x->dev = d;
     d->priv = x;
 
@@ -646,9 +657,26 @@ static int x_bulk_reset(struct usb_dev *d, int ep)
                    r->cycle, 0, "set dequeue pointer");
 }
 
+/* Unplugged: the controller's slot is given back, so that the next
+   device can have one. */
+static void x_detach(struct usb_dev *d)
+{
+    struct xdev *x = (struct xdev *)d->priv;
+
+    if (!x) return;
+    x->dead = 1;
+    if (x->slot > 0) {
+        command((TRB_DISABLE_SLOT << 10) | ((uint32_t)x->slot << 24), 0, 0,
+                "disable slot");
+        g_dcbaa[x->slot] = 0;
+    }
+    x->slot = 0;
+    x->gone = 1;
+}
+
 static const struct usb_hc_ops g_xhci_ops = {
     x_attach, x_set_mps0, x_control, x_make_hub, x_interrupt_in,
-    x_bulk_open, x_bulk, x_bulk_reset,
+    x_bulk_open, x_bulk, x_bulk_reset, x_detach,
 };
 
 /*
@@ -935,6 +963,29 @@ void xhci_tick(void)
 
     if (!g_ready || g_sync) return;
     while (ev_next(&e)) hid_event(&e);
+}
+
+/* A root port whose connection changed: what was there is gone, and
+   what is there now is found as at boot. From the message loop. */
+void xhci_hotplug(void)
+{
+    int n;
+
+    if (!g_ready) return;
+    for (n = 1; n <= g_maxports; n++) {
+        uint32_t v = rd(g_op, OP_PORTSC(n));
+
+        if (!(v & PORT_CSC)) continue;
+        wr(g_op, OP_PORTSC(n), (v & ~PORT_RW1C) | PORT_CSC);
+        usb_gone(&g_xhci_ops, 0, n);
+        if (v & PORT_CCS) {
+            udelay(100000);         /* USB 2.0 TATTDB, debounce */
+            if (rd(g_op, OP_PORTSC(n)) & PORT_CCS) {
+                kprintf("usb: something plugged into port %d\n", n);
+                device_probe(n);
+            }
+        }
+    }
 }
 
 /*

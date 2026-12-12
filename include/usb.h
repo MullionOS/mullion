@@ -74,6 +74,10 @@ struct usb_hc_ops {
     int (*bulk_open)(struct usb_dev *d, int ep, int mps);
     int (*bulk)(struct usb_dev *d, int ep, void *buf, uint32_t len);
     int (*bulk_reset)(struct usb_dev *d, int ep);
+
+    /* The device is gone from its port: release what the controller
+       holds for it, so that its slot can be given to the next one. */
+    void (*detach)(struct usb_dev *d);
 };
 
 #define USB_BULK_MAX    16384
@@ -88,6 +92,7 @@ struct usb_dev {
     uint8_t         *data;
     int              hid;           /* 1 keyboard, 2 mouse */
     void            *cls;           /* a class driver's state: usbmsd.c */
+    int              gone;          /* unplugged; the entry may be reused */
 };
 
 /* Enumerate whatever is at `at` - which, for a hub, is a tree. */
@@ -101,5 +106,15 @@ void usb_udelay(uint32_t us);
 
 /* From the timer: every controller's ring, and the keyboard's repeat. */
 void usb_tick(void);
+
+/*
+ * PLUG AND PLAY, December 2026: a root port polled from the message loop
+ * twice a second. Whatever was on a port whose connection changed is
+ * gone - usb_gone - and whatever is on it now is enumerated as at boot.
+ * A stick then mounts and File Manager is told; see usbmsd.c. Devices
+ * behind a hub are found at boot and not after.
+ */
+void usb_gone(const struct usb_hc_ops *ops, void *hc, int root_port);
+void usb_hotplug(void);
 
 #endif

@@ -6,4 +6,6 @@
 void ehci_init(void);
 void ehci_tick(void);
 
+void ehci_hotplug(void);
+
 #endif

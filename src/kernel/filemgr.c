@@ -5694,3 +5694,17 @@ void filemgr_open(void)
         if (!n) dw_new(first, "\\");
     }
 }
+
+void filemgr_drives_changed(void)
+{
+    int i;
+
+    if (!g_fm) return;
+    kprintf("fm: the drives changed\n");
+    for (i = 0; i < MAX_DIRWIN; i++)
+        if (g_dw[i].hwnd && !vfs_by_letter(g_dw[i].drive))
+            SendMessage(g_client, WM_MDIDESTROY, (WPARAM)g_dw[i].hwnd, 0);
+    fill_combo();
+    InvalidateRect(g_fm, NULL, FALSE);
+    status_update();
+}

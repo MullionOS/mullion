@@ -175,6 +175,12 @@ static int scan_mbr(struct blk_dev *disk)
 
 /* ------------------------------------------------------------------ */
 
+/* One disk, plugged in after the boot scanned the rest. */
+void part_scan(struct blk_dev *disk)
+{
+    scan_mbr(disk);
+}
+
 void part_scan_all(void)
 {
     int i, n;

@@ -134,6 +134,7 @@ struct edev {
     uint8_t        *bpage;  uint64_t bphys;
     uint8_t        *bbuf;   uint64_t bbuf_phys;
     int             bep[2];         /* endpoint numbers, IN and OUT */
+    int             gone;           /* detached; the entry may be reused */
 };
 
 #define BOFF_QH(in)     ((in) ? 0x000 : 0x080)
@@ -319,8 +320,20 @@ static int e_attach(struct usb_dev *d, int mps0)
     void *v;
     int addr;
 
-    if (g_nedevs >= USB_MAX_DEVS || c->next_address > 127) return -1;
-    e = &g_edevs[g_nedevs++];
+    if (c->next_address > 127) return -1;
+    {
+        int k, b;
+
+        for (e = 0, k = 0; k < g_nedevs; k++)
+            if (g_edevs[k].gone) { e = &g_edevs[k]; break; }
+        if (!e && g_nedevs >= USB_MAX_DEVS) return -1;
+        if (!e) e = &g_edevs[g_nedevs++];
+        /* A reused entry gets new pages: the old queue heads are still
+           on the schedule, and a live queue head is never changed - see
+           the top of this file. With no descriptors active they cost the
+           controller a glance each. */
+        for (b = 0; b < (int)sizeof *e; b++) ((uint8_t *)e)[b] = 0;
+    }
     e->dev = d;
     e->hc  = c;
     d->priv = e;
@@ -496,9 +509,18 @@ static int e_bulk_reset(struct usb_dev *d, int ep)
     return 0;
 }
 
+static void e_detach(struct usb_dev *d)
+{
+    struct edev *e = (struct edev *)d->priv;
+
+    if (!e) return;
+    e->dead = 1;
+    e->gone = 1;
+}
+
 static const struct usb_hc_ops g_ehci_ops = {
     e_attach, e_set_mps0, e_control, e_make_hub, e_interrupt_in,
-    e_bulk_open, e_bulk, e_bulk_reset,
+    e_bulk_open, e_bulk, e_bulk_reset, e_detach,
 };
 
 /* ------------------------------------------------------------------ */
@@ -712,5 +734,29 @@ void ehci_tick(void)
         else
             usbhid_mouse_report(e->page + OFF_REPORT, got);
         intr_arm(e);
+    }
+}
+
+/* A root port whose connection changed, as xhci_hotplug. */
+void ehci_hotplug(void)
+{
+    int h, n;
+
+    if (!g_ready) return;
+    for (h = 0; h < g_nhc; h++) {
+        struct echc *c = &g_hc[h];
+
+        for (n = 1; n <= c->nports; n++) {
+            uint32_t v = rd(c, OP_PORTSC(n));
+
+            if (!(v & (1u << 1))) continue;         /* connect change */
+            wr(c, OP_PORTSC(n), (v & ~PORT_RW1C) | (1u << 1));
+            usb_gone(&g_ehci_ops, c, n);
+            if (v & PORT_CCS) {
+                udelay(100000);
+                kprintf("usb: something plugged into EHCI port %d\n", n);
+                port_probe(c, n);
+            }
+        }
     }
 }

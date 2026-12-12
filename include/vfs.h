@@ -323,6 +323,12 @@ int  vfs_rename(const char *from, const char *to);   /* -2: two volumes */
    trying rather than discovered at the first failure. */
 int  vfs_writable(const char *path);
 
+/* A disk plugged in after boot: each of its partitions mounted at the
+   next free letter, and the count. And the reverse, answering how many
+   of its volumes are still mounted because a file on them is open. */
+int  vfs_mount_disk(struct blk_dev *disk);
+int  vfs_unmount_disk(struct blk_dev *disk);
+
 /* Why a path cannot be written, as a sentence for a message box - or
    NULL when it can. */
 const char *vfs_why_read_only(const char *path);

@@ -2993,6 +2993,9 @@ src/kernel/sysexit.c  ending the session: ExitWindows, which asks every
                       because the case it is for is a program that will
                       never paint again; twice restarts
 tools/usbtest.sh      a USB keyboard and mouse driven and COUNTED
+tools/hottest.sh      USB plug and play: a stick plugged in, pulled out
+                      and plugged in again through the QEMU monitor,
+                      with File Manager open - HC=ehci for EHCI
 tools/sticktest.sh    a boot FROM a USB stick image, and the log read back
                       off it and compared with the serial log line for line
 src/kernel/event.c    the single input queue both devices feed - and the
@@ -3986,6 +3989,14 @@ make test-usb   # an xHCI controller with a USB keyboard and mouse,
                 # keyboard two tiers down; the counts must not change.
                 # `HC=ehci` runs it on EHCI, as high-speed devices on
                 # root ports - all of EHCI that QEMU can reach.
+
+sh tools/hottest.sh
+HC=ehci sh tools/hottest.sh
+                # USB plug and play, December 2026: a FAT32 stick
+                # labelled STRANGER plugged in after the desktop is up,
+                # pulled out and plugged in again. Each arrival must
+                # mount, foreign, and File Manager be told; reads the
+                # ISO `make iso` left, and the test disk as a snapshot.
 
 HC=ehci BOOTS=2 sh tools/sticktest.sh
                 # boot the way the first real machine does: from the ISO
@@ -6252,6 +6263,15 @@ chrome to the frame** - its system box and restore box on the frame's
 menu bar and "Frame - [Child]" in its caption, as 3.1's MDI did.
 `docs/screenshots/20-mdi-maximised.png`, `20-filemgr-search.png`,
 `20-filemgr-drag.png` and `20-filemgr-font.png`.
+
+**AND A STICK PLUGGED IN AFTER THE BOOT IS A DRIVE**, December 2026:
+the root USB ports are polled twice a second from the message loop
+(`usb_hotplug`), a new stick is enumerated, its partitions scanned and
+mounted at the next free letters, and File Manager's drive bar filled
+again; a stick pulled out is unmounted, or held until the last file
+open on it is closed, with every transfer to it refused meanwhile.
+xHCI and EHCI both, `tools/hottest.sh`. A device behind a HUB is
+found at boot and not after. `docs/screenshots/14-hotplug.png`.
 
 **AND A DISK IMAGE IS A DRIVE**, as of milestone 21: a floppy's .IMG or
 a CD's .ISO, on any mounted volume, mounted read-only by `IMGMOUNT` at
