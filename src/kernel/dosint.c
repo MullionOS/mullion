@@ -468,7 +468,7 @@ int dos_int21(struct regs *r)
     int fn = (int)((r->rax >> 8) & 0xFF);
     int rc;
 
-    if (g_trace)
+    if (g_trace && trace_call_wanted("DOS"))
         kprintf("w16trace: DOS AH=%02x from %04x:%04x al=%02x bx=%04x "
                 "cx=%04x dx=%04x si=%04x di=%04x ds=%04x es=%04x\n",
                 (uint32_t)fn, (uint32_t)(r->cs & 0xFFFF),
@@ -480,7 +480,7 @@ int dos_int21(struct regs *r)
 
     rc = dos_int21_do(r);
 
-    if (g_trace)
+    if (g_trace && trace_call_wanted("DOS"))
         kprintf("w16trace:   DOS AH=%02x -> ax=%04x %s%s\n",
                 (uint32_t)fn, (uint32_t)(r->rax & 0xFFFF),
                 (r->rflags & 1) ? "CARRY - failed" : "ok",

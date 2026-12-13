@@ -799,6 +799,17 @@ void UpdateWindow(HWND hwnd)
 {
     struct window *w = win_get(hwnd);
 
+    /*
+     * **A WINDOW THAT IS NOT ON THE SCREEN IS NOT PAINTED.** Its visible
+     * region is empty, so in 3.1 there was nothing to update and no
+     * WM_PAINT went out. SimCity 2000 counts on it: its graph windows are
+     * hidden dialogs that build their buffers only when shown, and it
+     * invalidates and updates them while they are hidden - so a paint
+     * sent here locked a buffer that did not exist yet and faulted.
+     * The window keeps its need to paint, and is painted when shown.
+     */
+    if (w && w->needs_paint && !win_on_screen(hwnd)) return;
+
     if (w && w->needs_paint) {
         /* **THE FRAME FIRST, AS DispatchMessage DOES.** WM_NCPAINT is
            sent with every paint because one clip rectangle cannot

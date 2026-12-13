@@ -962,6 +962,50 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
         fwcfg_str("opt/mullion/trace", g_trace_module, sizeof g_trace_module);
     if (!g_trace_calls[0])
         fwcfg_str("opt/mullion/tracecalls", g_trace_calls, sizeof g_trace_calls);
+    /* And `watch=MODULE:OFFSET`, a word of that module's DGROUP watched
+       for writes - the hexadecimal offset after the colon. */
+    {
+        char w[32];
+
+        w[0] = 0;
+        fwcfg_str("opt/mullion/watch", w, sizeof w);
+        if (w[0]) {
+            int k = 0, off = 0;
+
+            while (w[k] && w[k] != ':' && k < (int)sizeof g_watch_module - 1) {
+                g_watch_module[k] = w[k];
+                k++;
+            }
+            g_watch_module[k] = 0;
+            while (w[k] && w[k] != ':') k++;
+            if (w[k] == ':') k++;
+            for (; w[k]; k++) {
+                char c = w[k];
+                int v = c >= '0' && c <= '9' ? c - '0'
+                      : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                      : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+                if (v < 0) break;
+                off = off * 16 + v;
+            }
+            if (g_watch_module[0] == '*') {
+                uint32_t lin = 0;
+                int j;
+
+                for (j = 0; w[j] && w[j] != ':'; j++) ;
+                for (j++; w[j]; j++) {
+                    char c = w[j];
+                    int v = c >= '0' && c <= '9' ? c - '0'
+                          : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                          : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+                    if (v < 0) break;
+                    lin = lin * 16 + (uint32_t)v;
+                }
+                g_watch_module[0] = 0;
+                w16_watch_linear(lin);
+            } else
+                g_watch_off = (WORD)off;
+        }
+    }
     /* `trace=!NAME` is the quiet trace: only the calls that answered
        zero or an error, which is what a long-running program needs. */
     if (g_trace_module[0] == '!') {

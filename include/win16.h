@@ -265,6 +265,7 @@ extern int  g_trace;
 extern char g_trace_module[16];
 extern char g_trace_calls[96];     /* and which calls; empty is all */
 extern int  g_trace_quiet;
+extern int  trace_call_wanted(const char *name); /* DOS is "DOS" */
 int         w16_trace_wanted(const char *module_name);
 
 /*
@@ -283,5 +284,8 @@ extern WORD g_watch_off;
 int         w16_watch_wanted(const char *module_name);
 void        w16_watch_arm(WORD ds_sel);
 void        w16_watch_disarm(void);
+void        w16_watch_linear(uint32_t linear);
+struct regs;
+int         w16_watch_kernel(struct regs *r);
 
 #endif

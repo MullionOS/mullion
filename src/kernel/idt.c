@@ -369,6 +369,9 @@ void isr_dispatch(struct regs *r)
 
         if ((r->cs & 3) == 3 && sig_from_exception(r)) return;
 
+        /* A watchpoint the kernel itself tripped: say where, go on. */
+        if (r->int_no == 1 && (r->cs & 3) == 0 && w16_watch_kernel(r)) return;
+
         panic_dump(r);
         return;
     }

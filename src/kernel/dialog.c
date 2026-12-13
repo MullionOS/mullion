@@ -672,7 +672,7 @@ static void dlg_focus(HWND h)
         SendMessage(h, EM_SETSEL, 0, MAKELONG(0, 0xFFFF));
 }
 
-static void dlg_start(struct dlg *d, LPARAM param)
+static void dlg_start(struct dlg *d, LPARAM param, int show)
 {
     HWND dlg = d->hwnd;
     HWND first = first_tabstop(dlg);
@@ -708,6 +708,17 @@ static void dlg_start(struct dlg *d, LPARAM param)
     if (!want) want = dlg;
 
     if (d->done) return;      /* answered from WM_INITDIALOG */
+
+    /*
+     * **A MODELESS DIALOG IS SHOWN ONLY IF ITS TEMPLATE SAYS WS_VISIBLE.**
+     * DialogBox always shows; CreateDialog leaves the rest to the program,
+     * which shows it when it wants it. This showed every one, and SimCity
+     * 2000 creates its five graph windows hidden and builds each one's
+     * buffers only when it shows it - so they were painted with nothing
+     * to paint from, and the game faulted. One hidden is left hidden, and
+     * takes neither the activation nor the focus.
+     */
+    if (!show) return;
 
     d->prev_active = GetActiveWindow();
     ShowWindow(dlg, SW_SHOW);
@@ -1140,7 +1151,7 @@ static HWND dlg_build(WORD inst, WORD id, const char *name, HWND owner,
             what, caption, count, modal ? "modal" : "modeless", dlgclass,
             (unsigned)owner, (style & WS_CHILD) ? ", a child" : "");
 
-    dlg_start(d, param);
+    dlg_start(d, param, modal || (style & WS_VISIBLE));
     return dlg;
 }
 
@@ -1929,7 +1940,7 @@ int dlg_run(HWND dlg, LPARAM param)
         }
     }
 
-    dlg_start(d, param);
+    dlg_start(d, param, 1);
     return dlg_loop(d);
 }
 

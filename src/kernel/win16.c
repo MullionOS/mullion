@@ -210,7 +210,7 @@ int g_trace_quiet = 0;
  */
 char g_trace_calls[96] = "";
 
-static int trace_call_wanted(const char *name)
+int trace_call_wanted(const char *name)
 {
     const char *p = g_trace_calls;
 
@@ -327,6 +327,37 @@ void w16_watch_arm(uint16_t ds_sel)
 
     kprintf("w16watch: watching %04x:%04x at linear 0x%x for a word write\n",
             (uint32_t)ds_sel, (uint32_t)g_watch_off, linear);
+}
+
+/* A linear address rather than a DGROUP word: memory a program
+   allocated, watched from the boot onwards. `watch=*:ADDRESS`. */
+void w16_watch_linear(uint32_t linear)
+{
+    g_watch_linear = linear;
+    g_watch_hits = 0;
+    __asm__ volatile("mov %0, %%dr0" :: "r"((uint64_t)linear));
+    __asm__ volatile("mov %0, %%dr7" :: "r"((uint64_t)0x00050101));
+    g_watch_armed = 1;
+    kprintf("w16watch: watching linear 0x%x for a word write\n", linear);
+}
+
+/* The kernel wrote the watched word - an allocation zeroing it, a read
+   into a buffer. Named by its kernel address, and the watch stays. */
+int w16_watch_kernel(struct regs *r)
+{
+    uint64_t dr6;
+    const uint8_t *w;
+
+    if (!g_watch_armed) return 0;
+    __asm__ volatile("mov %%dr6, %0" : "=r"(dr6));
+    if (!(dr6 & 1)) return 0;
+    __asm__ volatile("mov %0, %%dr6" :: "r"((uint64_t)0));
+    w = (const uint8_t *)seg_pointer(g_watch_linear);
+    if (++g_watch_hits <= 64)
+        kprintf("w16watch: kernel write %d from 0x%lx leaves 0x%04x\n",
+                g_watch_hits, (unsigned long)r->rip,
+                (uint32_t)(w ? (w[0] | (w[1] << 8)) : 0));
+    return 1;
 }
 
 void w16_watch_disarm(void)
@@ -1116,6 +1147,19 @@ DWORD win16_call_on(DWORD target, uint16_t ss, uint16_t sp, uint16_t ds,
     }
     if (g_depth >= CALL16_DEPTH_MAX) {
         kprintf("w16: call16 nested more than %d deep\n", CALL16_DEPTH_MAX);
+        return 0;
+    }
+    /*
+     * **A PROCEDURE WHOSE CODE HAS GONE IS NOT CALLED.** SimCity 2000's
+     * CALLBACK.DLL subclasses its launcher's window and is unloaded with
+     * the game, which left the launcher's window procedure pointing into
+     * a freed selector - and the IRET into it faulted in the KERNEL,
+     * which stopped the machine over a program that had already ended.
+     */
+    if (!ldt_is_code((uint16_t)(target >> 16))) {
+        kprintf("w16: no call into %04x:%04x, not a code segment any "
+                "more\n", (uint32_t)(target >> 16),
+                (uint32_t)(target & 0xFFFF));
         return 0;
     }
 
