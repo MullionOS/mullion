@@ -561,10 +561,46 @@ static struct gslot g_cache[GC_SLOTS];
  * **BLACK AND WHITE AT HALF COVERAGE.** 12.13's rasteriser answers
  * coverage from 0 to 255, which is antialiasing; a pixel here is ink
  * when the outline covers at least half of it, which is the area form of
- * the centre-sample rule a bilevel rasteriser uses. There is no dropout
- * control, so a stem thinner than half a pixel can vanish - what hinting
- * and dropout control fixed in 3.1, and what this does not have.
+ * the centre-sample rule a bilevel rasteriser uses. There is no hinting,
+ * so stems are not fitted to the grid as 3.1's were.
+ *
+ * **AND DROPOUT CONTROL, DONE ON THE COVERAGE.** Half coverage alone
+ * loses any stroke thinner than half a pixel, and at the ten to twelve
+ * pixel Times New Roman SimCity 2000 sets its story headlines in, that
+ * is every serif and most hairlines: the words came out as broken stems.
+ * 3.1's rasteriser had dropout control for exactly this - a stroke that
+ * crosses a row or a column without lighting a pixel lights the one
+ * nearest its middle. Here a crossing is a strict local maximum of the
+ * coverage along the row or the column, covered at least a quarter, with
+ * no ink on either side of it along that line or across it. The second
+ * condition is what keeps the flat, partly covered edge of a thick bar
+ * from being taken for a thin stroke. Nothing that was ink stops being
+ * ink, so a glyph only gains the pixels it was missing.
  */
+#define DROP_MIN 64
+
+static int cov_at(const uint8_t *cov, int w, int h, int x, int y)
+{
+    return x < 0 || y < 0 || x >= w || y >= h ? 0 : cov[y * w + x];
+}
+
+static void dropout(uint8_t *bits, const uint8_t *cov, int w, int h)
+{
+    int x, y;
+
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++) {
+            int v = cov[y * w + x];
+            int l = cov_at(cov, w, h, x - 1, y), r = cov_at(cov, w, h, x + 1, y);
+            int u = cov_at(cov, w, h, x, y - 1), d = cov_at(cov, w, h, x, y + 1);
+
+            if (v < DROP_MIN || v >= 128) continue;
+            if (l >= 128 || r >= 128 || u >= 128 || d >= 128) continue;
+            if ((v > l && v >= r) || (v > u && v >= d))
+                bits[y * w + x] = 1;
+        }
+}
+
 static const struct gslot *glyph_bits(const struct ttf *f, uint16_t g, int px)
 {
     static struct ttf_bitmap bm;
@@ -587,6 +623,7 @@ static const struct gslot *glyph_bits(const struct ttf *f, uint16_t g, int px)
     s->bits = (uint8_t *)kalloc((size_t)bm.w * bm.h);
     if (!s->bits) return s;
     for (i = 0; i < bm.w * bm.h; i++) s->bits[i] = bm.pixels[i] >= 128;
+    dropout(s->bits, bm.pixels, bm.w, bm.h);
     s->w = (int16_t)bm.w;
     s->h = (int16_t)bm.h;
     s->left = (int16_t)bm.left;

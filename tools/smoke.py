@@ -155,6 +155,21 @@ def boot(out, log, extra, until, settle, ppm=None):
                 q.stdin.write(('screendump %s-%d.ppm\n' % (ppm[:-4], n)).encode())
                 q.stdin.flush()
                 time.sleep(2)
+            elif k.startswith('mouse='):
+                # a RELATIVE move, which is all the monitor's mouse is
+                dx, dy = k[6:].split(',')
+                q.stdin.write(('mouse_move %s %s\n' % (dx, dy)).encode())
+                q.stdin.flush()
+                time.sleep(1)
+            elif k in ('click', 'dblclick'):
+                for _ in range(2 if k == 'dblclick' else 1):
+                    q.stdin.write(b'mouse_button 1\n')
+                    q.stdin.flush()
+                    time.sleep(0.05)
+                    q.stdin.write(b'mouse_button 0\n')
+                    q.stdin.flush()
+                    time.sleep(0.1)
+                time.sleep(1.5)
             else:
                 q.stdin.write(('sendkey %s\n' % k).encode())
                 q.stdin.flush()

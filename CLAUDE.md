@@ -429,8 +429,11 @@ had been guessed in 9.4:
   WINHELP on this kernel too, so it is the font's ascent rather than the
   viewer's rule.
 - **TrueType text, as of October 2026.** Drawn bilevel at half coverage
-  with **no hinting and no dropout control**, so small sizes are rougher
-  than 3.1's and a hairline can vanish - what 3.1's hinter fixed. The
+  with **no hinting**, so small sizes are rougher than 3.1's - what
+  3.1's hinter fixed, and what Liberation's own fpgm and prep programs
+  would do if anything ran them. **Dropout control arrived in December
+  2026**, on the coverage rather than the outline, after SimCity 2000's
+  ten-pixel story headlines lost every serif and hairline. The
   default size for an `lfHeight` of nought is a sixteen-pixel cell,
   chosen. In the Font dialog: the TT glyph beside a TrueType name and
   the colour swatches are owner-drawn artwork nobody has drawn, the
