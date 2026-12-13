@@ -1843,8 +1843,23 @@ BOOL W16SetWindowPos(WORD hwnd, WORD after, int x, int y, int cx, int cy,
         }
     }
 
-    win_move_screen((HWND)hwnd, r.left, r.top, r.right - r.left,
-                    r.bottom - r.top, !(flags & SWP_NOREDRAW));
+    /*
+     * **A SetWindowPos THAT CHANGES NOTHING REDRAWS NOTHING**, as in 3.1.
+     * The redraw here was the whole screen, every time: SimCity 2000's
+     * control bar places its GoTo button from inside its own WM_PAINT, so
+     * each paint asked for every window to be painted again, and the game
+     * painted that bar for ever and drew nothing else. SWP_FRAMECHANGED
+     * (0x0020) is a program asking for the redraw on purpose.
+     */
+    {
+        int changed = r.left != w->rect.left || r.top != w->rect.top
+                   || r.right != w->rect.right || r.bottom != w->rect.bottom;
+
+        win_move_screen((HWND)hwnd, r.left, r.top, r.right - r.left,
+                        r.bottom - r.top,
+                        !(flags & SWP_NOREDRAW)
+                        && (changed || (flags & 0x0020)));
+    }
 
     if (flags & SWP_SHOWWINDOW)
         ShowWindow((HWND)hwnd, (flags & SWP_NOACTIVATE) ? SW_SHOWNA

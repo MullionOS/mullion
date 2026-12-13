@@ -244,6 +244,8 @@ def main():
     ap.add_argument('--trace', help='a module to trace call by call')
     ap.add_argument('--tracecalls', help='only these calls, comma separated')
     ap.add_argument('--watch', help='MODULE:OFFSET, a DGROUP word watched for writes')
+    ap.add_argument('--fwcfg', action='append', default=[],
+                    help='NAME=VALUE, another opt/mullion/NAME for the kernel')
     ap.add_argument('--keys', default='', help='monitor keys after the settle; '
                     'wait=N pauses, shot takes a picture')
     ap.add_argument('--keep', action='store_true',
@@ -289,6 +291,9 @@ def main():
             extra += ['-fw_cfg', 'name=opt/mullion/tracecalls,string=' + a.tracecalls.replace(',', ',,')]
         if a.watch:
             extra += ['-fw_cfg', 'name=opt/mullion/watch,string=' + a.watch]
+        for kv in a.fwcfg:
+            k, v = kv.split('=', 1)
+            extra += ['-fw_cfg', 'name=opt/mullion/%s,string=%s' % (k, v.replace(',', ',,'))]
         boot(out, log, extra,
              r'autorun: WinExec answered', a.seconds, ppm)
         png = ppm[:-4] + '.png'

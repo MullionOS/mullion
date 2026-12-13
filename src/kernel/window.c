@@ -2484,11 +2484,14 @@ BOOL ShowWindow(HWND h, int cmd)
     struct window *w = win_get(h);
     RECT before;
     BOOL was;
+    DWORD state;
+    int same;
 
     if (!w) return FALSE;
 
     was    = (w->style & WS_VISIBLE) ? TRUE : FALSE;
     before = w->rect;
+    state  = w->style & (WS_MINIMIZE | WS_MAXIMIZE);
 
     /* A lesson may refuse a minimise, a maximise or a restore - see
        hook_cbt. */
@@ -2549,11 +2552,26 @@ BOOL ShowWindow(HWND h, int cmd)
         break;
     }
 
+    /*
+     * **A WINDOW ALREADY AS ASKED IS LEFT ALONE.** Shown again in the
+     * state it is in, or hidden again, 3.1 sent it nothing and painted
+     * nothing. SimCity 2000's control bar shows its GoTo button from
+     * inside its own WM_PAINT, every time, and the WM_SHOWWINDOW, WM_SIZE
+     * and repaint that answered it made the bar dirty again - so it
+     * painted for ever and no other window of the game was ever drawn.
+     * Showing still activates a top-level window, below.
+     */
+    same = (cmd == SW_HIDE) ? !was
+         : was && state == (w->style & (WS_MINIMIZE | WS_MAXIMIZE))
+           && before.left == w->rect.left && before.top == w->rect.top
+           && before.right == w->rect.right
+           && before.bottom == w->rect.bottom;
+
     if (cmd == SW_HIDE) w->style &= ~WS_VISIBLE;
     else                w->style |= WS_VISIBLE;
-    g_win_gen++;
+    if (!same) g_win_gen++;
 
-    SendMessage(h, WM_SHOWWINDOW, (WPARAM)(cmd != SW_HIDE), 0);
+    if (!same) SendMessage(h, WM_SHOWWINDOW, (WPARAM)(cmd != SW_HIDE), 0);
 
     /*
      * **AND HERE IT IS TOLD WHERE IT IS AND HOW BIG IT IS.** WM_MOVE and
@@ -2597,7 +2615,7 @@ BOOL ShowWindow(HWND h, int cmd)
      * this is the only thing that will tell the program its state is now
      * different.
      */
-    if (cmd != SW_HIDE
+    if (cmd != SW_HIDE && !same
         && before.left == w->rect.left && before.top == w->rect.top
         && before.right == w->rect.right && before.bottom == w->rect.bottom)
         win_send_size(h, size_kind(w), 1, 1);
@@ -2628,7 +2646,7 @@ BOOL ShowWindow(HWND h, int cmd)
         } else if (was) {
             InvalidateRect(0, NULL, TRUE);
         }
-    } else {
+    } else if (!same) {
         InvalidateRect(h, NULL, TRUE);
     }
 
