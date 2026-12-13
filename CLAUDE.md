@@ -428,10 +428,15 @@ had been guessed in 9.4:
   ascent sits on our system font's bottom row of ink** - under the real
   WINHELP on this kernel too, so it is the font's ascent rather than the
   viewer's rule.
-- **TrueType text, as of October 2026.** Drawn bilevel at half coverage
-  with **no hinting**, so small sizes are rougher than 3.1's - what
-  3.1's hinter fixed, and what Liberation's own fpgm and prep programs
-  would do if anything ran them. **Dropout control arrived in December
+- **TrueType text, as of October 2026.** Drawn bilevel at half coverage,
+  and **HINTED as of December 2026**: the face's own fpgm, prep and
+  glyph programs run in `ttfhint.c`, so stems land on whole pixels as
+  3.1's did. Chosen there: GETINFO answers version 35 in black and white,
+  the late-1990s rasteriser rather than 3.1's own, because Liberation was
+  tested against no 1993 one; the advance widths stay the unhinted ones
+  rounded, where 3.1's GDI reported hinted ones; and `gasp`, which asks
+  Liberation Serif for no grid fitting below eleven pixels, is not read,
+  being written for grey text. **Dropout control arrived in December
   2026**, on the coverage rather than the outline, after SimCity 2000's
   ten-pixel story headlines lost every serif and hairline. The
   default size for an `lfHeight` of nought is a sixteen-pixel cell,
@@ -3277,7 +3282,20 @@ src/kernel/x509.c     certificates, and deciding whether to believe one
 src/kernel/tls.c      TLS 1.3, client side
 src/kernel/ttf.c      parsing a TrueType font
 src/kernel/raster.c   the scanline core, shared by glyphs and paths
-src/kernel/glyph.c    a TrueType outline, rasterised
+src/kernel/glyph.c    a TrueType outline, rasterised - hinted or not
+src/kernel/ttfhint.c  THE TRUETYPE BYTECODE INTERPRETER, December 2026: a
+                      face's fpgm and prep run once per size, each
+                      glyph's program on its points and four phantoms,
+                      composites part by part and then whole. Written
+                      from the published instruction set; a reference
+                      that is not there skips its instruction, and a
+                      program that fails leaves the glyph unhinted
+src/kernel/hinttest.c its boot check: 540 glyphs hashed against where
+                      FreeType's interpreter puts them; hinttest_gen.c is
+                      GENERATED, `make hinttest`
+tools/hintcheck.sh    ttfhint.c on the host against FreeType's version 35
+                      interpreter, called as a library through ctypes
+                      (hintcheck.py), every glyph of a face at ten sizes
 src/kernel/inflate.c  DEFLATE, which PNG and gzip both sit on
 src/kernel/png.c      PNG: a container round a zlib stream
 src/kernel/jpeg.c     baseline JPEG
@@ -4160,6 +4178,13 @@ make fonttest   # regenerate the font reference data from the font, using
                 # somebody else's parser; needs python3-fonttools
 make imagetest  # regenerate the compressed streams and images the codec
                 # tests use, from zlib and Pillow; needs python3-pil
+make hinttest   # regenerate src/kernel/hinttest_gen.c from FreeType's
+                # version 35 interpreter; needs libfreetype6 and fontTools
+sh tools/hintcheck.sh [FONT.TTF ...]
+                # src/kernel/ttfhint.c on the host: every glyph hinted at
+                # nine to twenty-four pixels and compared point by point
+                # with FreeType's. The twelve Liberation faces by default;
+                # 311,312 of 311,336 exact, the rest two 64ths out
 make t1test     # regenerate src/kernel/t1test_gen.c, the Type 1 font
                 # t1.c's boot check reads, from tools/mkt1.py
 sh tools/t1check.sh FONT.PFB ...
@@ -18160,6 +18185,30 @@ observation with a number attached, which is worth more than a theory.
   code shifted every argument after it.
 - **A `python -I -` hung twice more** in this milestone, once written by
   habit at the front of a command. A script file, by name, every time.
+
+### TrueType hinting, paid for in December 2026
+
+- **WHAT prep LEAVES IS EVERY GLYPH'S START, BUT NOT THE VECTORS.**
+  Liberation's prep ends on SVTCA[0], and its glyph programs begin with
+  DELTAP on the advance point meaning x: kept, every advance moved the
+  wrong way and IP squeezed the glyph by a pixel. The vectors, reference
+  points, zones and loop are reset per glyph.
+- **A PHANTOM POINT IS ROUNDED WHERE IT IS, NOT WHERE IT WAS.** Its
+  current position is on the grid and its original is not, so a point
+  shifted with the advance point moves by the rounding - a block element
+  is half a pixel wider than its outline because of it.
+- **IP TAKES ITS RATIO IN FONT UNITS**, where the scale cancels; IUP
+  divides once into a 16.16 ratio and multiplies each point by it; a
+  unit vector is rounded from the exact length. Each was a sixty-fourth
+  of a pixel on hundreds of glyphs, and each was found by a count of
+  glyphs that differed rather than by reading.
+- **A REFERENCE THAT IS NOT THERE SKIPS ONE INSTRUCTION.** Liberation
+  Mono's quaver interpolates against points 32 and 33 of a 32-point
+  glyph. Failing it drew the glyph unhinted at every size.
+- **FreeType IS AN INSTRUMENT HERE, AS fontTools AND CUPS ARE**: the
+  installed library, called through ctypes by its public interface, with
+  the structure offsets checked against the font before anything is
+  compared. Nothing of its source is read or in the tree.
 
 ## Conventions
 
