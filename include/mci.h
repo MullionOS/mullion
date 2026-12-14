@@ -309,6 +309,27 @@ typedef char mci_dgv_update16_is_16[(sizeof(struct mci_dgv_update16) == 16)
 #define MCI_WAVE_STATUS_BLOCKALIGN     0x00004005ul
 #define MCI_WAVE_STATUS_BITSPERSAMPLE  0x00004006ul
 
+/*
+ * The sequencer's own status items - and 0x4002 and 0x4003 are the
+ * waveform device's channel count and rate as well, so which one is
+ * meant is a question about the DEVICE rather than about the number.
+ */
+#define MCI_SEQ_STATUS_TEMPO    0x00004002ul
+#define MCI_SEQ_STATUS_PORT     0x00004003ul
+#define MCI_SEQ_STATUS_SLAVE    0x00004007ul
+#define MCI_SEQ_STATUS_MASTER   0x00004008ul
+#define MCI_SEQ_STATUS_OFFSET   0x00004009ul
+#define MCI_SEQ_STATUS_DIVTYPE  0x0000400Aul
+#define MCI_SEQ_OFFSET          1216
+#define MCI_SEQ_DIV_PPQN        (MCI_SEQ_OFFSET + 0)
+#define MCI_SEQ_DIV_SMPTE_24    (MCI_SEQ_OFFSET + 1)
+#define MCI_SEQ_DIV_SMPTE_25    (MCI_SEQ_OFFSET + 2)
+#define MCI_SEQ_DIV_SMPTE_30DROP (MCI_SEQ_OFFSET + 3)
+#define MCI_SEQ_DIV_SMPTE_30    (MCI_SEQ_OFFSET + 4)
+#define MCI_SEQ_FILE            0x00004002ul
+#define MCI_SEQ_NONE            65533ul
+#define MCI_SEQ_MAPPER          65535ul
+
 #define MCI_WAVE_GETDEVCAPS_INPUTS  0x00004001ul
 #define MCI_WAVE_GETDEVCAPS_OUTPUTS 0x00004002ul
 

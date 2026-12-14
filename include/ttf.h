@@ -24,9 +24,9 @@
  * WHAT IT DOES NOT, each of which is a real difference from FreeType
  * and HarfBuzz rather than a rounding error:
  *
- * - NO HINTING. The bytecode interpreter is not here, so small sizes
- *   are blurrier than Windows made them. It is also the part of
- *   FreeType with a patent history and the part nobody enjoys.
+ * - HINTING IS ttfhint.c, written in December 2026, and only the
+ *   bilevel text programs ask for draws through it: ttf_render is the
+ *   outline as designed, which is what an antialiased page wants.
  * - NO COMPLEX SHAPING. Latin, Greek and Cyrillic lay out correctly
  *   with cmap lookup and kerning. Arabic and the Indic scripts need
  *   contextual substitution from GSUB - which is what HarfBuzz is FOR -
@@ -102,7 +102,7 @@ int ttf_kern(const struct ttf *f, uint16_t left, uint16_t right);
  * the one piece of TrueType that is genuinely surprising.
  */
 #define TTF_MAX_POINTS    1024
-#define TTF_MAX_CONTOURS    64
+#define TTF_MAX_CONTOURS   256
 
 /* `on` is 1 for a point on the curve and 0 for a quadratic control
    point; a Type 1 outline's cubic control points come in pairs with `on`
@@ -117,6 +117,26 @@ struct ttf_outline {
 };
 
 int ttf_outline(const struct ttf *f, uint16_t glyph, struct ttf_outline *out);
+
+/* One glyph's bytes inside glyf, and a simple glyph's outline appended to
+   `out` at its point count - the pieces ttf_outline is made of, for the
+   hinting interpreter, which has to take a composite apart itself. */
+int ttf_glyph_span(const struct ttf *f, uint16_t glyph,
+                   uint32_t *off, uint32_t *len);
+int ttf_simple_outline(const struct ttf *f, uint32_t off, uint32_t len,
+                       int ncont, struct ttf_outline *out, int base,
+                       int32_t dx, int32_t dy);
+
+/*
+ * HINTING, ttfhint.c: the glyph's outline at `ppem` pixels to the em
+ * after the font's own bytecode has fitted it to the grid - coordinates
+ * in 26.6 pixels, y up, the pen at 0,0. -1 when the font has no hinting
+ * or its programs fail, and then the caller draws the outline unhinted,
+ * which is what it did before this existed.
+ */
+int  ttf_hinted(const struct ttf *f, uint16_t glyph, int ppem,
+                struct ttf_outline *out);
+void ttf_hint_forget(const struct ttf *f);
 
 /*
  * A rasterised glyph: coverage from 0 to 255, with the origin at the
@@ -137,6 +157,11 @@ struct ttf_bitmap {
 
 int ttf_render(const struct ttf *f, uint16_t glyph, int px,
                struct ttf_bitmap *out);
+
+/* The same with the outline hinted where the font can be - see
+   ttf_hinted above. */
+int ttf_render_hinted(const struct ttf *f, uint16_t glyph, int px,
+                      struct ttf_bitmap *out);
 
 /*
  * The same glyph at any size, its coverage rows handed to `fn` as they

@@ -923,6 +923,7 @@ static void dial(void)
         g_redials = 0;
         g_dialdlg = CreateDialog(g_inst, MAKEINTRESOURCE(DLG_DIALING),
                                  g_main, (DLGPROC)f);
+        if (g_dialdlg) ShowWindow(g_dialdlg, SW_SHOW);
     }
     if (g_dialdlg) SetDlgItemText(g_dialdlg, 11, TS(T_PHONE));
     g_dial_end = GetTickCount() + TB(T_TIMEOUT) * 1000L;
@@ -1901,6 +1902,9 @@ LONG FAR PASCAL _export TermWndProc(HWND hwnd, UINT msg, UINT wp, LONG lp)
             g_clock_old = (FARPROC)GetWindowLong(clk, GWL_WNDPROC);
             SetWindowLong(clk, GWL_WNDPROC, (LONG)MakeProcInstance(
                           (FARPROC)ClockProc, g_inst));
+            /* Its template is not WS_VISIBLE, so CreateDialog left it
+               hidden, as 3.1's did. */
+            if (g_show_fkeys) ShowWindow(g_fkbar, SW_SHOWNA);
         }
         g_term = CreateWindow("DC_Term", "", WS_CHILD | WS_VISIBLE
                               | WS_VSCROLL | WS_HSCROLL, 0, 0, 0, 0, hwnd,

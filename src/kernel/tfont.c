@@ -13,6 +13,7 @@
 #include "t1.h"
 #include "kalloc.h"
 #include "serial.h"
+#include "hinttest.h"
 
 const uint8_t *mod_image(const char *name, uint32_t *size);
 
@@ -249,6 +250,8 @@ static int add_face(const char *path, const uint8_t *data, uint32_t len,
     return 1;
 }
 
+static void forget_face(const struct ttf *f);
+
 int tfont_remove(const char *path)
 {
     int i, k;
@@ -262,6 +265,7 @@ int tfont_remove(const char *path)
                         g_added[fam].name, g_file[i].style);
                 g_added[fam].file[g_file[i].style] = -1;
                 if (g_file[i].face.t1) t1_close(&g_file[i].face);
+                forget_face(&g_file[i].face);
                 kfree(g_file[i].buf);
                 g_file[i].used = 0;
                 for (k = 0; k < 4 && g_added[fam].file[k] < 0; k++) ;
@@ -561,10 +565,47 @@ static struct gslot g_cache[GC_SLOTS];
  * **BLACK AND WHITE AT HALF COVERAGE.** 12.13's rasteriser answers
  * coverage from 0 to 255, which is antialiasing; a pixel here is ink
  * when the outline covers at least half of it, which is the area form of
- * the centre-sample rule a bilevel rasteriser uses. There is no dropout
- * control, so a stem thinner than half a pixel can vanish - what hinting
- * and dropout control fixed in 3.1, and what this does not have.
+ * the centre-sample rule a bilevel rasteriser uses. The outline is the
+ * hinted one where the face has hinting, ttfhint.c, so its stems are
+ * fitted to the grid as 3.1's were.
+ *
+ * **AND DROPOUT CONTROL, DONE ON THE COVERAGE.** Half coverage alone
+ * loses any stroke thinner than half a pixel, and at the ten to twelve
+ * pixel Times New Roman SimCity 2000 sets its story headlines in, that
+ * is every serif and most hairlines: the words came out as broken stems.
+ * 3.1's rasteriser had dropout control for exactly this - a stroke that
+ * crosses a row or a column without lighting a pixel lights the one
+ * nearest its middle. Here a crossing is a strict local maximum of the
+ * coverage along the row or the column, covered at least a quarter, with
+ * no ink on either side of it along that line or across it. The second
+ * condition is what keeps the flat, partly covered edge of a thick bar
+ * from being taken for a thin stroke. Nothing that was ink stops being
+ * ink, so a glyph only gains the pixels it was missing.
  */
+#define DROP_MIN 64
+
+static int cov_at(const uint8_t *cov, int w, int h, int x, int y)
+{
+    return x < 0 || y < 0 || x >= w || y >= h ? 0 : cov[y * w + x];
+}
+
+static void dropout(uint8_t *bits, const uint8_t *cov, int w, int h)
+{
+    int x, y;
+
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++) {
+            int v = cov[y * w + x];
+            int l = cov_at(cov, w, h, x - 1, y), r = cov_at(cov, w, h, x + 1, y);
+            int u = cov_at(cov, w, h, x, y - 1), d = cov_at(cov, w, h, x, y + 1);
+
+            if (v < DROP_MIN || v >= 128) continue;
+            if (l >= 128 || r >= 128 || u >= 128 || d >= 128) continue;
+            if ((v > l && v >= r) || (v > u && v >= d))
+                bits[y * w + x] = 1;
+        }
+}
+
 static const struct gslot *glyph_bits(const struct ttf *f, uint16_t g, int px)
 {
     static struct ttf_bitmap bm;
@@ -581,17 +622,37 @@ static const struct gslot *glyph_bits(const struct ttf *f, uint16_t g, int px)
     s->px = (uint16_t)px;
     s->w = s->h = s->left = s->top = 0;
 
-    if (px > TTF_MAX_H || ttf_render(f, g, px, &bm) != 0) return s;
+    if (px > TTF_MAX_H || ttf_render_hinted(f, g, px, &bm) != 0) return s;
     if (bm.w <= 0 || bm.h <= 0) return s;
 
     s->bits = (uint8_t *)kalloc((size_t)bm.w * bm.h);
     if (!s->bits) return s;
     for (i = 0; i < bm.w * bm.h; i++) s->bits[i] = bm.pixels[i] >= 128;
+    dropout(s->bits, bm.pixels, bm.w, bm.h);
     s->w = (int16_t)bm.w;
     s->h = (int16_t)bm.h;
     s->left = (int16_t)bm.left;
     s->top = (int16_t)bm.top;
     return s;
+}
+
+/*
+ * **A FACE GIVEN BACK TAKES ITS GLYPHS AND ITS SIZES WITH IT.** The
+ * cache is keyed by the face's address, and the next font added may be
+ * given the same slot - so a glyph left behind would be drawn for a
+ * different font.
+ */
+static void forget_face(const struct ttf *f)
+{
+    int i;
+
+    for (i = 0; i < GC_SLOTS; i++)
+        if (g_cache[i].face == f) {
+            if (g_cache[i].bits) kfree(g_cache[i].bits);
+            g_cache[i].bits = NULL;
+            g_cache[i].face = NULL;
+        }
+    ttf_hint_forget(f);
 }
 
 /*
@@ -839,4 +900,12 @@ void tfont_selftest(void)
     else
         kprintf("tfont: selftest WRONG, %d of %d\n", score, (1 << bits) - 1);
 #undef TF_REQ
+
+    /* The hinting interpreter, against FreeType's - see hinttest.c. */
+    {
+        const struct ttf *faces[TF_FAMILIES];
+
+        for (i = 0; i < TF_FAMILIES; i++) faces[i] = face_of(i, 0);
+        hinttest_run(faces);
+    }
 }

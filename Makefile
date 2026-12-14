@@ -259,6 +259,8 @@ OBJS += build/move.o build/menu.o build/icon.o build/icon_data.o
 OBJS += build/scroll.o build/filemgr.o build/fmglyph_data.o build/obm.o
 OBJS += build/rtc.o build/wave.o build/riff.o build/mci.o
 OBJS += build/avi.o build/cvid.o build/vdec.o build/mciavi.o
+OBJS += build/iv3.o build/iv3tab_gen.o build/rt21.o
+OBJS += build/wing.o
 OBJS += build/midi.o build/fmsynth.o build/fmbank_gen.o build/seq.o
 OBJS += build/stubs_gen.o
 OBJS += build/mmio.o build/olesvr.o build/olecli.o
@@ -272,7 +274,7 @@ OBJS += build/sha256.o build/sha512.o build/aes.o build/x25519.o build/ed25519.o
 OBJS += build/cryptotest.o
 OBJS += build/rsa.o build/x509.o build/roots_gen.o build/tls.o
 OBJS += build/certtest.o build/certtest_gen.o
-OBJS += build/ttf.o build/raster.o build/glyph.o build/text.o build/tfont.o build/t1.o build/t1test.o build/t1test_gen.o
+OBJS += build/ttf.o build/raster.o build/glyph.o build/ttfhint.o build/hinttest.o build/hinttest_gen.o build/text.o build/tfont.o build/t1.o build/t1test.o build/t1test_gen.o
 OBJS += build/ttftest.o build/ttftest_gen.o
 OBJS += build/inflate.o build/deflate.o build/pdf.o build/prdc.o build/prdlg.o build/pwg.o build/ipp.o build/mdns.o build/png.o build/jpeg.o
 OBJS += build/imagetest.o build/imagetest_gen.o
@@ -1428,6 +1430,19 @@ certtest:
 fonttest:
 	python3 tools/mkfonttest.py fonts/DejaVuSans.ttf src/kernel/ttftest_gen.c
 
+# Where FreeType's version 35 interpreter puts a set of hinted glyphs, the
+# reference hinttest.c checks ttfhint.c against at boot. Needs libfreetype6
+# and python3-fonttools; run by hand when a Liberation face changes.
+hinttest:
+	python3 tools/mkhinttest.py src/kernel/hinttest_gen.c
+
+# Indeo 3's tables, computed from the rules in docs/notes/indeo3.md.
+# `make iv3tab IR32=path/IR32.DLL` also says where a driver's own differ,
+# which must be codebooks 8 and 16 to 19 and four re-quantisation bytes.
+iv3tab:
+	python3 tools/mkiv3tab.py > src/kernel/iv3tab_gen.c
+	$(if $(IR32),python3 tools/mkiv3tab.py --check $(IR32))
+
 # The Type 1 font t1.c's boot check reads, written by tools/mkt1.py.
 t1test:
 	python3 tools/mkt1.py src/kernel/t1test_gen.c
@@ -1450,4 +1465,4 @@ clean:
 # plainly declares.
 -include $(OBJS:.o=.d)
 
-.PHONY: t1test fmglyph pmglyph helps wav opltab win16names all iso img test-img test-report release testbuild devbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks stubs icons splash hello watcom clean
+.PHONY: iv3tab hinttest t1test fmglyph pmglyph helps wav opltab win16names all iso img test-img test-report release testbuild devbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks stubs icons splash hello watcom clean

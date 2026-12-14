@@ -15,6 +15,8 @@
 #include "task.h"
 #include "mci.h"
 #include "mciavi.h"
+#include "wing.h"
+#include "winexec.h"
 #include "mmio.h"
 #include "olecli.h"
 #include "toolhelp.h"
@@ -66,6 +68,9 @@
 #include "vm.h"
 #include "addrspace.h"
 #include "thread.h"
+#include "iv3.h"
+#include "rt21.h"
+#include "dialog.h"
 #include "gdi.h"
 #include "region.h"
 #include "registry.h"
@@ -383,6 +388,25 @@ static void message_loop(void)
     /* The logon box, once the desktop can be seen: the splash holds the
        panel until splash_done, and a box drawn behind it waits unseen. */
     logon_boot();
+
+    /*
+     * **A PROGRAM STARTED BY THE HARNESS**, December 2026: the command
+     * line in opt/mullion/autorun, run once the desktop is up, as File -
+     * Run would. It is how tools/smoke.sh starts each program of a
+     * library in a boot of its own, and it is asked only under a
+     * hypervisor, as every opt/mullion switch is.
+     */
+    {
+        static char cmd[160];
+
+        if (fwcfg_str("opt/mullion/autorun", cmd, sizeof cmd) > 0 && cmd[0]) {
+            int r;
+
+            kprintf("autorun: \"%s\"\n", cmd);
+            r = WinExec(cmd, SW_SHOWNORMAL);
+            kprintf("autorun: WinExec answered %d\n", r);
+        }
+    }
 
     /*
      * What is waiting for the shell before it has asked for anything.
@@ -941,6 +965,50 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
         fwcfg_str("opt/mullion/trace", g_trace_module, sizeof g_trace_module);
     if (!g_trace_calls[0])
         fwcfg_str("opt/mullion/tracecalls", g_trace_calls, sizeof g_trace_calls);
+    /* And `watch=MODULE:OFFSET`, a word of that module's DGROUP watched
+       for writes - the hexadecimal offset after the colon. */
+    {
+        char w[32];
+
+        w[0] = 0;
+        fwcfg_str("opt/mullion/watch", w, sizeof w);
+        if (w[0]) {
+            int k = 0, off = 0;
+
+            while (w[k] && w[k] != ':' && k < (int)sizeof g_watch_module - 1) {
+                g_watch_module[k] = w[k];
+                k++;
+            }
+            g_watch_module[k] = 0;
+            while (w[k] && w[k] != ':') k++;
+            if (w[k] == ':') k++;
+            for (; w[k]; k++) {
+                char c = w[k];
+                int v = c >= '0' && c <= '9' ? c - '0'
+                      : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                      : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+                if (v < 0) break;
+                off = off * 16 + v;
+            }
+            if (g_watch_module[0] == '*') {
+                uint32_t lin = 0;
+                int j;
+
+                for (j = 0; w[j] && w[j] != ':'; j++) ;
+                for (j++; w[j]; j++) {
+                    char c = w[j];
+                    int v = c >= '0' && c <= '9' ? c - '0'
+                          : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                          : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+                    if (v < 0) break;
+                    lin = lin * 16 + (uint32_t)v;
+                }
+                g_watch_module[0] = 0;
+                w16_watch_linear(lin);
+            } else
+                g_watch_off = (WORD)off;
+        }
+    }
     /* `trace=!NAME` is the quiet trace: only the calls that answered
        zero or an error, which is what a long-running program needs. */
     if (g_trace_module[0] == '!') {
@@ -1463,6 +1531,9 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
         flood_selftest();
         just_selftest();
         dt_selftest();
+        dlg_marks_selftest();
+        iv3_selftest();
+        rt21_selftest();
         rr_selftest();
         dos_dir_selftest();
         rtc_selftest();
@@ -1553,6 +1624,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
          */
         riff_selftest();
         mciavi_selftest();
+        wing_selftest();
         mci_selftest();
         mci_seq_selftest();
 

@@ -174,6 +174,8 @@ int seq_parse(const uint8_t *b, uint32_t len, struct seq *s)
     div = (int16_t)((b[12] << 8) | b[13]);
     if (s->format > 1 || !div || !ntr) return SEQ_FORMAT;
     s->tracks = (uint16_t)ntr;
+    s->div = div;
+    s->tempo = 500000;
 
     /* Every event is at least two bytes - a delta and a data byte under
        running status - so half the file is a bound that cannot be
@@ -234,6 +236,7 @@ int seq_parse(const uint8_t *b, uint32_t len, struct seq *s)
             if ((ev[i].msg & 0xFF000000u) == TEMPO_TAG) {
                 tempo = ev[i].msg & 0xFFFFFF;
                 if (!tempo) tempo = 500000;
+                if (tick == 0) s->tempo = tempo;
                 continue;
             }
             ev[k].ms = ms;

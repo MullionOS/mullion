@@ -468,7 +468,7 @@ int dos_int21(struct regs *r)
     int fn = (int)((r->rax >> 8) & 0xFF);
     int rc;
 
-    if (g_trace)
+    if (g_trace && trace_call_wanted("DOS"))
         kprintf("w16trace: DOS AH=%02x from %04x:%04x al=%02x bx=%04x "
                 "cx=%04x dx=%04x si=%04x di=%04x ds=%04x es=%04x\n",
                 (uint32_t)fn, (uint32_t)(r->cs & 0xFFFF),
@@ -480,7 +480,7 @@ int dos_int21(struct regs *r)
 
     rc = dos_int21_do(r);
 
-    if (g_trace)
+    if (g_trace && trace_call_wanted("DOS"))
         kprintf("w16trace:   DOS AH=%02x -> ax=%04x %s%s\n",
                 (uint32_t)fn, (uint32_t)(r->rax & 0xFFFF),
                 (r->rflags & 1) ? "CARRY - failed" : "ok",
@@ -1590,6 +1590,32 @@ static int dos_int2f(struct regs *r)
                     "there is no V86 in long mode\n");
         }
         r->rax = (r->rax & ~0xFFFFull) | 0x0000;   /* AL = 0, AH = 0 */
+        return 1;
+    }
+
+    /*
+     * **AX=1686h, DPMI'S "WHICH MODE IS THE CALLER IN"**, answered AX=0
+     * for protected mode, which a Win16 program always is here.
+     * NETAPI.DLL's start-up asks it, and left unanswered it read its own
+     * AX back as "real mode", did segment arithmetic on a selector and
+     * faulted - in every WfW program that loads it, ten of them in the
+     * December 2026 smoke run.
+     */
+    if (ax == 0x1686) {
+        r->rax &= ~0xFFFFull;
+        return 1;
+    }
+
+    /*
+     * **AX=1684h, A VxD's API ENTRY POINT**, BX naming the device. There
+     * are no VxDs - nothing here is enhanced mode - so the answer is the
+     * documented "no such device", ES:DI of nought. WINMETER asks it for
+     * device 32h; unanswered, the INT itself was the fault, which is why
+     * the "selector refused" was 017Ah, the gate's own number.
+     */
+    if (ax == 0x1684) {
+        r->rdi &= ~0xFFFFull;
+        r->es = 0;
         return 1;
     }
 

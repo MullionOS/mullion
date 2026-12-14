@@ -372,8 +372,8 @@ int ttf_kern(const struct ttf *f, uint16_t left, uint16_t right)
 
 /* ------------------------------------------------------------------ */
 
-static int glyph_span(const struct ttf *f, uint16_t glyph,
-                      uint32_t *off, uint32_t *len)
+int ttf_glyph_span(const struct ttf *f, uint16_t glyph,
+                   uint32_t *off, uint32_t *len)
 {
     uint32_t a, b;
 
@@ -403,9 +403,9 @@ static int glyph_span(const struct ttf *f, uint16_t glyph,
 #define FLAG_X_SAME     0x10
 #define FLAG_Y_SAME     0x20
 
-static int simple_outline(const struct ttf *f, uint32_t off, uint32_t len,
-                          int ncont, struct ttf_outline *out, int base,
-                          int32_t dx, int32_t dy)
+int ttf_simple_outline(const struct ttf *f, uint32_t off, uint32_t len,
+                       int ncont, struct ttf_outline *out, int base,
+                       int32_t dx, int32_t dy)
 {
     const uint8_t *p = f->data + off;
     const uint8_t *end = p + len;
@@ -513,15 +513,15 @@ static int build_outline(const struct ttf *f, uint16_t glyph,
     int ncont;
 
     if (depth > 4) return -1;                   /* a font that recurses */
-    if (glyph_span(f, glyph, &off, &len) != 0) return -1;
+    if (ttf_glyph_span(f, glyph, &off, &len) != 0) return -1;
     if (!len) return 0;                         /* a space is a glyph too */
     if (len < 10) return -1;
 
     ncont = rds16(f->data + off);
 
     if (ncont >= 0)
-        return simple_outline(f, off, len, ncont, out, out->ncontours,
-                              dx, dy);
+        return ttf_simple_outline(f, off, len, ncont, out, out->ncontours,
+                                  dx, dy);
 
     /* A composite: one or more other glyphs, each shifted. Accents are
        built this way, which is why a font has one acute and not one per

@@ -27,6 +27,7 @@
 #include "mmsys.h"
 #include "midi.h"
 #include "mci.h"
+#include "wing.h"
 #include "mmio.h"
 #include "olesvr.h"
 #include "olecli.h"
@@ -1229,6 +1230,16 @@ extern WORD Win16GetDriveType(WORD);
 extern WORD Win16LCreat(DWORD, WORD);
 extern WORD Win16LWrite(WORD, DWORD, WORD);
 extern void Win16FPMath(struct regs *r);
+extern WORD WinGCreateDC(void);
+extern BOOL W16WinGRecommendDIBFormat(DWORD);
+extern WORD W16WinGCreateBitmap(WORD, DWORD, DWORD);
+extern DWORD W16WinGGetDIBPointer(WORD, DWORD);
+extern WORD W16WinGGetDIBColorTable(WORD, WORD, WORD, DWORD);
+extern WORD W16WinGSetDIBColorTable(WORD, WORD, WORD, DWORD);
+extern WORD W16WinGCreateHalftonePalette(void);
+extern WORD W16WinGCreateHalftoneBrush(WORD, DWORD, WORD);
+extern BOOL W16WinGStretchBlt(WORD, int, int, int, int, WORD, int, int, int, int);
+extern BOOL W16WinGBitBlt(WORD, int, int, int, int, WORD, int, int);
 extern WORD W16WskAccept(WORD, DWORD, DWORD);
 extern int W16WskBind(WORD, DWORD, int);
 extern int W16WskCloseSocket(WORD);
@@ -11272,6 +11283,103 @@ static DWORD fwd_WIN87EM_1(struct regs *r, const uint8_t *a)
     return 0;
 }
 
+static DWORD fwd_WING_1001(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)WinGCreateDC();
+}
+
+static DWORD fwd_WING_1002(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16WinGRecommendDIBFormat(a0);
+}
+
+static DWORD fwd_WING_1003(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    DWORD a1 = rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)W16WinGCreateBitmap(a0, a1, a2);
+}
+
+static DWORD fwd_WING_1004(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 4);
+    DWORD a1 = rd32(a + 0);
+    return (DWORD)W16WinGGetDIBPointer(a0, a1);
+}
+
+static DWORD fwd_WING_1005(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)W16WinGGetDIBColorTable(a0, a1, a2, a3);
+}
+
+static DWORD fwd_WING_1006(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 8);
+    WORD a1 = rd16(a + 6);
+    WORD a2 = rd16(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)W16WinGSetDIBColorTable(a0, a1, a2, a3);
+}
+
+static DWORD fwd_WING_1007(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)W16WinGCreateHalftonePalette();
+}
+
+static DWORD fwd_WING_1008(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 6);
+    DWORD a1 = rd32(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16WinGCreateHalftoneBrush(a0, a1, a2);
+}
+
+static DWORD fwd_WING_1009(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 18);
+    int a1 = (int)(int16_t)rd16(a + 16);
+    int a2 = (int)(int16_t)rd16(a + 14);
+    int a3 = (int)(int16_t)rd16(a + 12);
+    int a4 = (int)(int16_t)rd16(a + 10);
+    WORD a5 = rd16(a + 8);
+    int a6 = (int)(int16_t)rd16(a + 6);
+    int a7 = (int)(int16_t)rd16(a + 4);
+    int a8 = (int)(int16_t)rd16(a + 2);
+    int a9 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WinGStretchBlt(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9);
+}
+
+static DWORD fwd_WING_1010(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    WORD a0 = rd16(a + 14);
+    int a1 = (int)(int16_t)rd16(a + 12);
+    int a2 = (int)(int16_t)rd16(a + 10);
+    int a3 = (int)(int16_t)rd16(a + 8);
+    int a4 = (int)(int16_t)rd16(a + 6);
+    WORD a5 = rd16(a + 4);
+    int a6 = (int)(int16_t)rd16(a + 2);
+    int a7 = (int)(int16_t)rd16(a + 0);
+    return (DWORD)W16WinGBitBlt(a0, a1, a2, a3, a4, a5, a6, a7);
+}
+
 static DWORD fwd_WINSOCK_1(struct regs *r, const uint8_t *a)
 {
     (void)r;
@@ -12923,6 +13031,16 @@ extern char thunk_WIN311_11[];
 extern char thunk_WIN311_12[];
 extern char thunk_WIN311_13[];
 extern char thunk_WIN87EM_1[];
+extern char thunk_WING_1001[];
+extern char thunk_WING_1002[];
+extern char thunk_WING_1003[];
+extern char thunk_WING_1004[];
+extern char thunk_WING_1005[];
+extern char thunk_WING_1006[];
+extern char thunk_WING_1007[];
+extern char thunk_WING_1008[];
+extern char thunk_WING_1009[];
+extern char thunk_WING_1010[];
 extern char thunk_WINSOCK_1[];
 extern char thunk_WINSOCK_2[];
 extern char thunk_WINSOCK_3[];
@@ -14155,6 +14273,16 @@ const struct win16_entry g_win16_entries[] = {
     { "WIN311", 12, "LCREAT", 6, 1, fwd_WIN311_12, thunk_WIN311_12 },
     { "WIN311", 13, "LWRITE", 8, 1, fwd_WIN311_13, thunk_WIN311_13 },
     { "WIN87EM", 1, "__FPMATH", 0, 3, fwd_WIN87EM_1, thunk_WIN87EM_1 },
+    { "WING", 1001, "WINGCREATEDC", 0, 1, fwd_WING_1001, thunk_WING_1001 },
+    { "WING", 1002, "WINGRECOMMENDDIBFORMAT", 4, 1, fwd_WING_1002, thunk_WING_1002 },
+    { "WING", 1003, "WINGCREATEBITMAP", 10, 1, fwd_WING_1003, thunk_WING_1003 },
+    { "WING", 1004, "WINGGETDIBPOINTER", 6, 2, fwd_WING_1004, thunk_WING_1004 },
+    { "WING", 1005, "WINGGETDIBCOLORTABLE", 10, 1, fwd_WING_1005, thunk_WING_1005 },
+    { "WING", 1006, "WINGSETDIBCOLORTABLE", 10, 1, fwd_WING_1006, thunk_WING_1006 },
+    { "WING", 1007, "WINGCREATEHALFTONEPALETTE", 0, 1, fwd_WING_1007, thunk_WING_1007 },
+    { "WING", 1008, "WINGCREATEHALFTONEBRUSH", 8, 1, fwd_WING_1008, thunk_WING_1008 },
+    { "WING", 1009, "WINGSTRETCHBLT", 20, 1, fwd_WING_1009, thunk_WING_1009 },
+    { "WING", 1010, "WINGBITBLT", 16, 1, fwd_WING_1010, thunk_WING_1010 },
     { "WINSOCK", 1, "ACCEPT", 10, 1, fwd_WINSOCK_1, thunk_WINSOCK_1 },
     { "WINSOCK", 2, "BIND", 8, 1, fwd_WINSOCK_2, thunk_WINSOCK_2 },
     { "WINSOCK", 3, "CLOSESOCKET", 2, 1, fwd_WINSOCK_3, thunk_WINSOCK_3 },
@@ -14212,4 +14340,4 @@ const struct win16_entry g_win16_entries[] = {
     { "WLAN", 8, "WLANFORGETKEY", 4, 0, fwd_WLAN_8, thunk_WLAN_8 },
 };
 
-const int g_win16_count = 1230;
+const int g_win16_count = 1240;

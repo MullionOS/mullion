@@ -21102,3 +21102,205 @@ after its time now, and the pass scores 4095.
 which nothing on hand outside VfW's tools calls; installable drivers;
 and the film window's exact 3.1 shape, measured only through Media
 Player's own window.
+
+## 33: WinG, SimCity 2000, and the buttons nobody could name
+
+SimCity 2000 for Windows 3.1, version 1.2 on two floppies, was supplied
+by the person whose project this is, and run until it played. It is
+the first program here built on WinG, and the first MFC program whose
+dialogs exchange their data with DDX.
+
+**WinG** is the kernel's, as ATM and the MCI devices are: ten entry
+points, `wing.c`. A WinG bitmap is 8-bit pixels the program writes
+straight through a tiled selector; GDI here draws in 32 bits, so the
+bitmap is kept twice and brought into step at the boundary - expanded
+when a call first uses its DC, folded back to the nearest palette index
+once the call returns. WinGBitBlt and WinGStretchBlt expand only the
+rectangle they copy. `wing_selftest`, 127 of 127.
+
+**What the game found in USER**, each wrong for longer than WinG:
+
+- CreateDialog showed every dialog it built, and 3.1 shows a modeless
+  one only when its template says WS_VISIBLE. The game creates its five
+  graph windows hidden and builds their buffers when it shows them, so
+  ours painted them with nothing behind them and the game faulted.
+- ShowWindow on a visible window, and SetWindowPos with an unchanged
+  rectangle, sent messages and repainted. The game's control bar does
+  both from inside its own WM_PAINT, so it painted for ever and nothing
+  else on the screen was drawn.
+- A callback into a code selector that had been freed was entered:
+  CALLBACK.DLL's subclass outlived the library. It is refused now.
+
+**Its newspaper** set its headlines in Times New Roman at ten to twelve
+pixels, which half coverage drew as smudges. Dropout control came
+first, then the TrueType bytecode interpreter, `ttfhint.c`, checked
+against FreeType's own on the host; that work is recorded under
+"TrueType text" in the fidelity ledger and in its own gotchas.
+
+**Its music had never played.** It opens each tune with the sequencer,
+asks MCI_SEQ_STATUS_PORT, and closes the device unplayed unless the
+answer is the MIDI mapper. The item's number, 4003h, is also the
+waveform device's sample rate, and that is how it was answered: a
+sequencer has no rate, so the port came back 0. The sequencer now
+answers its own items first - port, slave, master, offset, division
+type and the file's opening tempo - and the game plays its tunes.
+The refused second close that had been in every boot log was the
+game's give-up path.
+
+**Its New City dialog came up with no radio button ticked.** A trace
+of the calls the game made while the dialog started found no
+CheckRadioButton at all, and twelve WM_GETDLGCODE messages: MFC's
+DDX_Radio asks every control of a group what it is and ticks only those
+answering DLGC_RADIOBUTTON. Neither BUTTON nor STATIC answered the
+message, so every MFC radio group here has started empty. They answer
+as 3.1's did now, from the vendor header's constants.
+
+**And its years lost their last digit.** The radio buttons are 26
+dialog units wide, which 3.1's 8 by 16 base units made 52 pixels and
+ours make 39; "1900" beside a mark needs about 44. The dialog builder
+now widens a check box or radio button whose label does not fit, after
+every control is made - rightwards, to exactly its label, stopping at
+any control beginning to its right in the same row, at the dialog's
+edge, and inside a group box round it. What the template placed stays
+where it was.
+
+`dlg_marks_selftest` asks both halves, 1023 of 1023: the codes four
+kinds of control answer, the width a label needs, and the widening
+with and without a neighbour. A radio button answering as a plain
+button costs exactly bit 1, 1022. The sequencer's check grew three
+bits for the port, the division type and the tempo, 1023 of 1023.
+
+What is still open in the game: nothing found yet, which is a claim
+about what has been tried - building a city, the newspaper, the graph
+windows, the New City dialog - rather than about the game.
+
+## 34: Indeo Video 3, read off the driver
+
+Indeo was left out of milestone 32 for want of a description and a
+film. The person whose project this is found the films, then decided
+on 14 December 2026 that Intel's decompressor itself may be read: a
+codec binary that is not Microsoft's may be disassembled to learn its
+format. That is decision 8's second amendment, and this is its first
+use.
+
+**Two reports from another tool came first and could not be used.**
+Both described the driver's shell - exports, message dispatch, dialogs
+- and filled in what they had not measured: a "frame structure" read
+off the DLL's own code bytes, PE sections in an NE file, YVU9 as 2:1
+chroma, and a textbook YUV formula with U and V crossed. One finding
+in them was real, the frame header's checksum, and it is where the
+reading here started.
+
+**What the reading found**, all of it in `docs/notes/indeo3.md` with
+the address each rule came from:
+
+- A 16-byte header checked by `d[8] == d[0] ^ d[4] ^ d[12] ^ "HMRF"`,
+  then a version word of 20h, flags, the codebook offset, and three
+  plane offsets: Y, V, U.
+- Each plane held in vertical STRIPS, 160 luma pixels or 40 chroma
+  wide, each strip a segment of its own with rows 176 bytes apart and
+  the four chroma buffers side by side in one row.
+- A binary tree of cells per plane, two-bit codes, a motion tree whose
+  leaves start a VQ tree; the cell sizes from a halving rule that
+  rounds to eights; the path kept two bits a level.
+- 24 codebooks generated at load from compact pair lists - half
+  entries with a marker bit that an escape completes, whole entries
+  from pairs of pairs, and a pixel-doubled set for 8x8 blocks.
+- Seven-bit pixels, four to a dword, every delta added as a dword.
+- Eight special codes, F8 to FF, whose meaning depends on the row they
+  appear in and on a toggle bit the driver keeps between blocks.
+
+**The checking was the instrument here.** A Python prototype took each
+rule as it was read and was compared with ffmpeg cell by cell: frame
+0's first 24x16 cell matched first, then the whole plane, then all
+three, then 30 frames, then 1473 of 1479. The last six were the
+memory model - a vector is a byte offset, not a coordinate pair - and
+the driver's garbage: entries past a codebook's end hold their own
+offsets, and the encoder used them.
+
+`iv3.c` is written from that, over the driver's own memory layout, and
+is **identical to ffmpeg on all 1479 frames**, all three planes
+(`tools/iv3check.sh`). The boot check decodes a frame built by hand
+whose every pixel was worked out on paper, 127 of 127; a marker left
+on a whole entry costs bits 2 and 32, a run filled from the guard row
+costs bit 32.
+
+### And then the tables, reverse engineered
+
+The first version transcribed the driver's 6.3 KB of tables. The person
+whose project this is asked for them to be worked out instead, one
+question at a time, and nearly all of them were:
+
+- **Re-quantisation**: round to the nearest multiple of the step, then
+  the level on a grid anchored at 64 inside that bin. 1020 of 1024.
+- **Codebooks 0 to 7**: the points of a HEXAGONAL LATTICE in the 45 to
+  135 degree sector, each kept at its own angle with its distance N
+  stretched to sqrt2 (N + c (N^4 - N)), c = 0.016427; times the step,
+  rounded, kept within 127, and sorted by x*x - xy + y*y of the
+  rounded point. The 21 radii were first measured to intervals and fitted:
+  curves with two, three and four parameters all failed by tens of
+  half-widths until one with free exponents found 1.000 and 4.000.
+  The order was last: one master order with three neighbour swaps,
+  which turned out to be rounding moving a key past its neighbour's.
+  Then four typed-in diagonal extras, 6.1, 11.5, 21 and 36.4, whose
+  ties round to even as the x87 does.
+- **Codebooks 8 to 15**: 0 to 7 rounded to multiples of the step.
+- **m**: the largest with n + m*m below the special codes, F8h.
+- **Codebooks 20 to 23**: one diagonal list.
+
+That reproduces 20 of the 24 codebooks and the re-quantisation tables
+byte for byte. What no rule found - codebooks 16 to 19, which look
+trained, four re-quantisation bytes and codebook 8's clamp at 118,
+about 750 bytes - is read at run time from the machine's own IR32.DLL:
+`iv3_tables` finds the tables there by matching the rules and keeps
+them only if everything else IS the rules. Without a DLL, codebooks
+16 to 19 are refused and the eight values are the rules'. The film
+decodes identically to ffmpeg either way, and the boot check grew two
+bits for the loader, 511 of 511: a made-up driver image taken and used,
+and a damaged one refused; each wrong-direction run costs its own.
+
+**Nothing of the driver is in the tree.**
+
+**Not done**: IR32's own YUV to RGB converters (a 3.1 desktop at 16
+bits would have used the one at seg3:3CC0; BT.601 stands in); modes
+3, 4, 11 and 12 and code F8, which no film on hand uses and which are
+refused by name; and Indeo 2.1, IR21_R.DLL, which is the next reading.
+
+## 35: Indeo Video 2.1, and where ffmpeg and the driver differ
+
+Read off IR21_R.DLL the way Indeo 3 was read off IR32.DLL, and much
+smaller: a 30h-byte header with the same "HMRF" check, then for each of
+Y, V and U a bitstream read least significant bit first, a prefix code
+of 143 symbols in eight classes - k one bits, a zero, n[k] bits - and a
+symbol is a pair of deltas or a run of up to 16 pairs. A key frame's
+first row takes the table's values as pixels; every later pixel is the
+one above plus a delta. An inter frame adds three quarters of the delta
+to the picture already there. Every rule is in docs/notes/indeo2.md.
+
+**A Python prototype matched ffmpeg on every frame but only after its
+rounding was changed to ffmpeg's**, and that is the finding. The driver
+builds its inter tables with `(3 * d) / 4` in C - `cwd`, `and dx, 3`,
+`add`, `sar 2`, truncation toward zero - and ffmpeg rounds down. The
+driver also refuses two frames of the film whose header fails its
+check, which ffmpeg decodes. Indeo 3 had matched ffmpeg to the pixel,
+so this is the first place the oracle and the original disagree; the
+decoder follows the original, and the checker runs twice - once as
+ffmpeg decodes, where all 103 frames that are not an empty repeat are
+identical, and once as the driver does, where the 7 key frames are.
+
+**The tables were reverse engineered as far as they go.** Tables 1 to 3
+are table 0's base at 2^(1/4), 2^(1/2) and 2^(3/4), truncated, which
+nothing else fits and which fits all 256 values. The base is seeded
+from Indeo 3's hexagonal lattice - same shells, same first order - but
+its off-axis points are moved 1 to 3 degrees irregularly, which no
+radial stretch, per-coordinate stretch or shared level set reproduces,
+and the order of the code's symbols is a frequency ranking: both look
+trained. So, on the decision the person whose project this is took for
+Indeo 3, those come from the machine's own IR21_R.DLL, found by their
+shape and checked against every rule; without it an RT21 film shows no
+picture. Nothing of Intel's is in the tree.
+
+The boot check is built from made-up tables - its own code widths, its
+own order, its own base at the four scales - and an 8 by 8 picture
+worked out on paper, 255 of 255; four wrong-direction runs each cost
+their own bits.

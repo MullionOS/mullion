@@ -249,6 +249,7 @@ def emit_table(path, entries):
     out.append('#include "mmsys.h"')
     out.append('#include "midi.h"')
     out.append('#include "mci.h"')
+    out.append('#include "wing.h"')
     out.append('#include "mmio.h"')
     out.append('#include "olesvr.h"')
     out.append('#include "olecli.h"')

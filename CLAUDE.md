@@ -389,6 +389,23 @@ had been guessed in 9.4:
   window was measured only through VfW's Media Player, which takes the
   picture into its own window; a capture of a film played with no
   window of the program's would settle the rest.
+- **Indeo Video 3's colours, as of milestone 34**: the planes are the
+  driver's to the pixel, and turning them into RGB is BT.601 with the
+  usual 16 to 235 range, each chroma sample over its 4x4 - not IR32's
+  own converters, which patch their code with the output pitch and
+  read tables built at its setup (seg3:3CC0 is the 16-bit one, which
+  is what a 3.1 desktop at this depth would have asked for). Also not
+  checked by any film: modes 1, 3, 4, 11 and 12 (1 decodes, the rest
+  are refused), code F8 (refused), and half-pixel motion (decoded).
+  **Indeo 2.1 likewise**, as of milestone 35, and it decodes as Intel's
+  driver does where ffmpeg does not: inter deltas truncated toward zero
+  where ffmpeg rounds down, and a frame whose header fails its check
+  refused where ffmpeg decodes it - a choice of which to follow, and
+  the driver is what played these films in 1993.
+  And with no IR32.DLL on the machine, codebooks 16 to 19 are refused
+  and eight edge values are the rules' rather than the driver's - four
+  re-quantisation bytes and codebook 8's clamp at 118, which no film on
+  hand reaches.
 - **The MIDI synthesiser's instruments, all of them**, as of milestone
   29: 3.1's MSADLIB.DRV carried a bank of two-operator patches, which
   is somebody's data, so these are family templates and variations made
@@ -428,9 +445,17 @@ had been guessed in 9.4:
   ascent sits on our system font's bottom row of ink** - under the real
   WINHELP on this kernel too, so it is the font's ascent rather than the
   viewer's rule.
-- **TrueType text, as of October 2026.** Drawn bilevel at half coverage
-  with **no hinting and no dropout control**, so small sizes are rougher
-  than 3.1's and a hairline can vanish - what 3.1's hinter fixed. The
+- **TrueType text, as of October 2026.** Drawn bilevel at half coverage,
+  and **HINTED as of December 2026**: the face's own fpgm, prep and
+  glyph programs run in `ttfhint.c`, so stems land on whole pixels as
+  3.1's did. Chosen there: GETINFO answers version 35 in black and white,
+  the late-1990s rasteriser rather than 3.1's own, because Liberation was
+  tested against no 1993 one; the advance widths stay the unhinted ones
+  rounded, where 3.1's GDI reported hinted ones; and `gasp`, which asks
+  Liberation Serif for no grid fitting below eleven pixels, is not read,
+  being written for grey text. **Dropout control arrived in December
+  2026**, on the coverage rather than the outline, after SimCity 2000's
+  ten-pixel story headlines lost every serif and hairline. The
   default size for an `lfHeight` of nought is a sixteen-pixel cell,
   chosen. In the Font dialog: the TT glyph beside a TrueType name and
   the colour swatches are owner-drawn artwork nobody has drawn, the
@@ -698,6 +723,20 @@ had been guessed in 9.4:
    byte-identical with every change in compat headers or glue, and
    `src/wifi/NOTICE.md` listing each file, its upstream revision and its
    licence. Wine, TWIN and HX-DOS stay where they were.
+
+   **AMENDED AGAIN 14 DECEMBER 2026, BY THE PERSON WHOSE PROJECT THIS
+   IS**: a codec binary that is NOT Microsoft's may be DISASSEMBLED to
+   learn its format, where no published description exists. Intel's
+   IR32.DLL is the first: Indeo Video 3 was read off it, the decoder is
+   written fresh here, and ITS TABLES WERE REVERSE ENGINEERED TOO - a
+   companded hexagonal lattice, a sort order and a rounding rule make
+   all but about 750 bytes of them, computed by `tools/mkiv3tab.py`.
+   Those 750 bytes, which no rule found, are read at run time from the
+   user's own IR32.DLL and checked against the rules; NOTHING OF
+   INTEL'S IS IN THE TREE. Every rule in `docs/notes/indeo3.md` names
+   the driver address it was read at.
+   Microsoft's binaries stay black boxes, and Microsoft's source stays
+   off limits.
 9. **No Microsoft assets.** No extracted bitmaps, icons, cursors or fonts.
    Recreate them. `CreateWindow` is an API; MS Sans Serif is a copyrighted
    typeface.
@@ -2872,6 +2911,33 @@ src/kernel/cvid.c     Cinepak decoded: two codebooks a strip, V1 and V4
 src/kernel/vdec.c     one frame of any codec VfW 1.1 installed - Cinepak,
                       Video 1 at 16 bits, RLE 8 and 4, uncompressed - one
                       implementation for the device and the checker
+src/kernel/iv3.c      INDEO VIDEO 3, 34, decoded as IR32.DLL decodes it:
+                      the cell trees, the codebooks and the special codes,
+                      over the driver's own memory - strips of 176-byte
+                      rows, chroma buffers side by side - so a vector
+                      reaching past a strip reads what the driver's did
+src/kernel/iv3tab_gen.c  GENERATED, the tables from the rules - `make
+                      iv3tab`, never hand-edited
+tools/mkiv3tab.py     those tables computed: a hexagonal lattice with a
+                      stretched radius, sorted by the lattice's own norm,
+                      and the rounding that makes the rest; --check DLL
+                      says where a driver differs, which must be only
+                      where no rule was found
+src/kernel/rt21.c     INDEO VIDEO 2.1, 35, decoded as IR21_R.DLL decodes
+                      it: a 143-symbol code read least significant bit
+                      first, pairs of deltas and runs. Its base table
+                      and code order look trained, so they come from the
+                      machine's own IR21_R.DLL, found by shape and checked
+                      against every rule - and an RT21 film shows no
+                      picture without one
+tools/rt21check.c     rt21.c on the host against ffmpeg, once decoding as
+                      ffmpeg does and once as the driver does - the two
+                      differ, see 35 - tools/rt21check.sh
+docs/notes/indeo2.md  that format, each rule with its driver address
+tools/iv3check.c      iv3.c on the host against ffmpeg's yuv410p, frame
+                      by frame, all three planes - tools/iv3check.sh
+docs/notes/indeo3.md  the format as read off the driver, each rule with
+                      the segment and offset it came from
 src/kernel/mciavi.c   MCI's AVIVideo device, the picture half: the film's
                       sound is waveaudio's path, and the frame shown is
                       the one the sound has reached. Its default window,
@@ -3274,7 +3340,20 @@ src/kernel/x509.c     certificates, and deciding whether to believe one
 src/kernel/tls.c      TLS 1.3, client side
 src/kernel/ttf.c      parsing a TrueType font
 src/kernel/raster.c   the scanline core, shared by glyphs and paths
-src/kernel/glyph.c    a TrueType outline, rasterised
+src/kernel/glyph.c    a TrueType outline, rasterised - hinted or not
+src/kernel/ttfhint.c  THE TRUETYPE BYTECODE INTERPRETER, December 2026: a
+                      face's fpgm and prep run once per size, each
+                      glyph's program on its points and four phantoms,
+                      composites part by part and then whole. Written
+                      from the published instruction set; a reference
+                      that is not there skips its instruction, and a
+                      program that fails leaves the glyph unhinted
+src/kernel/hinttest.c its boot check: 540 glyphs hashed against where
+                      FreeType's interpreter puts them; hinttest_gen.c is
+                      GENERATED, `make hinttest`
+tools/hintcheck.sh    ttfhint.c on the host against FreeType's version 35
+                      interpreter, called as a library through ctypes
+                      (hintcheck.py), every glyph of a face at ten sizes
 src/kernel/inflate.c  DEFLATE, which PNG and gzip both sit on
 src/kernel/png.c      PNG: a container round a zlib stream
 src/kernel/jpeg.c     baseline JPEG
@@ -3752,6 +3831,10 @@ src/win16/apidll.c    a library of our own, so the loader has a check
                       that needs nobody's install media
 src/kernel/win87em.c  __FPMATH, and why the arithmetic does not come through it
 src/kernel/dib.c      a device-independent bitmap, in both of its header forms
+src/kernel/wing.c     WING, 33, answered by the kernel: a WinG bitmap is
+                      the program's 8-bit pixels behind a tiled selector,
+                      kept in step with an ordinary GDI bitmap - expanded
+                      when a call first uses the DC, folded back after
 src/kernel/voice.c    the SOUND module: a queue of notes, not of samples
 src/kernel/riff.c     what is inside a WAVE file - and no VFS, no handles
                       and no MCI, so it can be checked on a fabricated
@@ -4157,6 +4240,13 @@ make fonttest   # regenerate the font reference data from the font, using
                 # somebody else's parser; needs python3-fonttools
 make imagetest  # regenerate the compressed streams and images the codec
                 # tests use, from zlib and Pillow; needs python3-pil
+make hinttest   # regenerate src/kernel/hinttest_gen.c from FreeType's
+                # version 35 interpreter; needs libfreetype6 and fontTools
+sh tools/hintcheck.sh [FONT.TTF ...]
+                # src/kernel/ttfhint.c on the host: every glyph hinted at
+                # nine to twenty-four pixels and compared point by point
+                # with FreeType's. The twelve Liberation faces by default;
+                # 311,312 of 311,336 exact, the rest two 64ths out
 make t1test     # regenerate src/kernel/t1test_gen.c, the Type 1 font
                 # t1.c's boot check reads, from tools/mkt1.py
 sh tools/t1check.sh FONT.PFB ...
@@ -4170,6 +4260,23 @@ sh tools/adpcmcheck.sh FILE.WAV ...
                 # decoded and judged by the distance at each block
                 # boundary against the sound's own step. OK under 1.5
                 # times it; the disc's ten measured 1.07 to 1.15
+sh tools/iv3check.sh FILM.AVI ...
+                # src/kernel/iv3.c on the host, every frame's Y, V and U
+                # compared with ffmpeg's yuv410p. Needs `make iv3tab`'s
+                # generated tables, ffmpeg and somebody's own Indeo 3
+                # films; the one on hand, 1479 frames at 320x240, is
+                # identical throughout, with the rules alone and with
+                # IR32=path/IR32.DLL given, which takes the driver's
+                # tables as the kernel does
+IR21=path/IR21_R.DLL sh tools/rt21check.sh FILM.AVI ...
+                # src/kernel/rt21.c on the host, twice per film: as ffmpeg
+                # decodes, where every frame must match, and as Intel's
+                # driver does, where the key frames must - the two round
+                # an inter delta differently and the driver refuses a
+                # frame whose header fails its check
+make iv3tab [IR32=path/IR32.DLL]
+                # regenerate src/kernel/iv3tab_gen.c from the rules; with
+                # IR32, also list where that driver's tables differ
 sh tools/avicheck.sh FILE.AVI ...
                 # src/kernel/avi.c and vdec.c built 32-bit on the host,
                 # every frame compared pixel for pixel with ffmpeg's
@@ -6398,6 +6505,26 @@ decoding. VfW 1.1's own Media Player plays Office 4.3's SAMPLE.AVI with
 its sound, and the string interface speaks the sentences a program of
 the era sent. `docs/screenshots/32-vfw-mplayer.png`; see "32: Video for
 Windows, and a frame of 1102.5 bytes".
+
+**AND SIMCITY 2000 PLAYS**, as of milestone 33: installed from its two
+disks, through WinG - which the kernel answers itself - to a city that
+builds, with its MIDI music, its newspaper set in hinted TrueType and
+its New City dialog as the game laid it out.
+`docs/screenshots/33-sc2k-newcity.png` and
+`30-sc2k-newspaper-hinted.png`; see "33: WinG, SimCity 2000, and the
+buttons nobody could name".
+
+**AND INDEO VIDEO 3 FILMS PLAY**, as of milestone 34: the format read
+off Intel's own IR32.DLL by disassembly, under decision 8's second
+amendment, and decoded here identically to ffmpeg on every frame of
+the IV32 film on hand. Indeo 2.1, RT21, is still refused. See "34:
+Indeo Video 3, read off the driver".
+
+**AND INDEO VIDEO 2.1, AS 35**: RT21 read off IR21_R.DLL the same way,
+its delta tables 1 to 3 found to be table 0 at quarter-octave scales;
+the rest of its tables look trained and come from the machine's own
+IR21_R.DLL, checked, so an RT21 film shows a picture only where that DLL
+is. See "35: Indeo Video 2.1, and where ffmpeg and the driver differ".
 
 **AND VISUAL BASIC 3 PROGRAMS RUN**, as of milestone 31: the Multimedia
 Catalog on the Office 4.3 disc - VBRUN300.DLL, two VBX controls and a
@@ -10559,6 +10686,46 @@ movable entries.
           and found a frame of 1102.5 bytes landing a frame early.
 
     See "32: Video for Windows, and a frame of 1102.5 bytes".
+
+33. ~~**WinG, and SimCity 2000.**~~ Done, December 2026: the game the
+    user supplied, from its own Setup to a city it builds.
+
+    33.1  ~~**WinG.**~~ All ten entry points, the kernel's own
+          (`wing.c`): an 8-bit bitmap the program writes directly,
+          expanded into a GDI bitmap when a call first uses the DC and
+          folded back to the nearest index after it, and the halftone
+          palette of the twenty static colours round a 6x6x6 cube.
+    33.2  ~~**What the game found in USER.**~~ A modeless dialog is shown
+          only when its template says WS_VISIBLE; ShowWindow and
+          SetWindowPos that change nothing do nothing; a call into a
+          freed code selector is refused rather than entered.
+    33.3  ~~**Its newspaper.**~~ Dropout control, and then the TrueType
+          bytecode interpreter (`ttfhint.c`), checked glyph by glyph
+          against FreeType's on the host.
+    33.4  ~~**Its music and its New City dialog.**~~ MCI's sequencer
+          answers its own status items, the port above all; BUTTON and
+          STATIC answer WM_GETDLGCODE; and a check box or radio button
+          too narrow for its label in our font is widened to it.
+
+    See "33: WinG, SimCity 2000, and the buttons nobody could name".
+
+34. ~~**Indeo Video 3.**~~ Done, December 2026: IV31 and IV32, read off
+    IR32.DLL by disassembly and written here (`iv3.c`), identical to
+    ffmpeg on all 1479 frames of the film on hand. Its tables are
+    rules - a companded hexagonal lattice, sorted by its own norm - but
+    for about 750 bytes, which come from the machine's own IR32.DLL
+    when it has one; nothing of Intel's is in the tree. MCI's AVIVideo
+    device decodes it. Still to come: Indeo 2.1 (IR21_R.DLL), and
+    IR32's own colour converters.
+    See "34: Indeo Video 3, read off the driver".
+
+35. ~~**Indeo Video 2.1.**~~ Done, December 2026: RT21, read off
+    IR21_R.DLL (`rt21.c`). Its tables are a base at four quarter-octave
+    scales, a code and an order; the base and the order look trained,
+    so they come from the machine's own IR21_R.DLL, checked against
+    every rule, and nothing of Intel's is in the tree. It decodes as
+    the driver does, which is not quite what ffmpeg does. See "35:
+    Indeo Video 2.1, and where ffmpeg and the driver differ".
 
 ## Gotchas already paid for
 
@@ -18157,6 +18324,112 @@ observation with a number attached, which is worth more than a theory.
   code shifted every argument after it.
 - **A `python -I -` hung twice more** in this milestone, once written by
   habit at the front of a command. A script file, by name, every time.
+
+### Indeo Video 2.1, paid for in 35
+
+- **THE ORACLE CAN BE WRONG.** ffmpeg matched Intel's Indeo 3 to the
+  pixel and differs from its Indeo 2.1 twice: it rounds an inter delta
+  down where the driver's `cwd; and dx, 3; add; sar 2` truncates, and
+  it decodes frames the driver refuses. The check is then two runs -
+  as ffmpeg decodes, which must match everywhere and proves the rest,
+  and as the driver does, which must match on key frames.
+- **AN EMPTY CHUNK IS TIMING IN ffmpeg's RAW OUTPUT**, which puts the
+  next frame where a repeat would show the last; leave it out.
+- **A CHECK THAT ONE RULE ALWAYS CATCHES FIRST TESTS ONLY THAT RULE.**
+  The boot check first damaged one byte of a delta table, which broke
+  its symmetry, so the four-scales rule behind it was never the thing
+  refusing; the damage is a symmetric one now, and leaving that rule
+  out costs its bit.
+- **A LOOP THAT DECODES BEFORE IT TESTS NEEDS A SECOND ROW**: a
+  one-row plane makes the driver read a symbol past its end, so the
+  boot check's picture is 8 by 8.
+
+### Indeo Video 3, paid for in 34
+
+- **A DRIVER THAT COPIES ITS CODE BEFORE RUNNING IT IS PATCHING IT** -
+  or may be. IR32 copies its 32-bit segment into a block and makes a
+  code alias of it, which said "every constant may be rewritten". It
+  was nine placeholders at the start of nine routines; the way to know
+  was to count the `CC CC CC CC` and to look for a table of patch sites,
+  and find none.
+- **A LINEAR ADDRESS IS NOT A COORDINATE PAIR.** A vector is one byte
+  offset added to a strip's memory, and (17, 88) and (18, -88) are the
+  same address in a 176-byte row. Modelled as a whole plane with
+  (dy, dx) the decoder was wrong on six frames in 1479; modelled as
+  the driver's segments it is right on all of them.
+- **AN ENCODER CAN RELY ON THE DRIVER'S GARBAGE.** Entries past a
+  codebook's last hold their own byte offset, because the driver
+  fills the block that way before generating; a frame indexes them.
+  So does a re-quantisation index past its table, into the next one.
+- **THE SECOND TABLE IS PER STRIP SEGMENT**: the driver keeps its table
+  pointer in each strip's own data and only the last strip's points
+  at the narrower table - read once, it looked like one table for all.
+- **A PROTOTYPE IN PYTHON, THEN THE C**: the semantics were settled
+  against ffmpeg cell by cell in a script, frame 0 first, then each
+  unknown code as a film reached it - cheaper than reading every
+  handler before knowing which the films use.
+- **A TABLE THAT LOOKS LIKE DATA MAY BE A RULE.** Intel's 5 KB of
+  codebooks read as noise and were a hexagonal lattice with its radius
+  stretched by N + c(N^4 - N), sorted by x*x - xy + y*y, all found by
+  asking one question at a time: is it symmetric, is it scaled, what
+  angle, what radius, what order. A fit that will not converge is a
+  wrong family rather than tuned data - four-parameter curves left 20
+  half-widths of error until one with free exponents came back with
+  1.000 and 4.000.
+- **AND THE ORDER WAS IN THE ROUNDED VALUES.** Three neighbour swaps
+  between books looked like noise in a trained list; they were one key
+  computed after rounding, at each step.
+- **AND I TYPED `python -` THREE TIMES IN ONE MILESTONE**, each time
+  hanging the shell on a stdin nothing fed. Script files, by name.
+
+### WinG and SimCity 2000, paid for in 33
+
+- **A STATUS ITEM'S NUMBER MEANS WHAT THE DEVICE SAYS.** 4003h is a
+  wave device's sample rate and a sequencer's MIDI port. Answered as the
+  rate, a sequencer said its port was 0, and SimCity 2000 - which plays
+  only through the MIDI mapper - closed every tune unplayed. Its second
+  close of the same device, refused with 257, was that give-up path
+  and not a fault of its own.
+- **A CONTROL HAS TO SAY WHAT IT IS.** Neither BUTTON nor STATIC
+  answered WM_GETDLGCODE, and MFC's DDX_Radio ticks only the controls
+  that answer DLGC_RADIOBUTTON - so an MFC program's radio groups came
+  up empty, with nothing logged. Found by tracing which messages the
+  game sent its controls; no instrument of ours could have asked.
+- **OUR BASE UNITS CLIP A 1993 LABEL**, 6 by 13 against 3.1's 8 by 16:
+  "1900" in twenty-six units beside a mark lost its last digit. A mark
+  and its label are one control, so the control is widened to its label
+  after the template is built - rightwards, never past its neighbour,
+  the dialog's edge or a group box round it.
+- **A DIALOG THE TEMPLATE LEAVES HIDDEN STAYS HIDDEN**, modeless as well
+  as its controls: SimCity builds its graph windows' buffers only when
+  it shows them, and painted early they faulted the game.
+- **A CALL THAT CHANGES NOTHING MUST DO NOTHING.** The game shows and
+  places a button from inside its own WM_PAINT, and a ShowWindow or
+  SetWindowPos that repainted anyway painted for ever.
+
+### TrueType hinting, paid for in December 2026
+
+- **WHAT prep LEAVES IS EVERY GLYPH'S START, BUT NOT THE VECTORS.**
+  Liberation's prep ends on SVTCA[0], and its glyph programs begin with
+  DELTAP on the advance point meaning x: kept, every advance moved the
+  wrong way and IP squeezed the glyph by a pixel. The vectors, reference
+  points, zones and loop are reset per glyph.
+- **A PHANTOM POINT IS ROUNDED WHERE IT IS, NOT WHERE IT WAS.** Its
+  current position is on the grid and its original is not, so a point
+  shifted with the advance point moves by the rounding - a block element
+  is half a pixel wider than its outline because of it.
+- **IP TAKES ITS RATIO IN FONT UNITS**, where the scale cancels; IUP
+  divides once into a 16.16 ratio and multiplies each point by it; a
+  unit vector is rounded from the exact length. Each was a sixty-fourth
+  of a pixel on hundreds of glyphs, and each was found by a count of
+  glyphs that differed rather than by reading.
+- **A REFERENCE THAT IS NOT THERE SKIPS ONE INSTRUCTION.** Liberation
+  Mono's quaver interpolates against points 32 and 33 of a 32-point
+  glyph. Failing it drew the glyph unhinted at every size.
+- **FreeType IS AN INSTRUMENT HERE, AS fontTools AND CUPS ARE**: the
+  installed library, called through ctypes by its public interface, with
+  the structure offsets checked against the font before anything is
+  compared. Nothing of its source is read or in the tree.
 
 ## Conventions
 

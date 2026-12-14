@@ -1133,6 +1133,9 @@ typedef char deleteitem_is_12_bytes[sizeof(DELETEITEMSTRUCT) == 12 ? 1 : -1];
 #define DLGC_WANTALLKEYS  0x0004
 #define DLGC_HASSETSEL    0x0008
 #define DLGC_DEFPUSHBUTTON 0x0010
+#define DLGC_UNDEFPUSHBUTTON 0x0020
+#define DLGC_RADIOBUTTON  0x0040
+#define DLGC_BUTTON       0x2000
 #define DLGC_STATIC       0x0100
 #define DLGC_WANTCHARS    0x0080
 

@@ -26,6 +26,8 @@ struct seq {
     uint32_t n;
     uint32_t len_ms;            /* the time of the last event           */
     uint16_t tracks, format;
+    int16_t  div;               /* the header's division, as stored     */
+    uint32_t tempo;             /* the opening tempo, us a quarter      */
 };
 
 #define SEQ_OK          0

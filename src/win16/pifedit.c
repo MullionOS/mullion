@@ -1188,6 +1188,8 @@ BOOL FAR PASCAL _export FormProc(HWND dlg, UINT msg, UINT wParam,
             EnableWindow(GetDlgItem(dlg, IDC_ADVANCED), FALSE);
             g_adv = CreateDialog(g_inst, "PIF_ADV", g_main, AdvProc);
             if (!g_adv) EnableWindow(GetDlgItem(dlg, IDC_ADVANCED), TRUE);
+            /* The template is not WS_VISIBLE, the real one's either. */
+            else ShowWindow(g_adv, SW_SHOW);
             return TRUE;
         }
         if (HIWORD(lParam) == BN_CLICKED) {

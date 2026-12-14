@@ -81,6 +81,9 @@ static LRESULT static_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_NCHITTEST:
         return HTTRANSPARENT;
 
+    case WM_GETDLGCODE:
+        return DLGC_STATIC;
+
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC hdc = BeginPaint(hwnd, &ps);
@@ -517,6 +520,33 @@ static void btn_paint_push(HWND hwnd, HDC hdc, struct window *w)
              DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 
+static LRESULT button_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+
+int btn_fit_width(HWND hwnd)
+{
+    struct window *w = win_get(hwnd);
+    char text[256];
+    const char *s;
+    int n = 0;
+    DWORD type;
+
+    if (!w || w->proc16 || w->proc != button_proc) return 0;
+    type = w->style & BS_TYPEMASK;
+    if (type != BS_CHECKBOX && type != BS_AUTOCHECKBOX
+        && type != BS_RADIOBUTTON && type != BS_AUTORADIOBUTTON
+        && type != BS_3STATE && type != BS_AUTO3STATE) return 0;
+    if (w->style & BS_LEFTTEXT) return 0;
+
+    /* The ampersand is not drawn, and a doubled one is drawn once. */
+    for (s = w->text ? w->text : ""; *s && n < (int)sizeof(text) - 1; s++) {
+        if (*s == '&' && s[1] != '&') continue;
+        if (*s == '&') s++;
+        text[n++] = *s;
+    }
+    text[n] = 0;
+    return n ? BOX_SIZE + 4 + font_text_width(text, -1) : 0;
+}
+
 /*
  * A check box or a radio button: the mark on the left, the label beside
  * it, and the whole rectangle is the hit area - which is the behaviour
@@ -667,6 +697,21 @@ static LRESULT button_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_NCHITTEST:
         if (type == BS_GROUPBOX) return HTTRANSPARENT;
         break;
+
+    /*
+     * **WHAT KIND OF BUTTON THIS IS, ASKED BY MESSAGE.** Nothing here
+     * answered it, so a program that finds its radio buttons this way
+     * found none: MFC's DDX_Radio sends WM_GETDLGCODE to each control
+     * of a group and ticks only those that say DLGC_RADIOBUTTON, which
+     * is why SimCity 2000's New City dialog came up with nothing ticked.
+     */
+    case WM_GETDLGCODE:
+        if (type == BS_GROUPBOX) return DLGC_STATIC;
+        if (type == BS_RADIOBUTTON || type == BS_AUTORADIOBUTTON)
+            return DLGC_RADIOBUTTON | DLGC_BUTTON;
+        if (type == BS_DEFPUSHBUTTON) return DLGC_DEFPUSHBUTTON | DLGC_BUTTON;
+        if (type == BS_PUSHBUTTON) return DLGC_UNDEFPUSHBUTTON | DLGC_BUTTON;
+        return DLGC_BUTTON;
 
     case BM_GETCHECK:
         return (LRESULT)GetWindowWord(hwnd, BTN_CHECK);

@@ -799,6 +799,17 @@ void UpdateWindow(HWND hwnd)
 {
     struct window *w = win_get(hwnd);
 
+    /*
+     * **A WINDOW THAT IS NOT ON THE SCREEN IS NOT PAINTED.** Its visible
+     * region is empty, so in 3.1 there was nothing to update and no
+     * WM_PAINT went out. SimCity 2000 counts on it: its graph windows are
+     * hidden dialogs that build their buffers only when shown, and it
+     * invalidates and updates them while they are hidden - so a paint
+     * sent here locked a buffer that did not exist yet and faulted.
+     * The window keeps its need to paint, and is painted when shown.
+     */
+    if (w && w->needs_paint && !win_on_screen(hwnd)) return;
+
     if (w && w->needs_paint) {
         /* **THE FRAME FIRST, AS DispatchMessage DOES.** WM_NCPAINT is
            sent with every paint because one clip rectangle cannot
@@ -1832,8 +1843,23 @@ BOOL W16SetWindowPos(WORD hwnd, WORD after, int x, int y, int cx, int cy,
         }
     }
 
-    win_move_screen((HWND)hwnd, r.left, r.top, r.right - r.left,
-                    r.bottom - r.top, !(flags & SWP_NOREDRAW));
+    /*
+     * **A SetWindowPos THAT CHANGES NOTHING REDRAWS NOTHING**, as in 3.1.
+     * The redraw here was the whole screen, every time: SimCity 2000's
+     * control bar places its GoTo button from inside its own WM_PAINT, so
+     * each paint asked for every window to be painted again, and the game
+     * painted that bar for ever and drew nothing else. SWP_FRAMECHANGED
+     * (0x0020) is a program asking for the redraw on purpose.
+     */
+    {
+        int changed = r.left != w->rect.left || r.top != w->rect.top
+                   || r.right != w->rect.right || r.bottom != w->rect.bottom;
+
+        win_move_screen((HWND)hwnd, r.left, r.top, r.right - r.left,
+                        r.bottom - r.top,
+                        !(flags & SWP_NOREDRAW)
+                        && (changed || (flags & 0x0020)));
+    }
 
     if (flags & SWP_SHOWWINDOW)
         ShowWindow((HWND)hwnd, (flags & SWP_NOACTIVATE) ? SW_SHOWNA

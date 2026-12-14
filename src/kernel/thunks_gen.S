@@ -8312,388 +8312,458 @@ thunk_WIN87EM_1:
     int  $0x30
     lret
 
+/* WING.1001 WINGCREATEDC(void), 0 argument bytes */
+.global thunk_WING_1001
+thunk_WING_1001:
+    movw $1175, %ax
+    int  $0x30
+    lret
+
+/* WING.1002 WINGRECOMMENDDIBFORMAT(p), 4 argument bytes */
+.global thunk_WING_1002
+thunk_WING_1002:
+    movw $1176, %ax
+    int  $0x30
+    lret $4
+
+/* WING.1003 WINGCREATEBITMAP(w,p,p), 10 argument bytes */
+.global thunk_WING_1003
+thunk_WING_1003:
+    movw $1177, %ax
+    int  $0x30
+    lret $10
+
+/* WING.1004 WINGGETDIBPOINTER(w,p), 6 argument bytes */
+.global thunk_WING_1004
+thunk_WING_1004:
+    movw $1178, %ax
+    int  $0x30
+    lret $6
+
+/* WING.1005 WINGGETDIBCOLORTABLE(w,w,w,p), 10 argument bytes */
+.global thunk_WING_1005
+thunk_WING_1005:
+    movw $1179, %ax
+    int  $0x30
+    lret $10
+
+/* WING.1006 WINGSETDIBCOLORTABLE(w,w,w,p), 10 argument bytes */
+.global thunk_WING_1006
+thunk_WING_1006:
+    movw $1180, %ax
+    int  $0x30
+    lret $10
+
+/* WING.1007 WINGCREATEHALFTONEPALETTE(void), 0 argument bytes */
+.global thunk_WING_1007
+thunk_WING_1007:
+    movw $1181, %ax
+    int  $0x30
+    lret
+
+/* WING.1008 WINGCREATEHALFTONEBRUSH(w,d,w), 8 argument bytes */
+.global thunk_WING_1008
+thunk_WING_1008:
+    movw $1182, %ax
+    int  $0x30
+    lret $8
+
+/* WING.1009 WINGSTRETCHBLT(w,i,i,i,i,w,i,i,i,i), 20 argument bytes */
+.global thunk_WING_1009
+thunk_WING_1009:
+    movw $1183, %ax
+    int  $0x30
+    lret $20
+
+/* WING.1010 WINGBITBLT(w,i,i,i,i,w,i,i), 16 argument bytes */
+.global thunk_WING_1010
+thunk_WING_1010:
+    movw $1184, %ax
+    int  $0x30
+    lret $16
+
 /* WINSOCK.1 ACCEPT(w,p,p), 10 argument bytes */
 .global thunk_WINSOCK_1
 thunk_WINSOCK_1:
-    movw $1175, %ax
+    movw $1185, %ax
     int  $0x30
     lret $10
 
 /* WINSOCK.2 BIND(w,p,i), 8 argument bytes */
 .global thunk_WINSOCK_2
 thunk_WINSOCK_2:
-    movw $1176, %ax
+    movw $1186, %ax
     int  $0x30
     lret $8
 
 /* WINSOCK.3 CLOSESOCKET(w), 2 argument bytes */
 .global thunk_WINSOCK_3
 thunk_WINSOCK_3:
-    movw $1177, %ax
+    movw $1187, %ax
     int  $0x30
     lret $2
 
 /* WINSOCK.4 CONNECT(w,p,i), 8 argument bytes */
 .global thunk_WINSOCK_4
 thunk_WINSOCK_4:
-    movw $1178, %ax
+    movw $1188, %ax
     int  $0x30
     lret $8
 
 /* WINSOCK.5 GETPEERNAME(w,p,p), 10 argument bytes */
 .global thunk_WINSOCK_5
 thunk_WINSOCK_5:
-    movw $1179, %ax
+    movw $1189, %ax
     int  $0x30
     lret $10
 
 /* WINSOCK.6 GETSOCKNAME(w,p,p), 10 argument bytes */
 .global thunk_WINSOCK_6
 thunk_WINSOCK_6:
-    movw $1180, %ax
+    movw $1190, %ax
     int  $0x30
     lret $10
 
 /* WINSOCK.7 GETSOCKOPT(w,i,i,p,p), 14 argument bytes */
 .global thunk_WINSOCK_7
 thunk_WINSOCK_7:
-    movw $1181, %ax
+    movw $1191, %ax
     int  $0x30
     lret $14
 
 /* WINSOCK.8 HTONL(d), 4 argument bytes */
 .global thunk_WINSOCK_8
 thunk_WINSOCK_8:
-    movw $1182, %ax
+    movw $1192, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.9 HTONS(w), 2 argument bytes */
 .global thunk_WINSOCK_9
 thunk_WINSOCK_9:
-    movw $1183, %ax
+    movw $1193, %ax
     int  $0x30
     lret $2
 
 /* WINSOCK.10 INET_ADDR(p), 4 argument bytes */
 .global thunk_WINSOCK_10
 thunk_WINSOCK_10:
-    movw $1184, %ax
+    movw $1194, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.11 INET_NTOA(d), 4 argument bytes */
 .global thunk_WINSOCK_11
 thunk_WINSOCK_11:
-    movw $1185, %ax
+    movw $1195, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.12 IOCTLSOCKET(w,l,p), 10 argument bytes */
 .global thunk_WINSOCK_12
 thunk_WINSOCK_12:
-    movw $1186, %ax
+    movw $1196, %ax
     int  $0x30
     lret $10
 
 /* WINSOCK.13 LISTEN(w,i), 4 argument bytes */
 .global thunk_WINSOCK_13
 thunk_WINSOCK_13:
-    movw $1187, %ax
+    movw $1197, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.14 NTOHL(d), 4 argument bytes */
 .global thunk_WINSOCK_14
 thunk_WINSOCK_14:
-    movw $1188, %ax
+    movw $1198, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.15 NTOHS(w), 2 argument bytes */
 .global thunk_WINSOCK_15
 thunk_WINSOCK_15:
-    movw $1189, %ax
+    movw $1199, %ax
     int  $0x30
     lret $2
 
 /* WINSOCK.16 RECV(w,p,i,i), 10 argument bytes */
 .global thunk_WINSOCK_16
 thunk_WINSOCK_16:
-    movw $1190, %ax
+    movw $1200, %ax
     int  $0x30
     lret $10
 
 /* WINSOCK.17 RECVFROM(w,p,i,i,p,p), 18 argument bytes */
 .global thunk_WINSOCK_17
 thunk_WINSOCK_17:
-    movw $1191, %ax
+    movw $1201, %ax
     int  $0x30
     lret $18
 
 /* WINSOCK.18 SELECT(i,p,p,p,p), 18 argument bytes */
 .global thunk_WINSOCK_18
 thunk_WINSOCK_18:
-    movw $1192, %ax
+    movw $1202, %ax
     int  $0x30
     lret $18
 
 /* WINSOCK.19 SEND(w,p,i,i), 10 argument bytes */
 .global thunk_WINSOCK_19
 thunk_WINSOCK_19:
-    movw $1193, %ax
+    movw $1203, %ax
     int  $0x30
     lret $10
 
 /* WINSOCK.20 SENDTO(w,p,i,i,p,i), 16 argument bytes */
 .global thunk_WINSOCK_20
 thunk_WINSOCK_20:
-    movw $1194, %ax
+    movw $1204, %ax
     int  $0x30
     lret $16
 
 /* WINSOCK.21 SETSOCKOPT(w,i,i,p,i), 12 argument bytes */
 .global thunk_WINSOCK_21
 thunk_WINSOCK_21:
-    movw $1195, %ax
+    movw $1205, %ax
     int  $0x30
     lret $12
 
 /* WINSOCK.22 SHUTDOWN(w,i), 4 argument bytes */
 .global thunk_WINSOCK_22
 thunk_WINSOCK_22:
-    movw $1196, %ax
+    movw $1206, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.23 SOCKET(i,i,i), 6 argument bytes */
 .global thunk_WINSOCK_23
 thunk_WINSOCK_23:
-    movw $1197, %ax
+    movw $1207, %ax
     int  $0x30
     lret $6
 
 /* WINSOCK.51 GETHOSTBYADDR(p,i,i), 8 argument bytes */
 .global thunk_WINSOCK_51
 thunk_WINSOCK_51:
-    movw $1198, %ax
+    movw $1208, %ax
     int  $0x30
     lret $8
 
 /* WINSOCK.52 GETHOSTBYNAME(p), 4 argument bytes */
 .global thunk_WINSOCK_52
 thunk_WINSOCK_52:
-    movw $1199, %ax
+    movw $1209, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.53 GETPROTOBYNAME(p), 4 argument bytes */
 .global thunk_WINSOCK_53
 thunk_WINSOCK_53:
-    movw $1200, %ax
+    movw $1210, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.54 GETPROTOBYNUMBER(i), 2 argument bytes */
 .global thunk_WINSOCK_54
 thunk_WINSOCK_54:
-    movw $1201, %ax
+    movw $1211, %ax
     int  $0x30
     lret $2
 
 /* WINSOCK.55 GETSERVBYNAME(p,p), 8 argument bytes */
 .global thunk_WINSOCK_55
 thunk_WINSOCK_55:
-    movw $1202, %ax
+    movw $1212, %ax
     int  $0x30
     lret $8
 
 /* WINSOCK.56 GETSERVBYPORT(i,p), 6 argument bytes */
 .global thunk_WINSOCK_56
 thunk_WINSOCK_56:
-    movw $1203, %ax
+    movw $1213, %ax
     int  $0x30
     lret $6
 
 /* WINSOCK.57 GETHOSTNAME(p,i), 6 argument bytes */
 .global thunk_WINSOCK_57
 thunk_WINSOCK_57:
-    movw $1204, %ax
+    movw $1214, %ax
     int  $0x30
     lret $6
 
 /* WINSOCK.101 WSAASYNCSELECT(w,w,w,l), 10 argument bytes */
 .global thunk_WINSOCK_101
 thunk_WINSOCK_101:
-    movw $1205, %ax
+    movw $1215, %ax
     int  $0x30
     lret $10
 
 /* WINSOCK.102 WSAASYNCGETHOSTBYADDR(w,w,p,i,i,p,i), 18 argument bytes */
 .global thunk_WINSOCK_102
 thunk_WINSOCK_102:
-    movw $1206, %ax
+    movw $1216, %ax
     int  $0x30
     lret $18
 
 /* WINSOCK.103 WSAASYNCGETHOSTBYNAME(w,w,p,p,i), 14 argument bytes */
 .global thunk_WINSOCK_103
 thunk_WINSOCK_103:
-    movw $1207, %ax
+    movw $1217, %ax
     int  $0x30
     lret $14
 
 /* WINSOCK.104 WSAASYNCGETPROTOBYNUMBER(w,w,i,p,i), 12 argument bytes */
 .global thunk_WINSOCK_104
 thunk_WINSOCK_104:
-    movw $1208, %ax
+    movw $1218, %ax
     int  $0x30
     lret $12
 
 /* WINSOCK.105 WSAASYNCGETPROTOBYNAME(w,w,p,p,i), 14 argument bytes */
 .global thunk_WINSOCK_105
 thunk_WINSOCK_105:
-    movw $1209, %ax
+    movw $1219, %ax
     int  $0x30
     lret $14
 
 /* WINSOCK.106 WSAASYNCGETSERVBYPORT(w,w,i,p,p,i), 16 argument bytes */
 .global thunk_WINSOCK_106
 thunk_WINSOCK_106:
-    movw $1210, %ax
+    movw $1220, %ax
     int  $0x30
     lret $16
 
 /* WINSOCK.107 WSAASYNCGETSERVBYNAME(w,w,p,p,p,i), 18 argument bytes */
 .global thunk_WINSOCK_107
 thunk_WINSOCK_107:
-    movw $1211, %ax
+    movw $1221, %ax
     int  $0x30
     lret $18
 
 /* WINSOCK.108 WSACANCELASYNCREQUEST(w), 2 argument bytes */
 .global thunk_WINSOCK_108
 thunk_WINSOCK_108:
-    movw $1212, %ax
+    movw $1222, %ax
     int  $0x30
     lret $2
 
 /* WINSOCK.109 WSASETBLOCKINGHOOK(p), 4 argument bytes */
 .global thunk_WINSOCK_109
 thunk_WINSOCK_109:
-    movw $1213, %ax
+    movw $1223, %ax
     int  $0x30
     lret $4
 
 /* WINSOCK.110 WSAUNHOOKBLOCKINGHOOK(void), 0 argument bytes */
 .global thunk_WINSOCK_110
 thunk_WINSOCK_110:
-    movw $1214, %ax
+    movw $1224, %ax
     int  $0x30
     lret
 
 /* WINSOCK.111 WSAGETLASTERROR(void), 0 argument bytes */
 .global thunk_WINSOCK_111
 thunk_WINSOCK_111:
-    movw $1215, %ax
+    movw $1225, %ax
     int  $0x30
     lret
 
 /* WINSOCK.112 WSASETLASTERROR(i), 2 argument bytes */
 .global thunk_WINSOCK_112
 thunk_WINSOCK_112:
-    movw $1216, %ax
+    movw $1226, %ax
     int  $0x30
     lret $2
 
 /* WINSOCK.113 WSACANCELBLOCKINGCALL(void), 0 argument bytes */
 .global thunk_WINSOCK_113
 thunk_WINSOCK_113:
-    movw $1217, %ax
+    movw $1227, %ax
     int  $0x30
     lret
 
 /* WINSOCK.114 WSAISBLOCKING(void), 0 argument bytes */
 .global thunk_WINSOCK_114
 thunk_WINSOCK_114:
-    movw $1218, %ax
+    movw $1228, %ax
     int  $0x30
     lret
 
 /* WINSOCK.115 WSASTARTUP(w,p), 6 argument bytes */
 .global thunk_WINSOCK_115
 thunk_WINSOCK_115:
-    movw $1219, %ax
+    movw $1229, %ax
     int  $0x30
     lret $6
 
 /* WINSOCK.116 WSACLEANUP(void), 0 argument bytes */
 .global thunk_WINSOCK_116
 thunk_WINSOCK_116:
-    movw $1220, %ax
+    movw $1230, %ax
     int  $0x30
     lret
 
 /* WINSOCK.151 __WSAFDISSET(w,p), 6 argument bytes */
 .global thunk_WINSOCK_151
 thunk_WINSOCK_151:
-    movw $1221, %ax
+    movw $1231, %ax
     int  $0x30
     lret $6
 
 /* WLAN.1 WLANGETSTATUS(p), 4 argument bytes */
 .global thunk_WLAN_1
 thunk_WLAN_1:
-    movw $1222, %ax
+    movw $1232, %ax
     int  $0x30
     lret $4
 
 /* WLAN.2 WLANGETNETWORKS(p,w), 6 argument bytes */
 .global thunk_WLAN_2
 thunk_WLAN_2:
-    movw $1223, %ax
+    movw $1233, %ax
     int  $0x30
     lret $6
 
 /* WLAN.3 WLANCONNECT(p,p), 8 argument bytes */
 .global thunk_WLAN_3
 thunk_WLAN_3:
-    movw $1224, %ax
+    movw $1234, %ax
     int  $0x30
     lret $8
 
 /* WLAN.4 WLANDISCONNECT(void), 0 argument bytes */
 .global thunk_WLAN_4
 thunk_WLAN_4:
-    movw $1225, %ax
+    movw $1235, %ax
     int  $0x30
     lret
 
 /* WLAN.5 WLANCONNECTON(p,p,w), 10 argument bytes */
 .global thunk_WLAN_5
 thunk_WLAN_5:
-    movw $1226, %ax
+    movw $1236, %ax
     int  $0x30
     lret $10
 
 /* WLAN.6 WLANSAVEKEY(p,p), 8 argument bytes */
 .global thunk_WLAN_6
 thunk_WLAN_6:
-    movw $1227, %ax
+    movw $1237, %ax
     int  $0x30
     lret $8
 
 /* WLAN.7 WLANCONNECTSAVED(p,w), 6 argument bytes */
 .global thunk_WLAN_7
 thunk_WLAN_7:
-    movw $1228, %ax
+    movw $1238, %ax
     int  $0x30
     lret $6
 
 /* WLAN.8 WLANFORGETKEY(p), 4 argument bytes */
 .global thunk_WLAN_8
 thunk_WLAN_8:
-    movw $1229, %ax
+    movw $1239, %ax
     int  $0x30
     lret $4
 
