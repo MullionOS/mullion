@@ -37,6 +37,8 @@ struct mci_video {
     uint32_t  nframes;
 
     struct cvid *cv;            /* Cinepak state, for a cvid stream    */
+    struct rt21 *rt;            /* Indeo 2.1 state and its planes      */
+    void *rtmem;
     struct iv3 *iv;             /* Indeo 3 state, its strips, and the  */
     void *ivmem;                /* planes it decodes into, for an IV31 */
     uint8_t *yvu;               /* or IV32 stream                      */
@@ -90,6 +92,12 @@ static int is_cinepak(uint32_t cc)
            cc == AVI_FOURCC('C', 'V', 'I', 'D');
 }
 
+static int is_indeo2(uint32_t cc)
+{
+    return cc == AVI_FOURCC('R', 'T', '2', '1') ||
+           cc == AVI_FOURCC('r', 't', '2', '1');
+}
+
 static int is_indeo3(uint32_t cc)
 {
     return cc == AVI_FOURCC('I', 'V', '3', '2') ||
@@ -136,6 +144,47 @@ static void indeo3_tables(void)
     if (!said) {
         kprintf("mciavi: no IR32.DLL here, so Indeo 3 has its rules' tables:"
                 " codebooks 16 to 19 refused, eight values the rules' own\n");
+        said = 1;
+    }
+}
+
+/*
+ * Indeo 2.1's tables are not rules, as far as anyone has found: its delta
+ * set and the order of its code look trained. So they come from the
+ * machine's own IR21_R.DLL, which Video for Windows put in the system
+ * directory, found by their shape and checked (rt21_tables) - and an
+ * RT21 film plays nothing without it. Asked at each film until found.
+ */
+static void indeo2_tables(void)
+{
+    static const char *const sub[] = { "\\SYSTEM\\IR21_R.DLL", "\\IR21_R.DLL",
+                                       "\\SYSTEM\\IR21.DLL" };
+    static int said;
+    char path[VFS_MAX_PATH];
+    const char *dir = vfs_system_dir();
+    unsigned t;
+
+    if (rt21_tables_loaded()) return;
+    for (t = 0; t < 4; t++) {
+        const char *a = t < 3 ? dir : "C:\\WINDOWS", *b = t < 3 ? sub[t] : sub[0];
+        uint8_t *dll;
+        uint32_t len, i = 0, j;
+
+        if (!a) continue;
+        for (j = 0; a[j] && i < sizeof(path) - 20; j++) path[i++] = a[j];
+        for (j = 0; b[j]; j++) path[i++] = b[j];
+        path[i] = 0;
+        dll = vfs_read_all(path, 4u * 1024 * 1024, &len, 0);
+        if (!dll) continue;
+        if (rt21_tables(dll, len) == 0)
+            kprintf("mciavi: Indeo 2.1 tables found in %s and checked\n", path);
+        else
+            kprintf("mciavi: %s: %s\n", path, rt21_error());
+        kfree(dll);
+        if (rt21_tables_loaded()) return;
+    }
+    if (!said) {
+        kprintf("mciavi: no IR21_R.DLL here, so an Indeo 2.1 film shows no picture\n");
         said = 1;
     }
 }
@@ -428,8 +477,16 @@ DWORD mciavi_load(uint8_t *img, uint32_t size, const char *title,
         v->yvu = (uint8_t *)kalloc(v->a.width * v->a.height
                                    + 2 * (v->a.width / 4) * (v->a.height / 4));
     }
+    if (is_indeo2(v->a.compression) && rt21_size(v->a.width, v->a.height)) {
+        indeo2_tables();
+        v->rt = (struct rt21 *)kalloc(sizeof *v->rt);
+        v->rtmem = kalloc(rt21_size(v->a.width, v->a.height));
+        v->yvu = (uint8_t *)kalloc(v->a.width * v->a.height
+                                   + 2 * (v->a.width / 4) * (v->a.height / 4));
+    }
     if (!v->frames || !v->pic || (is_cinepak(v->a.compression) && !v->cv)
-        || (v->iv && (!v->ivmem || !v->yvu))) {
+        || (v->iv && (!v->ivmem || !v->yvu))
+        || (v->rt && (!v->rtmem || !v->yvu))) {
         mciavi_free(v);
         return MCIERR_OUT_OF_MEMORY;
     }
@@ -445,6 +502,8 @@ DWORD mciavi_load(uint8_t *img, uint32_t size, const char *title,
     v->dec.iv = v->iv;
     v->dec.ivmem = v->ivmem;
     v->dec.yvu = v->yvu;
+    v->dec.rt = v->rt;
+    v->dec.rtmem = v->rtmem;
     v->dec.pic = v->pic;
     if (!vdec_supported(v->a.compression, v->a.bits))
         kprintf("mciavi: \"%s\" is in codec 0x%x at %u bit, which is not "
@@ -520,6 +579,8 @@ void mciavi_free(struct mci_video *v)
     if (v->iv) kfree(v->iv);
     if (v->ivmem) kfree(v->ivmem);
     if (v->yvu) kfree(v->yvu);
+    if (v->rt) kfree(v->rt);
+    if (v->rtmem) kfree(v->rtmem);
     if (v->img) kfree(v->img);
     kfree(v);
 }

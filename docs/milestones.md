@@ -21265,3 +21265,42 @@ and a damaged one refused; each wrong-direction run costs its own.
 bits would have used the one at seg3:3CC0; BT.601 stands in); modes
 3, 4, 11 and 12 and code F8, which no film on hand uses and which are
 refused by name; and Indeo 2.1, IR21_R.DLL, which is the next reading.
+
+## 35: Indeo Video 2.1, and where ffmpeg and the driver differ
+
+Read off IR21_R.DLL the way Indeo 3 was read off IR32.DLL, and much
+smaller: a 30h-byte header with the same "HMRF" check, then for each of
+Y, V and U a bitstream read least significant bit first, a prefix code
+of 143 symbols in eight classes - k one bits, a zero, n[k] bits - and a
+symbol is a pair of deltas or a run of up to 16 pairs. A key frame's
+first row takes the table's values as pixels; every later pixel is the
+one above plus a delta. An inter frame adds three quarters of the delta
+to the picture already there. Every rule is in docs/notes/indeo2.md.
+
+**A Python prototype matched ffmpeg on every frame but only after its
+rounding was changed to ffmpeg's**, and that is the finding. The driver
+builds its inter tables with `(3 * d) / 4` in C - `cwd`, `and dx, 3`,
+`add`, `sar 2`, truncation toward zero - and ffmpeg rounds down. The
+driver also refuses two frames of the film whose header fails its
+check, which ffmpeg decodes. Indeo 3 had matched ffmpeg to the pixel,
+so this is the first place the oracle and the original disagree; the
+decoder follows the original, and the checker runs twice - once as
+ffmpeg decodes, where all 103 frames that are not an empty repeat are
+identical, and once as the driver does, where the 7 key frames are.
+
+**The tables were reverse engineered as far as they go.** Tables 1 to 3
+are table 0's base at 2^(1/4), 2^(1/2) and 2^(3/4), truncated, which
+nothing else fits and which fits all 256 values. The base is seeded
+from Indeo 3's hexagonal lattice - same shells, same first order - but
+its off-axis points are moved 1 to 3 degrees irregularly, which no
+radial stretch, per-coordinate stretch or shared level set reproduces,
+and the order of the code's symbols is a frequency ranking: both look
+trained. So, on the decision the person whose project this is took for
+Indeo 3, those come from the machine's own IR21_R.DLL, found by their
+shape and checked against every rule; without it an RT21 film shows no
+picture. Nothing of Intel's is in the tree.
+
+The boot check is built from made-up tables - its own code widths, its
+own order, its own base at the four scales - and an 8 by 8 picture
+worked out on paper, 255 of 255; four wrong-direction runs each cost
+their own bits.

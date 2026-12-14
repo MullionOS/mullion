@@ -397,6 +397,11 @@ had been guessed in 9.4:
   is what a 3.1 desktop at this depth would have asked for). Also not
   checked by any film: modes 1, 3, 4, 11 and 12 (1 decodes, the rest
   are refused), code F8 (refused), and half-pixel motion (decoded).
+  **Indeo 2.1 likewise**, as of milestone 35, and it decodes as Intel's
+  driver does where ffmpeg does not: inter deltas truncated toward zero
+  where ffmpeg rounds down, and a frame whose header fails its check
+  refused where ffmpeg decodes it - a choice of which to follow, and
+  the driver is what played these films in 1993.
   And with no IR32.DLL on the machine, codebooks 16 to 19 are refused
   and eight edge values are the rules' rather than the driver's - four
   re-quantisation bytes and codebook 8's clamp at 118, which no film on
@@ -2918,6 +2923,17 @@ tools/mkiv3tab.py     those tables computed: a hexagonal lattice with a
                       and the rounding that makes the rest; --check DLL
                       says where a driver differs, which must be only
                       where no rule was found
+src/kernel/rt21.c     INDEO VIDEO 2.1, 35, decoded as IR21_R.DLL decodes
+                      it: a 143-symbol code read least significant bit
+                      first, pairs of deltas and runs. Its base table
+                      and code order look trained, so they come from the
+                      machine's own IR21_R.DLL, found by shape and checked
+                      against every rule - and an RT21 film shows no
+                      picture without one
+tools/rt21check.c     rt21.c on the host against ffmpeg, once decoding as
+                      ffmpeg does and once as the driver does - the two
+                      differ, see 35 - tools/rt21check.sh
+docs/notes/indeo2.md  that format, each rule with its driver address
 tools/iv3check.c      iv3.c on the host against ffmpeg's yuv410p, frame
                       by frame, all three planes - tools/iv3check.sh
 docs/notes/indeo3.md  the format as read off the driver, each rule with
@@ -4252,6 +4268,12 @@ sh tools/iv3check.sh FILM.AVI ...
                 # identical throughout, with the rules alone and with
                 # IR32=path/IR32.DLL given, which takes the driver's
                 # tables as the kernel does
+IR21=path/IR21_R.DLL sh tools/rt21check.sh FILM.AVI ...
+                # src/kernel/rt21.c on the host, twice per film: as ffmpeg
+                # decodes, where every frame must match, and as Intel's
+                # driver does, where the key frames must - the two round
+                # an inter delta differently and the driver refuses a
+                # frame whose header fails its check
 make iv3tab [IR32=path/IR32.DLL]
                 # regenerate src/kernel/iv3tab_gen.c from the rules; with
                 # IR32, also list where that driver's tables differ
@@ -6497,6 +6519,12 @@ off Intel's own IR32.DLL by disassembly, under decision 8's second
 amendment, and decoded here identically to ffmpeg on every frame of
 the IV32 film on hand. Indeo 2.1, RT21, is still refused. See "34:
 Indeo Video 3, read off the driver".
+
+**AND INDEO VIDEO 2.1, AS 35**: RT21 read off IR21_R.DLL the same way,
+its delta tables 1 to 3 found to be table 0 at quarter-octave scales;
+the rest of its tables look trained and come from the machine's own
+IR21_R.DLL, checked, so an RT21 film shows a picture only where that DLL
+is. See "35: Indeo Video 2.1, and where ffmpeg and the driver differ".
 
 **AND VISUAL BASIC 3 PROGRAMS RUN**, as of milestone 31: the Multimedia
 Catalog on the Office 4.3 disc - VBRUN300.DLL, two VBX controls and a
@@ -10690,6 +10718,14 @@ movable entries.
     device decodes it. Still to come: Indeo 2.1 (IR21_R.DLL), and
     IR32's own colour converters.
     See "34: Indeo Video 3, read off the driver".
+
+35. ~~**Indeo Video 2.1.**~~ Done, December 2026: RT21, read off
+    IR21_R.DLL (`rt21.c`). Its tables are a base at four quarter-octave
+    scales, a code and an order; the base and the order look trained,
+    so they come from the machine's own IR21_R.DLL, checked against
+    every rule, and nothing of Intel's is in the tree. It decodes as
+    the driver does, which is not quite what ffmpeg does. See "35:
+    Indeo Video 2.1, and where ffmpeg and the driver differ".
 
 ## Gotchas already paid for
 
@@ -18288,6 +18324,25 @@ observation with a number attached, which is worth more than a theory.
   code shifted every argument after it.
 - **A `python -I -` hung twice more** in this milestone, once written by
   habit at the front of a command. A script file, by name, every time.
+
+### Indeo Video 2.1, paid for in 35
+
+- **THE ORACLE CAN BE WRONG.** ffmpeg matched Intel's Indeo 3 to the
+  pixel and differs from its Indeo 2.1 twice: it rounds an inter delta
+  down where the driver's `cwd; and dx, 3; add; sar 2` truncates, and
+  it decodes frames the driver refuses. The check is then two runs -
+  as ffmpeg decodes, which must match everywhere and proves the rest,
+  and as the driver does, which must match on key frames.
+- **AN EMPTY CHUNK IS TIMING IN ffmpeg's RAW OUTPUT**, which puts the
+  next frame where a repeat would show the last; leave it out.
+- **A CHECK THAT ONE RULE ALWAYS CATCHES FIRST TESTS ONLY THAT RULE.**
+  The boot check first damaged one byte of a delta table, which broke
+  its symmetry, so the four-scales rule behind it was never the thing
+  refusing; the damage is a symmetric one now, and leaving that rule
+  out costs its bit.
+- **A LOOP THAT DECODES BEFORE IT TESTS NEEDS A SECOND ROW**: a
+  one-row plane makes the driver read a symbol past its end, so the
+  boot check's picture is 8 by 8.
 
 ### Indeo Video 3, paid for in 34
 

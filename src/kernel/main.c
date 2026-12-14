@@ -69,6 +69,7 @@
 #include "addrspace.h"
 #include "thread.h"
 #include "iv3.h"
+#include "rt21.h"
 #include "dialog.h"
 #include "gdi.h"
 #include "region.h"
@@ -1532,6 +1533,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
         dt_selftest();
         dlg_marks_selftest();
         iv3_selftest();
+        rt21_selftest();
         rr_selftest();
         dos_dir_selftest();
         rtc_selftest();
