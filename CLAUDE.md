@@ -389,6 +389,18 @@ had been guessed in 9.4:
   window was measured only through VfW's Media Player, which takes the
   picture into its own window; a capture of a film played with no
   window of the program's would settle the rest.
+- **Indeo Video 3's colours, as of milestone 34**: the planes are the
+  driver's to the pixel, and turning them into RGB is BT.601 with the
+  usual 16 to 235 range, each chroma sample over its 4x4 - not IR32's
+  own converters, which patch their code with the output pitch and
+  read tables built at its setup (seg3:3CC0 is the 16-bit one, which
+  is what a 3.1 desktop at this depth would have asked for). Also not
+  checked by any film: modes 1, 3, 4, 11 and 12 (1 decodes, the rest
+  are refused), code F8 (refused), and half-pixel motion (decoded).
+  And with no IR32.DLL on the machine, codebooks 16 to 19 are refused
+  and eight edge values are the rules' rather than the driver's - four
+  re-quantisation bytes and codebook 8's clamp at 118, which no film on
+  hand reaches.
 - **The MIDI synthesiser's instruments, all of them**, as of milestone
   29: 3.1's MSADLIB.DRV carried a bank of two-operator patches, which
   is somebody's data, so these are family templates and variations made
@@ -706,6 +718,20 @@ had been guessed in 9.4:
    byte-identical with every change in compat headers or glue, and
    `src/wifi/NOTICE.md` listing each file, its upstream revision and its
    licence. Wine, TWIN and HX-DOS stay where they were.
+
+   **AMENDED AGAIN 14 DECEMBER 2026, BY THE PERSON WHOSE PROJECT THIS
+   IS**: a codec binary that is NOT Microsoft's may be DISASSEMBLED to
+   learn its format, where no published description exists. Intel's
+   IR32.DLL is the first: Indeo Video 3 was read off it, the decoder is
+   written fresh here, and ITS TABLES WERE REVERSE ENGINEERED TOO - a
+   companded hexagonal lattice, a sort order and a rounding rule make
+   all but about 750 bytes of them, computed by `tools/mkiv3tab.py`.
+   Those 750 bytes, which no rule found, are read at run time from the
+   user's own IR32.DLL and checked against the rules; NOTHING OF
+   INTEL'S IS IN THE TREE. Every rule in `docs/notes/indeo3.md` names
+   the driver address it was read at.
+   Microsoft's binaries stay black boxes, and Microsoft's source stays
+   off limits.
 9. **No Microsoft assets.** No extracted bitmaps, icons, cursors or fonts.
    Recreate them. `CreateWindow` is an API; MS Sans Serif is a copyrighted
    typeface.
@@ -2880,6 +2906,22 @@ src/kernel/cvid.c     Cinepak decoded: two codebooks a strip, V1 and V4
 src/kernel/vdec.c     one frame of any codec VfW 1.1 installed - Cinepak,
                       Video 1 at 16 bits, RLE 8 and 4, uncompressed - one
                       implementation for the device and the checker
+src/kernel/iv3.c      INDEO VIDEO 3, 34, decoded as IR32.DLL decodes it:
+                      the cell trees, the codebooks and the special codes,
+                      over the driver's own memory - strips of 176-byte
+                      rows, chroma buffers side by side - so a vector
+                      reaching past a strip reads what the driver's did
+src/kernel/iv3tab_gen.c  GENERATED, the tables from the rules - `make
+                      iv3tab`, never hand-edited
+tools/mkiv3tab.py     those tables computed: a hexagonal lattice with a
+                      stretched radius, sorted by the lattice's own norm,
+                      and the rounding that makes the rest; --check DLL
+                      says where a driver differs, which must be only
+                      where no rule was found
+tools/iv3check.c      iv3.c on the host against ffmpeg's yuv410p, frame
+                      by frame, all three planes - tools/iv3check.sh
+docs/notes/indeo3.md  the format as read off the driver, each rule with
+                      the segment and offset it came from
 src/kernel/mciavi.c   MCI's AVIVideo device, the picture half: the film's
                       sound is waveaudio's path, and the frame shown is
                       the one the sound has reached. Its default window,
@@ -4202,6 +4244,17 @@ sh tools/adpcmcheck.sh FILE.WAV ...
                 # decoded and judged by the distance at each block
                 # boundary against the sound's own step. OK under 1.5
                 # times it; the disc's ten measured 1.07 to 1.15
+sh tools/iv3check.sh FILM.AVI ...
+                # src/kernel/iv3.c on the host, every frame's Y, V and U
+                # compared with ffmpeg's yuv410p. Needs `make iv3tab`'s
+                # generated tables, ffmpeg and somebody's own Indeo 3
+                # films; the one on hand, 1479 frames at 320x240, is
+                # identical throughout, with the rules alone and with
+                # IR32=path/IR32.DLL given, which takes the driver's
+                # tables as the kernel does
+make iv3tab [IR32=path/IR32.DLL]
+                # regenerate src/kernel/iv3tab_gen.c from the rules; with
+                # IR32, also list where that driver's tables differ
 sh tools/avicheck.sh FILE.AVI ...
                 # src/kernel/avi.c and vdec.c built 32-bit on the host,
                 # every frame compared pixel for pixel with ffmpeg's
@@ -6438,6 +6491,12 @@ its New City dialog as the game laid it out.
 `docs/screenshots/33-sc2k-newcity.png` and
 `30-sc2k-newspaper-hinted.png`; see "33: WinG, SimCity 2000, and the
 buttons nobody could name".
+
+**AND INDEO VIDEO 3 FILMS PLAY**, as of milestone 34: the format read
+off Intel's own IR32.DLL by disassembly, under decision 8's second
+amendment, and decoded here identically to ffmpeg on every frame of
+the IV32 film on hand. Indeo 2.1, RT21, is still refused. See "34:
+Indeo Video 3, read off the driver".
 
 **AND VISUAL BASIC 3 PROGRAMS RUN**, as of milestone 31: the Multimedia
 Catalog on the Office 4.3 disc - VBRUN300.DLL, two VBX controls and a
@@ -10621,6 +10680,16 @@ movable entries.
           too narrow for its label in our font is widened to it.
 
     See "33: WinG, SimCity 2000, and the buttons nobody could name".
+
+34. ~~**Indeo Video 3.**~~ Done, December 2026: IV31 and IV32, read off
+    IR32.DLL by disassembly and written here (`iv3.c`), identical to
+    ffmpeg on all 1479 frames of the film on hand. Its tables are
+    rules - a companded hexagonal lattice, sorted by its own norm - but
+    for about 750 bytes, which come from the machine's own IR32.DLL
+    when it has one; nothing of Intel's is in the tree. MCI's AVIVideo
+    device decodes it. Still to come: Indeo 2.1 (IR21_R.DLL), and
+    IR32's own colour converters.
+    See "34: Indeo Video 3, read off the driver".
 
 ## Gotchas already paid for
 
@@ -18219,6 +18288,44 @@ observation with a number attached, which is worth more than a theory.
   code shifted every argument after it.
 - **A `python -I -` hung twice more** in this milestone, once written by
   habit at the front of a command. A script file, by name, every time.
+
+### Indeo Video 3, paid for in 34
+
+- **A DRIVER THAT COPIES ITS CODE BEFORE RUNNING IT IS PATCHING IT** -
+  or may be. IR32 copies its 32-bit segment into a block and makes a
+  code alias of it, which said "every constant may be rewritten". It
+  was nine placeholders at the start of nine routines; the way to know
+  was to count the `CC CC CC CC` and to look for a table of patch sites,
+  and find none.
+- **A LINEAR ADDRESS IS NOT A COORDINATE PAIR.** A vector is one byte
+  offset added to a strip's memory, and (17, 88) and (18, -88) are the
+  same address in a 176-byte row. Modelled as a whole plane with
+  (dy, dx) the decoder was wrong on six frames in 1479; modelled as
+  the driver's segments it is right on all of them.
+- **AN ENCODER CAN RELY ON THE DRIVER'S GARBAGE.** Entries past a
+  codebook's last hold their own byte offset, because the driver
+  fills the block that way before generating; a frame indexes them.
+  So does a re-quantisation index past its table, into the next one.
+- **THE SECOND TABLE IS PER STRIP SEGMENT**: the driver keeps its table
+  pointer in each strip's own data and only the last strip's points
+  at the narrower table - read once, it looked like one table for all.
+- **A PROTOTYPE IN PYTHON, THEN THE C**: the semantics were settled
+  against ffmpeg cell by cell in a script, frame 0 first, then each
+  unknown code as a film reached it - cheaper than reading every
+  handler before knowing which the films use.
+- **A TABLE THAT LOOKS LIKE DATA MAY BE A RULE.** Intel's 5 KB of
+  codebooks read as noise and were a hexagonal lattice with its radius
+  stretched by N + c(N^4 - N), sorted by x*x - xy + y*y, all found by
+  asking one question at a time: is it symmetric, is it scaled, what
+  angle, what radius, what order. A fit that will not converge is a
+  wrong family rather than tuned data - four-parameter curves left 20
+  half-widths of error until one with free exponents came back with
+  1.000 and 4.000.
+- **AND THE ORDER WAS IN THE ROUNDED VALUES.** Three neighbour swaps
+  between books looked like noise in a trained list; they were one key
+  computed after rounding, at each step.
+- **AND I TYPED `python -` THREE TIMES IN ONE MILESTONE**, each time
+  hanging the shell on a stdin nothing fed. Script files, by name.
 
 ### WinG and SimCity 2000, paid for in 33
 

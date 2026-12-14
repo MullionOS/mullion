@@ -21173,3 +21173,95 @@ bits for the port, the division type and the tempo, 1023 of 1023.
 What is still open in the game: nothing found yet, which is a claim
 about what has been tried - building a city, the newspaper, the graph
 windows, the New City dialog - rather than about the game.
+
+## 34: Indeo Video 3, read off the driver
+
+Indeo was left out of milestone 32 for want of a description and a
+film. The person whose project this is found the films, then decided
+on 14 December 2026 that Intel's decompressor itself may be read: a
+codec binary that is not Microsoft's may be disassembled to learn its
+format. That is decision 8's second amendment, and this is its first
+use.
+
+**Two reports from another tool came first and could not be used.**
+Both described the driver's shell - exports, message dispatch, dialogs
+- and filled in what they had not measured: a "frame structure" read
+off the DLL's own code bytes, PE sections in an NE file, YVU9 as 2:1
+chroma, and a textbook YUV formula with U and V crossed. One finding
+in them was real, the frame header's checksum, and it is where the
+reading here started.
+
+**What the reading found**, all of it in `docs/notes/indeo3.md` with
+the address each rule came from:
+
+- A 16-byte header checked by `d[8] == d[0] ^ d[4] ^ d[12] ^ "HMRF"`,
+  then a version word of 20h, flags, the codebook offset, and three
+  plane offsets: Y, V, U.
+- Each plane held in vertical STRIPS, 160 luma pixels or 40 chroma
+  wide, each strip a segment of its own with rows 176 bytes apart and
+  the four chroma buffers side by side in one row.
+- A binary tree of cells per plane, two-bit codes, a motion tree whose
+  leaves start a VQ tree; the cell sizes from a halving rule that
+  rounds to eights; the path kept two bits a level.
+- 24 codebooks generated at load from compact pair lists - half
+  entries with a marker bit that an escape completes, whole entries
+  from pairs of pairs, and a pixel-doubled set for 8x8 blocks.
+- Seven-bit pixels, four to a dword, every delta added as a dword.
+- Eight special codes, F8 to FF, whose meaning depends on the row they
+  appear in and on a toggle bit the driver keeps between blocks.
+
+**The checking was the instrument here.** A Python prototype took each
+rule as it was read and was compared with ffmpeg cell by cell: frame
+0's first 24x16 cell matched first, then the whole plane, then all
+three, then 30 frames, then 1473 of 1479. The last six were the
+memory model - a vector is a byte offset, not a coordinate pair - and
+the driver's garbage: entries past a codebook's end hold their own
+offsets, and the encoder used them.
+
+`iv3.c` is written from that, over the driver's own memory layout, and
+is **identical to ffmpeg on all 1479 frames**, all three planes
+(`tools/iv3check.sh`). The boot check decodes a frame built by hand
+whose every pixel was worked out on paper, 127 of 127; a marker left
+on a whole entry costs bits 2 and 32, a run filled from the guard row
+costs bit 32.
+
+### And then the tables, reverse engineered
+
+The first version transcribed the driver's 6.3 KB of tables. The person
+whose project this is asked for them to be worked out instead, one
+question at a time, and nearly all of them were:
+
+- **Re-quantisation**: round to the nearest multiple of the step, then
+  the level on a grid anchored at 64 inside that bin. 1020 of 1024.
+- **Codebooks 0 to 7**: the points of a HEXAGONAL LATTICE in the 45 to
+  135 degree sector, each kept at its own angle with its distance N
+  stretched to sqrt2 (N + c (N^4 - N)), c = 0.016427; times the step,
+  rounded, kept within 127, and sorted by x*x - xy + y*y of the
+  rounded point. The 21 radii were first measured to intervals and fitted:
+  curves with two, three and four parameters all failed by tens of
+  half-widths until one with free exponents found 1.000 and 4.000.
+  The order was last: one master order with three neighbour swaps,
+  which turned out to be rounding moving a key past its neighbour's.
+  Then four typed-in diagonal extras, 6.1, 11.5, 21 and 36.4, whose
+  ties round to even as the x87 does.
+- **Codebooks 8 to 15**: 0 to 7 rounded to multiples of the step.
+- **m**: the largest with n + m*m below the special codes, F8h.
+- **Codebooks 20 to 23**: one diagonal list.
+
+That reproduces 20 of the 24 codebooks and the re-quantisation tables
+byte for byte. What no rule found - codebooks 16 to 19, which look
+trained, four re-quantisation bytes and codebook 8's clamp at 118,
+about 750 bytes - is read at run time from the machine's own IR32.DLL:
+`iv3_tables` finds the tables there by matching the rules and keeps
+them only if everything else IS the rules. Without a DLL, codebooks
+16 to 19 are refused and the eight values are the rules'. The film
+decodes identically to ffmpeg either way, and the boot check grew two
+bits for the loader, 511 of 511: a made-up driver image taken and used,
+and a damaged one refused; each wrong-direction run costs its own.
+
+**Nothing of the driver is in the tree.**
+
+**Not done**: IR32's own YUV to RGB converters (a 3.1 desktop at 16
+bits would have used the one at seg3:3CC0; BT.601 stands in); modes
+3, 4, 11 and 12 and code F8, which no film on hand uses and which are
+refused by name; and Indeo 2.1, IR21_R.DLL, which is the next reading.

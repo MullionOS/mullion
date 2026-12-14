@@ -3,6 +3,7 @@
 
 #include "types.h"
 #include "cvid.h"
+#include "iv3.h"
 
 /*
  * vdec.c - a video frame, whichever of Video for Windows 1.1's codecs
@@ -17,9 +18,11 @@
  *   RLE             mrle, RLE8/4  the DIB run lengths, a delta frame
  *                                 drawing only what changed
  *   uncompressed    BI_RGB        8, 16, 24 and 32 bits
+ *   Indeo 3         IV31, IV32    iv3.c, as IR32.DLL decodes it, then
+ *                                 BT.601 to RGB - the driver's own
+ *                                 converters are not yet emulated
  *
- * Indeo is not here: its decoders are far larger, and there was no film
- * in it to check one against.
+ * Indeo 2.1, RT21, is not here yet.
  */
 
 struct vdec {
@@ -30,6 +33,9 @@ struct vdec {
     const uint8_t *palette;     /* RGBQUADs */
     uint32_t colours;
     struct cvid *cv;            /* the caller's, for Cinepak */
+    struct iv3 *iv;             /* the caller's, for Indeo 3, with     */
+    void *ivmem;                /* iv3_size() bytes for its strips and */
+    uint8_t *yvu;               /* w*h + 2*(w/4)*(h/4) for its planes   */
     uint32_t *pic;
 };
 

@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""
+mkiv3tab.py - Indeo Video 3's codebook definitions and re-quantisation
+tables, COMPUTED from the rules docs/notes/indeo3.md records. Nothing in
+the output is read from Intel's driver.
+
+    python3 tools/mkiv3tab.py > src/kernel/iv3tab_gen.c
+    python3 tools/mkiv3tab.py --check IR32.DLL
+
+The rules reproduce the driver's tables byte for byte but for what no
+rule found: codebooks 16 to 19, four re-quantisation bytes and four
+values of codebook 8. Those are left to the driver itself, read at run
+time from the user's own IR32.DLL and checked against these rules
+(iv3_tables in src/kernel/iv3.c). Here codebooks 16 to 19 are each a
+single zero pair, and the eight values are what the rules give.
+
+--check reads a DLL and says where it differs from the rules, which must
+be exactly those places.
+"""
+import math
+import sys
+
+# ---- codebooks 0 to 7: a companded hexagonal lattice ----------------
+
+C = 0.016427                  # any value in 0.0164242..0.0164298
+TAILS = (6.1, 11.5, 21.0, 36.4)  # the last: anything in 36.25..36.5
+TAIL_MAX = 120                # anything in 110..125
+CODE_LIMIT = 0xF8             # codes F8h and up are the special codes
+
+
+def rnd(v):
+    return int(math.floor(v + 0.5))
+
+
+def rnd_even(v):              # the x87's default, which 11.5 shows
+    return int(round(v))
+
+
+def lattice_book(step):
+    """Lattice points u*a + v*b, u and v unit vectors at 45 and 105
+    degrees, in the 45..135 degree sector; distance N stretched to
+    sqrt2 * (N + C (N^4 - N)), times the step, rounded, kept within 127;
+    sorted by the hexagonal norm of the rounded point; then the four
+    diagonal extras."""
+    u = (math.cos(math.radians(45)), math.sin(math.radians(45)))
+    v = (math.cos(math.radians(105)), math.sin(math.radians(105)))
+    pts = []
+    for a in range(-20, 21):
+        for b in range(-20, 21):
+            x = a * u[0] + b * v[0]
+            y = a * u[1] + b * v[1]
+            n = math.hypot(x, y)
+            if n < 1e-9:
+                continue
+            th = math.atan2(y, x)
+            if not (math.radians(45) - 1e-9 <= th <= math.radians(135) + 1e-9):
+                continue
+            r = math.sqrt(2) * (n + C * (n ** 4 - n)) * step
+            px, py = rnd(r * math.cos(th)), rnd(r * math.sin(th))
+            if abs(px) <= 127 and abs(py) <= 127:
+                pts.append((px, py))
+    pts.sort(key=lambda q: q[0] * q[0] - q[0] * q[1] + q[1] * q[1])
+    keys = [x * x - x * y + y * y for x, y in pts]
+    assert len(set(keys)) == len(keys), 'a tie in the order'
+    out = [(0, 0)]
+    for x, y in pts:
+        if x == y or x == -y:
+            out += [(x, y), (-x, -y)]
+        else:
+            out += [(x, y), (-x, -y), (y, x), (-y, -x)]
+    for d in TAILS:
+        t = rnd_even(d * step)
+        if t <= TAIL_MAX:
+            out += [(t, t), (-t, -t)]
+    return out
+
+
+def quantised(pairs, step):
+    """Codebooks 8 to 15: the matching book 0 to 7 rounded to multiples
+    of the step, ties toward zero, within the largest multiple of the
+    step below 128 - which codebook 8 alone does not follow."""
+    top = 127 // step * step
+
+    def q(v):
+        k = (2 * abs(v) + step - 1) // (2 * step)
+        return max(-top, min(top, (1 if v >= 0 else -1) * k * step))
+    return [(q(a), q(b)) for a, b in pairs]
+
+
+def m_for(n):
+    """The whole entries, m * m of them, follow the n half entries, and
+    every code has to stay below the special codes."""
+    m = 0
+    while n + (m + 1) ** 2 <= CODE_LIMIT:
+        m += 1
+    return m
+
+
+def codebooks():
+    books = {}
+    for k in range(8):
+        books[k] = (lattice_book(k + 2), 1)
+        books[k + 8] = (quantised(books[k][0], k + 2), 1)
+    for k in range(16, 20):
+        books[k] = ([(0, 0)], 0)          # the driver's own, at run time
+    diag = [(0, 0)]
+    for d in (2, 6, 12, 20, 32, 46):
+        diag += [(d, d), (-d, -d)]
+    diag += [(0, 0)] * (79 - len(diag))
+    for k in range(20, 24):
+        books[k] = (diag, -1)
+    out = bytearray()
+    for k in range(24):
+        pairs, sign = books[k]
+        out.append(len(pairs))
+        for a, b in pairs:
+            out += bytes((a & 0xFF, b & 0xFF))
+        out.append((sign * m_for(len(pairs))) & 0xFF)
+    out.append(0)
+    return bytes(out)
+
+
+# ---- re-quantisation ----------------------------------------------------
+
+def requant():
+    """Table t, step s = t + 2: round x to the nearest multiple of s
+    (half up), take the level 64 + k*s inside that bin, keep it in
+    0..127."""
+    out = bytearray()
+    for t in range(8):
+        s = t + 2
+        top = 64 + s * ((127 - 64) // s)
+        bot = 64 - s * (64 // s)
+        for x in range(128):
+            lo = s * ((x + s // 2) // s) - s // 2
+            out.append(max(bot, min(top, lo + (64 - lo) % s)))
+    return bytes(out)
+
+
+def emit(cb, rq):
+    print('/* GENERATED by tools/mkiv3tab.py from the rules in')
+    print('   docs/notes/indeo3.md - do not hand-edit. Nothing here is read')
+    print('   from Intel\'s driver: codebooks 16 to 19 are placeholders and')
+    print('   eight values are the rules\' own, both replaced at run time from')
+    print('   the user\'s IR32.DLL when there is one (iv3_tables). */')
+    print('#include "iv3.h"')
+    print()
+
+    def arr(name, data):
+        print('const uint8_t %s[%d] = {' % (name, len(data)))
+        for i in range(0, len(data), 12):
+            print('    ' + ' '.join('0x%02x,' % b for b in data[i:i + 12]))
+        print('};')
+    print('/* 24 codebooks: a count n, n signed (a, b) pairs, a signed m;')
+    print('   a zero count ends the list. */')
+    arr('iv3_rule_cbdefs', cb)
+    print()
+    print('/* Eight tables of 128, one per step 2 to 9. */')
+    arr('iv3_rule_requant', rq)
+
+
+def check(path):
+    import hashlib
+    d = open(path, 'rb').read()
+    print('%s: %d bytes, SHA-256 %s' % (path, len(d), hashlib.sha256(d).hexdigest()))
+    cb, rq = codebooks(), requant()
+    i = d.find(cb[:392])
+    if i < 0:
+        print('  codebook 0 not found')
+        return 1
+    print('  codebooks at file offset 0x%x' % i)
+
+    def parse(b, p):
+        books = []
+        for _ in range(24):
+            n = b[p]
+            books.append(b[p:p + 2 * n + 2])
+            p += 2 * n + 2
+        return books, p
+    mine, _ = parse(cb, 0)
+    theirs, end = parse(d, i)
+    for k in range(24):
+        if mine[k] != theirs[k]:
+            diff = [j for j in range(min(len(mine[k]), len(theirs[k]))) if mine[k][j] != theirs[k][j]]
+            print('  book %2d differs: %s' % (k, 'lengths %d and %d' % (len(mine[k]), len(theirs[k]))
+                                              if len(mine[k]) != len(theirs[k]) else '%d bytes' % len(diff)))
+    j = d.find(rq[:128])
+    if j < 0:
+        print('  re-quantisation table 0 not found')
+        return 1
+    print('  re-quantisation tables at file offset 0x%x' % j)
+    for x in range(1024):
+        if d[j + x] != rq[x]:
+            print('  re-quantisation table %d at %d: driver %d, rule %d' % (x // 128, x % 128, d[j + x], rq[x]))
+    return 0
+
+
+if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == '--check':
+        sys.exit(check(sys.argv[2]))
+    emit(codebooks(), requant())

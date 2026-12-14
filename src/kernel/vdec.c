@@ -48,6 +48,12 @@ static int is_video1(uint32_t c)
            is_cc(c, 'M', 'S', 'V', 'C') || is_cc(c, 'm', 's', 'v', 'c');
 }
 
+static int is_indeo3(uint32_t c)
+{
+    return is_cc(c, 'I', 'V', '3', '2') || is_cc(c, 'i', 'v', '3', '2') ||
+           is_cc(c, 'I', 'V', '3', '1') || is_cc(c, 'i', 'v', '3', '1');
+}
+
 static int is_rle(uint32_t c)
 {
     return c == BI_RLE8 || c == BI_RLE4 || is_cc(c, 'm', 'r', 'l', 'e') ||
@@ -57,6 +63,7 @@ static int is_rle(uint32_t c)
 int vdec_supported(uint32_t c, uint16_t bits)
 {
     if (is_cinepak(c)) return 1;
+    if (is_indeo3(c)) return 1;
     if (is_video1(c)) return bits == 16;
     if (is_rle(c)) return bits == 8 || bits == 4;
     if (c == BI_RGB) return bits == 8 || bits == 16 || bits == 24 || bits == 32;
@@ -69,6 +76,41 @@ void vdec_reset(struct vdec *v)
 
     for (i = 0; i < v->w * v->h; i++) v->pic[i] = 0;
     if (v->cv) cvid_init(v->cv, (int)v->w, (int)v->h);
+    if (v->iv && v->ivmem) iv3_init(v->iv, v->ivmem, v->w, v->h);
+}
+
+/* YVU9 to RGB, BT.601 with the usual 16 to 235 range, each chroma
+   sample over its 4x4 of luma. Not IR32's own converters, which are
+   tables built at its setup - recorded as not yet emulated. */
+static uint8_t clamp8(int v)
+{
+    return (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
+}
+
+static int indeo3(struct vdec *v, const uint8_t *p, uint32_t len)
+{
+    uint32_t cw = v->w / 4, chh = v->h / 4, x, y;
+    const uint8_t *yy = v->yvu, *vv = yy + v->w * v->h, *uu = vv + cw * chh;
+    int r;
+
+    if (!cw || !chh) return -1;
+
+    if (!v->iv || !v->ivmem || !v->yvu) return -1;
+    r = iv3_frame(v->iv, p, len);
+    iv3_planes(v->iv, v->yvu, v->yvu + v->w * v->h,
+               v->yvu + v->w * v->h + cw * chh);
+    for (y = 0; y < v->h; y++)
+        for (x = 0; x < v->w; x++) {
+            uint32_t ci = (y / 4 < chh ? y / 4 : chh - 1) * cw
+                        + (x / 4 < cw ? x / 4 : cw - 1);
+            int c = 298 * ((int)yy[y * v->w + x] - 16);
+            int d = (int)uu[ci] - 128, e = (int)vv[ci] - 128;
+            v->pic[y * v->w + x] =
+                (uint32_t)clamp8((c + 409 * e + 128) >> 8) << 16 |
+                (uint32_t)clamp8((c - 100 * d - 208 * e + 128) >> 8) << 8 |
+                clamp8((c + 516 * d + 128) >> 8);
+        }
+    return r;
 }
 
 /* ------------------------------------------------------------------ */
@@ -233,6 +275,7 @@ int vdec_frame(struct vdec *v, const uint8_t *p, uint32_t len)
     if (!len) return 0;                 /* a repeat of the frame before */
     if (is_cinepak(c))
         return v->cv ? cvid_decode(v->cv, p, len, v->pic) : -1;
+    if (is_indeo3(c)) return indeo3(v, p, len);
     if (is_video1(c) && v->bits == 16) return video1(v, p, len);
     if (is_rle(c) && (v->bits == 8 || v->bits == 4)) return rle(v, p, len);
     if (c == BI_RGB) return raw(v, p, len);
