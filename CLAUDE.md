@@ -32,7 +32,9 @@ Do not add these without an explicit decision to change scope:
   in December 2026**, decided by the person whose project this is: not
   yet, and scheduled like any other feature when it suits the work,
   because people will expect what ran on 3.1 to run here and some of it
-  - Photoshop 3 is the one on hand - is Win32s. Sized first.
+  - Photoshop 3 is the one on hand - is Win32s. Sized first. **And
+  begun as milestone 36**, in five stages, copying Win32s 1.30's
+  behaviour exactly; stage 1, the loader, is done.
 - A modernised UI. If it did not look like that in 1993, it is a bug.
 
 Note that **storage and networking are deliberately not on this list**,
@@ -2923,6 +2925,25 @@ tools/mkiv3tab.py     those tables computed: a hexagonal lattice with a
                       and the rounding that makes the rest; --check DLL
                       says where a driver differs, which must be only
                       where no rule was found
+src/kernel/pe.c       a Win32 PE IMAGE, 36: probed, laid out at an address
+                      the caller chooses with its base relocations, and
+                      its imports walked by name and ordinal - with no
+                      VFS, selector or allocation in it
+src/kernel/win32.c    WIN32S, 36: a PE program in a 16 MB region that is
+                      its whole address space, on flat 32-bit selectors
+                      as dpmi.c's, every import a stub of `mov eax, i` /
+                      `int 30h` / `ret N` - vector 30h being Win16's, told
+                      apart by the code selector - and ExitProcess the
+                      extender's dpmi_leave
+src/kernel/win32api.c what a Win32 call is answered with, over the native
+                      USER: a handler reads 32-bit words off the caller's
+                      stack, and w32_mem and w32_str turn a pointer among
+                      them into memory or refuse it
+spec32/*.spec         Win32 entry points by NAME - the name, the bytes
+                      `ret N` cleans and the handler - which
+                      tools/mkthunk32.py turns into thunk32_gen.c
+src/win32/hello32.c   the first Win32 program, Open Watcom's NT target
+                      with no C runtime, answering through its exit code
 src/kernel/rt21.c     INDEO VIDEO 2.1, 35, decoded as IR21_R.DLL decodes
                       it: a 143-symbol code read least significant bit
                       first, pairs of deltas and runs. Its base table
@@ -6519,6 +6540,14 @@ off Intel's own IR32.DLL by disassembly, under decision 8's second
 amendment, and decoded here identically to ffmpeg on every frame of
 the IV32 film on hand. Indeo 2.1, RT21, is still refused. See "34:
 Indeo Video 3, read off the driver".
+
+**AND A WIN32 PROGRAM RUNS, AS 36's FIRST STAGE**: a PE built here by
+Open Watcom for the NT target is loaded at its own base or relocated,
+its imports resolved by name from spec files, and run natively in
+compatibility mode on flat 32-bit selectors - calling MessageBoxA,
+CharUpperA and GetSystemMetrics through stubs on vector 30h and leaving
+through ExitProcess. KERNEL32 proper is stage 2. See "36: Win32s, and a
+loader beside the extender".
 
 **AND INDEO VIDEO 2.1, AS 35**: RT21 read off IR21_R.DLL the same way,
 its delta tables 1 to 3 found to be table 0 at quarter-octave scales;
@@ -10726,6 +10755,32 @@ movable entries.
     every rule, and nothing of Intel's is in the tree. It decodes as
     the driver does, which is not quite what ffmpeg does. See "35:
     Indeo Video 2.1, and where ffmpeg and the driver differ".
+
+36. **Win32s.** Decided December 2026 by the person whose project this
+    is: Win32s 1.30's behaviour copied exactly - one shared address
+    space, no threads, GetVersion's Win32s bit - and Photoshop 3 the
+    target for now. Measured first: Photoshop 3's 58 modules want 444
+    entry points, 318 of them already here for Win16 under the same name;
+    KERNEL32's 117 are the new part. Five stages, each ending in
+    something running and checked.
+
+    36.1  ~~**The loader.**~~ Done: `pe.c` lays a PE out and walks its
+          imports, `win32.c` runs it in a region of its own on flat
+          32-bit selectors, every import a stub trapping on vector 30h,
+          and `spec32/` with `mkthunk32.py` is decision 6 for 32-bit
+          calls. HELLO32.EXE, built here, runs at a self-test boot at
+          its own base and again relocated a megabyte away, with the
+          right answer both times. See "36: Win32s, and a loader beside
+          the extender".
+    36.2  **KERNEL32's core**: memory, files, modules, strings, TLS,
+          critical sections. Checked by the disc's own MSVCRT10 and
+          CRTDLL starting.
+    36.3  **USER32 and GDI32 over the Win16 code**: 32-bit window
+          procedures, the messages whose packing changed, the structure
+          converters. Checked by Photoshop's splash.
+    36.4  **Win32s's own behaviour**: no threads, the universal thunk,
+          COMDLG32, file mapping. Checked by Photoshop opening a file.
+    36.5  **Plug-ins, printing, and other Win32s programs.**
 
 ## Gotchas already paid for
 
@@ -18324,6 +18379,26 @@ observation with a number attached, which is worth more than a theory.
   code shifted every argument after it.
 - **A `python -I -` hung twice more** in this milestone, once written by
   habit at the front of a command. A script file, by name, every time.
+
+### Win32s, paid for in 36
+
+- **A 32-BIT CALL ARRIVES ON WIN16's VECTOR**, 30h, which is a DPL 3
+  gate already; the code selector says whose it is, so it is asked
+  before win16_dispatch and the 16-bit path never sees one.
+- **A LINKER'S DEFAULT BASE ALWAYS FITS**, so a loader whose relocation
+  code is never asked to run has relocation code nobody has checked.
+  The boot check runs the program twice, the second time a megabyte
+  from where it asked to be.
+- **A ZERO VIRTUAL SIZE MEANS THE RAW SIZE**: Open Watcom writes its
+  .reloc section with nought there and the directory saying 44 bytes.
+- **A REUSED REGION HOLDS THE LAST PROGRAM**, so a check run twice in
+  one boot can read the first run's copy: relocations left out passed
+  until the whole region was zeroed before each load.
+- **OPTIMISED CODE MAY NEVER READ A WRONG ESP**: a stub cleaning the
+  wrong number of bytes passed until the program asked ESP itself.
+- **THE ENTRY POINT RETURNS**, so the stack starts with a return address
+  into a stub that hands EAX to ExitProcess - pushed twice, because the
+  handler reads its argument above where a return address would be.
 
 ### Indeo Video 2.1, paid for in 35
 

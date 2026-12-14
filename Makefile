@@ -40,6 +40,7 @@ LDFLAGS := -m elf_x86_64 -T linker.ld -nostdlib -z noexecstack
 # somewhere else if it is installed elsewhere.
 WATCOM      ?= /opt/watcom
 WCC         := $(WATCOM)/binl64/wcc
+WCC386      := $(WATCOM)/binl64/wcc386
 WLINK       := $(WATCOM)/binl64/wlink
 HAVE_WATCOM := $(shell test -x $(WCC) && echo yes)
 
@@ -196,9 +197,9 @@ MODULES += $(wildcard build/hellopie.elf)
 MODULES += $(wildcard build/helloexec.elf)
 MODULES += $(wildcard build/ld-musl-x86_64.so.1)
 ifeq ($(HAVE_WATCOM),yes)
-MODULES += build/hellow.exe
+MODULES += build/hellow.exe build/hello32.exe
 else
-MODULES += $(wildcard build/hellow.exe)
+MODULES += $(wildcard build/hellow.exe) $(wildcard build/hello32.exe)
 endif
 
 # A real third-party program, built by hand against our musl - see
@@ -260,6 +261,7 @@ OBJS += build/scroll.o build/filemgr.o build/fmglyph_data.o build/obm.o
 OBJS += build/rtc.o build/wave.o build/riff.o build/mci.o
 OBJS += build/avi.o build/cvid.o build/vdec.o build/mciavi.o
 OBJS += build/iv3.o build/iv3tab_gen.o build/rt21.o
+OBJS += build/pe.o build/win32.o build/win32api.o build/thunk32_gen.o
 OBJS += build/wing.o
 OBJS += build/midi.o build/fmsynth.o build/fmbank_gen.o build/seq.o
 OBJS += build/stubs_gen.o
@@ -585,6 +587,15 @@ hello: build/hello.exe
 # Milestone 8: the same job done by a toolchain that has never heard of us.
 # No C runtime, because the startup code would want a real KERNEL; the entry
 # point is the module's own function and the imports are the ones we control.
+# The first Win32 program, Win32s stage 1: the NT target with no C
+# runtime, so it imports exactly what it calls. See src/win32/hello32.c.
+build/hello32.exe: src/win32/hello32.c | build
+	$(WCC386) -bt=nt -zl -s -ox -i=$(WATCOM)/h -i=$(WATCOM)/h/nt \
+	    -fo=build/hello32.obj src/win32/hello32.c
+	$(WLINK) format windows nt runtime windows name build/hello32.exe \
+	    file build/hello32.obj option start=_start option quiet \
+	    libpath $(WATCOM)/lib386/nt library user32,kernel32
+
 build/hellow.exe: src/win16/hello.c src/win16/hello.lnk | build
 	$(WCC) -ms -zw -bt=windows -s -zl -fo=build/hellow.obj src/win16/hello.c
 	$(WLINK) @src/win16/hello.lnk
@@ -1401,6 +1412,7 @@ font:
 
 thunks:
 	python3 tools/mkthunk.py spec/*.spec
+	python3 tools/mkthunk32.py spec32/*.spec > src/kernel/thunk32_gen.c
 
 # Logging stubs for every entry point no spec file answers, sized from
 # the vendor SDK headers - then make thunks. See tools/mkstubs.py.

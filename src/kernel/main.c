@@ -70,6 +70,7 @@
 #include "thread.h"
 #include "iv3.h"
 #include "rt21.h"
+#include "win32.h"
 #include "dialog.h"
 #include "gdi.h"
 #include "region.h"
@@ -1250,6 +1251,14 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
              * the header.
              */
             if (name_ends_with(g_modules[i].name, ".dll")) continue;
+
+            /* A Win32 program, which is Win32s's rather than the NE
+               loader's - see win32.c. */
+            if (win32_is_pe(g_modules[i].image, g_modules[i].size)) {
+                win32_boot_check(g_modules[i].image, g_modules[i].size,
+                                 g_modules[i].name);
+                continue;
+            }
 
             /*
              * EVERY MODULE IS SURVEYED, whether or not it can run.

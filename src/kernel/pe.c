@@ -1,0 +1,190 @@
+/*
+ * pe.c - a Win32 PE image, read and laid out (Win32s stage 1).
+ *
+ * From the published Portable Executable format: an MZ stub whose word at
+ * 3Ch points at "PE\0\0", the COFF header, the PE32 optional header with
+ * its data directories, and the section table. Every offset read out of
+ * the file is checked against the file, and every address written into
+ * the program's memory against that memory, because a program is somebody
+ * else's file.
+ *
+ * Only the 386 and only PE32: a Win32s program is 32-bit x86 by
+ * definition, and PE32+ is 64-bit Windows, which Win32s never ran.
+ */
+
+#include "pe.h"
+
+static const char *g_err = "";
+
+#define FAIL(m) do { g_err = (m); return -2; } while (0)
+
+const char *pe_error(void) { return g_err; }
+
+static uint32_t rd16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
+static uint32_t rd32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16
+         | (uint32_t)p[3] << 24;
+}
+
+static void wr32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
+}
+
+int pe_probe(const uint8_t *file, uint32_t len, struct pe_image *img)
+{
+    uint32_t pe, opt, optsz, ndd;
+    const uint8_t *o;
+
+    if (len < 0x40 || file[0] != 'M' || file[1] != 'Z') return -1;
+    pe = rd32(file + 0x3C);
+    if (pe > len - 24 || file[pe] != 'P' || file[pe + 1] != 'E'
+        || file[pe + 2] || file[pe + 3])
+        return -1;
+
+    if (rd16(file + pe + 4) != 0x14C) FAIL("a PE that is not for the 386");
+    img->nsect = (uint16_t)rd16(file + pe + 6);
+    optsz = rd16(file + pe + 20);
+    img->dll = (rd16(file + pe + 22) & 0x2000) ? 1 : 0;
+    opt = pe + 24;
+    if (optsz < 96 || opt + optsz > len) FAIL("a PE whose optional header is short");
+    o = file + opt;
+    if (rd16(o) != 0x10B) FAIL("a PE32+ image, which is 64-bit Windows");
+
+    img->entry = rd32(o + 16);
+    img->base = rd32(o + 28);
+    if (rd32(o + 32) != 0x1000 && rd32(o + 32) < 0x200)
+        FAIL("a PE whose sections are not page aligned");
+    img->size = rd32(o + 56);
+    img->headers = rd32(o + 60);
+    img->subsystem = (uint16_t)rd16(o + 68);
+    img->stack = rd32(o + 72);
+    ndd = rd32(o + 92);
+    if (ndd > 16 || 96 + ndd * 8 > optsz) FAIL("a PE with a malformed directory");
+    img->export_rva = ndd > 0 ? rd32(o + 96) : 0;
+    img->export_size = ndd > 0 ? rd32(o + 100) : 0;
+    img->import_rva = ndd > 1 ? rd32(o + 104) : 0;
+    img->import_size = ndd > 1 ? rd32(o + 108) : 0;
+    img->reloc_rva = ndd > 5 ? rd32(o + 136) : 0;
+    img->reloc_size = ndd > 5 ? rd32(o + 140) : 0;
+    img->sections = opt + optsz;
+    if (img->sections + (uint32_t)img->nsect * 40 > len)
+        FAIL("a PE whose section table runs off the file");
+    if (!img->size || img->size > 0x10000000u) FAIL("a PE of no size or an impossible one");
+    if (img->headers > img->size || img->headers > len)
+        FAIL("a PE whose headers do not fit");
+    return 0;
+}
+
+int pe_load(const uint8_t *file, uint32_t len, const struct pe_image *img,
+            uint8_t *mem, uint32_t memsize, uint32_t at)
+{
+    uint32_t i, j, delta;
+
+    if (at > memsize || img->size > memsize - at) FAIL("the image does not fit");
+    for (i = 0; i < img->size; i++) mem[at + i] = 0;
+    for (i = 0; i < img->headers; i++) mem[at + i] = file[i];
+
+    for (i = 0; i < img->nsect; i++) {
+        const uint8_t *s = file + img->sections + i * 40;
+        uint32_t vsz = rd32(s + 8), va = rd32(s + 12);
+        uint32_t rsz = rd32(s + 16), raw = rd32(s + 20), n;
+
+        /* a virtual size of nought means the raw size, which is what a
+           linker that does not fill it in meant */
+        if (!vsz) vsz = rsz;
+        n = rsz < vsz ? rsz : vsz;
+        if (va > img->size || vsz > img->size - va)
+            FAIL("a section lies outside the image");
+        if (n && (raw > len || n > len - raw))
+            FAIL("a section's bytes run off the file");
+        for (j = 0; j < n; j++) mem[at + va + j] = file[raw + j];
+    }
+
+    delta = at - img->base;
+    if (!delta) return 0;
+    if (!img->reloc_rva || !img->reloc_size)
+        FAIL("the image cannot go where it asked and carries no relocations");
+    if (img->reloc_rva > img->size || img->reloc_size > img->size - img->reloc_rva)
+        FAIL("the relocations lie outside the image");
+
+    /* blocks of a page RVA and a size, then 16-bit entries: a type in the
+       top four bits and an offset in the page in the rest */
+    for (i = 0; i + 8 <= img->reloc_size;) {
+        const uint8_t *b = mem + at + img->reloc_rva + i;
+        uint32_t page = rd32(b), bsz = rd32(b + 4);
+
+        if (bsz < 8 || bsz > img->reloc_size - i) FAIL("a relocation block is malformed");
+        for (j = 8; j + 2 <= bsz; j += 2) {
+            uint32_t e = rd16(b + j), type = e >> 12, off = page + (e & 0xFFF);
+
+            if (type == 0) continue;            /* padding */
+            if (type != 3) FAIL("a relocation of a kind a 386 image does not use");
+            if (off > img->size - 4) FAIL("a relocation outside the image");
+            wr32(mem + at + off, rd32(mem + at + off) + delta);
+        }
+        i += bsz;
+    }
+    return 0;
+}
+
+static int in_image(const struct pe_image *img, uint32_t rva, uint32_t n)
+{
+    return rva < img->size && n <= img->size - rva;
+}
+
+static const char *str_at(const uint8_t *mem, uint32_t at,
+                          const struct pe_image *img, uint32_t rva)
+{
+    uint32_t i;
+
+    if (!in_image(img, rva, 1)) return 0;
+    for (i = rva; i < img->size; i++)
+        if (!mem[at + i]) return (const char *)mem + at + rva;
+    return 0;
+}
+
+int pe_imports(uint8_t *mem, uint32_t memsize, uint32_t at,
+               const struct pe_image *img, pe_resolve_fn fn, void *ctx)
+{
+    uint32_t d, missing = 0;
+
+    (void)memsize;
+    if (!img->import_rva) return 0;
+    for (d = img->import_rva; ; d += 20) {
+        const uint8_t *e = mem + at + d;
+        uint32_t ilt, iat, t;
+        const char *dll;
+
+        if (!in_image(img, d, 20)) { g_err = "the import table runs off the image"; return -1; }
+        ilt = rd32(e);
+        iat = rd32(e + 16);
+        if (!rd32(e + 12) && !iat) break;
+        dll = str_at(mem, at, img, rd32(e + 12));
+        if (!dll) { g_err = "an import names no library"; return -1; }
+        if (!ilt) ilt = iat;            /* an old linker's single table */
+
+        for (t = 0; ; t += 4) {
+            uint32_t v, addr;
+            const char *name = 0;
+            uint32_t ord = 0;
+
+            if (!in_image(img, ilt + t, 4) || !in_image(img, iat + t, 4)) {
+                g_err = "an import list runs off the image";
+                return -1;
+            }
+            v = rd32(mem + at + ilt + t);
+            if (!v) break;
+            if (v & 0x80000000u) ord = v & 0xFFFF;
+            else {
+                name = str_at(mem, at, img, v + 2);
+                if (!name) { g_err = "an import's name is outside the image"; return -1; }
+            }
+            if (fn(ctx, dll, name, ord, &addr) == 0) wr32(mem + at + iat + t, addr);
+            else missing++;
+        }
+    }
+    return (int)missing;
+}

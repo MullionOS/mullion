@@ -21304,3 +21304,57 @@ The boot check is built from made-up tables - its own code widths, its
 own order, its own base at the four scales - and an 8 by 8 picture
 worked out on paper, 255 of 255; four wrong-direction runs each cost
 their own bits.
+
+## 36: Win32s, and a loader beside the extender
+
+Win32s ran a Win32 program on Windows 3.1 as a 16-bit task with a flat
+32-bit address space beside it, translating its calls into the 16-bit
+USER and GDI. Both halves were already here: dpmi.c runs a DOS
+extender's 32-bit program natively in compatibility mode on two flat
+selectors, and USER and GDI are native C that a 32-bit caller reaches as
+easily as a 16-bit one. So this is Win32s rather than a loader for
+Microsoft's, as with MCI's drivers and ATM, and decision 9 would have
+kept Microsoft's out anyway. The person whose project this is decided
+to copy Win32s 1.30's behaviour exactly, and to aim at Photoshop 3; the
+five stages are in the milestone list.
+
+**Stage 1 is the loader and the call path, and it is small because the
+extender paid for it.** `pe.c` reads a PE the published format's way
+and lays it out at an address of the caller's choosing, applying its
+base relocations when that is not where it asked to be. `win32.c` gives
+the program a 16 MB region as its whole address space - program address
+0 is the region's first byte, which is dpmi.c's arrangement - with flat
+32-bit code and data selectors, a thread information block for FS, and
+the stack at the top. Every import is a stub built at load time:
+`mov eax, index`, `int 30h`, `ret N`. Vector 30h is already a DPL 3
+gate, Win16's, and the dispatcher tells a 32-bit call by its code
+selector; the arguments are where stdcall left them, above the return
+address. `dpmi_enter` and `dpmi_leave` enter the program and end it,
+unchanged.
+
+The spec files are decision 6 one bitness along: a Win32 import is by
+name, so a line is the exported name, the bytes `ret N` cleans and the
+handler, and `tools/mkthunk32.py` generates the table the stubs index.
+
+**The check is a program built here**, HELLO32.EXE, from Open Watcom's
+NT target with no C runtime, so that it imports exactly ExitProcess,
+MessageBoxA, CharUpperA and GetSystemMetrics. It answers through its
+exit code: MessageBoxA's IDCANCEL under the boot's posted quit, a string
+uppercased in its own memory and the same pointer handed back, a single
+character uppercased, and the screen's width, which the kernel compares
+with its own. Three stdcall calls in a row with locals live across them
+are the check on `ret N`. It ran right the first time, and then again a
+megabyte from its base, because a linker's default base always fits and
+the relocation code would otherwise never run.
+
+**And two of the first three wrong-direction runs failed nothing**,
+which is the milestone's finding. With the relocations skipped, the
+moved run still answered right: the region was the last run's memory,
+and its unrelocated pointers read the first run's image, still lying at
+0x400000. The region is zeroed whole now, which a fresh program is owed
+anyway, and the same fault ends in an invalid opcode at a wild address.
+With `ret N` cleaning four bytes too many it answered right too, because
+optimised code keeps its locals in registers and never returns, so
+nothing read the wrong ESP; the program now compares ESP before and
+after each call, and that fault costs its bit. The third, arguments read
+at the return address, failed from the start.
