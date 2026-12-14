@@ -741,6 +741,118 @@ static void dlg_start(struct dlg *d, LPARAM param, int show)
 static const uint8_t *g_mem_tmpl;
 static uint32_t       g_mem_len;
 
+/*
+ * **A CHECK BOX OR RADIO BUTTON TOO NARROW FOR ITS LABEL IS WIDENED.**
+ * The dialog base units follow our font, 6 by 13 where 3.1's system
+ * font gave 8 by 16, so a template comes out smaller than it did - and
+ * a label measured against 3.1's font loses its last letters in ours:
+ * SimCity 2000's years, "1900" in twenty-six units beside a mark,
+ * lost their last digit. The mark and its label are one control, so
+ * the control is what grows - to the right, as far as the dialog's
+ * edge or the nearest control beginning to its right in the same row,
+ * and never past either. What the template put there stays put.
+ */
+static void fit_marks(HWND dlg)
+{
+    HWND  c, o;
+    RECT  cr;
+    POINT org = { 0, 0 };
+
+    GetClientRect(dlg, &cr);
+    ClientToScreen(dlg, &org);
+
+    for (c = GetWindow(dlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT)) {
+        RECT r, q;
+        int  need = btn_fit_width(c), edge;
+
+        if (!need) continue;
+        GetWindowRect(c, &r);
+        if (r.right - r.left >= need) continue;
+
+        edge = org.x + cr.right;
+        for (o = GetWindow(dlg, GW_CHILD); o; o = GetWindow(o, GW_HWNDNEXT)) {
+            if (o == c) continue;
+            GetWindowRect(o, &q);
+            if (q.left >= r.right && q.left < edge
+                && q.top < r.bottom && q.bottom > r.top)
+                edge = q.left;
+            /* a group box round it: inside its frame, by a pixel */
+            if (q.left <= r.left && q.right >= r.right && q.top <= r.top
+                && q.bottom >= r.bottom && q.right - 1 < edge)
+                edge = q.right - 1;
+        }
+        if (edge > r.left + need) edge = r.left + need;
+        if (edge <= r.right) continue;
+        MoveWindow(c, r.left - org.x, r.top - org.y, edge - r.left,
+                   r.bottom - r.top, 0);
+    }
+}
+
+/*
+ * The two halves of SimCity 2000's New City dialog, asked of controls
+ * made here rather than of the game: what a button says it is, which
+ * MFC's DDX_Radio reads before it ticks anything, and how far a mark
+ * whose label does not fit is widened - to its label, and never past
+ * what is on its right.
+ */
+void dlg_marks_selftest(void)
+{
+    HWND p, r1, r2, c1, d1, s1, w1;
+    RECT q;
+    int score = 0, need, label;
+
+#define MK(cls, text, style, x, cx) \
+    CreateWindow(cls, text, WS_CHILD | (style), x, 10, cx, 16, p, 0, 0, 0)
+
+    p = CreateWindow("STATIC", "", WS_POPUP, 0, 0, 300, 100, 0, 0, 0, 0);
+    if (!p) {
+        kprintf("dlg: marks selftest could not start\n");
+        return;
+    }
+    r1 = MK("BUTTON", "1900", BS_AUTORADIOBUTTON, 10, 20);
+    r2 = MK("BUTTON", "1950", BS_RADIOBUTTON, 100, 20);
+    MK("STATIC", "x", SS_LEFT, 130, 40);    /* what stops r2 */
+    c1 = MK("BUTTON", "&Easy", BS_AUTOCHECKBOX, 200, 90);
+    d1 = MK("BUTTON", "OK", BS_DEFPUSHBUTTON, 200, 40);
+    s1 = MK("STATIC", "1900", SS_LEFT, 250, 40);
+    w1 = MK("BUTTON", "2000", BS_RADIOBUTTON, 150, 80);
+#undef MK
+    label = font_text_width("1900", -1);
+    need  = 17 + label;
+
+    /* 1-4. what each kind of control says it is */
+    if (SendMessage(r1, WM_GETDLGCODE, 0, 0) & DLGC_RADIOBUTTON) score |= 1;
+    if ((SendMessage(c1, WM_GETDLGCODE, 0, 0)
+         & (DLGC_RADIOBUTTON | DLGC_BUTTON)) == DLGC_BUTTON) score |= 2;
+    if (SendMessage(d1, WM_GETDLGCODE, 0, 0) & DLGC_DEFPUSHBUTTON)
+        score |= 4;
+    if (SendMessage(s1, WM_GETDLGCODE, 0, 0) == DLGC_STATIC) score |= 8;
+
+    /* 5-7. the width a mark needs: its label after a 17-pixel mark,
+            the ampersand not counted, and none for a push button */
+    if (btn_fit_width(r1) == need) score |= 16;
+    if (btn_fit_width(c1) == 17 + font_text_width("Easy", -1)) score |= 32;
+    if (btn_fit_width(d1) == 0) score |= 64;
+
+    fit_marks(p);
+
+    /* 8. a narrow mark with room grows to exactly its label */
+    GetWindowRect(r1, &q);
+    if (q.right - q.left == need) score |= 128;
+
+    /* 9. and one with a control beside it stops at that control */
+    GetWindowRect(r2, &q);
+    if (q.right == 130 && q.right - q.left < need) score |= 256;
+
+    /* 10. one already wide enough is left as the template had it */
+    GetWindowRect(w1, &q);
+    if (q.right - q.left == 80) score |= 512;
+
+    DestroyWindow(p);
+    kprintf("dlg: marks selftest %s, %d of 1023\n",
+            score == 1023 ? "OK" : "WRONG", score);
+}
+
 static HWND dlg_build(WORD inst, WORD id, const char *name, HWND owner,
                       DLGPROC proc, DWORD proc16, LPARAM param, int modal)
 {
@@ -1143,6 +1255,8 @@ static HWND dlg_build(WORD inst, WORD id, const char *name, HWND owner,
         if ((istyle & BS_TYPEMASK) == BS_DEFPUSHBUTTON && cls[0] == 'B')
             d->defid = iid;
     }
+
+    fit_marks(dlg);
 
     /* ---- and then it is a window --------------------------------- */
 

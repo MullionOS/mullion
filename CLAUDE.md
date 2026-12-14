@@ -3773,6 +3773,10 @@ src/win16/apidll.c    a library of our own, so the loader has a check
                       that needs nobody's install media
 src/kernel/win87em.c  __FPMATH, and why the arithmetic does not come through it
 src/kernel/dib.c      a device-independent bitmap, in both of its header forms
+src/kernel/wing.c     WING, 33, answered by the kernel: a WinG bitmap is
+                      the program's 8-bit pixels behind a tiled selector,
+                      kept in step with an ordinary GDI bitmap - expanded
+                      when a call first uses the DC, folded back after
 src/kernel/voice.c    the SOUND module: a queue of notes, not of samples
 src/kernel/riff.c     what is inside a WAVE file - and no VFS, no handles
                       and no MCI, so it can be checked on a fabricated
@@ -6426,6 +6430,14 @@ decoding. VfW 1.1's own Media Player plays Office 4.3's SAMPLE.AVI with
 its sound, and the string interface speaks the sentences a program of
 the era sent. `docs/screenshots/32-vfw-mplayer.png`; see "32: Video for
 Windows, and a frame of 1102.5 bytes".
+
+**AND SIMCITY 2000 PLAYS**, as of milestone 33: installed from its two
+disks, through WinG - which the kernel answers itself - to a city that
+builds, with its MIDI music, its newspaper set in hinted TrueType and
+its New City dialog as the game laid it out.
+`docs/screenshots/33-sc2k-newcity.png` and
+`30-sc2k-newspaper-hinted.png`; see "33: WinG, SimCity 2000, and the
+buttons nobody could name".
 
 **AND VISUAL BASIC 3 PROGRAMS RUN**, as of milestone 31: the Multimedia
 Catalog on the Office 4.3 disc - VBRUN300.DLL, two VBX controls and a
@@ -10587,6 +10599,28 @@ movable entries.
           and found a frame of 1102.5 bytes landing a frame early.
 
     See "32: Video for Windows, and a frame of 1102.5 bytes".
+
+33. ~~**WinG, and SimCity 2000.**~~ Done, December 2026: the game the
+    user supplied, from its own Setup to a city it builds.
+
+    33.1  ~~**WinG.**~~ All ten entry points, the kernel's own
+          (`wing.c`): an 8-bit bitmap the program writes directly,
+          expanded into a GDI bitmap when a call first uses the DC and
+          folded back to the nearest index after it, and the halftone
+          palette of the twenty static colours round a 6x6x6 cube.
+    33.2  ~~**What the game found in USER.**~~ A modeless dialog is shown
+          only when its template says WS_VISIBLE; ShowWindow and
+          SetWindowPos that change nothing do nothing; a call into a
+          freed code selector is refused rather than entered.
+    33.3  ~~**Its newspaper.**~~ Dropout control, and then the TrueType
+          bytecode interpreter (`ttfhint.c`), checked glyph by glyph
+          against FreeType's on the host.
+    33.4  ~~**Its music and its New City dialog.**~~ MCI's sequencer
+          answers its own status items, the port above all; BUTTON and
+          STATIC answer WM_GETDLGCODE; and a check box or radio button
+          too narrow for its label in our font is widened to it.
+
+    See "33: WinG, SimCity 2000, and the buttons nobody could name".
 
 ## Gotchas already paid for
 
@@ -18185,6 +18219,31 @@ observation with a number attached, which is worth more than a theory.
   code shifted every argument after it.
 - **A `python -I -` hung twice more** in this milestone, once written by
   habit at the front of a command. A script file, by name, every time.
+
+### WinG and SimCity 2000, paid for in 33
+
+- **A STATUS ITEM'S NUMBER MEANS WHAT THE DEVICE SAYS.** 4003h is a
+  wave device's sample rate and a sequencer's MIDI port. Answered as the
+  rate, a sequencer said its port was 0, and SimCity 2000 - which plays
+  only through the MIDI mapper - closed every tune unplayed. Its second
+  close of the same device, refused with 257, was that give-up path
+  and not a fault of its own.
+- **A CONTROL HAS TO SAY WHAT IT IS.** Neither BUTTON nor STATIC
+  answered WM_GETDLGCODE, and MFC's DDX_Radio ticks only the controls
+  that answer DLGC_RADIOBUTTON - so an MFC program's radio groups came
+  up empty, with nothing logged. Found by tracing which messages the
+  game sent its controls; no instrument of ours could have asked.
+- **OUR BASE UNITS CLIP A 1993 LABEL**, 6 by 13 against 3.1's 8 by 16:
+  "1900" in twenty-six units beside a mark lost its last digit. A mark
+  and its label are one control, so the control is widened to its label
+  after the template is built - rightwards, never past its neighbour,
+  the dialog's edge or a group box round it.
+- **A DIALOG THE TEMPLATE LEAVES HIDDEN STAYS HIDDEN**, modeless as well
+  as its controls: SimCity builds its graph windows' buffers only when
+  it shows them, and painted early they faulted the game.
+- **A CALL THAT CHANGES NOTHING MUST DO NOTHING.** The game shows and
+  places a button from inside its own WM_PAINT, and a ShowWindow or
+  SetWindowPos that repainted anyway painted for ever.
 
 ### TrueType hinting, paid for in December 2026
 

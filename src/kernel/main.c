@@ -68,6 +68,7 @@
 #include "vm.h"
 #include "addrspace.h"
 #include "thread.h"
+#include "dialog.h"
 #include "gdi.h"
 #include "region.h"
 #include "registry.h"
@@ -1528,6 +1529,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
         flood_selftest();
         just_selftest();
         dt_selftest();
+        dlg_marks_selftest();
         rr_selftest();
         dos_dir_selftest();
         rtc_selftest();

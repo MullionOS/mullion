@@ -21102,3 +21102,74 @@ after its time now, and the pass scores 4095.
 which nothing on hand outside VfW's tools calls; installable drivers;
 and the film window's exact 3.1 shape, measured only through Media
 Player's own window.
+
+## 33: WinG, SimCity 2000, and the buttons nobody could name
+
+SimCity 2000 for Windows 3.1, version 1.2 on two floppies, was supplied
+by the person whose project this is, and run until it played. It is
+the first program here built on WinG, and the first MFC program whose
+dialogs exchange their data with DDX.
+
+**WinG** is the kernel's, as ATM and the MCI devices are: ten entry
+points, `wing.c`. A WinG bitmap is 8-bit pixels the program writes
+straight through a tiled selector; GDI here draws in 32 bits, so the
+bitmap is kept twice and brought into step at the boundary - expanded
+when a call first uses its DC, folded back to the nearest palette index
+once the call returns. WinGBitBlt and WinGStretchBlt expand only the
+rectangle they copy. `wing_selftest`, 127 of 127.
+
+**What the game found in USER**, each wrong for longer than WinG:
+
+- CreateDialog showed every dialog it built, and 3.1 shows a modeless
+  one only when its template says WS_VISIBLE. The game creates its five
+  graph windows hidden and builds their buffers when it shows them, so
+  ours painted them with nothing behind them and the game faulted.
+- ShowWindow on a visible window, and SetWindowPos with an unchanged
+  rectangle, sent messages and repainted. The game's control bar does
+  both from inside its own WM_PAINT, so it painted for ever and nothing
+  else on the screen was drawn.
+- A callback into a code selector that had been freed was entered:
+  CALLBACK.DLL's subclass outlived the library. It is refused now.
+
+**Its newspaper** set its headlines in Times New Roman at ten to twelve
+pixels, which half coverage drew as smudges. Dropout control came
+first, then the TrueType bytecode interpreter, `ttfhint.c`, checked
+against FreeType's own on the host; that work is recorded under
+"TrueType text" in the fidelity ledger and in its own gotchas.
+
+**Its music had never played.** It opens each tune with the sequencer,
+asks MCI_SEQ_STATUS_PORT, and closes the device unplayed unless the
+answer is the MIDI mapper. The item's number, 4003h, is also the
+waveform device's sample rate, and that is how it was answered: a
+sequencer has no rate, so the port came back 0. The sequencer now
+answers its own items first - port, slave, master, offset, division
+type and the file's opening tempo - and the game plays its tunes.
+The refused second close that had been in every boot log was the
+game's give-up path.
+
+**Its New City dialog came up with no radio button ticked.** A trace
+of the calls the game made while the dialog started found no
+CheckRadioButton at all, and twelve WM_GETDLGCODE messages: MFC's
+DDX_Radio asks every control of a group what it is and ticks only those
+answering DLGC_RADIOBUTTON. Neither BUTTON nor STATIC answered the
+message, so every MFC radio group here has started empty. They answer
+as 3.1's did now, from the vendor header's constants.
+
+**And its years lost their last digit.** The radio buttons are 26
+dialog units wide, which 3.1's 8 by 16 base units made 52 pixels and
+ours make 39; "1900" beside a mark needs about 44. The dialog builder
+now widens a check box or radio button whose label does not fit, after
+every control is made - rightwards, to exactly its label, stopping at
+any control beginning to its right in the same row, at the dialog's
+edge, and inside a group box round it. What the template placed stays
+where it was.
+
+`dlg_marks_selftest` asks both halves, 1023 of 1023: the codes four
+kinds of control answer, the width a label needs, and the widening
+with and without a neighbour. A radio button answering as a plain
+button costs exactly bit 1, 1022. The sequencer's check grew three
+bits for the port, the division type and the tempo, 1023 of 1023.
+
+What is still open in the game: nothing found yet, which is a claim
+about what has been tried - building a city, the newspaper, the graph
+windows, the New City dialog - rather than about the game.

@@ -13,6 +13,11 @@ void control_init(void);
    WM_NCHITTEST would answer, HTTRANSPARENT. See control.c. */
 int  ctl_hit_transparent(HWND h);
 
+/* How wide a check box or radio button must be to show all of its
+   label, the mark and its gap included; 0 for any other control, or one
+   whose label sits on the left. dialog.c widens a template's to it. */
+int  btn_fit_width(HWND h);
+
 /* A check box (13x13, measured) or a radio button at x,y: state 0, 1 or
    2, pushed for the two-pixel frame, dither for a one-bit sheet's middle
    state. BUTTON and USER's OBM_CHECKBOXES both draw with it. */

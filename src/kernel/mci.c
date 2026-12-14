@@ -705,6 +705,40 @@ static DWORD do_status(struct mci_dev *d, DWORD flags,
     if (!p) return MCIERR_NULL_PARAMETER_BLOCK;
     if (!(flags & MCI_STATUS_ITEM)) return MCIERR_MISSING_PARAMETER;
 
+    /*
+     * **A SEQUENCER'S ITEMS SHARE THEIR NUMBERS WITH A WAVE DEVICE'S**,
+     * so they are asked first and only of a sequencer. The port is the
+     * MIDI mapper, which is the one output midi.c answers to by that
+     * name; SimCity 2000 asks it of every tune and closes the device
+     * unplayed on any other answer, so its music had never played. The
+     * tempo is the file's opening one - beats a minute, or frames a
+     * second for SMPTE time - not the one in force at the position.
+     */
+    if (d->devtype == MCI_DEVTYPE_SEQUENCER) switch (p->dwItem) {
+    case MCI_SEQ_STATUS_PORT:   p->dwReturn = MCI_SEQ_MAPPER; return 0;
+    case MCI_SEQ_STATUS_SLAVE:  p->dwReturn = MCI_SEQ_FILE; return 0;
+    case MCI_SEQ_STATUS_MASTER: p->dwReturn = MCI_SEQ_NONE; return 0;
+    case MCI_SEQ_STATUS_OFFSET: p->dwReturn = 0; return 0;
+    case MCI_SEQ_STATUS_DIVTYPE: {
+        int fps = d->seq.div < 0 ? -(d->seq.div >> 8) : 0;
+
+        p->dwReturn = fps == 24 ? MCI_SEQ_DIV_SMPTE_24
+                    : fps == 25 ? MCI_SEQ_DIV_SMPTE_25
+                    : fps == 29 ? MCI_SEQ_DIV_SMPTE_30DROP
+                    : fps == 30 ? MCI_SEQ_DIV_SMPTE_30 : MCI_SEQ_DIV_PPQN;
+        return 0;
+    }
+    case MCI_SEQ_STATUS_TEMPO:
+        p->dwReturn = d->seq.div < 0 ? (DWORD)-(d->seq.div >> 8)
+                    : (60000000u + d->seq.tempo / 2) / d->seq.tempo;
+        return 0;
+    case MCI_WAVE_STATUS_FORMATTAG:
+    case MCI_WAVE_STATUS_AVGBYTESPERSEC:
+    case MCI_WAVE_STATUS_BLOCKALIGN:
+    case MCI_WAVE_STATUS_BITSPERSAMPLE:
+        return MCIERR_UNRECOGNIZED_KEYWORD;
+    }
+
     switch (p->dwItem) {
     case MCI_STATUS_MODE:        p->dwReturn = (DWORD)d->mode; return 0;
     case MCI_STATUS_READY:       p->dwReturn = 1; return 0;
@@ -2380,6 +2414,19 @@ void mci_seq_selftest(void)
         mci_deliver();
     }
     BIT(err == 0 && d->mode == MCI_MODE_STOP && d->pos == 2000);
+
+    /* 8. the port is the MIDI mapper, asked by the number a wave
+          device's rate shares - SimCity 2000 plays nothing otherwise */
+    st.dwItem = MCI_SEQ_STATUS_PORT;
+    BIT(do_status(d, MCI_STATUS_ITEM, &st) == 0
+        && st.dwReturn == MCI_SEQ_MAPPER);
+
+    /* 9. 96 ticks a quarter at 500000 us is metrical, 120 a minute */
+    st.dwItem = MCI_SEQ_STATUS_DIVTYPE;
+    err = do_status(d, MCI_STATUS_ITEM, &st);
+    BIT(err == 0 && st.dwReturn == MCI_SEQ_DIV_PPQN);
+    st.dwItem = MCI_SEQ_STATUS_TEMPO;
+    BIT(do_status(d, MCI_STATUS_ITEM, &st) == 0 && st.dwReturn == 120);
 
     release(d);
 #undef BIT

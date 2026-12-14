@@ -86,6 +86,10 @@ LRESULT DefDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp);
  */
 int dlg_task_ended(int task);
 
+/* WM_GETDLGCODE as buttons and statics answer it, and the widening a
+   template's check boxes and radio buttons get - checked at boot. */
+void dlg_marks_selftest(void);
+
 /*
  * A dialog's window has been destroyed, so its slot goes with it - the
  * third of these DestroyWindow calls, after the caret and the scroll
