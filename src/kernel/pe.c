@@ -67,6 +67,8 @@ int pe_probe(const uint8_t *file, uint32_t len, struct pe_image *img)
     img->export_size = ndd > 0 ? rd32(o + 100) : 0;
     img->import_rva = ndd > 1 ? rd32(o + 104) : 0;
     img->import_size = ndd > 1 ? rd32(o + 108) : 0;
+    img->rsrc_rva = ndd > 2 ? rd32(o + 112) : 0;
+    img->rsrc_size = ndd > 2 ? rd32(o + 116) : 0;
     img->reloc_rva = ndd > 5 ? rd32(o + 136) : 0;
     img->reloc_size = ndd > 5 ? rd32(o + 140) : 0;
     img->sections = opt + optsz;
@@ -238,4 +240,72 @@ int pe_export(const uint8_t *mem, uint32_t at, const struct pe_image *img,
     }
     *rva = f;
     return 0;
+}
+
+/*
+ * The resource directory is a tree three levels deep - type, name,
+ * language - each level a table of entries named by number or by a
+ * counted UTF-16 string, every offset relative to the directory's start.
+ * The high bit of an entry's offset says it leads to another table rather
+ * than to the data.
+ */
+static int res_level(const uint8_t *mem, uint32_t at, const struct pe_image *img,
+                     uint32_t table, uint32_t id, const char *str, uint32_t *next)
+{
+    const uint8_t *t;
+    uint32_t named, ids, i, base = img->rsrc_rva;
+
+    if (!in_image(img, base + table, 16)) return -1;
+    t = mem + at + base + table;
+    named = rd16(t + 12);
+    ids = rd16(t + 14);
+    if (!in_image(img, base + table + 16, (named + ids) * 8)) return -1;
+    for (i = 0; i < named + ids; i++) {
+        const uint8_t *e = t + 16 + i * 8;
+        uint32_t nm = rd32(e), off = rd32(e + 4);
+
+        if (!str && id && (nm & 0x80000000u)) continue;
+        if (str) {
+            const uint8_t *u;
+            uint32_t len, k;
+
+            if (!(nm & 0x80000000u)) continue;
+            nm &= 0x7FFFFFFFu;
+            if (!in_image(img, base + nm, 2)) continue;
+            u = mem + at + base + nm;
+            len = rd16(u);
+            if (!in_image(img, base + nm + 2, len * 2)) continue;
+            for (k = 0; k < len && str[k]; k++) {
+                uint32_t c = rd16(u + 2 + 2 * k), d = (uint8_t)str[k];
+
+                if (c >= 'a' && c <= 'z') c -= 32;
+                if (d >= 'a' && d <= 'z') d -= 32;
+                if (c != d) break;
+            }
+            if (k != len || str[k]) continue;
+        } else if (id && nm != id) continue;
+        *next = off;
+        return 0;
+    }
+    return -1;
+}
+
+int pe_resource(const uint8_t *mem, uint32_t at, const struct pe_image *img,
+                uint32_t type, const char *tstr, uint32_t name, const char *nstr,
+                uint32_t *rva, uint32_t *size)
+{
+    uint32_t off;
+    const uint8_t *d;
+
+    if (!img->rsrc_rva) return -1;
+    if (res_level(mem, at, img, 0, type, tstr, &off) || !(off & 0x80000000u)) return -1;
+    if (res_level(mem, at, img, off & 0x7FFFFFFFu, name, nstr, &off)
+        || !(off & 0x80000000u)) return -1;
+    if (res_level(mem, at, img, off & 0x7FFFFFFFu, 0, 0, &off) || (off & 0x80000000u))
+        return -1;
+    if (!in_image(img, img->rsrc_rva + off, 16)) return -1;
+    d = mem + at + img->rsrc_rva + off;
+    *rva = rd32(d);
+    *size = rd32(d + 4);
+    return in_image(img, *rva, *size) ? 0 : -1;
 }

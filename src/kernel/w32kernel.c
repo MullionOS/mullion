@@ -62,6 +62,7 @@ uint32_t w32_set_error(uint32_t err)
 }
 
 void w32_kernel2_start(void);
+void w32_res_start(void);
 
 void w32_kernel_start(void)
 {
@@ -69,6 +70,7 @@ void w32_kernel_start(void)
 
     w32_kernel2_start();
     w32_user_start();
+    w32_res_start();
     g_last_error = 0;
     g_filter = 0;
     g_cmd_a = g_cmd_w = 0;

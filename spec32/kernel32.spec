@@ -133,3 +133,52 @@ UnlockFile                  20  W32UnlockFile
 # early NT exported it from KERNEL32 as well as NTDLL, and MSVCRT10 takes
 # it from here
 RtlUnwind                   16  W32RtlUnwind
+
+# ---- what Photoshop 3 and its libraries ask beyond the C runtimes, in
+# ---- w32kernel3.c and w32res.c
+GlobalAlloc                  8  W32GlobalAlloc
+GlobalReAlloc               12  W32GlobalReAlloc
+GlobalFree                   4  W32GlobalFree
+GlobalLock                   4  W32GlobalLock
+GlobalUnlock                 4  W32GlobalUnlock
+GlobalHandle                 4  W32GlobalHandle
+GlobalSize                   4  W32GlobalSize
+GlobalMemoryStatus           4  W32GlobalMemoryStatus
+lstrlenA                     4  W32lstrlenA
+lstrcpyA                     8  W32lstrcpyA
+lstrcatA                     8  W32lstrcatA
+lstrcmpA                     8  W32lstrcmpA
+lstrcmpiA                    8  W32lstrcmpiA
+MulDiv                      12  W32MulDiv
+GetWindowsDirectoryA         8  W32GetWindowsDirectoryA
+GetTempPathA                 8  W32GetTempPathA
+GetPrivateProfileStringA    24  W32GetPrivateProfileStringA
+GetProfileStringA           20  W32GetProfileStringA
+GetPrivateProfileIntA       16  W32GetPrivateProfileIntA
+GetProfileIntA              12  W32GetProfileIntA
+WritePrivateProfileStringA  16  W32WritePrivateProfileStringA
+WriteProfileStringA         12  W32WriteProfileStringA
+_lopen                       8  W32_lopen
+_lcreat                      8  W32_lcreat
+_lread                      12  W32_lread
+_lwrite                     12  W32_lwrite
+_llseek                     12  W32_llseek
+_lclose                      4  W32_lclose
+OpenFile                    12  W32OpenFile
+GetFileSize                  8  W32GetFileSize
+GetFileTime                 16  W32GetFileTime
+CompareFileTime              8  W32CompareFileTime
+FileTimeToLocalFileTime      8  W32FileTimeToLocalFileTime
+FileTimeToDosDateTime       12  W32FileTimeToDosDateTime
+GetVolumeInformationA       32  W32GetVolumeInformationA
+SetEvent                     4  W32SetEvent
+ResetEvent                   4  W32ResetEvent
+TerminateThread              8  W32TerminateThread
+DebugBreak                   0  W32DebugBreak
+LoadLibraryW                 4  W32LoadLibraryW
+FindResourceA               12  W32FindResourceA
+LoadResource                 8  W32LoadResource
+LockResource                 4  W32LockResource
+FreeResource                 4  W32FreeResource
+SizeofResource               8  W32SizeofResource
+EnumResourceNamesA          16  W32EnumResourceNamesA

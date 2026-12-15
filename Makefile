@@ -269,7 +269,8 @@ OBJS += build/rtc.o build/wave.o build/riff.o build/mci.o
 OBJS += build/avi.o build/cvid.o build/vdec.o build/mciavi.o
 OBJS += build/iv3.o build/iv3tab_gen.o build/rt21.o
 OBJS += build/pe.o build/win32.o build/win32api.o build/w32kernel.o build/w32kernel2.o \
-        build/w32user.o build/w32user2.o build/w32gdi.o build/thunk32_gen.o
+        build/w32user.o build/w32user2.o build/w32gdi.o build/w32res.o \
+        build/w32kernel3.o build/w32misc.o build/thunk32_gen.o
 OBJS += build/wing.o
 OBJS += build/midi.o build/fmsynth.o build/fmbank_gen.o build/seq.o
 OBJS += build/stubs_gen.o

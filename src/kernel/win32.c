@@ -568,6 +568,20 @@ uint32_t w32_proc_address(uint32_t hmod, const char *name, uint32_t ordinal)
     return 0;
 }
 
+/* A module's image, and where it is, for its resources - the program's
+   own for a handle of nought. */
+const struct pe_image *w32_module_image(uint32_t hmod, uint32_t *at)
+{
+    int i;
+
+    if (!hmod && g_nmods) { *at = g_mods[0].at; return &g_mods[0].img; }
+    for (i = 0; i < g_nmods; i++)
+        if (g_mods[i].at == hmod) { *at = g_mods[i].at; return &g_mods[i].img; }
+    return 0;
+}
+
+uint8_t *w32_base(void) { return g_mem; }
+
 const char *w32_module_name(uint32_t hmod)
 {
     int i;

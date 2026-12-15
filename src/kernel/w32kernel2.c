@@ -176,6 +176,26 @@ static uint32_t heap_size(uint32_t p)
     return (get32(h) & USED) ? get32(h + 4) : INVALID;
 }
 
+/* The same heap for the Global calls, in w32kernel3.c. */
+uint32_t w32_heap_alloc(uint32_t n, int zero) { return heap_alloc(n, zero); }
+int      w32_heap_free(uint32_t p) { return heap_free(p); }
+uint32_t w32_heap_size(uint32_t p) { return heap_size(p); }
+
+uint32_t w32_heap_realloc(uint32_t p, uint32_t n, int zero)
+{
+    uint32_t old = heap_size(p), q, i;
+    uint8_t *d, *s;
+
+    if (old == INVALID) return 0;
+    q = heap_alloc(n, zero);
+    if (!q) return 0;
+    d = (uint8_t *)w32_mem(q, n ? n : 1);
+    s = (uint8_t *)w32_mem(p, old ? old : 1);
+    for (i = 0; d && s && i < old && i < n; i++) d[i] = s[i];
+    heap_free(p);
+    return q;
+}
+
 #define HEAP_HANDLE 0x00040000u
 uint32_t W32GetProcessHeap(const uint32_t *a) { (void)a; return HEAP_HANDLE; }
 uint32_t W32HeapCreate(const uint32_t *a) { (void)a; return HEAP_HANDLE + 0x10; }

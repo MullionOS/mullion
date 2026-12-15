@@ -176,3 +176,11 @@ OemToCharA           8  W32OemToCharA
 CharToOemBuffA      12  W32CharToOemBuffA
 wsprintfA            0  W32wsprintfA
 wvsprintfA          12  W32wvsprintfA
+LoadStringA         16  W32LoadStringA
+LoadBitmapA          8  W32LoadBitmapA
+LoadMenuA            8  W32LoadMenuA
+LoadAcceleratorsA    8  W32LoadAcceleratorsA
+DialogBoxParamA     20  W32DialogBoxParamA
+CreateDialogParamA  20  W32CreateDialogParamA
+SetClipboardData     8  W32SetClipboardData
+GetClipboardData     4  W32GetClipboardData

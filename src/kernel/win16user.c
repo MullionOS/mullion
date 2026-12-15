@@ -1060,6 +1060,22 @@ int accel_release_task16(int task)
     return n;
 }
 
+/* A table of Win16 entries already in memory, for Win32s's
+   LoadAcceleratorsA, which converts its own into this shape. */
+WORD w16_accel_register(const uint8_t *t, int count)
+{
+    int i;
+
+    for (i = 0; i < ACCEL_MAX; i++) {
+        if (g_accel[i].table) continue;
+        g_accel[i].table = t;
+        g_accel[i].count = count;
+        g_accel[i].task  = task_cur();
+        return (WORD)(i + 1);
+    }
+    return 0;
+}
+
 WORD W16LoadAccelerators(WORD inst, DWORD nameref)
 {
     uint16_t id;

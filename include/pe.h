@@ -23,6 +23,7 @@ struct pe_image {
     uint32_t import_rva, import_size;
     uint32_t reloc_rva, reloc_size;
     uint32_t export_rva, export_size;
+    uint32_t rsrc_rva, rsrc_size;
     uint32_t sections;          /* file offset of the section table     */
     uint16_t nsect;
 };
@@ -62,6 +63,16 @@ int pe_imports(uint8_t *mem, uint32_t memsize, uint32_t at,
  */
 int pe_export(const uint8_t *mem, uint32_t at, const struct pe_image *img,
               const char *name, uint32_t ordinal, uint32_t *rva);
+
+/*
+ * A resource of the image laid out at AT: a TYPE and a NAME, each a
+ * number - TSTR or NSTR null - or a string, matched without regard to
+ * case. The first language there is. Its data's RVA and size, answering
+ * 0, or -1 when there is no such resource.
+ */
+int pe_resource(const uint8_t *mem, uint32_t at, const struct pe_image *img,
+                uint32_t type, const char *tstr, uint32_t name, const char *nstr,
+                uint32_t *rva, uint32_t *size);
 
 const char *pe_error(void);
 

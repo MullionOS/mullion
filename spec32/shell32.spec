@@ -4,3 +4,4 @@ module SHELL32
 
 DragAcceptFiles      8  =W16DragAcceptFiles/v
 DragFinish           4  =W16DragFinish/v
+DragQueryFileA      16  W32DragQueryFileA
