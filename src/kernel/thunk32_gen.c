@@ -7,6 +7,8 @@
 #include "win32.h"
 
 uint32_t W32Beep(const uint32_t *a);
+uint32_t W32BeginPaint(const uint32_t *a);
+uint32_t W32CallWindowProcA(const uint32_t *a);
 uint32_t W32CharUpperA(const uint32_t *a);
 uint32_t W32CloseHandle(const uint32_t *a);
 uint32_t W32CompareStringW(const uint32_t *a);
@@ -15,15 +17,23 @@ uint32_t W32CreateEventA(const uint32_t *a);
 uint32_t W32CreateFileA(const uint32_t *a);
 uint32_t W32CreatePipe(const uint32_t *a);
 uint32_t W32CreateProcessA(const uint32_t *a);
+uint32_t W32CreateSolidBrush(const uint32_t *a);
 uint32_t W32CreateThread(const uint32_t *a);
+uint32_t W32CreateWindowExA(const uint32_t *a);
+uint32_t W32DefWindowProcA(const uint32_t *a);
 uint32_t W32DeleteCriticalSection(const uint32_t *a);
 uint32_t W32DeleteFileA(const uint32_t *a);
+uint32_t W32DeleteObject(const uint32_t *a);
+uint32_t W32DestroyWindow(const uint32_t *a);
+uint32_t W32DispatchMessageA(const uint32_t *a);
 uint32_t W32DuplicateHandle(const uint32_t *a);
+uint32_t W32EndPaint(const uint32_t *a);
 uint32_t W32EnterCriticalSection(const uint32_t *a);
 uint32_t W32ExitProcess(const uint32_t *a);
 uint32_t W32ExitThread(const uint32_t *a);
 uint32_t W32FatalAppExitA(const uint32_t *a);
 uint32_t W32FileTimeToSystemTime(const uint32_t *a);
+uint32_t W32FillRect(const uint32_t *a);
 uint32_t W32FindClose(const uint32_t *a);
 uint32_t W32FindFirstFileA(const uint32_t *a);
 uint32_t W32FindNextFileA(const uint32_t *a);
@@ -31,6 +41,7 @@ uint32_t W32FlushFileBuffers(const uint32_t *a);
 uint32_t W32FreeLibrary(const uint32_t *a);
 uint32_t W32GetACP(const uint32_t *a);
 uint32_t W32GetCPInfo(const uint32_t *a);
+uint32_t W32GetClientRect(const uint32_t *a);
 uint32_t W32GetCommandLineA(const uint32_t *a);
 uint32_t W32GetCommandLineW(const uint32_t *a);
 uint32_t W32GetConsoleMode(const uint32_t *a);
@@ -39,6 +50,7 @@ uint32_t W32GetCurrentProcess(const uint32_t *a);
 uint32_t W32GetCurrentProcessId(const uint32_t *a);
 uint32_t W32GetCurrentThread(const uint32_t *a);
 uint32_t W32GetCurrentThreadId(const uint32_t *a);
+uint32_t W32GetDC(const uint32_t *a);
 uint32_t W32GetDiskFreeSpaceA(const uint32_t *a);
 uint32_t W32GetDriveTypeA(const uint32_t *a);
 uint32_t W32GetEnvironmentStrings(const uint32_t *a);
@@ -51,15 +63,18 @@ uint32_t W32GetLastError(const uint32_t *a);
 uint32_t W32GetLocalTime(const uint32_t *a);
 uint32_t W32GetLocaleInfoW(const uint32_t *a);
 uint32_t W32GetLogicalDrives(const uint32_t *a);
+uint32_t W32GetMessageA(const uint32_t *a);
 uint32_t W32GetModuleFileNameA(const uint32_t *a);
 uint32_t W32GetModuleFileNameW(const uint32_t *a);
 uint32_t W32GetModuleHandleA(const uint32_t *a);
 uint32_t W32GetNumberOfConsoleInputEvents(const uint32_t *a);
 uint32_t W32GetOEMCP(const uint32_t *a);
+uint32_t W32GetPixel(const uint32_t *a);
 uint32_t W32GetProcAddress(const uint32_t *a);
 uint32_t W32GetProcessHeap(const uint32_t *a);
 uint32_t W32GetStartupInfoA(const uint32_t *a);
 uint32_t W32GetStdHandle(const uint32_t *a);
+uint32_t W32GetStockObject(const uint32_t *a);
 uint32_t W32GetStringTypeW(const uint32_t *a);
 uint32_t W32GetSystemMetrics(const uint32_t *a);
 uint32_t W32GetSystemTime(const uint32_t *a);
@@ -67,6 +82,9 @@ uint32_t W32GetTickCount(const uint32_t *a);
 uint32_t W32GetTimeZoneInformation(const uint32_t *a);
 uint32_t W32GetUserDefaultLCID(const uint32_t *a);
 uint32_t W32GetVersion(const uint32_t *a);
+uint32_t W32GetWindowLongA(const uint32_t *a);
+uint32_t W32GetWindowRect(const uint32_t *a);
+uint32_t W32GetWindowTextA(const uint32_t *a);
 uint32_t W32HeapAlloc(const uint32_t *a);
 uint32_t W32HeapCreate(const uint32_t *a);
 uint32_t W32HeapDestroy(const uint32_t *a);
@@ -74,22 +92,35 @@ uint32_t W32HeapFree(const uint32_t *a);
 uint32_t W32HeapReAlloc(const uint32_t *a);
 uint32_t W32HeapSize(const uint32_t *a);
 uint32_t W32InitializeCriticalSection(const uint32_t *a);
+uint32_t W32InvalidateRect(const uint32_t *a);
 uint32_t W32IsValidCodePage(const uint32_t *a);
 uint32_t W32LCMapStringW(const uint32_t *a);
 uint32_t W32LeaveCriticalSection(const uint32_t *a);
+uint32_t W32LoadCursorA(const uint32_t *a);
+uint32_t W32LoadIconA(const uint32_t *a);
 uint32_t W32LoadLibraryA(const uint32_t *a);
 uint32_t W32LockFile(const uint32_t *a);
 uint32_t W32MessageBoxA(const uint32_t *a);
 uint32_t W32MoveFileA(const uint32_t *a);
 uint32_t W32MultiByteToWideChar(const uint32_t *a);
 uint32_t W32PeekConsoleInputA(const uint32_t *a);
+uint32_t W32PeekMessageA(const uint32_t *a);
+uint32_t W32PostMessageA(const uint32_t *a);
+uint32_t W32PostQuitMessage(const uint32_t *a);
 uint32_t W32RaiseException(const uint32_t *a);
 uint32_t W32ReadConsoleA(const uint32_t *a);
 uint32_t W32ReadConsoleInputA(const uint32_t *a);
 uint32_t W32ReadFile(const uint32_t *a);
+uint32_t W32Rectangle(const uint32_t *a);
+uint32_t W32RegisterClassA(const uint32_t *a);
+uint32_t W32RegisterClassExA(const uint32_t *a);
+uint32_t W32ReleaseDC(const uint32_t *a);
 uint32_t W32RemoveDirectoryA(const uint32_t *a);
 uint32_t W32ResumeThread(const uint32_t *a);
 uint32_t W32RtlUnwind(const uint32_t *a);
+uint32_t W32SelectObject(const uint32_t *a);
+uint32_t W32SendMessageA(const uint32_t *a);
+uint32_t W32SetBkMode(const uint32_t *a);
 uint32_t W32SetConsoleCtrlHandler(const uint32_t *a);
 uint32_t W32SetConsoleMode(const uint32_t *a);
 uint32_t W32SetCurrentDirectoryA(const uint32_t *a);
@@ -102,15 +133,22 @@ uint32_t W32SetFileTime(const uint32_t *a);
 uint32_t W32SetLastError(const uint32_t *a);
 uint32_t W32SetLocalTime(const uint32_t *a);
 uint32_t W32SetStdHandle(const uint32_t *a);
+uint32_t W32SetTextColor(const uint32_t *a);
 uint32_t W32SetUnhandledExceptionFilter(const uint32_t *a);
+uint32_t W32SetWindowLongA(const uint32_t *a);
+uint32_t W32SetWindowTextA(const uint32_t *a);
+uint32_t W32ShowWindow(const uint32_t *a);
 uint32_t W32Sleep(const uint32_t *a);
 uint32_t W32SystemTimeToFileTime(const uint32_t *a);
+uint32_t W32TextOutA(const uint32_t *a);
 uint32_t W32TlsAlloc(const uint32_t *a);
 uint32_t W32TlsFree(const uint32_t *a);
 uint32_t W32TlsGetValue(const uint32_t *a);
 uint32_t W32TlsSetValue(const uint32_t *a);
+uint32_t W32TranslateMessage(const uint32_t *a);
 uint32_t W32UnhandledExceptionFilter(const uint32_t *a);
 uint32_t W32UnlockFile(const uint32_t *a);
+uint32_t W32UpdateWindow(const uint32_t *a);
 uint32_t W32VirtualAlloc(const uint32_t *a);
 uint32_t W32VirtualFree(const uint32_t *a);
 uint32_t W32VirtualQuery(const uint32_t *a);
@@ -120,6 +158,15 @@ uint32_t W32WriteConsoleA(const uint32_t *a);
 uint32_t W32WriteFile(const uint32_t *a);
 
 const struct w32_entry g_w32_entries[] = {
+    { "GDI32", "TextOutA", 20, W32TextOutA },
+    { "GDI32", "GetStockObject", 4, W32GetStockObject },
+    { "GDI32", "SelectObject", 8, W32SelectObject },
+    { "GDI32", "DeleteObject", 4, W32DeleteObject },
+    { "GDI32", "SetBkMode", 8, W32SetBkMode },
+    { "GDI32", "SetTextColor", 8, W32SetTextColor },
+    { "GDI32", "CreateSolidBrush", 4, W32CreateSolidBrush },
+    { "GDI32", "Rectangle", 20, W32Rectangle },
+    { "GDI32", "GetPixel", 12, W32GetPixel },
     { "KERNEL32", "ExitProcess", 4, W32ExitProcess },
     { "KERNEL32", "ExitThread", 4, W32ExitThread },
     { "KERNEL32", "GetVersion", 0, W32GetVersion },
@@ -233,6 +280,35 @@ const struct w32_entry g_w32_entries[] = {
     { "USER32", "MessageBoxA", 16, W32MessageBoxA },
     { "USER32", "CharUpperA", 4, W32CharUpperA },
     { "USER32", "GetSystemMetrics", 4, W32GetSystemMetrics },
+    { "USER32", "RegisterClassA", 4, W32RegisterClassA },
+    { "USER32", "RegisterClassExA", 4, W32RegisterClassExA },
+    { "USER32", "CreateWindowExA", 48, W32CreateWindowExA },
+    { "USER32", "DefWindowProcA", 16, W32DefWindowProcA },
+    { "USER32", "CallWindowProcA", 20, W32CallWindowProcA },
+    { "USER32", "ShowWindow", 8, W32ShowWindow },
+    { "USER32", "UpdateWindow", 4, W32UpdateWindow },
+    { "USER32", "DestroyWindow", 4, W32DestroyWindow },
+    { "USER32", "PostQuitMessage", 4, W32PostQuitMessage },
+    { "USER32", "SendMessageA", 16, W32SendMessageA },
+    { "USER32", "PostMessageA", 16, W32PostMessageA },
+    { "USER32", "GetMessageA", 16, W32GetMessageA },
+    { "USER32", "PeekMessageA", 20, W32PeekMessageA },
+    { "USER32", "TranslateMessage", 4, W32TranslateMessage },
+    { "USER32", "DispatchMessageA", 4, W32DispatchMessageA },
+    { "USER32", "SetWindowTextA", 8, W32SetWindowTextA },
+    { "USER32", "GetWindowTextA", 12, W32GetWindowTextA },
+    { "USER32", "GetClientRect", 8, W32GetClientRect },
+    { "USER32", "GetWindowRect", 8, W32GetWindowRect },
+    { "USER32", "InvalidateRect", 12, W32InvalidateRect },
+    { "USER32", "BeginPaint", 8, W32BeginPaint },
+    { "USER32", "EndPaint", 8, W32EndPaint },
+    { "USER32", "GetDC", 4, W32GetDC },
+    { "USER32", "ReleaseDC", 8, W32ReleaseDC },
+    { "USER32", "LoadCursorA", 8, W32LoadCursorA },
+    { "USER32", "LoadIconA", 8, W32LoadIconA },
+    { "USER32", "FillRect", 12, W32FillRect },
+    { "USER32", "GetWindowLongA", 8, W32GetWindowLongA },
+    { "USER32", "SetWindowLongA", 12, W32SetWindowLongA },
 };
 
-const int g_w32_count = 113;
+const int g_w32_count = 151;

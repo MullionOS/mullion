@@ -21425,3 +21425,42 @@ where the spec had it under NTDLL alone: early NT exported it from both.
 The library loaded anyway with that slot as the file had it, which would
 have called nowhere the first time an exception unwound; a library with
 an import missing is refused now, as Windows refused one.
+
+### Stage 3 begun: a window, and a message in two forms
+
+Win32s's USER32 was thunks over the 16-bit USER: a Win32 window was a
+Win16 window, and a message reached a 32-bit window procedure in its
+16-bit form and was translated on the way in. The same arrangement fits
+here for a reason Win32s did not have to state: some seventy places in
+this kernel reach a window procedure through `proc16`, the one field a
+Win16 procedure lives in. A 32-bit procedure is stored there too, as a
+tag in a selector no LDT entry ever has, and win16_wndproc - the one
+place that enters a procedure - sends a tagged one to `w32user.c`.
+
+There the message is translated. Most widen a word to a doubleword.
+WM_COMMAND, the scroll messages, WM_ACTIVATE and WM_MENUSELECT moved
+their halves between wParam and lParam when Win32 widened a handle, and
+WM_CTLCOLOR became seven messages. The ones that carry a pointer carry a
+far pointer to a Win16 structure; it is rebuilt in its 32-bit shape on
+the program's own stack, below where it trapped, and what the procedure
+wrote copied back. The other way - a program's SendMessageA to a native
+control - copies a string into a Win16 block and back out.
+
+A procedure hands what it does not handle to DefWindowProcA in the form
+it was given, and translating that back would be a second translation
+that has to agree with the first. So the message in flight is
+remembered, and DefWindowProcA given it calls the native DefWindowProc
+with the original. **The first run of W32WIN.EXE answered every bit but
+one**, SetWindowTextA and GetWindowTextA disagreeing: the native
+DefWindowProc wrote the text into the Win16 buffer, and the copy back of
+the 32-bit buffer, which nothing had written, overwrote it. The copy is
+refilled from the Win16 structure after a pass-through now, which also
+keeps WM_NCCALCSIZE's client rectangle and WM_GETMINMAXINFO's limits.
+
+W32WIN.EXE, built here with Open Watcom's runtime, registers a class,
+creates a window, paints it, sends itself a WM_COMMAND in Win32's
+packing, renames itself, reads its client rectangle and its own
+procedure back, and leaves its message loop on the boot's quit: eight
+bits, all of them, at its base and moved. Three wrong-direction runs -
+WM_COMMAND untranslated, no refill after DefWindowProcA, a CREATESTRUCT
+with its width and height swapped - each cost their bit.

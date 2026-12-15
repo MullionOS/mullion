@@ -68,6 +68,7 @@ void w32_kernel_start(void)
     int i;
 
     w32_kernel2_start();
+    w32_user_start();
     g_last_error = 0;
     g_filter = 0;
     g_cmd_a = g_cmd_w = 0;

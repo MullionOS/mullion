@@ -15,6 +15,7 @@
  * win16_enter stashes the kernel stack pointer before it goes.
  */
 
+#include "win32.h"
 #include "errrep.h"
 #include "task.h"
 #include "timer.h"
@@ -1046,6 +1047,9 @@ LRESULT win16_wndproc(DWORD proc, HANDLE16 hwnd, WORD msg,
     WORD args[5];
 
     if (!proc) return 0;
+
+    /* A Win32 program's procedure, stored here as a tag - see w32user.c */
+    if (w32_is_proc_tag(proc)) return w32_wndproc(proc, hwnd, msg, wp, lp);
 
     if (!win16_context(&c)) {
         /*

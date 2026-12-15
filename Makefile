@@ -198,7 +198,7 @@ MODULES += $(wildcard build/helloexec.elf)
 MODULES += $(wildcard build/ld-musl-x86_64.so.1)
 ifeq ($(HAVE_WATCOM),yes)
 MODULES += build/hellow.exe build/hello32.exe build/w32crt.exe build/w32dll.dll \
-           build/w32msv.exe
+           build/w32msv.exe build/w32win.exe
 else
 MODULES += $(wildcard build/hellow.exe) $(wildcard build/hello32.exe) \
            $(wildcard build/w32crt.exe) $(wildcard build/w32dll.dll)
@@ -269,7 +269,7 @@ OBJS += build/rtc.o build/wave.o build/riff.o build/mci.o
 OBJS += build/avi.o build/cvid.o build/vdec.o build/mciavi.o
 OBJS += build/iv3.o build/iv3tab_gen.o build/rt21.o
 OBJS += build/pe.o build/win32.o build/win32api.o build/w32kernel.o build/w32kernel2.o \
-        build/thunk32_gen.o
+        build/w32user.o build/thunk32_gen.o
 OBJS += build/wing.o
 OBJS += build/midi.o build/fmsynth.o build/fmbank_gen.o build/seq.o
 OBJS += build/stubs_gen.o
@@ -617,6 +617,11 @@ build/w32crt.exe: src/win32/w32crt.c build/w32dll.dll | build
 	WATCOM=$(WATCOM) INCLUDE=$(WATCOM)/h:$(WATCOM)/h/nt PATH=$(WATCOM)/binl64:$(WATCOM)/binl:$$PATH \
 	    wcl386 -q -bt=nt -l=nt_win -fo=build/w32crt.obj \
 	    -fe=build/w32crt.exe src/win32/w32crt.c build/w32dll.lib
+
+build/w32win.exe: src/win32/w32win.c | build
+	WATCOM=$(WATCOM) INCLUDE=$(WATCOM)/h:$(WATCOM)/h/nt PATH=$(WATCOM)/binl64:$(WATCOM)/binl:$$PATH \
+	    wcl386 -q -bt=nt -l=nt_win -fo=build/w32win.obj \
+	    -fe=build/w32win.exe src/win32/w32win.c
 
 build/w32msv.exe: src/win32/w32msv.c | build
 	WATCOM=$(WATCOM) INCLUDE=$(WATCOM)/h:$(WATCOM)/h/nt PATH=$(WATCOM)/binl64:$(WATCOM)/binl:$$PATH \

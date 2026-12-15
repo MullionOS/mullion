@@ -2947,6 +2947,16 @@ src/kernel/w32kernel.c  KERNEL32, 36.2: memory as ranges of the region,
 spec32/*.spec         Win32 entry points by NAME - the name, the bytes
                       `ret N` cleans and the handler - which
                       tools/mkthunk32.py turns into thunk32_gen.c
+src/kernel/w32user.c  USER32 and GDI32 over the Win16 USER and GDI, 36.3:
+                      a 32-bit window procedure as a tag in proc16, and
+                      every message translated into Win32's form on the
+                      way into one - the packings WM_COMMAND, the scroll
+                      messages, WM_ACTIVATE and WM_MENUSELECT changed,
+                      WM_CTLCOLOR's seven, and the structures a pointer
+                      carries rebuilt on the program's stack and copied
+                      back
+src/win32/w32win.c    a Win32 window program: a class, a window, painting
+                      and a message loop through that translation
 src/win32/hello32.c   the first Win32 program, Open Watcom's NT target
                       with no C runtime, answering through its exit code
 src/kernel/w32kernel2.c  KERNEL32's second half: what the disc's
@@ -10807,9 +10817,16 @@ movable entries.
           builder has put them in build/ as build/calc.exe is put there.
           A library with an import missing is refused rather than left
           with a slot that calls nowhere.
-    36.3  **USER32 and GDI32 over the Win16 code**: 32-bit window
-          procedures, the messages whose packing changed, the structure
-          converters. Checked by Photoshop's splash.
+    36.3  **USER32 and GDI32 over the Win16 code.** Begun: a 32-bit
+          window procedure is stored where a Win16 one is, in `proc16`,
+          as a tag - so the message loop, sends between tasks, dialogs,
+          hooks and subclassing all reach it unchanged - and
+          win16_wndproc hands a tagged one to `w32user.c`, which
+          translates the message from its Win16 form into Win32's, as
+          Win32s's thunks did. W32WIN.EXE, a window program built here,
+          answers all eight bits - `docs/screenshots/36-w32win.png` is
+          it running. Still to do: the rest of what
+          Photoshop imports, a PE's own resources, and its splash.
     36.4  **Win32s's own behaviour**: no threads, the universal thunk,
           COMDLG32, file mapping. Checked by Photoshop opening a file.
     36.5  **Plug-ins, printing, and other Win32s programs.**
@@ -18413,6 +18430,21 @@ observation with a number attached, which is worth more than a theory.
   habit at the front of a command. A script file, by name, every time.
 
 ### Win32s, paid for in 36
+
+- **A 32-BIT WINDOW PROCEDURE LIVES WHERE A 16-BIT ONE DOES**, as a tag
+  in `proc16`: W32_PROC_SEL, which no LDT selector here is, and an index
+  into a table of program addresses. Some seventy places read that field
+  - the message loop, ctx_send, dialogs, hooks, subclassing, the common
+  dialogs - and every one carries a tag unchanged; only win16_wndproc
+  looks at it. A third kind of procedure field would have been seventy
+  edits.
+- **A MESSAGE HANDED BACK TO DefWindowProcA IS THE ONE IN FLIGHT**, so
+  the native DefWindowProc is given the Win16 form it came from rather
+  than a translation back. **And its answer is in the Win16 structure**:
+  the 32-bit copy has to be refilled from it before the copy back, or
+  WM_GETTEXT returns an empty string and WM_NCCALCSIZE loses the client
+  rectangle - which the first run of W32WIN.EXE found as SetWindowTextA
+  and GetWindowTextA disagreeing.
 
 - **A 32-BIT CALL ARRIVES ON WIN16's VECTOR**, 30h, which is a DPL 3
   gate already; the code selector says whose it is, so it is asked

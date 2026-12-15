@@ -167,6 +167,22 @@ uint32_t w32_addr(const void *p)
     return (uint32_t)((const uint8_t *)p - g_mem);
 }
 
+/*
+ * Room on the program's own stack, below where it last trapped, for a
+ * structure the kernel rebuilds in its 32-bit shape to hand it - a
+ * CREATESTRUCT, a MINMAXINFO. w32_call then builds below that, and the
+ * caller puts the mark back with w32_set_esp when the call is done.
+ */
+uint32_t w32_esp(void) { return g_esp; }
+void w32_set_esp(uint32_t esp) { g_esp = esp; }
+
+uint32_t w32_push(uint32_t n)
+{
+    if (!g_esp) g_esp = REGION - 4096;
+    g_esp = (g_esp - ((n + 3) & ~3u)) & ~3u;
+    return g_esp;
+}
+
 uint32_t w32_kdata(uint32_t n)
 {
     uint32_t at = g_kdata;
@@ -269,7 +285,7 @@ static void put32(uint8_t *p, uint32_t v)
  */
 uint32_t w32_call(uint32_t eip, const uint32_t *args, int n)
 {
-    uint32_t esp = (g_esp ? g_esp - 64 : REGION - 16) & ~3u, r, outer = g_esp;
+    uint32_t esp = (g_esp ? g_esp - 64 : REGION - 16) & ~0xFu, r, outer = g_esp;
     uint16_t saved_sel[6];
     uint64_t saved_ksp, saved_rsp0;
     int i;
@@ -741,6 +757,9 @@ done:
  *   W32CRT.EXE   Open Watcom's own C runtime starting over KERNEL32, and
  *                a library of ours imported, relocated and initialised.
  *                See src/win32/w32crt.c.
+ *   W32WIN.EXE   a window of a 32-bit class: its procedure called with
+ *                messages translated, painting, a message loop. See
+ *                src/win32/w32win.c.
  *   W32MSV.EXE   the C runtimes Photoshop's disc ships, when a builder
  *                has put them in build/: each loaded and its sprintf
  *                called. See src/win32/w32msv.c.
@@ -774,6 +793,8 @@ void win32_boot_check(const uint8_t *file, uint32_t len, const char *name)
         want = 2u | 0xF00u | (uint32_t)W16GetSystemMetrics(0) << 16;
     else if (same_name(name, "w32crt.exe"))
         want = w32crt_expected();
+    else if (same_name(name, "w32win.exe"))
+        want = 0xFF;
     else if (same_name(name, "w32msv.exe"))
         want = (mod_image("msvcrt10.dll", 0) ? 3u : 0) | (mod_image("crtdll.dll", 0) ? 12u : 0);
     else {

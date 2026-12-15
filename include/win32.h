@@ -56,6 +56,19 @@ uint32_t    w32_proc_address(uint32_t hmod, const char *name, uint32_t ordinal);
 const char *w32_module_name(uint32_t hmod);
 const char *w32_cmdline(void);
 
+/* Room on the program's stack for a structure handed to it; the mark
+   is put back with w32_set_esp. See win32.c. */
+uint32_t w32_push(uint32_t n);
+uint32_t w32_esp(void);
+void     w32_set_esp(uint32_t esp);
+
+/* USER32: a 32-bit window procedure stored where a Win16 one is, as a
+   tag, and called with its message translated. See w32user.c. */
+int      w32_is_proc_tag(uint32_t p);
+uint32_t w32_proc_tag(uint32_t addr);
+int32_t  w32_wndproc(uint32_t tag, uint16_t hwnd, uint16_t msg, uint16_t wp, int32_t lp);
+void     w32_user_start(void);
+
 /* Call the program at EIP with N arguments, first argument first. */
 uint32_t w32_call(uint32_t eip, const uint32_t *args, int n);
 
