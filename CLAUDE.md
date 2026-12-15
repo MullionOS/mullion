@@ -2949,6 +2949,14 @@ spec32/*.spec         Win32 entry points by NAME - the name, the bytes
                       tools/mkthunk32.py turns into thunk32_gen.c
 src/win32/hello32.c   the first Win32 program, Open Watcom's NT target
                       with no C runtime, answering through its exit code
+src/kernel/w32kernel2.c  KERNEL32's second half: what the disc's
+                      MSVCRT10 and CRTDLL ask beyond Watcom's runtime -
+                      the heap, a first-fit allocator over arenas of the
+                      region, since MSVCRT10's malloc is HeapAlloc a block
+                      at a time; directories, the file search, the time
+src/win32/w32msv.c    the disc's MSVCRT10.DLL and CRTDLL.DLL loaded and
+                      their sprintf called, when a builder has put them in
+                      build/ - FOREIGN_MODULES keeps them off a release
 src/win32/w32crt.c    Open Watcom's own NT C runtime over this KERNEL32,
                       importing W32DLL.DLL (src/win32/w32dll.c) - the
                       apitest and apidll of the 32-bit side
@@ -10780,7 +10788,7 @@ movable entries.
           its own base and again relocated a megabyte away, with the
           right answer both times. See "36: Win32s, and a loader beside
           the extender".
-    36.2  **KERNEL32's core.** Half done: a library is found among the
+    36.2  ~~**KERNEL32's core.**~~ Done: a library is found among the
           boot modules, laid out where it asks or moved, its imports
           resolved and its DllMain called before the program, with
           LoadLibraryA, GetProcAddress and GetModuleHandleA; and the 50
@@ -10791,8 +10799,14 @@ movable entries.
           Manager**, on a context of its own as Win32s gave it a task,
           its libraries looked for beside it on a disk and then in the
           Windows, SYSTEM and SYSTEM\WIN32S directories -
-          `docs/screenshots/36-hello32.png`. Still to do: the rest of
-          what the disc's MSVCRT10 and CRTDLL ask, 88 calls each.
+          `docs/screenshots/36-hello32.png`. **And the disc's own
+          MSVCRT10.DLL and CRTDLL.DLL start**: `w32kernel2.c` answers
+          the rest of their 88 calls each - a first-fit heap in arenas,
+          directories and the file search, the time, string types -
+          and W32MSV.EXE loads each and calls its sprintf, right, when a
+          builder has put them in build/ as build/calc.exe is put there.
+          A library with an import missing is refused rather than left
+          with a slot that calls nowhere.
     36.3  **USER32 and GDI32 over the Win16 code**: 32-bit window
           procedures, the messages whose packing changed, the structure
           converters. Checked by Photoshop's splash.
@@ -18423,6 +18437,10 @@ observation with a number attached, which is worth more than a theory.
   sentinel stub that leaves through dpmi_leave, so DllMain, and later a
   window procedure, need no mechanism of their own. ExitProcess under a
   call leaves through every level.
+- **RtlUnwind IS IMPORTED FROM KERNEL32 TOO**: early NT exported it
+  from both, and MSVCRT10 takes it from KERNEL32. A library loaded with
+  that slot unfilled would have called nowhere the first time an
+  exception unwound, so a library with any import missing is refused.
 - **THE ENTRY POINT RETURNS**, so the stack starts with a return address
   into a stub that hands EAX to ExitProcess - pushed twice, because the
   handler reads its argument above where a return address would be.

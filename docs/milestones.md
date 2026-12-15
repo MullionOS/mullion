@@ -21400,3 +21400,28 @@ meanwhile - which is what Win32s gave a Win32 program by making it a
 and Win32s kept theirs, and GetModuleFileName answers its whole path,
 which a program finds its own files by. `docs/screenshots/36-hello32.png`
 is HELLO32.EXE's MessageBoxA over Program Manager, typed at File - Run.
+
+### Stage 2, second half: the disc's own runtimes
+
+Photoshop 3's disc ships MSVCRT10.DLL and CRTDLL.DLL, Microsoft's C
+runtimes, and they ask 88 KERNEL32 calls each - Watcom's runtime asked 50,
+and the rest are a heap, directories and the file search, the time,
+string types, and the calls Win32s only refused: CreateProcess, pipes,
+DuplicateHandle, the console. `w32kernel2.c` answers them. The heap is a
+real allocator rather than a block per call, because MSVCRT10's malloc
+is HeapAlloc a block at a time: first-fit over arenas of a megabyte, each
+a range of the region, with a freed block merged into a free one after.
+
+They are Microsoft's, so they reach the machine as build/calc.exe does:
+put in build/ by whoever holds the disc, on the ISO only then, and on
+FOREIGN_MODULES' list so that no release carries them. W32MSV.EXE, ours,
+loads each - which runs its DllMain, the runtime's whole start - and
+calls its own sprintf with "%d-%s-%.2f"; at a self-test boot both answer
+"7-ok-1.25". With neither present it answers nought, which is what the
+kernel then expects.
+
+The one thing the first boot found was RtlUnwind imported from KERNEL32,
+where the spec had it under NTDLL alone: early NT exported it from both.
+The library loaded anyway with that slot as the file had it, which would
+have called nowhere the first time an exception unwound; a library with
+an import missing is refused now, as Windows refused one.

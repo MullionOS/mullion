@@ -197,7 +197,8 @@ MODULES += $(wildcard build/hellopie.elf)
 MODULES += $(wildcard build/helloexec.elf)
 MODULES += $(wildcard build/ld-musl-x86_64.so.1)
 ifeq ($(HAVE_WATCOM),yes)
-MODULES += build/hellow.exe build/hello32.exe build/w32crt.exe build/w32dll.dll
+MODULES += build/hellow.exe build/hello32.exe build/w32crt.exe build/w32dll.dll \
+           build/w32msv.exe
 else
 MODULES += $(wildcard build/hellow.exe) $(wildcard build/hello32.exe) \
            $(wildcard build/w32crt.exe) $(wildcard build/w32dll.dll)
@@ -228,6 +229,11 @@ MODULES += fonts/DejaVuSans.ttf
 # draws with these - see tfont.h.
 MODULES += $(sort $(wildcard fonts/Liberation*.ttf))
 
+# The C runtimes Photoshop 3's disc ships, Microsoft's: put in build/ by
+# whoever holds the disc, they let W32MSV.EXE check Win32s stage 2
+# against the real thing. See src/win32/w32msv.c.
+MODULES += $(wildcard build/msvcrt10.dll) $(wildcard build/crtdll.dll)
+
 # The builder's own copies of Microsoft's programs, picked up above when
 # they are in build/. A release leaves them out (decision 9), and so does
 # any image made with PUBLIC=1 - a release's mullion.iso and mullion.img,
@@ -239,7 +245,7 @@ FOREIGN_MODULES := calc.exe cardfile.exe charmap.exe clipbrd.exe clock.exe \
     commctrl.dll control.exe ddeml.dll mplayer.exe nddeapi.dll notepad.exe \
     packager.exe pbrush.dll pbrush.exe pifedit.exe recorder.dll recorder.exe \
     regedit.exe sol.exe soundrec.exe sysedit.exe terminal.exe winhelp.exe \
-    winmine.exe wintutor.exe winver.exe write.exe
+    winmine.exe wintutor.exe winver.exe write.exe msvcrt10.dll crtdll.dll
 ifeq ($(PUBLIC),1)
 MODULES := $(filter-out $(addprefix build/,$(FOREIGN_MODULES)),$(MODULES))
 endif
@@ -262,7 +268,7 @@ OBJS += build/scroll.o build/filemgr.o build/fmglyph_data.o build/obm.o
 OBJS += build/rtc.o build/wave.o build/riff.o build/mci.o
 OBJS += build/avi.o build/cvid.o build/vdec.o build/mciavi.o
 OBJS += build/iv3.o build/iv3tab_gen.o build/rt21.o
-OBJS += build/pe.o build/win32.o build/win32api.o build/w32kernel.o \
+OBJS += build/pe.o build/win32.o build/win32api.o build/w32kernel.o build/w32kernel2.o \
         build/thunk32_gen.o
 OBJS += build/wing.o
 OBJS += build/midi.o build/fmsynth.o build/fmbank_gen.o build/seq.o
@@ -611,6 +617,11 @@ build/w32crt.exe: src/win32/w32crt.c build/w32dll.dll | build
 	WATCOM=$(WATCOM) INCLUDE=$(WATCOM)/h:$(WATCOM)/h/nt PATH=$(WATCOM)/binl64:$(WATCOM)/binl:$$PATH \
 	    wcl386 -q -bt=nt -l=nt_win -fo=build/w32crt.obj \
 	    -fe=build/w32crt.exe src/win32/w32crt.c build/w32dll.lib
+
+build/w32msv.exe: src/win32/w32msv.c | build
+	WATCOM=$(WATCOM) INCLUDE=$(WATCOM)/h:$(WATCOM)/h/nt PATH=$(WATCOM)/binl64:$(WATCOM)/binl:$$PATH \
+	    wcl386 -q -bt=nt -l=nt_win -fo=build/w32msv.obj \
+	    -fe=build/w32msv.exe src/win32/w32msv.c
 
 build/hellow.exe: src/win16/hello.c src/win16/hello.lnk | build
 	$(WCC) -ms -zw -bt=windows -s -zl -fo=build/hellow.obj src/win16/hello.c

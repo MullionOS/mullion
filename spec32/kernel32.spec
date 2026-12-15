@@ -73,3 +73,63 @@ GetOEMCP                     0  W32GetOEMCP
 GetCPInfo                    8  W32GetCPInfo
 MultiByteToWideChar         24  W32MultiByteToWideChar
 WideCharToMultiByte         32  W32WideCharToMultiByte
+
+# ---- what the Photoshop disc's MSVCRT10 and CRTDLL ask beyond that,
+# ---- in w32kernel2.c
+GetProcessHeap               0  W32GetProcessHeap
+HeapCreate                  12  W32HeapCreate
+HeapDestroy                  4  W32HeapDestroy
+HeapAlloc                   12  W32HeapAlloc
+HeapFree                    12  W32HeapFree
+HeapReAlloc                 16  W32HeapReAlloc
+HeapSize                    12  W32HeapSize
+GetSystemTime                4  W32GetSystemTime
+GetLocalTime                 4  W32GetLocalTime
+SetLocalTime                 4  W32SetLocalTime
+FileTimeToSystemTime         8  W32FileTimeToSystemTime
+SystemTimeToFileTime         8  W32SystemTimeToFileTime
+GetTimeZoneInformation       4  W32GetTimeZoneInformation
+GetTickCount                 0  W32GetTickCount
+Sleep                        4  W32Sleep
+GetEnvironmentStrings        0  W32GetEnvironmentStrings
+GetStartupInfoA              4  W32GetStartupInfoA
+SetErrorMode                 4  W32SetErrorMode
+Beep                         8  W32Beep
+FatalAppExitA                8  W32FatalAppExitA
+CreateProcessA              40  W32CreateProcessA
+GetExitCodeProcess           8  W32GetExitCodeProcess
+CreatePipe                  16  W32CreatePipe
+DuplicateHandle             28  W32DuplicateHandle
+WaitForSingleObject          8  W32WaitForSingleObject
+GetNumberOfConsoleInputEvents 8 W32GetNumberOfConsoleInputEvents
+PeekConsoleInputA           16  W32PeekConsoleInputA
+ReadConsoleA                20  W32ReadConsoleA
+RaiseException              16  W32RaiseException
+GetCurrentDirectoryA         8  W32GetCurrentDirectoryA
+SetCurrentDirectoryA         4  W32SetCurrentDirectoryA
+GetFullPathNameA            16  W32GetFullPathNameA
+CreateDirectoryA             8  W32CreateDirectoryA
+RemoveDirectoryA             4  W32RemoveDirectoryA
+MoveFileA                    8  W32MoveFileA
+GetFileAttributesA           4  W32GetFileAttributesA
+SetFileAttributesA           8  W32SetFileAttributesA
+GetDriveTypeA                4  W32GetDriveTypeA
+GetLogicalDrives             0  W32GetLogicalDrives
+GetDiskFreeSpaceA           20  W32GetDiskFreeSpaceA
+FindFirstFileA               8  W32FindFirstFileA
+FindNextFileA                8  W32FindNextFileA
+FindClose                    4  W32FindClose
+GetStringTypeW              16  W32GetStringTypeW
+LCMapStringW                24  W32LCMapStringW
+CompareStringW              24  W32CompareStringW
+IsValidCodePage              4  W32IsValidCodePage
+GetUserDefaultLCID           0  W32GetUserDefaultLCID
+GetLocaleInfoW              16  W32GetLocaleInfoW
+GetFileInformationByHandle   8  W32GetFileInformationByHandle
+SetEndOfFile                 4  W32SetEndOfFile
+SetFileTime                 16  W32SetFileTime
+LockFile                    20  W32LockFile
+UnlockFile                  20  W32UnlockFile
+# early NT exported it from KERNEL32 as well as NTDLL, and MSVCRT10 takes
+# it from here
+RtlUnwind                   16  W32RtlUnwind

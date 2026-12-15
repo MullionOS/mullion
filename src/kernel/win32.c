@@ -439,8 +439,13 @@ static int load_mod(const char *dll)
     k = g_nmods++;
     kprintf("w32: library %s at %08x (asked %08x), %u bytes\n", norm, at,
             m->img.base, m->img.size);
-    if (pe_imports(g_mem, REGION, at, &g_mods[k].img, resolve, 0) < 0) {
-        kprintf("w32: %s: %s\n", norm, pe_error());
+    /* a library with an import missing would call through a slot left
+       as the file had it, so it is refused, as Windows refused one */
+    r = pe_imports(g_mem, REGION, at, &g_mods[k].img, resolve, 0);
+    if (r != 0) {
+        kprintf("w32: %s not loaded: %s\n", norm,
+                r < 0 ? pe_error() : "imports this kernel does not have");
+        g_mods[k].name[0] = 0;
         return -1;
     }
     g_init_order[g_ninit++] = k;
@@ -736,6 +741,9 @@ done:
  *   W32CRT.EXE   Open Watcom's own C runtime starting over KERNEL32, and
  *                a library of ours imported, relocated and initialised.
  *                See src/win32/w32crt.c.
+ *   W32MSV.EXE   the C runtimes Photoshop's disc ships, when a builder
+ *                has put them in build/: each loaded and its sprintf
+ *                called. See src/win32/w32msv.c.
  *
  * Each is run twice: at the base it asks for, and then a megabyte away
  * with its base relocations applied, because a linker's default base
@@ -766,6 +774,8 @@ void win32_boot_check(const uint8_t *file, uint32_t len, const char *name)
         want = 2u | 0xF00u | (uint32_t)W16GetSystemMetrics(0) << 16;
     else if (same_name(name, "w32crt.exe"))
         want = w32crt_expected();
+    else if (same_name(name, "w32msv.exe"))
+        want = (mod_image("msvcrt10.dll", 0) ? 3u : 0) | (mod_image("crtdll.dll", 0) ? 12u : 0);
     else {
         kprintf("w32: %s is not one of the boot checks, not run\n", name);
         return;

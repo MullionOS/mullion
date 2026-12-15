@@ -55,10 +55,19 @@ static uint32_t fail(uint32_t err, uint32_t ret)
     return ret;
 }
 
+uint32_t w32_set_error(uint32_t err)
+{
+    g_last_error = err;
+    return 0;
+}
+
+void w32_kernel2_start(void);
+
 void w32_kernel_start(void)
 {
     int i;
 
+    w32_kernel2_start();
     g_last_error = 0;
     g_filter = 0;
     g_cmd_a = g_cmd_w = 0;
@@ -107,6 +116,14 @@ static void put32(void *p, uint32_t v)
 static const char *arg_str(uint32_t a)
 {
     return a ? w32_str(a) : 0;
+}
+
+/* The file behind a handle, for w32kernel2.c; null when it is not one. */
+struct vfs_file *w32_handle_file(uint32_t h)
+{
+    int i = h_get(h, H_FILE);
+
+    return i < 0 ? 0 : g_h[i].f;
 }
 
 /* ---- the process --------------------------------------------------- */
