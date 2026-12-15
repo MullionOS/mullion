@@ -1,5 +1,5 @@
 /*
- * win32.c - Win32s: a 32-bit Windows program, loaded and run (stage 1).
+ * win32.c - Win32s: a 32-bit Windows program, loaded and run.
  *
  * WHAT WIN32S WAS, AND WHAT THIS IS. Win32s 1.30 ran a Win32 program on
  * Windows 3.1 as a 16-bit task with a flat 32-bit address space beside
@@ -11,17 +11,21 @@
  * for Microsoft's - which decision 9 keeps out anyway.
  *
  * THE ADDRESS SPACE is one region of low memory, REGION bytes, and program
- * address 0 is its first byte - dpmi.c's arrangement exactly. The image
- * goes at the base it asks for when that fits, which for a linker's
- * default 0x400000 it always does, and at IMAGE_AT with its relocations
- * applied when not. Below it:
+ * address 0 is its first byte - dpmi.c's arrangement exactly. Win32s had
+ * one address space shared by every Win32 program, and so does this; one
+ * program runs at a time. Within it:
  *
- *     0x0000    nothing; a null pointer reads zeros rather than faulting,
+ *     0x00000   nothing; a null pointer reads zeros rather than faulting,
  *               which is the one thing this does not copy from Windows
- *     0x0800    the thread information block FS names
- *     0x1000    a stub per entry point in thunk32_gen.c, and the return
- *               stub the program's entry point returns into
- *     ...       the image
+ *     0x00800   the thread information block FS names
+ *     0x01000   a stub per entry point in thunk32_gen.c, and the return
+ *               sentinel's
+ *     0x10000   what the kernel hands the program: its command line, its
+ *               module names - KDATA bytes, never freed
+ *     0x400000  the images, the program's at the base it asks for, every
+ *               library at its own base when that is free and moved with
+ *               its relocations when not, and VirtualAlloc's blocks among
+ *               them - one table of ranges says what is where
  *     top       the stack, STACK bytes, growing down from the region's end
  *
  * A CALL is a stub of three instructions, built here for every entry in
@@ -31,8 +35,15 @@
  * them, above the return address, and `ret N` cleans them - generated from
  * the spec, never typed, which is decision 6 one bitness along.
  *
- * Stage 1 is the loader and that path; KERNEL32's core is stage 2 and
- * USER32 and GDI32 at large stage 3. See CLAUDE.md, milestone 36.
+ * AND THE KERNEL CALLS THE PROGRAM, which a library's DllMain needs and a
+ * window procedure will: `w32_call` puts the arguments and a return
+ * address on the program's stack and enters it with dpmi_enter, and the
+ * return address is the SENTINEL - one more stub, whose index is past the
+ * table, which hands EAX back through dpmi_leave. That is the extender's
+ * entry and exit, nested as deep as calls nest. ExitProcess at any depth
+ * leaves through every level.
+ *
+ * See CLAUDE.md, milestone 36.
  */
 
 #include "win32.h"
@@ -46,14 +57,18 @@
 #include "task.h"
 #include "user.h"
 #include "serial.h"
+#include "winexec.h"
 
 #define REGION    (16u * 1024 * 1024)
 #define STACK     (1u * 1024 * 1024)
 #define TIB_AT    0x0800u
 #define THUNK_AT  0x1000u
 #define STUB      16u               /* bytes a stub takes              */
-#define IMAGE_AT  0x400000u         /* where an image that cannot go at
-                                       its own base goes instead      */
+#define KDATA_AT  0x10000u
+#define KDATA     0x30000u
+#define IMAGE_AT  0x400000u         /* the lowest an image or block goes */
+#define MAX_MODS  16
+#define MAX_RANGES 256
 
 extern uint64_t g_call16_sp;
 
@@ -61,8 +76,30 @@ uint8_t  g_w32_active;
 uint16_t g_w32_cs;
 
 static uint8_t  *g_mem;             /* the region, program address 0   */
+static uint32_t  g_base;            /* its linear address              */
 static int       g_relocate;        /* the boot check: load it elsewhere */
-static uint32_t  g_ret_stub;        /* the entry point returns here    */
+static uint32_t  g_sentinel;        /* the return address of a w32_call */
+static uint32_t  g_kdata;           /* the next free byte of KDATA     */
+static int       g_missing;
+static int       g_level;           /* w32_calls under way             */
+static int       g_exiting;
+static uint32_t  g_exit_code;
+static uint32_t  g_esp;             /* where a nested call builds below */
+
+static struct w32_mod {
+    char     name[32];              /* as imported: W32DLL.DLL         */
+    uint32_t at;
+    struct pe_image img;
+    int      dll, inited;
+} g_mods[MAX_MODS];
+static int g_nmods;
+static int g_init_order[MAX_MODS], g_ninit;
+
+static struct range { uint32_t at, size; int kind; } g_ranges[MAX_RANGES];
+static int g_nranges;
+
+/* ------------------------------------------------------------------ */
+/* Program memory                                                     */
 
 void *w32_mem(uint32_t addr, uint32_t n)
 {
@@ -80,18 +117,149 @@ const char *w32_str(uint32_t addr)
     return 0;
 }
 
+uint32_t w32_addr(const void *p)
+{
+    return (uint32_t)((const uint8_t *)p - g_mem);
+}
+
+uint32_t w32_kdata(uint32_t n)
+{
+    uint32_t at = g_kdata;
+
+    n = (n + 3) & ~3u;
+    if (n > KDATA_AT + KDATA - g_kdata) return 0;
+    g_kdata += n;
+    return at;
+}
+
+static int overlaps(uint32_t at, uint32_t size)
+{
+    int i;
+
+    for (i = 0; i < g_nranges; i++)
+        if (at < g_ranges[i].at + g_ranges[i].size
+            && g_ranges[i].at < at + size)
+            return 1;
+    return 0;
+}
+
+static uint32_t take(uint32_t at, uint32_t size, int kind)
+{
+    if (g_nranges == MAX_RANGES) return 0;
+    g_ranges[g_nranges].at = at;
+    g_ranges[g_nranges].size = size;
+    g_ranges[g_nranges].kind = kind;
+    g_nranges++;
+    return at;
+}
+
+/*
+ * SIZE bytes of the region, at WANT when that is free and inside it,
+ * else at the first 64K boundary that is: what an image and a VirtualAlloc
+ * block are both given, so that the two can never overlap.
+ */
+uint32_t w32_reserve(uint32_t want, uint32_t size, int kind)
+{
+    uint32_t at, top = REGION - STACK;
+
+    size = (size + 0xFFF) & ~0xFFFu;
+    if (!size || size > top - IMAGE_AT) return 0;
+    if (want && !(want & 0xFFF) && want >= IMAGE_AT && want <= top - size
+        && !overlaps(want, size))
+        return take(want, size, kind);
+    for (at = IMAGE_AT; at <= top - size; at += 0x10000)
+        if (!overlaps(at, size)) return take(at, size, kind);
+    return 0;
+}
+
+int w32_release(uint32_t at)
+{
+    int i, j;
+
+    for (i = 0; i < g_nranges; i++)
+        if (g_ranges[i].at == at && g_ranges[i].kind == W32_BLOCK) {
+            uint32_t k;
+
+            for (k = 0; k < g_ranges[i].size; k++) g_mem[at + k] = 0;
+            for (j = i; j < g_nranges - 1; j++) g_ranges[j] = g_ranges[j + 1];
+            g_nranges--;
+            return 0;
+        }
+    return -1;
+}
+
+int w32_range_of(uint32_t addr, uint32_t *at, uint32_t *size)
+{
+    int i;
+
+    for (i = 0; i < g_nranges; i++)
+        if (addr >= g_ranges[i].at && addr - g_ranges[i].at < g_ranges[i].size) {
+            *at = g_ranges[i].at;
+            *size = g_ranges[i].size;
+            return g_ranges[i].kind;
+        }
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Calls in both directions                                           */
+
 void w32_exit(uint32_t code)
 {
+    g_exiting = 1;
+    g_exit_code = code;
     dpmi_leave(code);
+}
+
+static void put32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
+}
+
+/*
+ * Call the program's EIP with N arguments, first argument first, and
+ * return what it leaves in EAX. Below the stack pointer the program last
+ * trapped with, or the top of its stack when it has not started.
+ */
+uint32_t w32_call(uint32_t eip, const uint32_t *args, int n)
+{
+    uint32_t esp = (g_esp ? g_esp - 64 : REGION - 16) & ~3u, r, outer = g_esp;
+    uint16_t saved_sel[6];
+    uint64_t saved_ksp, saved_rsp0;
+    int i;
+
+    esp -= 4u * (uint32_t)n + 4;
+    put32(g_mem + esp, g_sentinel);
+    for (i = 0; i < n; i++) put32(g_mem + esp + 4 + 4u * (uint32_t)i, args[i]);
+
+    for (i = 0; i < 6; i++) saved_sel[i] = g_dpmi_sel[i];
+    saved_ksp = g_call16_sp;
+    saved_rsp0 = thread_get_rsp0();
+    g_level++;
+    r = dpmi_enter(eip, esp);
+    g_level--;
+    g_call16_sp = saved_ksp;
+    thread_set_rsp0(saved_rsp0);
+    for (i = 0; i < 6; i++) g_dpmi_sel[i] = saved_sel[i];
+    g_esp = outer;
+    /* ExitProcess under this call leaves through the call that made it */
+    if (g_exiting && g_level > 0) dpmi_leave(g_exit_code);
+    return r;
 }
 
 void win32_dispatch(struct regs *r)
 {
-    uint32_t index = (uint32_t)r->rax;
+    uint32_t index = (uint32_t)r->rax, outer = g_esp;
     const struct w32_entry *e;
     const uint32_t *a;
 
-    if (index >= (uint32_t)g_w32_count) {
+    if (index == (uint32_t)g_w32_count) {           /* the sentinel */
+        const uint32_t *eax = (const uint32_t *)w32_mem((uint32_t)r->rsp3 + 4, 4);
+
+        dpmi_leave(eax ? *eax : 0);
+    }
+    if (index > (uint32_t)g_w32_count) {
         kprintf("w32: call to unknown entry %u from %08x\n", index,
                 (uint32_t)r->rip);
         r->rax = 0;
@@ -108,7 +276,9 @@ void win32_dispatch(struct regs *r)
         return;
     }
     msg_present_due();
+    g_esp = (uint32_t)r->rsp3;
     r->rax = e->fn(a);
+    g_esp = outer;
 }
 
 int win32_fault(struct regs *r)
@@ -124,19 +294,24 @@ int win32_fault(struct regs *r)
     w32_exit(0xC0000005u);              /* an access violation's code */
 }
 
-/* An import's library name without its extension, compared with a spec's
-   module name regardless of case. */
-static int same_module(const char *dll, const char *mod)
+/* ------------------------------------------------------------------ */
+/* Modules                                                            */
+
+static char upper(char c) { return (c >= 'a' && c <= 'z') ? (char)(c - 32) : c; }
+static char lower(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
+
+/* A library name with its extension, upper case: W32DLL -> W32DLL.DLL. */
+static void norm_name(const char *in, char *out, int max)
 {
-    int i;
+    int i, dot = 0;
 
-    for (i = 0; mod[i]; i++) {
-        char c = dll[i];
-
-        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
-        if (c != mod[i]) return 0;
+    for (i = 0; in[i] && i < max - 5; i++) {
+        out[i] = upper(in[i]);
+        if (in[i] == '.') dot = 1;
+        if (in[i] == '\\' || in[i] == '/' || in[i] == ':') dot = 0;
     }
-    return !dll[i] || dll[i] == '.';
+    out[i] = 0;
+    if (!dot) { out[i++] = '.'; out[i++] = 'D'; out[i++] = 'L'; out[i++] = 'L'; out[i] = 0; }
 }
 
 static int same_name(const char *a, const char *b)
@@ -145,21 +320,110 @@ static int same_name(const char *a, const char *b)
     return *a == *b;
 }
 
-static int g_missing;
+/* Whether a library is one this kernel is, KERNEL32 and the rest: a
+   module some spec file names. */
+static int ours(const char *dll)
+{
+    int i;
+
+    for (i = 0; i < g_w32_count; i++) {
+        const char *m = g_w32_entries[i].module, *d = dll;
+
+        while (*m && upper(*d) == *m) { m++; d++; }
+        if (!*m && (!*d || *d == '.')) return 1;
+    }
+    return 0;
+}
+
+static int find_mod(const char *norm)
+{
+    int i;
+
+    for (i = 0; i < g_nmods; i++)
+        if (same_name(g_mods[i].name, norm)) return i;
+    return -1;
+}
+
+static int resolve(void *ctx, const char *dll, const char *name,
+                   uint32_t ordinal, uint32_t *addr);
+
+/*
+ * A library: its image found, laid out, its imports resolved - which may
+ * load others first - and its place in the order DllMain is called in
+ * taken after theirs. Index into g_mods, or -1.
+ */
+static int load_mod(const char *dll)
+{
+    char norm[32], low[32];
+    const uint8_t *file;
+    uint32_t len, at;
+    struct w32_mod *m;
+    int i, k;
+
+    norm_name(dll, norm, sizeof(norm));
+    k = find_mod(norm);
+    if (k >= 0) return k;
+    if (g_nmods == MAX_MODS) { kprintf("w32: too many libraries\n"); return -1; }
+
+    for (i = 0; norm[i]; i++) low[i] = lower(norm[i]);
+    low[i] = 0;
+    file = mod_image(low, &len);
+    if (!file) { kprintf("w32: no library %s here\n", norm); return -1; }
+
+    m = &g_mods[g_nmods];
+    if (pe_probe(file, len, &m->img) != 0 || !m->img.dll) {
+        kprintf("w32: %s is not a Win32 library\n", norm);
+        return -1;
+    }
+    at = w32_reserve(m->img.base, m->img.size, W32_IMAGE);
+    if (!at || pe_load(file, len, &m->img, g_mem, REGION - STACK, at) != 0) {
+        kprintf("w32: %s could not be laid out: %s\n", norm,
+                at ? pe_error() : "no room in the address space");
+        return -1;
+    }
+    for (i = 0; i < 31 && norm[i]; i++) m->name[i] = norm[i];
+    m->name[i] = 0;
+    m->at = at;
+    m->dll = 1;
+    m->inited = 0;
+    k = g_nmods++;
+    kprintf("w32: library %s at %08x (asked %08x), %u bytes\n", norm, at,
+            m->img.base, m->img.size);
+    if (pe_imports(g_mem, REGION, at, &g_mods[k].img, resolve, 0) < 0) {
+        kprintf("w32: %s: %s\n", norm, pe_error());
+        return -1;
+    }
+    g_init_order[g_ninit++] = k;
+    return k;
+}
 
 static int resolve(void *ctx, const char *dll, const char *name,
                    uint32_t ordinal, uint32_t *addr)
 {
     int i;
+    uint32_t rva;
 
     (void)ctx;
-    if (name)
-        for (i = 0; i < g_w32_count; i++)
-            if (same_module(dll, g_w32_entries[i].module)
-                && same_name(name, g_w32_entries[i].name)) {
-                *addr = THUNK_AT + (uint32_t)i * STUB;
-                return 0;
+    if (ours(dll)) {
+        if (name)
+            for (i = 0; i < g_w32_count; i++) {
+                const char *m = g_w32_entries[i].module, *d = dll;
+
+                while (*m && upper(*d) == *m) { m++; d++; }
+                if (*m || (*d && *d != '.')) continue;
+                if (same_name(name, g_w32_entries[i].name)) {
+                    *addr = THUNK_AT + (uint32_t)i * STUB;
+                    return 0;
+                }
             }
+    } else {
+        i = load_mod(dll);
+        if (i >= 0 && pe_export(g_mem, g_mods[i].at, &g_mods[i].img, name,
+                                ordinal, &rva) == 0) {
+            *addr = g_mods[i].at + rva;
+            return 0;
+        }
+    }
     if (g_missing++ < 40) {
         if (name) kprintf("w32:   missing %s!%s\n", dll, name);
         else      kprintf("w32:   missing %s ordinal %u\n", dll, ordinal);
@@ -167,15 +431,87 @@ static int resolve(void *ctx, const char *dll, const char *name,
     return -1;
 }
 
-static void put32(uint8_t *p, uint32_t v)
+/* What a module handle is: an image's base, or one of these for a
+   library the kernel is, which nothing dereferences. */
+#define OUR_HMOD 0x00030000u
+
+uint32_t w32_module_handle(const char *name)
 {
-    p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);
-    p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
+    char norm[32];
+    int i;
+
+    if (!name) return g_nmods ? g_mods[0].at : 0;
+    norm_name(name, norm, sizeof(norm));
+    i = find_mod(norm);
+    if (i >= 0) return g_mods[i].at;
+    /* a library this kernel is: the index of its first entry point */
+    for (i = 0; i < g_w32_count; i++) {
+        const char *m = g_w32_entries[i].module, *d = norm;
+
+        while (*m && *d == *m) { m++; d++; }
+        if (!*m && (!*d || *d == '.')) return OUR_HMOD + (uint32_t)i;
+    }
+    return 0;
+}
+
+uint32_t w32_load_library(const char *name)
+{
+    int i, k;
+
+    if (ours(name)) return w32_module_handle(name);
+    k = load_mod(name);
+    if (k < 0) return 0;
+    for (i = 0; i < g_ninit; i++) {
+        int m = g_init_order[i];
+
+        if (!g_mods[m].inited && g_mods[m].img.entry) {
+            uint32_t args[3] = { g_mods[m].at, 1, 0 };     /* PROCESS_ATTACH */
+
+            g_mods[m].inited = 1;
+            if (!w32_call(g_mods[m].at + g_mods[m].img.entry, args, 3))
+                kprintf("w32: %s's DllMain refused\n", g_mods[m].name);
+        }
+    }
+    return g_mods[k].at;
+}
+
+uint32_t w32_proc_address(uint32_t hmod, const char *name, uint32_t ordinal)
+{
+    uint32_t rva;
+    int i;
+
+    if (hmod >= OUR_HMOD && hmod < OUR_HMOD + (uint32_t)g_w32_count) {
+        const char *mod = g_w32_entries[hmod - OUR_HMOD].module;
+
+        if (!name) return 0;
+        for (i = 0; i < g_w32_count; i++)
+            if (same_name(g_w32_entries[i].module, mod)
+                && same_name(g_w32_entries[i].name, name))
+                return THUNK_AT + (uint32_t)i * STUB;
+        return 0;
+    }
+    for (i = 0; i < g_nmods; i++)
+        if (g_mods[i].at == hmod
+            && pe_export(g_mem, hmod, &g_mods[i].img, name, ordinal, &rva) == 0)
+            return hmod + rva;
+    return 0;
+}
+
+const char *w32_module_name(uint32_t hmod)
+{
+    int i;
+
+    if (!hmod && g_nmods) return g_mods[0].name;
+    for (i = 0; i < g_nmods; i++)
+        if (g_mods[i].at == hmod) return g_mods[i].name;
+    if (hmod >= OUR_HMOD && hmod < OUR_HMOD + (uint32_t)g_w32_count)
+        return g_w32_entries[hmod - OUR_HMOD].module;
+    return 0;
 }
 
 static void build_stubs(void)
 {
-    int i, exit_index = -1;
+    int i;
     uint8_t *s;
 
     for (i = 0; i < g_w32_count; i++) {
@@ -187,17 +523,16 @@ static void build_stubs(void)
             s[8] = (uint8_t)g_w32_entries[i].argbytes;
             s[9] = 0;
         } else s[7] = 0xC3;                             /* ret        */
-        if (same_name(g_w32_entries[i].name, "ExitProcess")) exit_index = i;
     }
     /*
-     * The entry point returns here, its exit code in EAX: pushed twice so
-     * that it sits where ExitProcess reads its argument, above where a
-     * return address would be.
+     * The sentinel: whatever the kernel called returns here, its answer
+     * in EAX, pushed twice so that it sits where a handler reads its
+     * first argument, above where a return address would be.
      */
-    g_ret_stub = THUNK_AT + (uint32_t)g_w32_count * STUB;
-    s = g_mem + g_ret_stub;
+    g_sentinel = THUNK_AT + (uint32_t)g_w32_count * STUB;
+    s = g_mem + g_sentinel;
     s[0] = 0x50; s[1] = 0x50;                           /* push eax x2 */
-    s[2] = 0xB8; put32(s + 3, (uint32_t)exit_index);
+    s[2] = 0xB8; put32(s + 3, (uint32_t)g_w32_count);
     s[7] = 0xCD; s[8] = 0x30;
     s[9] = 0xF4;                                        /* never here  */
 }
@@ -209,26 +544,28 @@ int win32_is_pe(const uint8_t *file, uint32_t len)
     return pe_probe(file, len, &img) != -1;
 }
 
-int win32_run(const uint8_t *file, uint32_t len, const char *name,
-              uint32_t *code)
-{
-    struct pe_image img;
-    uint8_t *raw;
-    uint32_t base, at, esp, missing;
-    uint16_t ds, fs;
-    uint16_t saved_sel[6];
-    uint64_t saved_ksp, saved_rsp0;
-    int r, i;
+/* The program's own name and command line, handed back by KERNEL32. */
+static char g_cmdline[256];
+const char *w32_cmdline(void) { return g_cmdline; }
 
-    r = pe_probe(file, len, &img);
+int win32_run(const uint8_t *file, uint32_t len, const char *name,
+              const char *args, uint32_t *code)
+{
+    struct w32_mod *exe = &g_mods[0];
+    uint8_t *raw;
+    uint32_t at;
+    uint16_t ds = 0, fs = 0;
+    int r, i, n;
+
+    r = pe_probe(file, len, &exe->img);
     if (r == -1) return -1;
     if (r) { kprintf("w32: %s: %s\n", name, pe_error()); return -2; }
-    if (img.dll) { kprintf("w32: %s is a library, not a program\n", name); return -2; }
+    if (exe->img.dll) { kprintf("w32: %s is a library, not a program\n", name); return -2; }
     if (g_w32_active || g_dpmi_active) {
         kprintf("w32: %s: another 32-bit program is running\n", name);
         return -2;
     }
-    if ((THUNK_AT + (uint32_t)(g_w32_count + 1) * STUB) > IMAGE_AT) {
+    if ((THUNK_AT + (uint32_t)(g_w32_count + 1) * STUB) > KDATA_AT) {
         kprintf("w32: too many entry points for the stub area\n");
         return -2;
     }
@@ -236,37 +573,59 @@ int win32_run(const uint8_t *file, uint32_t len, const char *name,
     raw = (uint8_t *)kalloc_low(REGION + 4096);
     if (!raw) { kprintf("w32: %s: no memory for its address space\n", name); return -2; }
     g_mem = (uint8_t *)(((uint64_t)raw + 4095) & ~4095ull);
-    base = (uint32_t)(uint64_t)g_mem;
+    g_base = (uint32_t)(uint64_t)g_mem;
     /* All of it, stack included: a program is owed fresh memory, and the
        region is very likely the last run's - which is how a moved image
        with its relocations left out still read right, from the previous
        image's stale copy, until this was the whole region. */
     for (i = 0; i < (int)REGION; i++) g_mem[i] = 0;
+    g_nranges = 0; g_nmods = 1; g_ninit = 0; g_kdata = KDATA_AT;
+    g_level = 0; g_exiting = 0; g_esp = 0; g_missing = 0;
 
-    at = img.base;
-    if (at < IMAGE_AT || at > REGION - STACK || img.size > REGION - STACK - at)
-        at = IMAGE_AT;
-    if (g_relocate) at = (at == IMAGE_AT ? IMAGE_AT + 0x100000u : IMAGE_AT);
     r = -2;
-    g_w32_cs = ldt_alloc32(base, REGION, 1);
-    ds = ldt_alloc32(base, REGION, 0);
-    fs = ldt_alloc32(base + TIB_AT, 0x1000 - TIB_AT, 0);
+    g_w32_cs = ldt_alloc32(g_base, REGION, 1);
+    ds = ldt_alloc32(g_base, REGION, 0);
+    fs = ldt_alloc32(g_base + TIB_AT, 0x1000 - TIB_AT, 0);
     if (!g_w32_cs || !ds || !fs) {
         kprintf("w32: %s: no descriptors\n", name);
         goto done;
     }
-    if (pe_load(file, len, &img, g_mem, REGION - STACK, at) != 0) {
-        kprintf("w32: %s: %s\n", name, pe_error());
+
+    at = w32_reserve(g_relocate ? 0 : exe->img.base, exe->img.size, W32_IMAGE);
+    if (g_relocate && at == exe->img.base)   /* the boot check: not there */
+        at = w32_reserve(0, exe->img.size, W32_IMAGE);
+    if (!at || pe_load(file, len, &exe->img, g_mem, REGION - STACK, at) != 0) {
+        kprintf("w32: %s: %s\n", name, at ? pe_error() : "no room for it");
         goto done;
     }
+    exe->at = at;
+    exe->dll = 0;
+    for (i = 0, n = 0; name[i] && n < 31; i++) exe->name[n++] = upper(name[i]);
+    exe->name[n] = 0;
+    for (i = 0, n = 0; name[i] && n < (int)sizeof(g_cmdline) - 2; i++)
+        g_cmdline[n++] = name[i];
+    if (args && *args) {
+        g_cmdline[n++] = ' ';
+        for (i = 0; args[i] && n < (int)sizeof(g_cmdline) - 1; i++)
+            g_cmdline[n++] = args[i];
+    }
+    g_cmdline[n] = 0;
+
     build_stubs();
-    g_missing = 0;
-    i = pe_imports(g_mem, REGION, at, &img, resolve, 0);
+    w32_kernel_start();
+    g_w32_active = 1;               /* DllMain runs before the program */
+    for (i = 0; i < 6; i++) g_dpmi_sel[i] = 0;
+    g_dpmi_sel[0] = g_w32_cs;
+    g_dpmi_sel[1] = ds;
+    g_dpmi_sel[2] = ds;
+    g_dpmi_sel[3] = ds;
+    g_dpmi_sel[4] = fs;
+
+    i = pe_imports(g_mem, REGION, at, &exe->img, resolve, 0);
     if (i < 0) { kprintf("w32: %s: %s\n", name, pe_error()); goto done; }
-    missing = (uint32_t)i;
-    if (missing) {
-        kprintf("w32: %s not run: %u imports this kernel does not have\n",
-                name, missing);
+    if (i || g_missing) {
+        kprintf("w32: %s not run: %d imports this kernel does not have\n",
+                name, g_missing);
         goto done;
     }
 
@@ -277,51 +636,57 @@ int win32_run(const uint8_t *file, uint32_t len, const char *name,
     put32(g_mem + TIB_AT + 0x08, REGION - STACK);
     put32(g_mem + TIB_AT + 0x18, TIB_AT);
 
-    esp = REGION - 16;
-    put32(g_mem + esp, g_ret_stub);     /* the entry point returns here */
-
     kprintf("w32: %s: image at %08x (asked %08x), %u bytes, entry %08x, "
-            "subsystem %u, region at %08x\n", name, at, img.base, img.size,
-            at + img.entry, (uint32_t)img.subsystem, base);
+            "subsystem %u, region at %08x\n", name, at, exe->img.base,
+            exe->img.size, at + exe->img.entry, (uint32_t)exe->img.subsystem,
+            g_base);
 
-    for (i = 0; i < 6; i++) saved_sel[i] = g_dpmi_sel[i];
-    g_dpmi_sel[0] = g_w32_cs;
-    g_dpmi_sel[1] = ds;
-    g_dpmi_sel[2] = ds;
-    g_dpmi_sel[3] = ds;
-    g_dpmi_sel[4] = fs;
-    g_dpmi_sel[5] = 0;
-    saved_ksp = g_call16_sp;
-    saved_rsp0 = thread_get_rsp0();
-    g_w32_active = 1;
-    *code = dpmi_enter(at + img.entry, esp);
-    g_w32_active = 0;
-    g_call16_sp = saved_ksp;
-    thread_set_rsp0(saved_rsp0);
-    for (i = 0; i < 6; i++) g_dpmi_sel[i] = saved_sel[i];
+    /* each library's DllMain, the ones it imports from first */
+    for (i = 0; i < g_ninit && !g_exiting; i++) {
+        struct w32_mod *m = &g_mods[g_init_order[i]];
+        uint32_t a[3];
+
+        if (!m->img.entry) continue;
+        a[0] = m->at; a[1] = 1; a[2] = 0;           /* DLL_PROCESS_ATTACH */
+        m->inited = 1;
+        if (!w32_call(m->at + m->img.entry, a, 3) && !g_exiting) {
+            kprintf("w32: %s not run: %s's DllMain refused\n", name, m->name);
+            goto done;
+        }
+    }
+
+    if (!g_exiting) *code = w32_call(at + exe->img.entry, 0, 0);
+    if (g_exiting) *code = g_exit_code;
     __asm__ volatile ("sti");
     kprintf("w32: %s ended, code %08x\n", name, *code);
     r = 0;
 
 done:
+    g_w32_active = 0;
+    w32_kernel_end();
     if (g_w32_cs) ldt_free(g_w32_cs);
     if (ds) ldt_free(ds);
     if (fs) ldt_free(fs);
     g_w32_cs = 0;
-    vm_revoke_user((uint64_t)base, REGION);
+    vm_revoke_user((uint64_t)g_base, REGION);
     kfree(raw);
     g_mem = 0;
     return r;
 }
 
 /*
- * HELLO32.EXE, at a self-test boot. A quit is posted first, as for every
- * Win16 boot module, so its MessageBoxA answers IDCANCEL rather than
- * waiting for somebody; and the rest of its exit code is checked against
- * what it can only get right if a pointer crossed both ways and the
- * screen it was told about is this one. See src/win32/hello32.c.
+ * The self-test boot's two Win32 programs. A quit is posted first, as for
+ * every Win16 boot module, so a MessageBoxA answers IDCANCEL rather than
+ * waiting for somebody; and what each answers is checked against what it
+ * can only get right if the whole path worked:
  *
- * And it is run twice: at the base it asks for, and then a megabyte away
+ *   HELLO32.EXE  no C runtime: three USER32 calls and ExitProcess. See
+ *                src/win32/hello32.c.
+ *   W32CRT.EXE   Open Watcom's own C runtime starting over KERNEL32, and
+ *                a library of ours imported, relocated and initialised.
+ *                See src/win32/w32crt.c.
+ *
+ * Each is run twice: at the base it asks for, and then a megabyte away
  * with its base relocations applied, because a linker's default base
  * always fits here and the relocation path would otherwise never run.
  */
@@ -333,7 +698,7 @@ static uint32_t boot_run(const uint8_t *file, uint32_t len, const char *name)
     tid = task_alloc(name);
     told = task_set(tid);
     PostQuitMessage(0x5A);
-    r = win32_run(file, len, name, &code);
+    r = win32_run(file, len, name, "-t", &code);
     msgq_clear_quit();
     win_task_ended(tid);
     task_set(told);
@@ -346,7 +711,14 @@ void win32_boot_check(const uint8_t *file, uint32_t len, const char *name)
     uint32_t want, at_base, moved;
     extern unsigned short W16GetSystemMetrics(int);
 
-    want = 2u | 0xF00u | (uint32_t)W16GetSystemMetrics(0) << 16;
+    if (same_name(name, "hello32.exe"))
+        want = 2u | 0xF00u | (uint32_t)W16GetSystemMetrics(0) << 16;
+    else if (same_name(name, "w32crt.exe"))
+        want = w32crt_expected();
+    else {
+        kprintf("w32: %s is not one of the boot checks, not run\n", name);
+        return;
+    }
     at_base = boot_run(file, len, name);
     g_relocate = 1;
     moved = boot_run(file, len, name);

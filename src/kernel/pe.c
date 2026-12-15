@@ -188,3 +188,54 @@ int pe_imports(uint8_t *mem, uint32_t memsize, uint32_t at,
     }
     return (int)missing;
 }
+
+/*
+ * The export directory: the module's name, an ordinal base, a table of
+ * function RVAs indexed by ordinal minus that base, and two parallel
+ * tables of names and the index each one names, sorted by name - which a
+ * linear search does not need.
+ */
+int pe_export(const uint8_t *mem, uint32_t at, const struct pe_image *img,
+              const char *name, uint32_t ordinal, uint32_t *rva)
+{
+    const uint8_t *e;
+    uint32_t nfunc, nname, funcs, names, ords, base, idx, i, f;
+
+    if (!img->export_rva || !in_image(img, img->export_rva, 40)) return -1;
+    e = mem + at + img->export_rva;
+    base = rd32(e + 16);
+    nfunc = rd32(e + 20);
+    nname = rd32(e + 24);
+    funcs = rd32(e + 28);
+    names = rd32(e + 32);
+    ords = rd32(e + 36);
+    if (!in_image(img, funcs, nfunc * 4)) return -1;
+
+    if (name) {
+        if (!in_image(img, names, nname * 4) || !in_image(img, ords, nname * 2))
+            return -1;
+        for (i = 0; i < nname; i++) {
+            const char *n = str_at(mem, at, img, rd32(mem + at + names + i * 4));
+            const char *a = name;
+
+            if (!n) continue;
+            while (*a && *a == *n) { a++; n++; }
+            if (*a || *n) continue;
+            idx = rd16(mem + at + ords + i * 2);
+            break;
+        }
+        if (i == nname) return -1;
+    } else {
+        if (ordinal < base) return -1;
+        idx = ordinal - base;
+    }
+    if (idx >= nfunc) return -1;
+    f = rd32(mem + at + funcs + idx * 4);
+    if (!f) return -1;
+    if (f >= img->export_rva && f < img->export_rva + img->export_size) {
+        g_err = "an export forwarded to another module";
+        return -1;
+    }
+    *rva = f;
+    return 0;
+}

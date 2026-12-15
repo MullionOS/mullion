@@ -2935,15 +2935,23 @@ src/kernel/win32.c    WIN32S, 36: a PE program in a 16 MB region that is
                       `int 30h` / `ret N` - vector 30h being Win16's, told
                       apart by the code selector - and ExitProcess the
                       extender's dpmi_leave
-src/kernel/win32api.c what a Win32 call is answered with, over the native
-                      USER: a handler reads 32-bit words off the caller's
-                      stack, and w32_mem and w32_str turn a pointer among
-                      them into memory or refuse it
+src/kernel/win32api.c USER32 for a Win32s program, over the native USER:
+                      a handler reads 32-bit words off the caller's stack,
+                      and w32_mem and w32_str turn a pointer among them
+                      into memory or refuse it
+src/kernel/w32kernel.c  KERNEL32, 36.2: memory as ranges of the region,
+                      files over the VFS, TLS, the code pages, and Win32s
+                      1.30's one thread - CreateThread fails, a critical
+                      section has nothing to exclude, and what a program
+                      writes to its standard handles goes to the log
 spec32/*.spec         Win32 entry points by NAME - the name, the bytes
                       `ret N` cleans and the handler - which
                       tools/mkthunk32.py turns into thunk32_gen.c
 src/win32/hello32.c   the first Win32 program, Open Watcom's NT target
                       with no C runtime, answering through its exit code
+src/win32/w32crt.c    Open Watcom's own NT C runtime over this KERNEL32,
+                      importing W32DLL.DLL (src/win32/w32dll.c) - the
+                      apitest and apidll of the 32-bit side
 src/kernel/rt21.c     INDEO VIDEO 2.1, 35, decoded as IR21_R.DLL decodes
                       it: a 143-symbol code read least significant bit
                       first, pairs of deltas and runs. Its base table
@@ -10772,9 +10780,16 @@ movable entries.
           its own base and again relocated a megabyte away, with the
           right answer both times. See "36: Win32s, and a loader beside
           the extender".
-    36.2  **KERNEL32's core**: memory, files, modules, strings, TLS,
-          critical sections. Checked by the disc's own MSVCRT10 and
-          CRTDLL starting.
+    36.2  **KERNEL32's core.** Half done: a library is found among the
+          boot modules, laid out where it asks or moved, its imports
+          resolved and its DllMain called before the program, with
+          LoadLibraryA, GetProcAddress and GetModuleHandleA; and the 50
+          KERNEL32 calls Open Watcom's C runtime makes, in `w32kernel.c`.
+          W32CRT.EXE, built here with that runtime and importing a
+          library of ours, answers every bit at a self-test boot, at its
+          base and moved. Still to do: the rest of what the disc's
+          MSVCRT10 and CRTDLL ask - 88 calls each - a library found on
+          disk beside its program, and a PE started from Program Manager.
     36.3  **USER32 and GDI32 over the Win16 code**: 32-bit window
           procedures, the messages whose packing changed, the structure
           converters. Checked by Photoshop's splash.
@@ -18396,6 +18411,15 @@ observation with a number attached, which is worth more than a theory.
   until the whole region was zeroed before each load.
 - **OPTIMISED CODE MAY NEVER READ A WRONG ESP**: a stub cleaning the
   wrong number of bytes passed until the program asked ESP itself.
+- **A LIBRARY ASKS FOR THE PROGRAM'S BASE**: Open Watcom links a DLL
+  at 0x400000 by default, the same as an EXE, so a library is always
+  moved here and its relocations always applied - which is what a check
+  of them wants.
+- **THE KERNEL CALLING THE PROGRAM IS THE EXTENDER'S ENTRY, NESTED**:
+  `w32_call` enters with dpmi_enter and the callee returns into a
+  sentinel stub that leaves through dpmi_leave, so DllMain, and later a
+  window procedure, need no mechanism of their own. ExitProcess under a
+  call leaves through every level.
 - **THE ENTRY POINT RETURNS**, so the stack starts with a return address
   into a stub that hands EAX to ExitProcess - pushed twice, because the
   handler reads its argument above where a return address would be.

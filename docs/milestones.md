@@ -21358,3 +21358,36 @@ optimised code keeps its locals in registers and never returns, so
 nothing read the wrong ESP; the program now compares ESP before and
 after each call, and that fault costs its bit. The third, arguments read
 at the return address, failed from the start.
+
+### Stage 2, first half: libraries and a C runtime
+
+A library is the second thing a Win32 program needs after the loader,
+and the kernel calling INTO the program is what a library's DllMain
+needs - which the extender already had in another shape. `w32_call`
+puts arguments and a return address on the program's stack and enters
+it with dpmi_enter; the return address is a sentinel stub, one index past
+the spec table, that hands EAX back through dpmi_leave. Nested, it is
+how a window procedure will be called in stage 3.
+
+The region became a table of ranges, so that an image placed at the base
+it asks for, a library moved because that base is taken, and a
+VirtualAlloc block can never overlap; a library's imports are resolved
+before its own place in the DllMain order is taken, so a library is
+initialised after the ones it calls.
+
+What to answer was measured rather than guessed: Open Watcom's NT C
+runtime, linked into a program built here, imports 50 KERNEL32 calls
+before WinMain runs a line, and they are the same families the disc's
+runtimes want - memory, files, TLS, critical sections, code pages,
+modules. Win32s 1.30's behaviour decides the rest: one thread, so
+CreateThread fails and a critical section excludes nothing; the top bit
+of GetVersion; no console, so a standard handle is a pseudo-handle whose
+output goes to the log.
+
+W32CRT.EXE answers twelve bits - the import, DllMain called exactly once,
+GetProcAddress, 300000 bytes of malloc, sprintf with a float, a file
+written and read back, the Win32s bit, TLS, the command line, the last
+error, the instance - and answered all of them at the first boot, at its
+base and moved. Two wrong-direction runs each fail it: DllMain never
+called costs its bit, and ranges allowed to overlap lay the library over
+the program and refuse the run.

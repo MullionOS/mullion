@@ -197,9 +197,10 @@ MODULES += $(wildcard build/hellopie.elf)
 MODULES += $(wildcard build/helloexec.elf)
 MODULES += $(wildcard build/ld-musl-x86_64.so.1)
 ifeq ($(HAVE_WATCOM),yes)
-MODULES += build/hellow.exe build/hello32.exe
+MODULES += build/hellow.exe build/hello32.exe build/w32crt.exe build/w32dll.dll
 else
-MODULES += $(wildcard build/hellow.exe) $(wildcard build/hello32.exe)
+MODULES += $(wildcard build/hellow.exe) $(wildcard build/hello32.exe) \
+           $(wildcard build/w32crt.exe) $(wildcard build/w32dll.dll)
 endif
 
 # A real third-party program, built by hand against our musl - see
@@ -261,7 +262,8 @@ OBJS += build/scroll.o build/filemgr.o build/fmglyph_data.o build/obm.o
 OBJS += build/rtc.o build/wave.o build/riff.o build/mci.o
 OBJS += build/avi.o build/cvid.o build/vdec.o build/mciavi.o
 OBJS += build/iv3.o build/iv3tab_gen.o build/rt21.o
-OBJS += build/pe.o build/win32.o build/win32api.o build/thunk32_gen.o
+OBJS += build/pe.o build/win32.o build/win32api.o build/w32kernel.o \
+        build/thunk32_gen.o
 OBJS += build/wing.o
 OBJS += build/midi.o build/fmsynth.o build/fmbank_gen.o build/seq.o
 OBJS += build/stubs_gen.o
@@ -595,6 +597,20 @@ build/hello32.exe: src/win32/hello32.c | build
 	$(WLINK) format windows nt runtime windows name build/hello32.exe \
 	    file build/hello32.obj option start=_start option quiet \
 	    libpath $(WATCOM)/lib386/nt library user32,kernel32
+
+# Win32s stage 2: Open Watcom's own C runtime over KERNEL32, and a
+# library of ours it imports. See src/win32/w32crt.c.
+build/w32dll.dll: src/win32/w32dll.c | build
+	WATCOM=$(WATCOM) INCLUDE=$(WATCOM)/h:$(WATCOM)/h/nt PATH=$(WATCOM)/binl64:$(WATCOM)/binl:$$PATH \
+	    wcl386 -q -bt=nt -bd -l=nt_dll -fo=build/w32dll.obj \
+	    -fe=build/w32dll.dll src/win32/w32dll.c
+	WATCOM=$(WATCOM) PATH=$(WATCOM)/binl64:$(WATCOM)/binl:$$PATH \
+	    wlib -q -n build/w32dll.lib +build/w32dll.dll
+
+build/w32crt.exe: src/win32/w32crt.c build/w32dll.dll | build
+	WATCOM=$(WATCOM) INCLUDE=$(WATCOM)/h:$(WATCOM)/h/nt PATH=$(WATCOM)/binl64:$(WATCOM)/binl:$$PATH \
+	    wcl386 -q -bt=nt -l=nt_win -fo=build/w32crt.obj \
+	    -fe=build/w32crt.exe src/win32/w32crt.c build/w32dll.lib
 
 build/hellow.exe: src/win16/hello.c src/win16/hello.lnk | build
 	$(WCC) -ms -zw -bt=windows -s -zl -fo=build/hellow.obj src/win16/hello.c

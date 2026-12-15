@@ -1,9 +1,8 @@
 /*
- * win32api.c - what a Win32 program's calls are answered with, Win32s
- * stage 1: the four entry points HELLO32.EXE imports, over the native
- * USER this kernel already has. Each handler is given the caller's
- * arguments as 32-bit words, first argument first, straight off its
- * stack; a pointer among them is a program address, which w32_mem and
+ * win32api.c - USER32 for a Win32s program, over the native USER this
+ * kernel already has; KERNEL32 is w32kernel.c. Each handler is given the
+ * caller's arguments as 32-bit words, first argument first, straight off
+ * its stack; a pointer among them is a program address, which w32_mem and
  * w32_str turn into memory or refuse.
  *
  * A window handle here is the 16-bit one USER hands out, zero-extended:
@@ -51,9 +50,4 @@ uint32_t W32CharUpperA(const uint32_t *a)
 uint32_t W32GetSystemMetrics(const uint32_t *a)
 {
     return (uint32_t)(int32_t)(int16_t)W16GetSystemMetrics((int)a[0]);
-}
-
-uint32_t W32ExitProcess(const uint32_t *a)
-{
-    w32_exit(a[0]);
 }

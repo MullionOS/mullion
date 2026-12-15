@@ -54,6 +54,15 @@ typedef int (*pe_resolve_fn)(void *ctx, const char *dll, const char *name,
 int pe_imports(uint8_t *mem, uint32_t memsize, uint32_t at,
                const struct pe_image *img, pe_resolve_fn fn, void *ctx);
 
+/*
+ * An export of the image laid out at AT, by NAME or, when NAME is null,
+ * by ORDINAL: its RVA into *RVA, answering 0, or -1 when there is no such
+ * export. A forwarder - an RVA inside the export directory, naming
+ * another module's function - is refused, which no Win32s module needs.
+ */
+int pe_export(const uint8_t *mem, uint32_t at, const struct pe_image *img,
+              const char *name, uint32_t ordinal, uint32_t *rva);
+
 const char *pe_error(void);
 
 #endif

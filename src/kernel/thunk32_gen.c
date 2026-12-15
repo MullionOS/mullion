@@ -7,15 +7,121 @@
 #include "win32.h"
 
 uint32_t W32CharUpperA(const uint32_t *a);
+uint32_t W32CloseHandle(const uint32_t *a);
+uint32_t W32CreateEventA(const uint32_t *a);
+uint32_t W32CreateFileA(const uint32_t *a);
+uint32_t W32CreateThread(const uint32_t *a);
+uint32_t W32DeleteCriticalSection(const uint32_t *a);
+uint32_t W32DeleteFileA(const uint32_t *a);
+uint32_t W32EnterCriticalSection(const uint32_t *a);
 uint32_t W32ExitProcess(const uint32_t *a);
+uint32_t W32ExitThread(const uint32_t *a);
+uint32_t W32FlushFileBuffers(const uint32_t *a);
+uint32_t W32FreeLibrary(const uint32_t *a);
+uint32_t W32GetACP(const uint32_t *a);
+uint32_t W32GetCPInfo(const uint32_t *a);
+uint32_t W32GetCommandLineA(const uint32_t *a);
+uint32_t W32GetCommandLineW(const uint32_t *a);
+uint32_t W32GetConsoleMode(const uint32_t *a);
+uint32_t W32GetCurrentProcess(const uint32_t *a);
+uint32_t W32GetCurrentProcessId(const uint32_t *a);
+uint32_t W32GetCurrentThread(const uint32_t *a);
+uint32_t W32GetCurrentThreadId(const uint32_t *a);
+uint32_t W32GetFileType(const uint32_t *a);
+uint32_t W32GetLastError(const uint32_t *a);
+uint32_t W32GetModuleFileNameA(const uint32_t *a);
+uint32_t W32GetModuleFileNameW(const uint32_t *a);
+uint32_t W32GetModuleHandleA(const uint32_t *a);
+uint32_t W32GetOEMCP(const uint32_t *a);
+uint32_t W32GetProcAddress(const uint32_t *a);
+uint32_t W32GetStdHandle(const uint32_t *a);
 uint32_t W32GetSystemMetrics(const uint32_t *a);
+uint32_t W32GetVersion(const uint32_t *a);
+uint32_t W32InitializeCriticalSection(const uint32_t *a);
+uint32_t W32LeaveCriticalSection(const uint32_t *a);
+uint32_t W32LoadLibraryA(const uint32_t *a);
 uint32_t W32MessageBoxA(const uint32_t *a);
+uint32_t W32MultiByteToWideChar(const uint32_t *a);
+uint32_t W32ReadConsoleInputA(const uint32_t *a);
+uint32_t W32ReadFile(const uint32_t *a);
+uint32_t W32ResumeThread(const uint32_t *a);
+uint32_t W32SetConsoleCtrlHandler(const uint32_t *a);
+uint32_t W32SetConsoleMode(const uint32_t *a);
+uint32_t W32SetEnvironmentVariableA(const uint32_t *a);
+uint32_t W32SetFilePointer(const uint32_t *a);
+uint32_t W32SetLastError(const uint32_t *a);
+uint32_t W32SetStdHandle(const uint32_t *a);
+uint32_t W32SetUnhandledExceptionFilter(const uint32_t *a);
+uint32_t W32TlsAlloc(const uint32_t *a);
+uint32_t W32TlsFree(const uint32_t *a);
+uint32_t W32TlsGetValue(const uint32_t *a);
+uint32_t W32TlsSetValue(const uint32_t *a);
+uint32_t W32UnhandledExceptionFilter(const uint32_t *a);
+uint32_t W32VirtualAlloc(const uint32_t *a);
+uint32_t W32VirtualFree(const uint32_t *a);
+uint32_t W32VirtualQuery(const uint32_t *a);
+uint32_t W32WideCharToMultiByte(const uint32_t *a);
+uint32_t W32WriteConsoleA(const uint32_t *a);
+uint32_t W32WriteFile(const uint32_t *a);
 
 const struct w32_entry g_w32_entries[] = {
     { "KERNEL32", "ExitProcess", 4, W32ExitProcess },
+    { "KERNEL32", "ExitThread", 4, W32ExitThread },
+    { "KERNEL32", "GetVersion", 0, W32GetVersion },
+    { "KERNEL32", "GetLastError", 0, W32GetLastError },
+    { "KERNEL32", "SetLastError", 4, W32SetLastError },
+    { "KERNEL32", "GetCurrentProcess", 0, W32GetCurrentProcess },
+    { "KERNEL32", "GetCurrentThread", 0, W32GetCurrentThread },
+    { "KERNEL32", "GetCurrentProcessId", 0, W32GetCurrentProcessId },
+    { "KERNEL32", "GetCurrentThreadId", 0, W32GetCurrentThreadId },
+    { "KERNEL32", "CreateThread", 24, W32CreateThread },
+    { "KERNEL32", "ResumeThread", 4, W32ResumeThread },
+    { "KERNEL32", "GetCommandLineA", 0, W32GetCommandLineA },
+    { "KERNEL32", "GetCommandLineW", 0, W32GetCommandLineW },
+    { "KERNEL32", "SetEnvironmentVariableA", 8, W32SetEnvironmentVariableA },
+    { "KERNEL32", "GetModuleHandleA", 4, W32GetModuleHandleA },
+    { "KERNEL32", "LoadLibraryA", 4, W32LoadLibraryA },
+    { "KERNEL32", "FreeLibrary", 4, W32FreeLibrary },
+    { "KERNEL32", "GetProcAddress", 8, W32GetProcAddress },
+    { "KERNEL32", "GetModuleFileNameA", 12, W32GetModuleFileNameA },
+    { "KERNEL32", "GetModuleFileNameW", 12, W32GetModuleFileNameW },
+    { "KERNEL32", "VirtualAlloc", 16, W32VirtualAlloc },
+    { "KERNEL32", "VirtualFree", 12, W32VirtualFree },
+    { "KERNEL32", "VirtualQuery", 12, W32VirtualQuery },
+    { "KERNEL32", "TlsAlloc", 0, W32TlsAlloc },
+    { "KERNEL32", "TlsFree", 4, W32TlsFree },
+    { "KERNEL32", "TlsGetValue", 4, W32TlsGetValue },
+    { "KERNEL32", "TlsSetValue", 8, W32TlsSetValue },
+    { "KERNEL32", "InitializeCriticalSection", 4, W32InitializeCriticalSection },
+    { "KERNEL32", "DeleteCriticalSection", 4, W32DeleteCriticalSection },
+    { "KERNEL32", "EnterCriticalSection", 4, W32EnterCriticalSection },
+    { "KERNEL32", "LeaveCriticalSection", 4, W32LeaveCriticalSection },
+    { "KERNEL32", "CreateEventA", 16, W32CreateEventA },
+    { "KERNEL32", "SetUnhandledExceptionFilter", 4, W32SetUnhandledExceptionFilter },
+    { "KERNEL32", "UnhandledExceptionFilter", 4, W32UnhandledExceptionFilter },
+    { "KERNEL32", "GetStdHandle", 4, W32GetStdHandle },
+    { "KERNEL32", "SetStdHandle", 8, W32SetStdHandle },
+    { "KERNEL32", "SetConsoleCtrlHandler", 8, W32SetConsoleCtrlHandler },
+    { "KERNEL32", "GetConsoleMode", 8, W32GetConsoleMode },
+    { "KERNEL32", "SetConsoleMode", 8, W32SetConsoleMode },
+    { "KERNEL32", "ReadConsoleInputA", 16, W32ReadConsoleInputA },
+    { "KERNEL32", "WriteConsoleA", 20, W32WriteConsoleA },
+    { "KERNEL32", "CreateFileA", 28, W32CreateFileA },
+    { "KERNEL32", "CloseHandle", 4, W32CloseHandle },
+    { "KERNEL32", "ReadFile", 20, W32ReadFile },
+    { "KERNEL32", "WriteFile", 20, W32WriteFile },
+    { "KERNEL32", "SetFilePointer", 16, W32SetFilePointer },
+    { "KERNEL32", "FlushFileBuffers", 4, W32FlushFileBuffers },
+    { "KERNEL32", "GetFileType", 4, W32GetFileType },
+    { "KERNEL32", "DeleteFileA", 4, W32DeleteFileA },
+    { "KERNEL32", "GetACP", 0, W32GetACP },
+    { "KERNEL32", "GetOEMCP", 0, W32GetOEMCP },
+    { "KERNEL32", "GetCPInfo", 8, W32GetCPInfo },
+    { "KERNEL32", "MultiByteToWideChar", 24, W32MultiByteToWideChar },
+    { "KERNEL32", "WideCharToMultiByte", 32, W32WideCharToMultiByte },
     { "USER32", "MessageBoxA", 16, W32MessageBoxA },
     { "USER32", "CharUpperA", 4, W32CharUpperA },
     { "USER32", "GetSystemMetrics", 4, W32GetSystemMetrics },
 };
 
-const int g_w32_count = 4;
+const int g_w32_count = 57;
