@@ -42,6 +42,8 @@
 #include "win16kernel.h"
 #include "serial.h"
 #include "win16seg.h"
+#include "dialog.h"
+#include "mdi.h"
 
 HCURSOR W16LoadCursor(WORD inst, DWORD name);
 HICON   W16LoadIcon(WORD inst, DWORD name);
@@ -717,6 +719,111 @@ uint32_t W32DispatchMessageA(const uint32_t *a)
     const MSG *m = msg_in(a[0], &tmp);
 
     return m ? (uint32_t)DispatchMessage(m) : 0;
+}
+
+/* A MSG for a Win16 handler that takes it through a far pointer. */
+int  W16TranslateAccelerator(WORD, WORD, DWORD);
+BOOL W16TranslateMDISysAccel(WORD, DWORD);
+
+static DWORD msg_far(const MSG *m, struct out16 *o)
+{
+    DWORD fp = block16(o, sizeof(MSG));
+
+    if (fp) *(MSG *)w16_ptr(fp) = *m;
+    return fp;
+}
+
+uint32_t W32IsDialogMessageA(const uint32_t *a)
+{
+    MSG tmp;
+    const MSG *m = msg_in(a[1], &tmp);
+
+    return m ? (uint32_t)IsDialogMessage((HWND)a[0], (MSG *)m) : 0;
+}
+
+uint32_t W32TranslateAcceleratorA(const uint32_t *a)
+{
+    MSG tmp;
+    const MSG *m = msg_in(a[2], &tmp);
+    struct out16 o;
+    DWORD fp;
+    int r;
+
+    if (!m) return 0;
+    o.back = 0;
+    fp = msg_far(m, &o);
+    r = fp ? W16TranslateAccelerator((WORD)a[0], (WORD)a[1], fp) : 0;
+    done16(&o);
+    return (uint32_t)r;
+}
+
+uint32_t W32TranslateMDISysAccel(const uint32_t *a)
+{
+    MSG tmp;
+    const MSG *m = msg_in(a[1], &tmp);
+    struct out16 o;
+    DWORD fp;
+    BOOL r;
+
+    if (!m) return 0;
+    o.back = 0;
+    fp = msg_far(m, &o);
+    r = fp ? W16TranslateMDISysAccel((WORD)a[0], fp) : 0;
+    done16(&o);
+    return (uint32_t)r;
+}
+
+/* ---- the MDI and dialog defaults, which carry a message too ----------- */
+
+uint32_t W32DefFrameProcA(const uint32_t *a)
+{
+    int i = in_flight(a[0], a[2], a[3], a[4]);
+    uint32_t m = a[2], w = a[3], l = a[4];
+    struct out16 o;
+    LRESULT r;
+
+    if (i >= 0) {
+        struct flight *f = &g_flight[i];
+
+        r = DefFrameProc((HWND)a[0], (HWND)a[1], (UINT)f->msg16, (WPARAM)f->wp16,
+                         (LPARAM)f->lp16);
+        if (f->s16) fill32(f->msg16, f->wp16, f->s16, f->buf);
+        return (uint32_t)r;
+    }
+    to16(&m, &w, &l, &o);
+    r = DefFrameProc((HWND)a[0], (HWND)a[1], (UINT)m, (WPARAM)w, (LPARAM)l);
+    done16(&o);
+    return (uint32_t)r;
+}
+
+uint32_t W32DefMDIChildProcA(const uint32_t *a)
+{
+    int i = in_flight(a[0], a[1], a[2], a[3]);
+    uint32_t m = a[1], w = a[2], l = a[3];
+    struct out16 o;
+    LRESULT r;
+
+    if (i >= 0) {
+        struct flight *f = &g_flight[i];
+
+        r = DefMDIChildProc((HWND)a[0], (UINT)f->msg16, (WPARAM)f->wp16, (LPARAM)f->lp16);
+        if (f->s16) fill32(f->msg16, f->wp16, f->s16, f->buf);
+        return (uint32_t)r;
+    }
+    to16(&m, &w, &l, &o);
+    r = DefMDIChildProc((HWND)a[0], (UINT)m, (WPARAM)w, (LPARAM)l);
+    done16(&o);
+    return (uint32_t)r;
+}
+
+uint32_t W32SendDlgItemMessageA(const uint32_t *a)
+{
+    HWND c = GetDlgItem((HWND)a[0], (int)a[1]);
+    uint32_t args[4];
+
+    if (!c) return 0;
+    args[0] = c; args[1] = a[2]; args[2] = a[3]; args[3] = a[4];
+    return W32SendMessageA(args);
 }
 
 /* ---- GDI32 ---------------------------------------------------------- */

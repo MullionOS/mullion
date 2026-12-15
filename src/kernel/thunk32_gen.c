@@ -5,42 +5,168 @@
  */
 
 #include "win32.h"
+#include "user.h"
+#include "gdi.h"
+#include "window.h"
+#include "dialog.h"
+#include "scroll.h"
+#include "clipboard.h"
+#include "keyboard.h"
+#include "mdi.h"
+#include "metafile.h"
 
+extern int BitBlt(WORD, int, int, int, int, WORD, int, int, DWORD);
+extern BOOL BringWindowToTop(WORD);
+extern int CombineRgn(WORD, WORD, WORD, int);
+extern WORD CreateCompatibleDC(WORD);
+extern WORD CreateMenu(void);
+extern WORD CreatePatternBrush(WORD);
+extern WORD CreatePen(int, int, DWORD);
+extern WORD CreatePopupMenu(void);
+extern WORD CreateRectRgn(int, int, int, int);
+extern int DeleteDC(WORD);
+extern BOOL DeleteMenu(WORD, WORD, WORD);
+extern BOOL DestroyMenu(WORD);
+extern BOOL EnableWindow(WORD, BOOL);
+extern BOOL FillRgn(WORD, WORD, WORD);
+extern BOOL FrameRgn(WORD, WORD, WORD, int, int);
+extern WORD GetActiveWindow(void);
+extern int GetAsyncKeyState(int);
+extern WORD GetCapture(void);
+extern WORD GetDesktopWindow(void);
+extern WORD GetFocus(void);
+extern int GetKeyState(int);
+extern WORD GetMenu(WORD);
+extern int GetMenuItemCount(WORD);
+extern WORD GetMenuItemID(WORD, int);
+extern WORD GetMenuState(WORD, WORD, WORD);
+extern WORD GetNearestPaletteIndex(WORD, DWORD);
+extern int GetScrollPos(WORD, int);
+extern WORD GetSystemMenu(WORD, BOOL);
+extern DWORD GetTextColor(WORD);
+extern WORD GetWindow(WORD, WORD);
+extern WORD GetWindowWord(WORD, int);
+extern BOOL InvertRgn(WORD, WORD);
+extern BOOL IsIconic(WORD);
+extern BOOL IsWindow(WORD);
+extern BOOL IsWindowEnabled(WORD);
+extern BOOL IsWindowVisible(WORD);
+extern BOOL IsZoomed(WORD);
+extern int LineTo(WORD, int, int);
+extern int OffsetRgn(WORD, int, int);
+extern int PatBlt(WORD, int, int, int, int, DWORD);
+extern BOOL PlayMetaFile(WORD, WORD);
+extern BOOL PtInRegion(WORD, int, int);
+extern void ReleaseCapture(void);
+extern BOOL RemoveMenu(WORD, WORD, WORD);
+extern int RoundRect(WORD, int, int, int, int, int, int);
+extern int SelectClipRgn(WORD, WORD);
+extern WORD SetActiveWindow(WORD);
+extern DWORD SetBkColor(WORD, DWORD);
+extern WORD SetCapture(WORD);
+extern WORD SetFocus(WORD);
+extern int SetMapMode(WORD, int);
+extern BOOL SetMenu(WORD, WORD);
+extern DWORD SetPixel(WORD, int, int, DWORD);
+extern BOOL SetRectRgn(WORD, int, int, int, int);
+extern int SetScrollPos(WORD, int, int, BOOL);
+extern int SetScrollRange(WORD, int, int, int, BOOL);
+extern WORD SetWindowWord(WORD, int, WORD);
+extern int StretchBlt(WORD, int, int, int, int, WORD, int, int, int, int, DWORD);
+extern BOOL UnrealizeObject(WORD);
+extern DWORD W16CheckMenuItem(WORD, WORD, WORD);
+extern void W16DragAcceptFiles(WORD, BOOL);
+extern void W16DragFinish(WORD);
+extern BOOL W16DrawMenuBar(WORD);
+extern BOOL W16EnableMenuItem(WORD, WORD, WORD);
+extern WORD W16GetCursor(void);
+extern int W16GetDeviceCaps(WORD, int);
+extern WORD W16GetLastActivePopup(WORD);
+extern LONG W16GetMessageTime(void);
+extern DWORD W16GetQueueStatus(WORD);
+extern DWORD W16GetSysColor(int);
+extern WORD W16GetTopWindow(WORD);
+extern int W16GetUpdateRgn(WORD, WORD, BOOL);
+extern BOOL W16KillTimer(WORD, WORD);
+extern void W16MessageBeep(WORD);
+extern WORD W16SetCursor(WORD);
+extern int W16SetCursorPos(int, int);
+extern WORD W16SetParent(WORD, WORD);
+extern BOOL W16SetWindowPos(WORD, WORD, int, int, int, int, WORD);
+
+uint32_t W32AbortDoc(const uint32_t *a);
+uint32_t W32AddFontResourceA(const uint32_t *a);
+uint32_t W32AppendMenuA(const uint32_t *a);
 uint32_t W32Beep(const uint32_t *a);
+uint32_t W32BeginDeferWindowPos(const uint32_t *a);
 uint32_t W32BeginPaint(const uint32_t *a);
+uint32_t W32CallNextHookEx(const uint32_t *a);
 uint32_t W32CallWindowProcA(const uint32_t *a);
+uint32_t W32CharLowerA(const uint32_t *a);
+uint32_t W32CharToOemA(const uint32_t *a);
+uint32_t W32CharToOemBuffA(const uint32_t *a);
 uint32_t W32CharUpperA(const uint32_t *a);
+uint32_t W32ClientToScreen(const uint32_t *a);
 uint32_t W32CloseHandle(const uint32_t *a);
 uint32_t W32CompareStringW(const uint32_t *a);
+uint32_t W32CreateBitmap(const uint32_t *a);
+uint32_t W32CreateBitmapIndirect(const uint32_t *a);
+uint32_t W32CreateBrushIndirect(const uint32_t *a);
+uint32_t W32CreateDCA(const uint32_t *a);
+uint32_t W32CreateDIBPatternBrush(const uint32_t *a);
+uint32_t W32CreateDIBPatternBrushPt(const uint32_t *a);
+uint32_t W32CreateDIBitmap(const uint32_t *a);
 uint32_t W32CreateDirectoryA(const uint32_t *a);
+uint32_t W32CreateDiscardableBitmap(const uint32_t *a);
+uint32_t W32CreateEllipticRgnIndirect(const uint32_t *a);
 uint32_t W32CreateEventA(const uint32_t *a);
 uint32_t W32CreateFileA(const uint32_t *a);
+uint32_t W32CreateFontA(const uint32_t *a);
+uint32_t W32CreateFontIndirectA(const uint32_t *a);
+uint32_t W32CreateICA(const uint32_t *a);
+uint32_t W32CreatePalette(const uint32_t *a);
 uint32_t W32CreatePipe(const uint32_t *a);
+uint32_t W32CreatePolygonRgn(const uint32_t *a);
 uint32_t W32CreateProcessA(const uint32_t *a);
 uint32_t W32CreateSolidBrush(const uint32_t *a);
 uint32_t W32CreateThread(const uint32_t *a);
 uint32_t W32CreateWindowExA(const uint32_t *a);
+uint32_t W32DefFrameProcA(const uint32_t *a);
+uint32_t W32DefMDIChildProcA(const uint32_t *a);
 uint32_t W32DefWindowProcA(const uint32_t *a);
+uint32_t W32DeferWindowPos(const uint32_t *a);
 uint32_t W32DeleteCriticalSection(const uint32_t *a);
 uint32_t W32DeleteFileA(const uint32_t *a);
 uint32_t W32DeleteObject(const uint32_t *a);
 uint32_t W32DestroyWindow(const uint32_t *a);
 uint32_t W32DispatchMessageA(const uint32_t *a);
+uint32_t W32DrawFocusRect(const uint32_t *a);
+uint32_t W32DrawTextA(const uint32_t *a);
 uint32_t W32DuplicateHandle(const uint32_t *a);
+uint32_t W32EndDeferWindowPos(const uint32_t *a);
+uint32_t W32EndDoc(const uint32_t *a);
+uint32_t W32EndPage(const uint32_t *a);
 uint32_t W32EndPaint(const uint32_t *a);
 uint32_t W32EnterCriticalSection(const uint32_t *a);
+uint32_t W32EnumFontsA(const uint32_t *a);
+uint32_t W32Escape(const uint32_t *a);
 uint32_t W32ExitProcess(const uint32_t *a);
 uint32_t W32ExitThread(const uint32_t *a);
+uint32_t W32ExtTextOutA(const uint32_t *a);
 uint32_t W32FatalAppExitA(const uint32_t *a);
 uint32_t W32FileTimeToSystemTime(const uint32_t *a);
 uint32_t W32FillRect(const uint32_t *a);
 uint32_t W32FindClose(const uint32_t *a);
 uint32_t W32FindFirstFileA(const uint32_t *a);
 uint32_t W32FindNextFileA(const uint32_t *a);
+uint32_t W32FindWindowA(const uint32_t *a);
 uint32_t W32FlushFileBuffers(const uint32_t *a);
+uint32_t W32FrameRect(const uint32_t *a);
 uint32_t W32FreeLibrary(const uint32_t *a);
 uint32_t W32GetACP(const uint32_t *a);
+uint32_t W32GetBitmapBits(const uint32_t *a);
 uint32_t W32GetCPInfo(const uint32_t *a);
+uint32_t W32GetClassNameA(const uint32_t *a);
 uint32_t W32GetClientRect(const uint32_t *a);
 uint32_t W32GetCommandLineA(const uint32_t *a);
 uint32_t W32GetCommandLineW(const uint32_t *a);
@@ -50,39 +176,56 @@ uint32_t W32GetCurrentProcess(const uint32_t *a);
 uint32_t W32GetCurrentProcessId(const uint32_t *a);
 uint32_t W32GetCurrentThread(const uint32_t *a);
 uint32_t W32GetCurrentThreadId(const uint32_t *a);
+uint32_t W32GetCursorPos(const uint32_t *a);
 uint32_t W32GetDC(const uint32_t *a);
+uint32_t W32GetDIBits(const uint32_t *a);
 uint32_t W32GetDiskFreeSpaceA(const uint32_t *a);
+uint32_t W32GetDlgItemTextA(const uint32_t *a);
 uint32_t W32GetDriveTypeA(const uint32_t *a);
 uint32_t W32GetEnvironmentStrings(const uint32_t *a);
 uint32_t W32GetExitCodeProcess(const uint32_t *a);
 uint32_t W32GetFileAttributesA(const uint32_t *a);
 uint32_t W32GetFileInformationByHandle(const uint32_t *a);
 uint32_t W32GetFileType(const uint32_t *a);
+uint32_t W32GetFontData(const uint32_t *a);
 uint32_t W32GetFullPathNameA(const uint32_t *a);
+uint32_t W32GetKerningPairsA(const uint32_t *a);
 uint32_t W32GetLastError(const uint32_t *a);
 uint32_t W32GetLocalTime(const uint32_t *a);
 uint32_t W32GetLocaleInfoW(const uint32_t *a);
 uint32_t W32GetLogicalDrives(const uint32_t *a);
+uint32_t W32GetMenuStringA(const uint32_t *a);
 uint32_t W32GetMessageA(const uint32_t *a);
 uint32_t W32GetModuleFileNameA(const uint32_t *a);
 uint32_t W32GetModuleFileNameW(const uint32_t *a);
 uint32_t W32GetModuleHandleA(const uint32_t *a);
 uint32_t W32GetNumberOfConsoleInputEvents(const uint32_t *a);
 uint32_t W32GetOEMCP(const uint32_t *a);
+uint32_t W32GetObjectA(const uint32_t *a);
+uint32_t W32GetPaletteEntries(const uint32_t *a);
 uint32_t W32GetPixel(const uint32_t *a);
 uint32_t W32GetProcAddress(const uint32_t *a);
 uint32_t W32GetProcessHeap(const uint32_t *a);
+uint32_t W32GetPropA(const uint32_t *a);
+uint32_t W32GetRgnBox(const uint32_t *a);
+uint32_t W32GetScrollRange(const uint32_t *a);
 uint32_t W32GetStartupInfoA(const uint32_t *a);
 uint32_t W32GetStdHandle(const uint32_t *a);
 uint32_t W32GetStockObject(const uint32_t *a);
 uint32_t W32GetStringTypeW(const uint32_t *a);
 uint32_t W32GetSystemMetrics(const uint32_t *a);
+uint32_t W32GetSystemPaletteEntries(const uint32_t *a);
 uint32_t W32GetSystemTime(const uint32_t *a);
+uint32_t W32GetTextExtentPointA(const uint32_t *a);
+uint32_t W32GetTextMetricsA(const uint32_t *a);
 uint32_t W32GetTickCount(const uint32_t *a);
 uint32_t W32GetTimeZoneInformation(const uint32_t *a);
+uint32_t W32GetUpdateRect(const uint32_t *a);
 uint32_t W32GetUserDefaultLCID(const uint32_t *a);
 uint32_t W32GetVersion(const uint32_t *a);
 uint32_t W32GetWindowLongA(const uint32_t *a);
+uint32_t W32GetWindowOrgEx(const uint32_t *a);
+uint32_t W32GetWindowPlacement(const uint32_t *a);
 uint32_t W32GetWindowRect(const uint32_t *a);
 uint32_t W32GetWindowTextA(const uint32_t *a);
 uint32_t W32HeapAlloc(const uint32_t *a);
@@ -91,39 +234,64 @@ uint32_t W32HeapDestroy(const uint32_t *a);
 uint32_t W32HeapFree(const uint32_t *a);
 uint32_t W32HeapReAlloc(const uint32_t *a);
 uint32_t W32HeapSize(const uint32_t *a);
+uint32_t W32InflateRect(const uint32_t *a);
 uint32_t W32InitializeCriticalSection(const uint32_t *a);
+uint32_t W32InsertMenuA(const uint32_t *a);
+uint32_t W32IntersectRect(const uint32_t *a);
 uint32_t W32InvalidateRect(const uint32_t *a);
+uint32_t W32InvertRect(const uint32_t *a);
+uint32_t W32IsDialogMessageA(const uint32_t *a);
+uint32_t W32IsRectEmpty(const uint32_t *a);
 uint32_t W32IsValidCodePage(const uint32_t *a);
 uint32_t W32LCMapStringW(const uint32_t *a);
+uint32_t W32LPtoDP(const uint32_t *a);
 uint32_t W32LeaveCriticalSection(const uint32_t *a);
 uint32_t W32LoadCursorA(const uint32_t *a);
 uint32_t W32LoadIconA(const uint32_t *a);
 uint32_t W32LoadLibraryA(const uint32_t *a);
 uint32_t W32LockFile(const uint32_t *a);
 uint32_t W32MessageBoxA(const uint32_t *a);
+uint32_t W32ModifyMenuA(const uint32_t *a);
 uint32_t W32MoveFileA(const uint32_t *a);
+uint32_t W32MoveToEx(const uint32_t *a);
 uint32_t W32MultiByteToWideChar(const uint32_t *a);
+uint32_t W32OemToCharA(const uint32_t *a);
+uint32_t W32OffsetRect(const uint32_t *a);
 uint32_t W32PeekConsoleInputA(const uint32_t *a);
 uint32_t W32PeekMessageA(const uint32_t *a);
 uint32_t W32PostMessageA(const uint32_t *a);
 uint32_t W32PostQuitMessage(const uint32_t *a);
+uint32_t W32PtInRect(const uint32_t *a);
 uint32_t W32RaiseException(const uint32_t *a);
 uint32_t W32ReadConsoleA(const uint32_t *a);
 uint32_t W32ReadConsoleInputA(const uint32_t *a);
 uint32_t W32ReadFile(const uint32_t *a);
 uint32_t W32Rectangle(const uint32_t *a);
+uint32_t W32RedrawWindow(const uint32_t *a);
 uint32_t W32RegisterClassA(const uint32_t *a);
 uint32_t W32RegisterClassExA(const uint32_t *a);
+uint32_t W32RegisterClipboardFormatA(const uint32_t *a);
+uint32_t W32RegisterWindowMessageA(const uint32_t *a);
 uint32_t W32ReleaseDC(const uint32_t *a);
 uint32_t W32RemoveDirectoryA(const uint32_t *a);
+uint32_t W32RemoveFontResourceA(const uint32_t *a);
+uint32_t W32RemovePropA(const uint32_t *a);
 uint32_t W32ResumeThread(const uint32_t *a);
 uint32_t W32RtlUnwind(const uint32_t *a);
+uint32_t W32ScreenToClient(const uint32_t *a);
+uint32_t W32ScrollWindow(const uint32_t *a);
 uint32_t W32SelectObject(const uint32_t *a);
+uint32_t W32SendDlgItemMessageA(const uint32_t *a);
 uint32_t W32SendMessageA(const uint32_t *a);
+uint32_t W32SetAbortProc(const uint32_t *a);
+uint32_t W32SetBitmapBits(const uint32_t *a);
 uint32_t W32SetBkMode(const uint32_t *a);
+uint32_t W32SetBrushOrgEx(const uint32_t *a);
 uint32_t W32SetConsoleCtrlHandler(const uint32_t *a);
 uint32_t W32SetConsoleMode(const uint32_t *a);
 uint32_t W32SetCurrentDirectoryA(const uint32_t *a);
+uint32_t W32SetDIBits(const uint32_t *a);
+uint32_t W32SetDlgItemTextA(const uint32_t *a);
 uint32_t W32SetEndOfFile(const uint32_t *a);
 uint32_t W32SetEnvironmentVariableA(const uint32_t *a);
 uint32_t W32SetErrorMode(const uint32_t *a);
@@ -132,30 +300,582 @@ uint32_t W32SetFilePointer(const uint32_t *a);
 uint32_t W32SetFileTime(const uint32_t *a);
 uint32_t W32SetLastError(const uint32_t *a);
 uint32_t W32SetLocalTime(const uint32_t *a);
+uint32_t W32SetPropA(const uint32_t *a);
+uint32_t W32SetRect(const uint32_t *a);
+uint32_t W32SetRectEmpty(const uint32_t *a);
 uint32_t W32SetStdHandle(const uint32_t *a);
+uint32_t W32SetSystemPaletteUse(const uint32_t *a);
 uint32_t W32SetTextColor(const uint32_t *a);
+uint32_t W32SetTimer(const uint32_t *a);
 uint32_t W32SetUnhandledExceptionFilter(const uint32_t *a);
+uint32_t W32SetViewportExtEx(const uint32_t *a);
+uint32_t W32SetWindowExtEx(const uint32_t *a);
 uint32_t W32SetWindowLongA(const uint32_t *a);
+uint32_t W32SetWindowOrgEx(const uint32_t *a);
 uint32_t W32SetWindowTextA(const uint32_t *a);
+uint32_t W32SetWindowsHookExA(const uint32_t *a);
 uint32_t W32ShowWindow(const uint32_t *a);
 uint32_t W32Sleep(const uint32_t *a);
+uint32_t W32StartDocA(const uint32_t *a);
+uint32_t W32StartPage(const uint32_t *a);
+uint32_t W32StretchDIBits(const uint32_t *a);
+uint32_t W32SystemParametersInfoA(const uint32_t *a);
 uint32_t W32SystemTimeToFileTime(const uint32_t *a);
 uint32_t W32TextOutA(const uint32_t *a);
 uint32_t W32TlsAlloc(const uint32_t *a);
 uint32_t W32TlsFree(const uint32_t *a);
 uint32_t W32TlsGetValue(const uint32_t *a);
 uint32_t W32TlsSetValue(const uint32_t *a);
+uint32_t W32TrackPopupMenu(const uint32_t *a);
+uint32_t W32TranslateAcceleratorA(const uint32_t *a);
+uint32_t W32TranslateMDISysAccel(const uint32_t *a);
 uint32_t W32TranslateMessage(const uint32_t *a);
 uint32_t W32UnhandledExceptionFilter(const uint32_t *a);
+uint32_t W32UnhookWindowsHookEx(const uint32_t *a);
+uint32_t W32UnionRect(const uint32_t *a);
 uint32_t W32UnlockFile(const uint32_t *a);
+uint32_t W32UnregisterClassA(const uint32_t *a);
 uint32_t W32UpdateWindow(const uint32_t *a);
+uint32_t W32ValidateRect(const uint32_t *a);
 uint32_t W32VirtualAlloc(const uint32_t *a);
 uint32_t W32VirtualFree(const uint32_t *a);
 uint32_t W32VirtualQuery(const uint32_t *a);
 uint32_t W32WaitForSingleObject(const uint32_t *a);
 uint32_t W32WideCharToMultiByte(const uint32_t *a);
+uint32_t W32WinHelpA(const uint32_t *a);
+uint32_t W32WindowFromPoint(const uint32_t *a);
 uint32_t W32WriteConsoleA(const uint32_t *a);
 uint32_t W32WriteFile(const uint32_t *a);
+uint32_t W32wsprintfA(const uint32_t *a);
+uint32_t W32wvsprintfA(const uint32_t *a);
+
+static uint32_t W32_GDI32_BitBlt(const uint32_t *a)
+{
+    return (uint32_t)BitBlt(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]);
+}
+
+static uint32_t W32_GDI32_CombineRgn(const uint32_t *a)
+{
+    return (uint32_t)CombineRgn(a[0], a[1], a[2], a[3]);
+}
+
+static uint32_t W32_GDI32_CreateCompatibleBitmap(const uint32_t *a)
+{
+    return (uint32_t)CreateCompatibleBitmap(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_GDI32_CreateCompatibleDC(const uint32_t *a)
+{
+    return (uint32_t)CreateCompatibleDC(a[0]);
+}
+
+static uint32_t W32_GDI32_CreatePatternBrush(const uint32_t *a)
+{
+    return (uint32_t)CreatePatternBrush(a[0]);
+}
+
+static uint32_t W32_GDI32_CreatePen(const uint32_t *a)
+{
+    return (uint32_t)CreatePen(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_GDI32_CreateRectRgn(const uint32_t *a)
+{
+    return (uint32_t)CreateRectRgn(a[0], a[1], a[2], a[3]);
+}
+
+static uint32_t W32_GDI32_DeleteDC(const uint32_t *a)
+{
+    return (uint32_t)DeleteDC(a[0]);
+}
+
+static uint32_t W32_GDI32_FillRgn(const uint32_t *a)
+{
+    return (uint32_t)FillRgn(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_GDI32_FrameRgn(const uint32_t *a)
+{
+    return (uint32_t)FrameRgn(a[0], a[1], a[2], a[3], a[4]);
+}
+
+static uint32_t W32_GDI32_GetBkMode(const uint32_t *a)
+{
+    return (uint32_t)GetBkMode(a[0]);
+}
+
+static uint32_t W32_GDI32_GetNearestPaletteIndex(const uint32_t *a)
+{
+    return (uint32_t)GetNearestPaletteIndex(a[0], a[1]);
+}
+
+static uint32_t W32_GDI32_GetTextColor(const uint32_t *a)
+{
+    return (uint32_t)GetTextColor(a[0]);
+}
+
+static uint32_t W32_GDI32_InvertRgn(const uint32_t *a)
+{
+    return (uint32_t)InvertRgn(a[0], a[1]);
+}
+
+static uint32_t W32_GDI32_LineTo(const uint32_t *a)
+{
+    return (uint32_t)LineTo(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_GDI32_OffsetRgn(const uint32_t *a)
+{
+    return (uint32_t)OffsetRgn(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_GDI32_PatBlt(const uint32_t *a)
+{
+    return (uint32_t)PatBlt(a[0], a[1], a[2], a[3], a[4], a[5]);
+}
+
+static uint32_t W32_GDI32_PlayMetaFile(const uint32_t *a)
+{
+    return (uint32_t)PlayMetaFile(a[0], a[1]);
+}
+
+static uint32_t W32_GDI32_PtInRegion(const uint32_t *a)
+{
+    return (uint32_t)PtInRegion(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_GDI32_RealizePalette(const uint32_t *a)
+{
+    return (uint32_t)RealizePalette(a[0]);
+}
+
+static uint32_t W32_GDI32_RoundRect(const uint32_t *a)
+{
+    return (uint32_t)RoundRect(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
+}
+
+static uint32_t W32_GDI32_SelectClipRgn(const uint32_t *a)
+{
+    return (uint32_t)SelectClipRgn(a[0], a[1]);
+}
+
+static uint32_t W32_GDI32_SelectPalette(const uint32_t *a)
+{
+    return (uint32_t)SelectPalette(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_GDI32_SetBkColor(const uint32_t *a)
+{
+    return (uint32_t)SetBkColor(a[0], a[1]);
+}
+
+static uint32_t W32_GDI32_SetMapMode(const uint32_t *a)
+{
+    return (uint32_t)SetMapMode(a[0], a[1]);
+}
+
+static uint32_t W32_GDI32_SetROP2(const uint32_t *a)
+{
+    return (uint32_t)SetROP2(a[0], a[1]);
+}
+
+static uint32_t W32_GDI32_SetRectRgn(const uint32_t *a)
+{
+    return (uint32_t)SetRectRgn(a[0], a[1], a[2], a[3], a[4]);
+}
+
+static uint32_t W32_GDI32_StretchBlt(const uint32_t *a)
+{
+    return (uint32_t)StretchBlt(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10]);
+}
+
+static uint32_t W32_GDI32_UnrealizeObject(const uint32_t *a)
+{
+    return (uint32_t)UnrealizeObject(a[0]);
+}
+
+static uint32_t W32_GDI32_SetPixel(const uint32_t *a)
+{
+    return (uint32_t)SetPixel(a[0], a[1], a[2], a[3]);
+}
+
+static uint32_t W32_GDI32_GetDeviceCaps(const uint32_t *a)
+{
+    return (uint32_t)W16GetDeviceCaps(a[0], a[1]);
+}
+
+static uint32_t W32_SHELL32_DragAcceptFiles(const uint32_t *a)
+{
+    W16DragAcceptFiles(a[0], a[1]);
+    return 0;
+}
+
+static uint32_t W32_SHELL32_DragFinish(const uint32_t *a)
+{
+    W16DragFinish(a[0]);
+    return 0;
+}
+
+static uint32_t W32_USER32_BringWindowToTop(const uint32_t *a)
+{
+    return (uint32_t)BringWindowToTop(a[0]);
+}
+
+static uint32_t W32_USER32_CheckDlgButton(const uint32_t *a)
+{
+    return (uint32_t)CheckDlgButton(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_USER32_CheckRadioButton(const uint32_t *a)
+{
+    return (uint32_t)CheckRadioButton(a[0], a[1], a[2], a[3]);
+}
+
+static uint32_t W32_USER32_CloseClipboard(const uint32_t *a)
+{
+    (void)a;
+    return (uint32_t)CloseClipboard();
+}
+
+static uint32_t W32_USER32_CreateMenu(const uint32_t *a)
+{
+    (void)a;
+    return (uint32_t)CreateMenu();
+}
+
+static uint32_t W32_USER32_CreatePopupMenu(const uint32_t *a)
+{
+    (void)a;
+    return (uint32_t)CreatePopupMenu();
+}
+
+static uint32_t W32_USER32_DeleteMenu(const uint32_t *a)
+{
+    return (uint32_t)DeleteMenu(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_USER32_DestroyMenu(const uint32_t *a)
+{
+    return (uint32_t)DestroyMenu(a[0]);
+}
+
+static uint32_t W32_USER32_EmptyClipboard(const uint32_t *a)
+{
+    (void)a;
+    return (uint32_t)EmptyClipboard();
+}
+
+static uint32_t W32_USER32_EnableWindow(const uint32_t *a)
+{
+    return (uint32_t)EnableWindow(a[0], a[1]);
+}
+
+static uint32_t W32_USER32_EndDialog(const uint32_t *a)
+{
+    return (uint32_t)EndDialog(a[0], a[1]);
+}
+
+static uint32_t W32_USER32_GetActiveWindow(const uint32_t *a)
+{
+    (void)a;
+    return (uint32_t)GetActiveWindow();
+}
+
+static uint32_t W32_USER32_GetAsyncKeyState(const uint32_t *a)
+{
+    return (uint32_t)GetAsyncKeyState(a[0]);
+}
+
+static uint32_t W32_USER32_GetCapture(const uint32_t *a)
+{
+    (void)a;
+    return (uint32_t)GetCapture();
+}
+
+static uint32_t W32_USER32_GetClipboardOwner(const uint32_t *a)
+{
+    (void)a;
+    return (uint32_t)GetClipboardOwner();
+}
+
+static uint32_t W32_USER32_GetDesktopWindow(const uint32_t *a)
+{
+    (void)a;
+    return (uint32_t)GetDesktopWindow();
+}
+
+static uint32_t W32_USER32_GetDialogBaseUnits(const uint32_t *a)
+{
+    (void)a;
+    return (uint32_t)GetDialogBaseUnits();
+}
+
+static uint32_t W32_USER32_GetDlgCtrlID(const uint32_t *a)
+{
+    return (uint32_t)GetDlgCtrlID(a[0]);
+}
+
+static uint32_t W32_USER32_GetDlgItem(const uint32_t *a)
+{
+    return (uint32_t)GetDlgItem(a[0], a[1]);
+}
+
+static uint32_t W32_USER32_GetFocus(const uint32_t *a)
+{
+    (void)a;
+    return (uint32_t)GetFocus();
+}
+
+static uint32_t W32_USER32_GetKeyState(const uint32_t *a)
+{
+    return (uint32_t)GetKeyState(a[0]);
+}
+
+static uint32_t W32_USER32_GetMenu(const uint32_t *a)
+{
+    return (uint32_t)GetMenu(a[0]);
+}
+
+static uint32_t W32_USER32_GetMenuItemCount(const uint32_t *a)
+{
+    return (uint32_t)GetMenuItemCount(a[0]);
+}
+
+static uint32_t W32_USER32_GetMenuItemID(const uint32_t *a)
+{
+    return (uint32_t)GetMenuItemID(a[0], a[1]);
+}
+
+static uint32_t W32_USER32_GetMenuState(const uint32_t *a)
+{
+    return (uint32_t)GetMenuState(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_USER32_GetNextDlgGroupItem(const uint32_t *a)
+{
+    return (uint32_t)GetNextDlgGroupItem(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_USER32_GetNextDlgTabItem(const uint32_t *a)
+{
+    return (uint32_t)GetNextDlgTabItem(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_USER32_GetParent(const uint32_t *a)
+{
+    return (uint32_t)GetParent(a[0]);
+}
+
+static uint32_t W32_USER32_GetScrollPos(const uint32_t *a)
+{
+    return (uint32_t)GetScrollPos(a[0], a[1]);
+}
+
+static uint32_t W32_USER32_GetSubMenu(const uint32_t *a)
+{
+    return (uint32_t)GetSubMenu(a[0], a[1]);
+}
+
+static uint32_t W32_USER32_GetSystemMenu(const uint32_t *a)
+{
+    return (uint32_t)GetSystemMenu(a[0], a[1]);
+}
+
+static uint32_t W32_USER32_GetWindow(const uint32_t *a)
+{
+    return (uint32_t)GetWindow(a[0], a[1]);
+}
+
+static uint32_t W32_USER32_GetWindowDC(const uint32_t *a)
+{
+    return (uint32_t)GetWindowDC(a[0]);
+}
+
+static uint32_t W32_USER32_GetWindowWord(const uint32_t *a)
+{
+    return (uint32_t)GetWindowWord(a[0], a[1]);
+}
+
+static uint32_t W32_USER32_IsClipboardFormatAvailable(const uint32_t *a)
+{
+    return (uint32_t)IsClipboardFormatAvailable(a[0]);
+}
+
+static uint32_t W32_USER32_IsDlgButtonChecked(const uint32_t *a)
+{
+    return (uint32_t)IsDlgButtonChecked(a[0], a[1]);
+}
+
+static uint32_t W32_USER32_IsIconic(const uint32_t *a)
+{
+    return (uint32_t)IsIconic(a[0]);
+}
+
+static uint32_t W32_USER32_IsWindow(const uint32_t *a)
+{
+    return (uint32_t)IsWindow(a[0]);
+}
+
+static uint32_t W32_USER32_IsWindowEnabled(const uint32_t *a)
+{
+    return (uint32_t)IsWindowEnabled(a[0]);
+}
+
+static uint32_t W32_USER32_IsWindowVisible(const uint32_t *a)
+{
+    return (uint32_t)IsWindowVisible(a[0]);
+}
+
+static uint32_t W32_USER32_IsZoomed(const uint32_t *a)
+{
+    return (uint32_t)IsZoomed(a[0]);
+}
+
+static uint32_t W32_USER32_OpenClipboard(const uint32_t *a)
+{
+    return (uint32_t)OpenClipboard(a[0]);
+}
+
+static uint32_t W32_USER32_ReleaseCapture(const uint32_t *a)
+{
+    (void)a;
+    ReleaseCapture();
+    return 0;
+}
+
+static uint32_t W32_USER32_RemoveMenu(const uint32_t *a)
+{
+    return (uint32_t)RemoveMenu(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_USER32_SetActiveWindow(const uint32_t *a)
+{
+    return (uint32_t)SetActiveWindow(a[0]);
+}
+
+static uint32_t W32_USER32_SetCapture(const uint32_t *a)
+{
+    return (uint32_t)SetCapture(a[0]);
+}
+
+static uint32_t W32_USER32_SetDlgItemInt(const uint32_t *a)
+{
+    return (uint32_t)SetDlgItemInt(a[0], a[1], a[2], a[3]);
+}
+
+static uint32_t W32_USER32_SetFocus(const uint32_t *a)
+{
+    return (uint32_t)SetFocus(a[0]);
+}
+
+static uint32_t W32_USER32_SetMenu(const uint32_t *a)
+{
+    return (uint32_t)SetMenu(a[0], a[1]);
+}
+
+static uint32_t W32_USER32_SetScrollPos(const uint32_t *a)
+{
+    return (uint32_t)SetScrollPos(a[0], a[1], a[2], a[3]);
+}
+
+static uint32_t W32_USER32_SetScrollRange(const uint32_t *a)
+{
+    return (uint32_t)SetScrollRange(a[0], a[1], a[2], a[3], a[4]);
+}
+
+static uint32_t W32_USER32_SetWindowWord(const uint32_t *a)
+{
+    return (uint32_t)SetWindowWord(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_USER32_InvalidateRgn(const uint32_t *a)
+{
+    InvalidateRgn(a[0], a[1], a[2]);
+    return 0;
+}
+
+static uint32_t W32_USER32_CheckMenuItem(const uint32_t *a)
+{
+    return (uint32_t)W16CheckMenuItem(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_USER32_EnableMenuItem(const uint32_t *a)
+{
+    return (uint32_t)W16EnableMenuItem(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_USER32_DrawMenuBar(const uint32_t *a)
+{
+    return (uint32_t)W16DrawMenuBar(a[0]);
+}
+
+static uint32_t W32_USER32_GetCursor(const uint32_t *a)
+{
+    (void)a;
+    return (uint32_t)W16GetCursor();
+}
+
+static uint32_t W32_USER32_SetCursor(const uint32_t *a)
+{
+    return (uint32_t)W16SetCursor(a[0]);
+}
+
+static uint32_t W32_USER32_GetSysColor(const uint32_t *a)
+{
+    return (uint32_t)W16GetSysColor(a[0]);
+}
+
+static uint32_t W32_USER32_KillTimer(const uint32_t *a)
+{
+    return (uint32_t)W16KillTimer(a[0], a[1]);
+}
+
+static uint32_t W32_USER32_SetParent(const uint32_t *a)
+{
+    return (uint32_t)W16SetParent(a[0], a[1]);
+}
+
+static uint32_t W32_USER32_MessageBeep(const uint32_t *a)
+{
+    W16MessageBeep(a[0]);
+    return 0;
+}
+
+static uint32_t W32_USER32_SetWindowPos(const uint32_t *a)
+{
+    return (uint32_t)W16SetWindowPos(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
+}
+
+static uint32_t W32_USER32_GetTopWindow(const uint32_t *a)
+{
+    return (uint32_t)W16GetTopWindow(a[0]);
+}
+
+static uint32_t W32_USER32_SetCursorPos(const uint32_t *a)
+{
+    return (uint32_t)W16SetCursorPos(a[0], a[1]);
+}
+
+static uint32_t W32_USER32_GetLastActivePopup(const uint32_t *a)
+{
+    return (uint32_t)W16GetLastActivePopup(a[0]);
+}
+
+static uint32_t W32_USER32_GetMessageTime(const uint32_t *a)
+{
+    (void)a;
+    return (uint32_t)W16GetMessageTime();
+}
+
+static uint32_t W32_USER32_GetQueueStatus(const uint32_t *a)
+{
+    return (uint32_t)W16GetQueueStatus(a[0]);
+}
+
+static uint32_t W32_USER32_GetUpdateRgn(const uint32_t *a)
+{
+    return (uint32_t)W16GetUpdateRgn(a[0], a[1], a[2]);
+}
 
 const struct w32_entry g_w32_entries[] = {
     { "GDI32", "TextOutA", 20, W32TextOutA },
@@ -167,6 +887,84 @@ const struct w32_entry g_w32_entries[] = {
     { "GDI32", "CreateSolidBrush", 4, W32CreateSolidBrush },
     { "GDI32", "Rectangle", 20, W32Rectangle },
     { "GDI32", "GetPixel", 12, W32GetPixel },
+    { "GDI32", "BitBlt", 36, W32_GDI32_BitBlt },
+    { "GDI32", "CombineRgn", 16, W32_GDI32_CombineRgn },
+    { "GDI32", "CreateCompatibleBitmap", 12, W32_GDI32_CreateCompatibleBitmap },
+    { "GDI32", "CreateCompatibleDC", 4, W32_GDI32_CreateCompatibleDC },
+    { "GDI32", "CreatePatternBrush", 4, W32_GDI32_CreatePatternBrush },
+    { "GDI32", "CreatePen", 12, W32_GDI32_CreatePen },
+    { "GDI32", "CreateRectRgn", 16, W32_GDI32_CreateRectRgn },
+    { "GDI32", "DeleteDC", 4, W32_GDI32_DeleteDC },
+    { "GDI32", "FillRgn", 12, W32_GDI32_FillRgn },
+    { "GDI32", "FrameRgn", 20, W32_GDI32_FrameRgn },
+    { "GDI32", "GetBkMode", 4, W32_GDI32_GetBkMode },
+    { "GDI32", "GetNearestPaletteIndex", 8, W32_GDI32_GetNearestPaletteIndex },
+    { "GDI32", "GetTextColor", 4, W32_GDI32_GetTextColor },
+    { "GDI32", "InvertRgn", 8, W32_GDI32_InvertRgn },
+    { "GDI32", "LineTo", 12, W32_GDI32_LineTo },
+    { "GDI32", "OffsetRgn", 12, W32_GDI32_OffsetRgn },
+    { "GDI32", "PatBlt", 24, W32_GDI32_PatBlt },
+    { "GDI32", "PlayMetaFile", 8, W32_GDI32_PlayMetaFile },
+    { "GDI32", "PtInRegion", 12, W32_GDI32_PtInRegion },
+    { "GDI32", "RealizePalette", 4, W32_GDI32_RealizePalette },
+    { "GDI32", "RoundRect", 28, W32_GDI32_RoundRect },
+    { "GDI32", "SelectClipRgn", 8, W32_GDI32_SelectClipRgn },
+    { "GDI32", "SelectPalette", 12, W32_GDI32_SelectPalette },
+    { "GDI32", "SetBkColor", 8, W32_GDI32_SetBkColor },
+    { "GDI32", "SetMapMode", 8, W32_GDI32_SetMapMode },
+    { "GDI32", "SetROP2", 8, W32_GDI32_SetROP2 },
+    { "GDI32", "SetRectRgn", 20, W32_GDI32_SetRectRgn },
+    { "GDI32", "StretchBlt", 44, W32_GDI32_StretchBlt },
+    { "GDI32", "UnrealizeObject", 4, W32_GDI32_UnrealizeObject },
+    { "GDI32", "SetPixel", 16, W32_GDI32_SetPixel },
+    { "GDI32", "GetDeviceCaps", 8, W32_GDI32_GetDeviceCaps },
+    { "GDI32", "CreateFontIndirectA", 4, W32CreateFontIndirectA },
+    { "GDI32", "CreateFontA", 56, W32CreateFontA },
+    { "GDI32", "GetTextMetricsA", 8, W32GetTextMetricsA },
+    { "GDI32", "GetTextExtentPointA", 16, W32GetTextExtentPointA },
+    { "GDI32", "ExtTextOutA", 32, W32ExtTextOutA },
+    { "GDI32", "AddFontResourceA", 4, W32AddFontResourceA },
+    { "GDI32", "RemoveFontResourceA", 4, W32RemoveFontResourceA },
+    { "GDI32", "EnumFontsA", 16, W32EnumFontsA },
+    { "GDI32", "EnumFontFamiliesA", 16, W32EnumFontsA },
+    { "GDI32", "GetKerningPairsA", 12, W32GetKerningPairsA },
+    { "GDI32", "GetFontData", 20, W32GetFontData },
+    { "GDI32", "GetObjectA", 12, W32GetObjectA },
+    { "GDI32", "CreateBrushIndirect", 4, W32CreateBrushIndirect },
+    { "GDI32", "CreateBitmap", 20, W32CreateBitmap },
+    { "GDI32", "CreateBitmapIndirect", 4, W32CreateBitmapIndirect },
+    { "GDI32", "CreateDiscardableBitmap", 12, W32CreateDiscardableBitmap },
+    { "GDI32", "GetBitmapBits", 12, W32GetBitmapBits },
+    { "GDI32", "SetBitmapBits", 12, W32SetBitmapBits },
+    { "GDI32", "StretchDIBits", 52, W32StretchDIBits },
+    { "GDI32", "SetDIBits", 28, W32SetDIBits },
+    { "GDI32", "GetDIBits", 28, W32GetDIBits },
+    { "GDI32", "CreateDIBitmap", 24, W32CreateDIBitmap },
+    { "GDI32", "CreateDIBPatternBrush", 8, W32CreateDIBPatternBrush },
+    { "GDI32", "CreateDIBPatternBrushPt", 8, W32CreateDIBPatternBrushPt },
+    { "GDI32", "CreatePalette", 4, W32CreatePalette },
+    { "GDI32", "GetPaletteEntries", 16, W32GetPaletteEntries },
+    { "GDI32", "GetSystemPaletteEntries", 16, W32GetSystemPaletteEntries },
+    { "GDI32", "SetSystemPaletteUse", 8, W32SetSystemPaletteUse },
+    { "GDI32", "GetRgnBox", 8, W32GetRgnBox },
+    { "GDI32", "CreateEllipticRgnIndirect", 4, W32CreateEllipticRgnIndirect },
+    { "GDI32", "CreatePolygonRgn", 12, W32CreatePolygonRgn },
+    { "GDI32", "LPtoDP", 12, W32LPtoDP },
+    { "GDI32", "MoveToEx", 16, W32MoveToEx },
+    { "GDI32", "SetWindowOrgEx", 16, W32SetWindowOrgEx },
+    { "GDI32", "SetWindowExtEx", 16, W32SetWindowExtEx },
+    { "GDI32", "SetViewportExtEx", 16, W32SetViewportExtEx },
+    { "GDI32", "SetBrushOrgEx", 16, W32SetBrushOrgEx },
+    { "GDI32", "GetWindowOrgEx", 8, W32GetWindowOrgEx },
+    { "GDI32", "CreateDCA", 16, W32CreateDCA },
+    { "GDI32", "CreateICA", 16, W32CreateICA },
+    { "GDI32", "Escape", 20, W32Escape },
+    { "GDI32", "StartDocA", 8, W32StartDocA },
+    { "GDI32", "StartPage", 4, W32StartPage },
+    { "GDI32", "EndPage", 4, W32EndPage },
+    { "GDI32", "EndDoc", 4, W32EndDoc },
+    { "GDI32", "AbortDoc", 4, W32AbortDoc },
+    { "GDI32", "SetAbortProc", 8, W32SetAbortProc },
     { "KERNEL32", "ExitProcess", 4, W32ExitProcess },
     { "KERNEL32", "ExitThread", 4, W32ExitThread },
     { "KERNEL32", "GetVersion", 0, W32GetVersion },
@@ -277,6 +1075,8 @@ const struct w32_entry g_w32_entries[] = {
     { "KERNEL32", "UnlockFile", 20, W32UnlockFile },
     { "KERNEL32", "RtlUnwind", 16, W32RtlUnwind },
     { "NTDLL", "RtlUnwind", 16, W32RtlUnwind },
+    { "SHELL32", "DragAcceptFiles", 8, W32_SHELL32_DragAcceptFiles },
+    { "SHELL32", "DragFinish", 4, W32_SHELL32_DragFinish },
     { "USER32", "MessageBoxA", 16, W32MessageBoxA },
     { "USER32", "CharUpperA", 4, W32CharUpperA },
     { "USER32", "GetSystemMetrics", 4, W32GetSystemMetrics },
@@ -309,6 +1109,133 @@ const struct w32_entry g_w32_entries[] = {
     { "USER32", "FillRect", 12, W32FillRect },
     { "USER32", "GetWindowLongA", 8, W32GetWindowLongA },
     { "USER32", "SetWindowLongA", 12, W32SetWindowLongA },
+    { "USER32", "BringWindowToTop", 4, W32_USER32_BringWindowToTop },
+    { "USER32", "CheckDlgButton", 12, W32_USER32_CheckDlgButton },
+    { "USER32", "CheckRadioButton", 16, W32_USER32_CheckRadioButton },
+    { "USER32", "CloseClipboard", 0, W32_USER32_CloseClipboard },
+    { "USER32", "CreateMenu", 0, W32_USER32_CreateMenu },
+    { "USER32", "CreatePopupMenu", 0, W32_USER32_CreatePopupMenu },
+    { "USER32", "DeleteMenu", 12, W32_USER32_DeleteMenu },
+    { "USER32", "DestroyMenu", 4, W32_USER32_DestroyMenu },
+    { "USER32", "EmptyClipboard", 0, W32_USER32_EmptyClipboard },
+    { "USER32", "EnableWindow", 8, W32_USER32_EnableWindow },
+    { "USER32", "EndDialog", 8, W32_USER32_EndDialog },
+    { "USER32", "GetActiveWindow", 0, W32_USER32_GetActiveWindow },
+    { "USER32", "GetAsyncKeyState", 4, W32_USER32_GetAsyncKeyState },
+    { "USER32", "GetCapture", 0, W32_USER32_GetCapture },
+    { "USER32", "GetClipboardOwner", 0, W32_USER32_GetClipboardOwner },
+    { "USER32", "GetDesktopWindow", 0, W32_USER32_GetDesktopWindow },
+    { "USER32", "GetDialogBaseUnits", 0, W32_USER32_GetDialogBaseUnits },
+    { "USER32", "GetDlgCtrlID", 4, W32_USER32_GetDlgCtrlID },
+    { "USER32", "GetDlgItem", 8, W32_USER32_GetDlgItem },
+    { "USER32", "GetFocus", 0, W32_USER32_GetFocus },
+    { "USER32", "GetKeyState", 4, W32_USER32_GetKeyState },
+    { "USER32", "GetMenu", 4, W32_USER32_GetMenu },
+    { "USER32", "GetMenuItemCount", 4, W32_USER32_GetMenuItemCount },
+    { "USER32", "GetMenuItemID", 8, W32_USER32_GetMenuItemID },
+    { "USER32", "GetMenuState", 12, W32_USER32_GetMenuState },
+    { "USER32", "GetNextDlgGroupItem", 12, W32_USER32_GetNextDlgGroupItem },
+    { "USER32", "GetNextDlgTabItem", 12, W32_USER32_GetNextDlgTabItem },
+    { "USER32", "GetParent", 4, W32_USER32_GetParent },
+    { "USER32", "GetScrollPos", 8, W32_USER32_GetScrollPos },
+    { "USER32", "GetSubMenu", 8, W32_USER32_GetSubMenu },
+    { "USER32", "GetSystemMenu", 8, W32_USER32_GetSystemMenu },
+    { "USER32", "GetWindow", 8, W32_USER32_GetWindow },
+    { "USER32", "GetWindowDC", 4, W32_USER32_GetWindowDC },
+    { "USER32", "GetWindowWord", 8, W32_USER32_GetWindowWord },
+    { "USER32", "IsClipboardFormatAvailable", 4, W32_USER32_IsClipboardFormatAvailable },
+    { "USER32", "IsDlgButtonChecked", 8, W32_USER32_IsDlgButtonChecked },
+    { "USER32", "IsIconic", 4, W32_USER32_IsIconic },
+    { "USER32", "IsWindow", 4, W32_USER32_IsWindow },
+    { "USER32", "IsWindowEnabled", 4, W32_USER32_IsWindowEnabled },
+    { "USER32", "IsWindowVisible", 4, W32_USER32_IsWindowVisible },
+    { "USER32", "IsZoomed", 4, W32_USER32_IsZoomed },
+    { "USER32", "OpenClipboard", 4, W32_USER32_OpenClipboard },
+    { "USER32", "ReleaseCapture", 0, W32_USER32_ReleaseCapture },
+    { "USER32", "RemoveMenu", 12, W32_USER32_RemoveMenu },
+    { "USER32", "SetActiveWindow", 4, W32_USER32_SetActiveWindow },
+    { "USER32", "SetCapture", 4, W32_USER32_SetCapture },
+    { "USER32", "SetDlgItemInt", 16, W32_USER32_SetDlgItemInt },
+    { "USER32", "SetFocus", 4, W32_USER32_SetFocus },
+    { "USER32", "SetMenu", 8, W32_USER32_SetMenu },
+    { "USER32", "SetScrollPos", 16, W32_USER32_SetScrollPos },
+    { "USER32", "SetScrollRange", 20, W32_USER32_SetScrollRange },
+    { "USER32", "SetWindowWord", 12, W32_USER32_SetWindowWord },
+    { "USER32", "InvalidateRgn", 12, W32_USER32_InvalidateRgn },
+    { "USER32", "CheckMenuItem", 12, W32_USER32_CheckMenuItem },
+    { "USER32", "EnableMenuItem", 12, W32_USER32_EnableMenuItem },
+    { "USER32", "DrawMenuBar", 4, W32_USER32_DrawMenuBar },
+    { "USER32", "GetCursor", 0, W32_USER32_GetCursor },
+    { "USER32", "SetCursor", 4, W32_USER32_SetCursor },
+    { "USER32", "GetSysColor", 4, W32_USER32_GetSysColor },
+    { "USER32", "KillTimer", 8, W32_USER32_KillTimer },
+    { "USER32", "SetParent", 8, W32_USER32_SetParent },
+    { "USER32", "MessageBeep", 4, W32_USER32_MessageBeep },
+    { "USER32", "SetWindowPos", 28, W32_USER32_SetWindowPos },
+    { "USER32", "GetTopWindow", 4, W32_USER32_GetTopWindow },
+    { "USER32", "SetCursorPos", 8, W32_USER32_SetCursorPos },
+    { "USER32", "GetLastActivePopup", 4, W32_USER32_GetLastActivePopup },
+    { "USER32", "GetMessageTime", 0, W32_USER32_GetMessageTime },
+    { "USER32", "GetQueueStatus", 4, W32_USER32_GetQueueStatus },
+    { "USER32", "GetUpdateRgn", 12, W32_USER32_GetUpdateRgn },
+    { "USER32", "IsDialogMessageA", 8, W32IsDialogMessageA },
+    { "USER32", "TranslateAcceleratorA", 12, W32TranslateAcceleratorA },
+    { "USER32", "TranslateMDISysAccel", 8, W32TranslateMDISysAccel },
+    { "USER32", "DefFrameProcA", 20, W32DefFrameProcA },
+    { "USER32", "DefMDIChildProcA", 16, W32DefMDIChildProcA },
+    { "USER32", "SendDlgItemMessageA", 20, W32SendDlgItemMessageA },
+    { "USER32", "SetRect", 20, W32SetRect },
+    { "USER32", "SetRectEmpty", 4, W32SetRectEmpty },
+    { "USER32", "IsRectEmpty", 4, W32IsRectEmpty },
+    { "USER32", "OffsetRect", 12, W32OffsetRect },
+    { "USER32", "InflateRect", 12, W32InflateRect },
+    { "USER32", "IntersectRect", 12, W32IntersectRect },
+    { "USER32", "UnionRect", 12, W32UnionRect },
+    { "USER32", "PtInRect", 12, W32PtInRect },
+    { "USER32", "ClientToScreen", 8, W32ClientToScreen },
+    { "USER32", "ScreenToClient", 8, W32ScreenToClient },
+    { "USER32", "GetCursorPos", 4, W32GetCursorPos },
+    { "USER32", "WindowFromPoint", 8, W32WindowFromPoint },
+    { "USER32", "GetUpdateRect", 12, W32GetUpdateRect },
+    { "USER32", "ValidateRect", 8, W32ValidateRect },
+    { "USER32", "DrawFocusRect", 8, W32DrawFocusRect },
+    { "USER32", "FrameRect", 12, W32FrameRect },
+    { "USER32", "InvertRect", 8, W32InvertRect },
+    { "USER32", "DrawTextA", 20, W32DrawTextA },
+    { "USER32", "RedrawWindow", 16, W32RedrawWindow },
+    { "USER32", "ScrollWindow", 20, W32ScrollWindow },
+    { "USER32", "GetWindowPlacement", 8, W32GetWindowPlacement },
+    { "USER32", "AppendMenuA", 16, W32AppendMenuA },
+    { "USER32", "InsertMenuA", 20, W32InsertMenuA },
+    { "USER32", "ModifyMenuA", 20, W32ModifyMenuA },
+    { "USER32", "GetMenuStringA", 20, W32GetMenuStringA },
+    { "USER32", "TrackPopupMenu", 28, W32TrackPopupMenu },
+    { "USER32", "GetDlgItemTextA", 16, W32GetDlgItemTextA },
+    { "USER32", "SetDlgItemTextA", 12, W32SetDlgItemTextA },
+    { "USER32", "GetClassNameA", 12, W32GetClassNameA },
+    { "USER32", "FindWindowA", 8, W32FindWindowA },
+    { "USER32", "UnregisterClassA", 8, W32UnregisterClassA },
+    { "USER32", "RegisterWindowMessageA", 4, W32RegisterWindowMessageA },
+    { "USER32", "RegisterClipboardFormatA", 4, W32RegisterClipboardFormatA },
+    { "USER32", "GetPropA", 8, W32GetPropA },
+    { "USER32", "SetPropA", 12, W32SetPropA },
+    { "USER32", "RemovePropA", 8, W32RemovePropA },
+    { "USER32", "GetScrollRange", 16, W32GetScrollRange },
+    { "USER32", "SetTimer", 16, W32SetTimer },
+    { "USER32", "BeginDeferWindowPos", 4, W32BeginDeferWindowPos },
+    { "USER32", "DeferWindowPos", 32, W32DeferWindowPos },
+    { "USER32", "EndDeferWindowPos", 4, W32EndDeferWindowPos },
+    { "USER32", "SystemParametersInfoA", 16, W32SystemParametersInfoA },
+    { "USER32", "WinHelpA", 16, W32WinHelpA },
+    { "USER32", "SetWindowsHookExA", 16, W32SetWindowsHookExA },
+    { "USER32", "UnhookWindowsHookEx", 4, W32UnhookWindowsHookEx },
+    { "USER32", "CallNextHookEx", 16, W32CallNextHookEx },
+    { "USER32", "CharLowerA", 4, W32CharLowerA },
+    { "USER32", "CharToOemA", 8, W32CharToOemA },
+    { "USER32", "OemToCharA", 8, W32OemToCharA },
+    { "USER32", "CharToOemBuffA", 12, W32CharToOemBuffA },
+    { "USER32", "wsprintfA", 0, W32wsprintfA },
+    { "USER32", "wvsprintfA", 12, W32wvsprintfA },
 };
 
-const int g_w32_count = 151;
+const int g_w32_count = 358;

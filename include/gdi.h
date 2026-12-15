@@ -561,6 +561,11 @@ typedef char palentry_is_4_bytes[sizeof(PALETTEENTRY) == 4 ? 1 : -1];
 typedef HANDLE16 HPALETTE;
 
 HPALETTE CreatePalette(const LOGPALETTE16 *pal);
+
+/* GetBitmapBits and SetBitmapBits on flat memory, ROOM bytes of it: the
+   Win16 entry points and Win32s's both. See win16gdi.c. */
+LONG gdi_get_bitmap_bits(WORD hbm, LONG count, void *buf, uint32_t room);
+LONG gdi_set_bitmap_bits(WORD hbm, LONG count, const void *buf, uint32_t room);
 HPALETTE SelectPalette(HDC hdc, HPALETTE pal, BOOL background);
 UINT     RealizePalette(HDC hdc);
 UINT     GetPaletteEntries(HPALETTE pal, UINT start, UINT n,
