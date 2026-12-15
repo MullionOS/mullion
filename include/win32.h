@@ -76,6 +76,11 @@ void w32_exit(uint32_t code) __attribute__((noreturn));
 int  win32_run(const uint8_t *file, uint32_t len, const char *name,
                const char *args, uint32_t *code);
 
+/* Where the next program to run is on a disk, so that its libraries
+   are looked for beside it and GetModuleFileName answers the whole path;
+   null for a boot module. */
+void win32_set_path(const char *path);
+
 /* Whether a boot module is a PE, and the self-test boot's run of one. */
 int  win32_is_pe(const uint8_t *file, uint32_t len);
 void win32_boot_check(const uint8_t *file, uint32_t len, const char *name);

@@ -58,6 +58,7 @@
 #include "user.h"
 #include "serial.h"
 #include "winexec.h"
+#include "vfs.h"
 
 #define REGION    (16u * 1024 * 1024)
 #define STACK     (1u * 1024 * 1024)
@@ -94,6 +95,50 @@ static struct w32_mod {
 } g_mods[MAX_MODS];
 static int g_nmods;
 static int g_init_order[MAX_MODS], g_ninit;
+static char g_exe_path[VFS_MAX_PATH];   /* the program's own, when on a disk */
+
+void win32_set_path(const char *path)
+{
+    int i = 0;
+
+    if (path) for (; path[i] && i < (int)sizeof(g_exe_path) - 1; i++) g_exe_path[i] = path[i];
+    g_exe_path[i] = 0;
+}
+
+/*
+ * A library on a disk, looked for as 3.1 looked for one: beside the
+ * program, then in the Windows directory and its SYSTEM, then in
+ * SYSTEM\WIN32S where Win32s kept its own. The whole file, which the
+ * caller frees once it is laid out.
+ */
+static uint8_t *disk_library(const char *norm, uint32_t *len)
+{
+    char path[VFS_MAX_PATH];
+    const char *sys = vfs_system_dir();
+    static const char *const sub[] = { "\\", "\\SYSTEM\\", "\\SYSTEM\\WIN32S\\" };
+    int d, i, n;
+
+    for (d = -1; d < 3; d++) {
+        const char *pre = d < 0 ? g_exe_path : sys;
+
+        if (!pre || !pre[0]) continue;
+        n = 0;
+        for (i = 0; pre[i] && n < (int)sizeof(path) - 40; i++) path[n++] = pre[i];
+        if (d < 0) {                    /* the program's own directory */
+            while (n && path[n - 1] != '\\') n--;
+        } else {
+            for (i = 0; sub[d][i]; i++) path[n++] = sub[d][i];
+        }
+        for (i = 0; norm[i] && n < (int)sizeof(path) - 1; i++) path[n++] = norm[i];
+        path[n] = 0;
+        {
+            uint8_t *b = vfs_read_all(path, 32u * 1024 * 1024, len, 1);
+
+            if (b) { kprintf("w32: library %s from %s\n", norm, path); return b; }
+        }
+    }
+    return 0;
+}
 
 static struct range { uint32_t at, size; int kind; } g_ranges[MAX_RANGES];
 static int g_nranges;
@@ -356,9 +401,10 @@ static int load_mod(const char *dll)
 {
     char norm[32], low[32];
     const uint8_t *file;
+    uint8_t *owned = 0;
     uint32_t len, at;
     struct w32_mod *m;
-    int i, k;
+    int i, k, r;
 
     norm_name(dll, norm, sizeof(norm));
     k = find_mod(norm);
@@ -368,15 +414,19 @@ static int load_mod(const char *dll)
     for (i = 0; norm[i]; i++) low[i] = lower(norm[i]);
     low[i] = 0;
     file = mod_image(low, &len);
+    if (!file) file = owned = disk_library(norm, &len);
     if (!file) { kprintf("w32: no library %s here\n", norm); return -1; }
 
     m = &g_mods[g_nmods];
     if (pe_probe(file, len, &m->img) != 0 || !m->img.dll) {
         kprintf("w32: %s is not a Win32 library\n", norm);
+        if (owned) kfree(owned);
         return -1;
     }
     at = w32_reserve(m->img.base, m->img.size, W32_IMAGE);
-    if (!at || pe_load(file, len, &m->img, g_mem, REGION - STACK, at) != 0) {
+    r = at ? pe_load(file, len, &m->img, g_mem, REGION - STACK, at) : -1;
+    if (owned) kfree(owned);
+    if (r != 0) {
         kprintf("w32: %s could not be laid out: %s\n", norm,
                 at ? pe_error() : "no room in the address space");
         return -1;
@@ -501,6 +551,7 @@ const char *w32_module_name(uint32_t hmod)
 {
     int i;
 
+    if ((!hmod || hmod == g_mods[0].at) && g_exe_path[0]) return g_exe_path;
     if (!hmod && g_nmods) return g_mods[0].name;
     for (i = 0; i < g_nmods; i++)
         if (g_mods[i].at == hmod) return g_mods[i].name;

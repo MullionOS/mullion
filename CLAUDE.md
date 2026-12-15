@@ -10787,9 +10787,12 @@ movable entries.
           KERNEL32 calls Open Watcom's C runtime makes, in `w32kernel.c`.
           W32CRT.EXE, built here with that runtime and importing a
           library of ours, answers every bit at a self-test boot, at its
-          base and moved. Still to do: the rest of what the disc's
-          MSVCRT10 and CRTDLL ask - 88 calls each - a library found on
-          disk beside its program, and a PE started from Program Manager.
+          base and moved. **And a Win32 program starts from Program
+          Manager**, on a context of its own as Win32s gave it a task,
+          its libraries looked for beside it on a disk and then in the
+          Windows, SYSTEM and SYSTEM\WIN32S directories -
+          `docs/screenshots/36-hello32.png`. Still to do: the rest of
+          what the disc's MSVCRT10 and CRTDLL ask, 88 calls each.
     36.3  **USER32 and GDI32 over the Win16 code**: 32-bit window
           procedures, the messages whose packing changed, the structure
           converters. Checked by Photoshop's splash.

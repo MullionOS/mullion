@@ -21391,3 +21391,12 @@ error, the instance - and answered all of them at the first boot, at its
 base and moved. Two wrong-direction runs each fail it: DllMain never
 called costs its bit, and ranges allowed to overlap lay the library over
 the program and refuse the run.
+
+A Win32 program then started from Program Manager: WinExec hands a PE
+to a context of its own, as it does a Win16 program, so its message loop
+gives the processor up at GetMessage and the shell goes on answering
+meanwhile - which is what Win32s gave a Win32 program by making it a
+16-bit task. Its libraries are looked for beside it and then where 3.1
+and Win32s kept theirs, and GetModuleFileName answers its whole path,
+which a program finds its own files by. `docs/screenshots/36-hello32.png`
+is HELLO32.EXE's MessageBoxA over Program Manager, typed at File - Run.
