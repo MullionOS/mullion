@@ -34,7 +34,8 @@ Do not add these without an explicit decision to change scope:
   because people will expect what ran on 3.1 to run here and some of it
   - Photoshop 3 is the one on hand - is Win32s. Sized first. **And
   begun as milestone 36**, in five stages, copying Win32s 1.30's
-  behaviour exactly; stage 1, the loader, is done.
+  behaviour exactly; four are done, and Photoshop 3 starts and opens a
+  file.
 - A modernised UI. If it did not look like that in 1993, it is a bug.
 
 Note that **storage and networking are deliberately not on this list**,
@@ -2955,8 +2956,33 @@ src/kernel/w32user.c  USER32 and GDI32 over the Win16 USER and GDI, 36.3:
                       WM_CTLCOLOR's seven, and the structures a pointer
                       carries rebuilt on the program's stack and copied
                       back
+src/kernel/w32user2.c the rest of USER32, and GDI32 in w32gdi.c, 36.3: a
+src/kernel/w32gdi.c   flat pointer handed to the native call, a RECT,
+                      POINT, LOGFONT, TEXTMETRIC, LOGBRUSH or BITMAP
+                      converted between words and doublewords, or a Win16
+                      block built - and the hundred calls that carry only
+                      numbers GENERATED, a spec handler written `=Name`
+                      becoming a wrapper the compiler refuses if any
+                      argument is a pointer
+src/kernel/w32kernel3.c  KERNEL32's third part: the Global heap, a
+                      handle being its address; lstr, the profile files,
+                      _lopen and OpenFile over CreateFile's handles
+src/kernel/w32res.c   a PE's OWN resources, read out of its three-level
+                      tree and turned into what the native loaders take:
+                      strings, menus, accelerators narrowed to five
+                      bytes, a dialog rewritten in Win16's layout with
+                      its procedure tagged, a bitmap as the DIB it is
+src/kernel/w32misc.c  COMDLG32, ADVAPI32's registry, DragQueryFileA and
+                      the clipboard, thunked down - the file dialogs with
+                      the program's own template and hook
+src/kernel/w32ut.c    THE UNIVERSAL THUNK, 36.4: UTRegister loads the
+                      16-bit library and hands the program a stub that
+                      calls it with every pointer its translation list
+                      names made 16:16; WIN311.UT16CALLBACK goes back,
+                      and spec/win32s16.spec is WIN32S16's two calls
 src/win32/w32win.c    a Win32 window program: a class, a window, painting
-                      and a message loop through that translation
+                      and a message loop through that translation, and
+                      an MDI workspace subclassed as Photoshop 3's is
 src/win32/hello32.c   the first Win32 program, Open Watcom's NT target
                       with no C runtime, answering through its exit code
 src/kernel/w32kernel2.c  KERNEL32's second half: what the disc's
@@ -6575,6 +6601,13 @@ CharUpperA and GetSystemMetrics through stubs on vector 30h and leaving
 through ExitProcess. KERNEL32 proper is stage 2. See "36: Win32s, and a
 loader beside the extender".
 
+**AND PHOTOSHOP 3 RUNS, AND OPENS A FILE, AS 36's FOURTH STAGE**: every
+call it and its libraries import is answered, its 16-bit helper is
+reached through the universal thunk, and its toolbox, palettes and a
+document window are its own drawing through USER32 and GDI32 thunked
+onto the Win16 USER and GDI. `docs/screenshots/36-photoshop.png` and
+`36-photoshop-open.png`; plug-ins and printing are stage 5.
+
 **AND INDEO VIDEO 2.1, AS 35**: RT21 read off IR21_R.DLL the same way,
 its delta tables 1 to 3 found to be table 0 at quarter-octave scales;
 the rest of its tables look trained and come from the machine's own
@@ -6598,12 +6631,12 @@ Media Player offers it. Instruments are this project's own.
 
 ### Still missing in USER
 
-A multi-line edit's OWN scroll bars - which nothing that runs here asks
-for - and a template held in memory rather than in a resource. And
-SetWindowPos's insert-after honours HWND_TOPMOST and HWND_NOTOPMOST
-alone: HWND_TOP, HWND_BOTTOM and a window to go behind are ignored,
-which nothing measured has needed since 31 put a new child beneath its
-siblings.
+A multi-line edit's OWN scroll bars, which nothing that runs here asks
+for. ~~SetWindowPos's insert-after honours HWND_TOPMOST and
+HWND_NOTOPMOST alone~~ - **all of it since 36.4**, HWND_TOP, HWND_BOTTOM
+and a sibling to go beneath, which is how Photoshop 3 raises its
+toolbox; and a dialog template in memory has been answered since 16.8's
+DialogBoxIndirect, which this line went on calling missing.
 
 This is a HEADING rather than a paragraph because two places in this
 file name it in quotation marks, and the rule under "The milestone
@@ -10825,10 +10858,25 @@ movable entries.
           translates the message from its Win16 form into Win32's, as
           Win32s's thunks did. W32WIN.EXE, a window program built here,
           answers all eight bits - `docs/screenshots/36-w32win.png` is
-          it running. Still to do: the rest of what
-          Photoshop imports, a PE's own resources, and its splash.
-    36.4  **Win32s's own behaviour**: no threads, the universal thunk,
-          COMDLG32, file mapping. Checked by Photoshop opening a file.
+          it running. ~~Still to do: the rest of what
+          Photoshop imports, a PE's own resources, and its splash.~~
+          **Done**: every call Photoshop 3 and its libraries import,
+          the hundred that carry only numbers generated; a PE's own
+          resources in `w32res.c`; COMDLG32 and ADVAPI32 thunked down.
+          See "Stage 3 finished: everything Photoshop imports".
+    36.4  ~~**Win32s's own behaviour**: no threads, the universal thunk,
+          COMDLG32, file mapping. Checked by Photoshop opening a file.~~
+          **Done: Photoshop 3 starts and opens a file**,
+          `docs/screenshots/36-photoshop-open.png`. The universal thunk
+          is `w32ut.c`; what Photoshop found on the way was its .bss
+          read from the file, a file dialog's template and hook, a
+          library's path leaking into its imports, 16-bit code's FS,
+          2048 global blocks freed while locked, owned windows, and the
+          MDI messages Win32 repacked. W32WIN.EXE checks the last at
+          boot, fourteen bits. **Still not done**: structured exception
+          handling - RaiseException ends the program and RtlUnwind does
+          nothing - and file mapping, which Photoshop does not ask for.
+          See "Stage 4: Photoshop 3 starts, and opens a file".
     36.5  **Plug-ins, printing, and other Win32s programs.**
 
 ## Gotchas already paid for
@@ -18476,6 +18524,31 @@ observation with a number attached, which is worth more than a theory.
 - **THE ENTRY POINT RETURNS**, so the stack starts with a return address
   into a stub that hands EAX to ExitProcess - pushed twice, because the
   handler reads its argument above where a return address would be.
+- **A RAW SIZE WITH A FILE OFFSET OF NOUGHT IS .bss**, as Microsoft's
+  linker 2.x writes it: read, it copied the file's headers over
+  Photoshop's heap table. An uninitialised section reads nothing.
+- **A HANDLER TAKING ONLY NUMBERS IS GENERATED, AND THE COMPILER SAYS
+  WHICH ARE NOT.** A spec handler `=Name` is a wrapper with the native
+  prototype in scope, and a pointer argument fails the build - which is
+  what sorted 268 imports into a hundred generated and the rest by hand.
+- **A LIBRARY'S EXPLICIT PATH IS FOR THAT LIBRARY ONLY.** Kept, PSUT16's
+  own import of WIN32S16 was looked for in PSUT16.DLL.
+- **16-BIT CODE LEAVES ITS FS BEHIND**, and a 32-bit program's FS:[0]
+  is its exception chain: put back as each call into 32-bit code ends,
+  or it reads the real-mode vector table.
+- **A BLOCK IS UNLOCKED BEFORE IT IS FREED**: GlobalFree refuses a
+  locked one and says so, and every string the 32-bit layer copied down
+  had been locked to be copied - 2048 blocks, a string at a time.
+- **A POPUP A WINDOW OWNS STAYS ABOVE IT.** Not kept, activating
+  Photoshop's frame raised it over its own toolbox and palettes, which
+  were painted and never seen. And it does not count against the owner
+  being in front already, or every raise repaints the screen.
+- **A SUBCLASS PASSES ON WITH CallWindowProcA WHAT IT WAS HANDED**, so a
+  message in flight goes on in its Win16 form, as with DefWindowProcA:
+  translated again, Photoshop's WM_MDICREATE read a far pointer as flat.
+- **A CREATION PARAMETER IS A STRUCTURE TOO**: MDICLIENT's
+  CLIENTCREATESTRUCT is two doublewords in Win32 and two words in 3.1,
+  and a 32-bit CreateWindowExA had handed the client nothing at all.
 
 ### Indeo Video 2.1, paid for in 35
 

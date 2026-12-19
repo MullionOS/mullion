@@ -178,6 +178,12 @@ void w32_free16(WORD h)
 }
 
 uint32_t g_w32_lp_from, g_w32_lp_to;
+
+/* WM_MDICREATE's structure, in its Win16 copy and in the program's own:
+   the child's WM_CREATE carries the first in lpCreateParams, and a
+   32-bit child is handed the second */
+static DWORD    g_mdi16;
+static uint32_t g_mdi32;
 const struct pe_image *w32_module_image(uint32_t hmod, uint32_t *at);
 
 int32_t w32_wndproc(uint32_t tag, uint16_t hwnd, uint16_t msg, uint16_t wp, int32_t lp)
@@ -216,6 +222,14 @@ int32_t w32_wndproc(uint32_t tag, uint16_t hwnd, uint16_t msg, uint16_t wp, int3
         }
         break;
 
+    case WM_MDIACTIVATE:
+        /* 3.1 says whether, and packs the two windows in lParam; Win32
+           has the one losing the activation in wParam and the one
+           gaining it in lParam */
+        w32 = (DWORD)lp >> 16;
+        l32 = (DWORD)lp & 0xFFFF;
+        break;
+
     case WM_CREATE_: case WM_NCCREATE_:
         /* CREATESTRUCT: 34 bytes of words and far pointers, 48 of
            doublewords and program addresses */
@@ -228,7 +242,8 @@ int32_t w32_wndproc(uint32_t tag, uint16_t hwnd, uint16_t msg, uint16_t wp, int3
 
             buf = w32_push(48);
             p = (uint8_t *)w32_mem(buf, 48);
-            wr32(p + 0, rd32(s16p + 0));                /* lpCreateParams */
+            wr32(p + 0, g_mdi16 && rd32(s16p + 0) == g_mdi16
+                        ? g_mdi32 : rd32(s16p + 0));    /* lpCreateParams */
             wr32(p + 4, rd16(s16p + 4));                /* hInstance */
             wr32(p + 8, rd16(s16p + 6));                /* hMenu */
             wr32(p + 12, rd16(s16p + 8));               /* hwndParent */
@@ -361,7 +376,11 @@ static void fill32(uint32_t msg, uint32_t wp, const uint8_t *s16p, uint32_t buf)
  * it carries is copied into a Win16 block that `done` gives back; a
  * buffer to be filled is one too, and copied out afterwards.
  */
-struct out16 { WORD hmem; uint32_t back, backlen; };
+struct out16 {
+    WORD hmem; uint32_t back, backlen;
+    int mdi; DWORD was16; uint32_t was32;   /* WM_MDICREATE's, put back */
+    uint32_t maxed;                         /* WM_MDIGETACTIVE's BOOL */
+};
 
 static DWORD block16(struct out16 *o, uint32_t n)
 {
@@ -375,8 +394,61 @@ static void to16(uint32_t *msg, uint32_t *wp, uint32_t *lp, struct out16 *o)
     DWORD fp;
     const char *s;
 
-    o->hmem = 0; o->back = 0; o->backlen = 0;
+    o->hmem = 0; o->back = 0; o->backlen = 0; o->mdi = 0; o->maxed = 0;
     switch (*msg) {
+    case WM_MDICREATE: {
+        /*
+         * MDICREATESTRUCTA is two addresses, an instance, four coordinates,
+         * a style and a long, every one a doubleword - thirty-six bytes
+         * where 3.1's are twenty-six. The two strings go in the same
+         * block behind it.
+         */
+        const uint8_t *m = (const uint8_t *)w32_mem(l, 36);
+        const char *cls, *title;
+        uint32_t nc = 0, nt = 0, i;
+        uint8_t *d;
+
+        if (!m) { *lp = 0; break; }
+        cls = (rd32(m) >> 16) ? w32_str(rd32(m)) : 0;
+        title = rd32(m + 4) ? w32_str(rd32(m + 4)) : 0;
+        if (cls) while (cls[nc]) nc++;
+        if (title) while (title[nt]) nt++;
+        fp = block16(o, 26 + nc + 1 + nt + 1);
+        d = fp ? (uint8_t *)w16_ptr(fp) : 0;
+        if (!d) { *lp = 0; break; }
+        for (i = 0; i <= nc && cls; i++) d[26 + i] = (uint8_t)cls[i];
+        for (i = 0; i <= nt && title; i++) d[27 + nc + i] = (uint8_t)title[i];
+        wr32(d + 0, cls ? fp + 26 : rd32(m) & 0xFFFF);
+        wr32(d + 4, fp + 27 + nc);
+        wr16(d + 8, rd32(m + 8));
+        for (i = 0; i < 4; i++)                 /* CW_USEDEFAULT is 0x8000 */
+            wr16(d + 10 + 2 * i, rd32(m + 12 + 4 * i) == 0x80000000u
+                                 ? 0x8000 : rd32(m + 12 + 4 * i));
+        wr32(d + 18, rd32(m + 28));
+        wr32(d + 22, rd32(m + 32));
+        o->mdi = 1; o->was16 = g_mdi16; o->was32 = g_mdi32;
+        g_mdi16 = fp; g_mdi32 = l;
+        *lp = fp;
+        break;
+    }
+    case WM_MDIGETACTIVE:
+        /* Win32 asks for "maximised" through a BOOL lParam points at,
+           3.1 answers it in the high word */
+        o->maxed = l;
+        *lp = 0;
+        break;
+    case WM_MDISETMENU:
+        /* Win32's two menus in the two parameters, 3.1's both in lParam */
+        *wp = 0;
+        *lp = (w & 0xFFFF) | (l & 0xFFFF) << 16;
+        break;
+    case 0x0234:                            /* WM_MDIREFRESHMENU */
+        *msg = WM_MDISETMENU;
+        *wp = 1; *lp = 0;
+        break;
+    case WM_MDIACTIVATE:
+        /* sent TO the client, it names the child in wParam either way */
+        break;
     case WM_COMMAND_:
         *wp = w & 0xFFFF;
         *lp = (l & 0xFFFF) | (w >> 16) << 16;
@@ -426,6 +498,19 @@ static void done16(struct out16 *o)
         if (d && o->backlen) d[i] = 0;
     }
     if (o->hmem) w32_free16(o->hmem);
+    if (o->mdi) { g_mdi16 = o->was16; g_mdi32 = o->was32; }
+}
+
+/* a result whose packing changed: WM_MDIGETACTIVE's maximised flag */
+static uint32_t result32(uint32_t msg, struct out16 *o, uint32_t r)
+{
+    if (msg == WM_MDIGETACTIVE) {
+        uint8_t *b = o->maxed ? (uint8_t *)w32_mem(o->maxed, 4) : 0;
+
+        if (b) wr32(b, (r >> 16) & 1);
+        r &= 0xFFFF;
+    }
+    return r;
 }
 
 uint32_t W32SendMessageA(const uint32_t *a)
@@ -437,7 +522,7 @@ uint32_t W32SendMessageA(const uint32_t *a)
     to16(&m, &w, &l, &o);
     r = SendMessage((HWND)a[0], (UINT)m, (WPARAM)w, (LPARAM)l);
     done16(&o);
-    return (uint32_t)r;
+    return result32(a[1], &o, (uint32_t)r);
 }
 
 uint32_t W32PostMessageA(const uint32_t *a)
@@ -481,6 +566,24 @@ uint32_t W32CallWindowProcA(const uint32_t *a)
         uint32_t args[4] = { a[1], a[2], a[3], a[4] };
         return w32_call(g_procs[p & 0xFFFF], args, 4);
     }
+    /*
+     * A message a subclass procedure was handed, passed on to the
+     * procedure it replaced: that one takes the Win16 form the message
+     * arrived in, which DefWindowProcA's reason as well. Photoshop 3
+     * subclasses its MDI client and passes WM_MDICREATE on this way.
+     */
+    {
+        int i = in_flight(a[1], a[2], a[3], a[4]);
+
+        if (i >= 0) {
+            struct flight *f = &g_flight[i];
+
+            r = win16_wndproc(p, (HANDLE16)a[1], (WORD)f->msg16, (WORD)f->wp16,
+                              (LONG)f->lp16);
+            if (f->s16) fill32(f->msg16, f->wp16, f->s16, f->buf);
+            return (uint32_t)r;
+        }
+    }
     to16(&m, &w, &l, &o);
     r = win16_wndproc(p, (HANDLE16)a[1], (WORD)m, (WORD)w, (LONG)l);
     done16(&o);
@@ -519,6 +622,16 @@ uint32_t W32RegisterClassExA(const uint32_t *a)
     return wc ? register_class(wc + 4) : 0;
 }
 
+static int w32_stricmp(const char *x, const char *y)
+{
+    for (;; x++, y++) {
+        int c = (*x >= 'a' && *x <= 'z') ? *x - 32 : *x;
+        int d = (*y >= 'a' && *y <= 'z') ? *y - 32 : *y;
+
+        if (c != d || !c) return c - d;
+    }
+}
+
 uint32_t W32CreateWindowExA(const uint32_t *a)
 {
     const char *cls = (a[1] >> 16) ? w32_str(a[1]) : 0;
@@ -532,10 +645,25 @@ uint32_t W32CreateWindowExA(const uint32_t *a)
     if (!cls) return 0;
     /* lpCreateParams, which reaches the procedure in the CREATESTRUCT
        untouched: a program address that is its own to read */
-    w16_set_createparams(a[11]);
-    h = CreateWindow(cls, title ? title : "", a[3], x, y, cx, cy, (HWND)a[8],
-                     (HMENU)a[9], 0, 0);
-    w16_set_createparams(0);
+    {
+        struct out16 o;
+        const uint8_t *cc = a[11] ? (const uint8_t *)w32_mem(a[11], 8) : 0;
+        DWORD fp = 0;
+
+        o.hmem = 0;
+        if (cc && !w32_stricmp(cls, "MDICLIENT")) {
+            uint8_t *d;
+
+            fp = block16(&o, 4);
+            d = fp ? (uint8_t *)w16_ptr(fp) : 0;
+            if (d) { wr16(d, rd32(cc)); wr16(d + 2, rd32(cc + 4)); }
+        }
+        w16_set_createparams(fp ? fp : a[11]);
+        h = CreateWindow(cls, title ? title : "", a[3], x, y, cx, cy, (HWND)a[8],
+                         (HMENU)a[9], 0, fp ? w16_ptr(fp) : 0);
+        w16_set_createparams(0);
+        if (o.hmem) w32_free16(o.hmem);
+    }
     if (h) {
         struct window *w = win_get(h);
 

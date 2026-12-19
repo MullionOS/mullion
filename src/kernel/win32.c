@@ -822,7 +822,8 @@ done:
  *                a library of ours imported, relocated and initialised.
  *                See src/win32/w32crt.c.
  *   W32WIN.EXE   a window of a 32-bit class: its procedure called with
- *                messages translated, painting, a message loop. See
+ *                messages translated, painting, a message loop, and an
+ *                MDI workspace subclassed the way Photoshop 3's is. See
  *                src/win32/w32win.c.
  *   W32MSV.EXE   the C runtimes Photoshop's disc ships, when a builder
  *                has put them in build/: each loaded and its sprintf
@@ -858,7 +859,7 @@ void win32_boot_check(const uint8_t *file, uint32_t len, const char *name)
     else if (same_name(name, "w32crt.exe"))
         want = w32crt_expected();
     else if (same_name(name, "w32win.exe"))
-        want = 0xFF;
+        want = 0x3FFF;
     else if (same_name(name, "w32msv.exe"))
         want = (mod_image("msvcrt10.dll", 0) ? 3u : 0) | (mod_image("crtdll.dll", 0) ? 12u : 0);
     else {

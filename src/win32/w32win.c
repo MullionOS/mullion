@@ -20,11 +20,103 @@
  *   bit 6   the message loop ended on the quit the boot posted, with its
  *           code in wParam
  *   bit 7   GetWindowLongA(GWL_WNDPROC) is the procedure's own address
+ *
+ * And an MDI workspace, as Photoshop 3 has one - bits 8 to 13:
+ *
+ *   bit 8   WM_MDICREATE reached the client through a 32-bit procedure
+ *           that subclassed it and passed it on with CallWindowProcA,
+ *           and a child came back
+ *   bit 9   the child's WM_CREATE carried the program's own
+ *           MDICREATESTRUCTA in lpCreateParams, its lParam intact
+ *   bit 10  a second child was told WM_MDIACTIVATE in Win32's packing:
+ *           itself, gaining the activation, in lParam and the first,
+ *           losing it, in wParam - two windows, because with none
+ *           losing it 3.1's packing reads the same
+ *   bit 11  WM_MDIGETACTIVE named the child and said "not maximised"
+ *           through the BOOL lParam points at
+ *   bit 12  and "maximised" once WM_MDIMAXIMIZE had made it so
+ *   bit 13  the CLIENTCREATESTRUCT reached the client: its Window menu
+ *           gained a line for the child
  */
 #include <windows.h>
 #include <string.h>
 
 static unsigned g_bits;
+static WNDPROC g_client_proc;
+static MDICREATESTRUCTA g_mcs;
+static int g_saw_create;
+static HWND g_kid1;
+
+LRESULT CALLBACK KidProc(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    switch (m) {
+    case WM_CREATE: {
+        CREATESTRUCT *cs = (CREATESTRUCT *)l;
+        MDICREATESTRUCTA *mc = cs ? (MDICREATESTRUCTA *)cs->lpCreateParams : 0;
+        if (mc == &g_mcs && mc->lParam == 0x5678) g_bits |= 0x200;
+        break;
+    }
+    case WM_MDIACTIVATE:
+        if ((HWND)l == h && g_kid1 && (HWND)w == g_kid1) g_bits |= 0x400;
+        break;
+    }
+    return DefMDIChildProcA(h, m, w, l);
+}
+
+LRESULT CALLBACK ClientSub(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    if (m == WM_MDICREATE) g_saw_create = 1;
+    return CallWindowProcA(g_client_proc, h, m, w, l);
+}
+
+static void mdi_check(HINSTANCE inst, HWND frame)
+{
+    WNDCLASSA wc;
+    CLIENTCREATESTRUCT cc;
+    HMENU win = CreatePopupMenu();
+    HWND client, kid;
+    BOOL maxed = 2;
+
+    memset(&wc, 0, sizeof(wc));
+    wc.lpfnWndProc = KidProc;
+    wc.hInstance = inst;
+    wc.hbrBackground = (HBRUSH)GetStockObject(WHITE_BRUSH);
+    wc.lpszClassName = "W32Kid";
+    if (!RegisterClassA(&wc)) return;
+
+    cc.hWindowMenu = win;
+    cc.idFirstChild = 100;
+    client = CreateWindowExA(0, "MDICLIENT", NULL, WS_CHILD | WS_VISIBLE,
+                             0, 0, 200, 150, frame, NULL, inst, &cc);
+    if (!client) return;
+    g_client_proc = (WNDPROC)SetWindowLongA(client, GWL_WNDPROC, (LONG)ClientSub);
+
+    g_mcs.szClass = "W32Kid";
+    g_mcs.szTitle = "Kid";
+    g_mcs.hOwner = inst;
+    g_mcs.x = g_mcs.y = g_mcs.cx = g_mcs.cy = CW_USEDEFAULT;
+    g_mcs.style = 0;
+    g_mcs.lParam = 0x5678;
+    kid = (HWND)SendMessageA(client, WM_MDICREATE, 0, (LPARAM)&g_mcs);
+    if (kid && g_saw_create) g_bits |= 0x100;
+    if (!kid) return;
+
+    if ((HWND)SendMessageA(client, WM_MDIGETACTIVE, 0, (LPARAM)&maxed) == kid
+        && maxed == FALSE)
+        g_bits |= 0x800;
+    g_kid1 = kid;
+    g_mcs.szTitle = "Kid 2";
+    kid = (HWND)SendMessageA(client, WM_MDICREATE, 0, (LPARAM)&g_mcs);
+    if (!kid) return;
+    SendMessageA(client, WM_MDIMAXIMIZE, (WPARAM)kid, 0);
+    maxed = 2;
+    if ((HWND)SendMessageA(client, WM_MDIGETACTIVE, 0, (LPARAM)&maxed) == kid
+        && maxed == TRUE)
+        g_bits |= 0x1000;
+    if (GetMenuItemCount(win) >= 1) g_bits |= 0x2000;
+    SendMessageA(client, WM_MDIDESTROY, (WPARAM)kid, 0);
+    SendMessageA(client, WM_MDIDESTROY, (WPARAM)g_kid1, 0);
+}
 
 LRESULT CALLBACK WinProc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
@@ -85,6 +177,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 
     if (GetClientRect(h, &r) && r.right > 0 && r.bottom > 0) g_bits |= 0x20;
     if ((WNDPROC)GetWindowLongA(h, GWL_WNDPROC) == WinProc) g_bits |= 0x80;
+    mdi_check(inst, h);
 
     while (GetMessageA(&msg, NULL, 0, 0)) {
         TranslateMessage(&msg);

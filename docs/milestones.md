@@ -21464,3 +21464,118 @@ procedure back, and leaves its message loop on the boot's quit: eight
 bits, all of them, at its base and moved. Three wrong-direction runs -
 WM_COMMAND untranslated, no refill after DefWindowProcA, a CREATESTRUCT
 with its width and height swapped - each cost their bit.
+
+### Stage 3 finished: everything Photoshop imports
+
+Photoshop 3 and its PLUGIN.DLL imported 268 USER32, GDI32, KERNEL32 and
+other calls this kernel did not answer, and about a hundred of them are
+the native function of the same name, or a Win16 handler, called with
+nothing but numbers. So `mkthunk32.py` generates those: a spec line
+whose handler is written `=Name` becomes a wrapper with the native
+prototype in scope, and **the compiler refuses the line if any argument
+is a pointer** - which is what sorted out the rest for writing by hand,
+in `w32user2.c` and `w32gdi.c`. A native function taking a flat pointer
+is handed the program's memory; a RECT, POINT, LOGFONT, TEXTMETRIC,
+LOGBRUSH or BITMAP is converted between Win16's words and Win32's
+doublewords; a Win16 handler taking a far pointer is handed a Win16
+block. Rectangle arithmetic is done in thirty-two bits, and a DIB goes to
+the native calls in the program's own memory, because a picture is
+larger than any segment.
+
+KERNEL32's third part, `w32kernel3.c`, is what Photoshop asks beyond the
+C runtimes: the Global heap, a block's handle being its address on the
+heap HeapAlloc already had; the lstr functions; the profile files; and
+`_lopen` and OpenFile over CreateFile's handles. `w32res.c` reads a PE's
+own resources: `pe.c` walks the three-level tree, and each kind is
+turned into what the native loaders take - UTF-16 strings for
+LoadStringA, a menu built with AppendMenu, an accelerator table's
+eight-byte entries narrowed to Win16's five, a dialog template rewritten
+in Win16's layout for the in-memory dialog loader with its procedure
+tagged, and a bitmap handed to CreateDIBitmap as the DIB it already is.
+`w32misc.c` thunks the rest down: the file dialogs with every string
+copied into Win16 memory, ADVAPI32's registry over 3.1's one tree, and
+the clipboard. Measured against PHOTOSHP.EXE, PLUGIN.DLL and PSUT32.DLL
+afterwards, no import was missing.
+
+### Stage 4: Photoshop 3 starts, and opens a file
+
+With every import answered Photoshop loaded and faulted at once, at an
+address in its own heap table - which held the file's headers. **A
+section with a raw size and a file offset of nought is uninitialised
+data**, and Microsoft's linker 2.x writes .bss that way; `pe.c` read
+SizeOfRawData bytes from offset 0 into it. It reads nothing now.
+
+Then its own Select Plug-in Directory dialog appeared, which is two
+findings. The template and hook a Win32s program hands GetOpenFileNameA
+were being dropped: the template is converted out of its module's
+resources now and built from memory, and the hook is a tagged procedure
+handed the program's own OPENFILENAMEA rather than the Win16 copy. And
+**Open accepted no name that was not a file**, where 3.1's accepts one
+unless the program sets OFN_FILEMUSTEXIST - and that dialog is an Open
+whose name is never a file. Notepad, Cardfile, Paintbrush and Write set
+the flag now, so they refuse as before.
+
+**The universal thunk is Win32s's one road from 32-bit code to 16-bit**,
+and Photoshop asked for it next. `w32ut.c` is UTRegister: the 16-bit
+library is loaded beside the program, its init routine called with a
+16-bit callback, and the program handed a stub that calls the library's
+procedure with its buffer - and every pointer its translation list
+names - made 16:16 on selectors given back after the call.
+WIN311.UT16CALLBACK goes the other way, and WIN32S16 is a built-in
+module for the two calls the 16-bit half makes. Getting PSUT16.DLL to
+run found five things:
+
+- **a library's explicit path leaked into its own imports**, so its
+  import of WIN32S16 was looked for in PSUT16.DLL itself;
+- **PSUT16 is linked with an application's startup**, which on Win32s
+  cannot have reached WinMain - InitTask from a library's entry fails,
+  or the runtime says "no main procedure";
+- **16-bit code's FS came back into the 32-bit program**, whose FS:[0]
+  then read the real-mode vector table: FS is put back as each call ends;
+- a native window procedure's marker reached win16_wndproc from 32-bit
+  code, and is the class's own procedure there as in CallWindowProc;
+- **every string the 32-bit layer copied into Win16 memory was freed
+  while locked**, which GlobalFree refuses, and Photoshop used up all
+  2048 global blocks a string at a time.
+
+Photoshop then drew its main window, menus and status bar, and its
+toolbox and palettes were created, shown, painted and never seen. **A
+popup a window owns stays above that window**, and this kernel did not
+keep it there: activating the frame raised it over its own palettes.
+Raising a window raises what it owns now, in the order they had - and a
+popup a window owns does not count against the window being in front
+already, or every raise of the frame would repaint the whole screen.
+With it, SetWindowPos honours HWND_TOP, HWND_BOTTOM and a sibling to go
+beneath, which "Still missing in USER" had listed. That is
+`docs/screenshots/36-photoshop.png`.
+
+**Opening a file found the MDI messages.** File - Open took the name and
+Photoshop asked its MDI client for a document window, with WM_MDICREATE
+carrying MDICREATESTRUCTA - nine doublewords where 3.1's structure is
+twenty-six bytes - and the client refused a flat address as a far
+pointer. Converted, it still failed, because **Photoshop subclasses its
+MDI client** and passes the message on with CallWindowProcA, which
+translated the already-translated far pointer a second time:
+CallWindowProcA now passes a message in flight on in its Win16 form, as
+DefWindowProcA does. And the client had never been told its Window menu:
+a 32-bit CreateWindowExA handed MDICLIENT no creation parameter at all,
+and CLIENTCREATESTRUCT is two doublewords where 3.1's is two words. The
+child's WM_CREATE carries the program's own structure back, and
+WM_MDIACTIVATE, WM_MDIGETACTIVE and WM_MDISETMENU are translated, each
+having moved its halves in Win32.
+
+LICHEN.PSD from the disc's textures opened at 1:2 with its Background
+layer, and Image - Invert changed it and drew it again:
+`docs/screenshots/36-photoshop-open.png`.
+
+**W32WIN.EXE has an MDI workspace now**, made the way Photoshop's is -
+a client with a Window menu, subclassed, a child created through
+WM_MDICREATE - and six more bits, fourteen in all, at its base and
+moved. Five wrong-direction runs, one per piece of the change:
+CallWindowProcA without the message in flight loses all six; the
+child's lpCreateParams left as the Win16 copy costs bit 9; WM_MDIGETACTIVE
+left in 3.1's packing costs bits 11 and 12; and MDICLIENT given no
+creation parameter costs bit 13. **WM_MDIACTIVATE left untranslated
+cost nothing at first**, because with no window losing the activation
+3.1's lParam and Win32's are the same number: the check uses a second
+child now, and the same fault costs bit 10.
