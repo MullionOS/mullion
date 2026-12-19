@@ -19,6 +19,7 @@
 #include "kalloc.h"
 
 BOOL W16GetOpenFileName(DWORD);
+void w32_free16(WORD h);
 uint32_t w32_proc_tag(uint32_t addr);
 uint8_t *w32_dialog_template(uint32_t hmod, uint32_t name, uint32_t *len);
 extern const uint8_t *g_ofn_tmpl_mem;
@@ -60,7 +61,7 @@ static void blocks_free(struct blocks *b)
 {
     int i;
 
-    for (i = 0; i < b->n; i++) W16GlobalFree(b->h[i]);
+    for (i = 0; i < b->n; i++) w32_free16(b->h[i]);
     b->n = 0;
 }
 
@@ -248,7 +249,7 @@ uint32_t W32DragQueryFileA(const uint32_t *a)
     if (!fp) return 0;
     r = W16DragQueryFile((WORD)a[0], (WORD)a[1], fp, (WORD)max);
     copy_out(fp, a[2], max);
-    W16GlobalFree(h);
+    w32_free16(h);
     return r;
 }
 

@@ -46,7 +46,8 @@ static DWORD far16(WORD *h, uint32_t n)
     *h = W16GlobalAlloc(0x0042, n ? n : 1);
     return *h ? W16GlobalLock(*h) : 0;
 }
-static void free16(WORD h) { if (h) W16GlobalFree(h); }
+void w32_free16(WORD h);
+static void free16(WORD h) { w32_free16(h); }
 
 /* ---- fonts ------------------------------------------------------------- */
 

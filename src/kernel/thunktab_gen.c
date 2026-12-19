@@ -1229,6 +1229,9 @@ extern WORD Win16OpenFile(DWORD, DWORD, WORD);
 extern WORD Win16GetDriveType(WORD);
 extern WORD Win16LCreat(DWORD, WORD);
 extern WORD Win16LWrite(WORD, DWORD, WORD);
+extern DWORD W16UTCallback(DWORD, DWORD, DWORD);
+extern DWORD W16UTSelectorOffsetToLinear(DWORD);
+extern DWORD W16UTLinearToSelectorOffset(DWORD);
 extern void Win16FPMath(struct regs *r);
 extern WORD WinGCreateDC(void);
 extern BOOL W16WinGRecommendDIBFormat(DWORD);
@@ -11276,6 +11279,29 @@ static DWORD fwd_WIN311_13(struct regs *r, const uint8_t *a)
     return (DWORD)Win16LWrite(a0, a1, a2);
 }
 
+static DWORD fwd_WIN311_14(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 8);
+    DWORD a1 = rd32(a + 4);
+    DWORD a2 = rd32(a + 0);
+    return (DWORD)W16UTCallback(a0, a1, a2);
+}
+
+static DWORD fwd_WIN32S16_45(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16UTSelectorOffsetToLinear(a0);
+}
+
+static DWORD fwd_WIN32S16_46(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 0);
+    return (DWORD)W16UTLinearToSelectorOffset(a0);
+}
+
 static DWORD fwd_WIN87EM_1(struct regs *r, const uint8_t *a)
 {
     (void)a;
@@ -13030,6 +13056,9 @@ extern char thunk_WIN311_10[];
 extern char thunk_WIN311_11[];
 extern char thunk_WIN311_12[];
 extern char thunk_WIN311_13[];
+extern char thunk_WIN311_14[];
+extern char thunk_WIN32S16_45[];
+extern char thunk_WIN32S16_46[];
 extern char thunk_WIN87EM_1[];
 extern char thunk_WING_1001[];
 extern char thunk_WING_1002[];
@@ -14272,6 +14301,9 @@ const struct win16_entry g_win16_entries[] = {
     { "WIN311", 11, "GETDRIVETYPE", 2, 1, fwd_WIN311_11, thunk_WIN311_11 },
     { "WIN311", 12, "LCREAT", 6, 1, fwd_WIN311_12, thunk_WIN311_12 },
     { "WIN311", 13, "LWRITE", 8, 1, fwd_WIN311_13, thunk_WIN311_13 },
+    { "WIN311", 14, "UT16CALLBACK", 12, 2, fwd_WIN311_14, thunk_WIN311_14 },
+    { "WIN32S16", 45, "UTSELECTOROFFSETTOLINEAR", 4, 2, fwd_WIN32S16_45, thunk_WIN32S16_45 },
+    { "WIN32S16", 46, "UTLINEARTOSELECTOROFFSET", 4, 2, fwd_WIN32S16_46, thunk_WIN32S16_46 },
     { "WIN87EM", 1, "__FPMATH", 0, 3, fwd_WIN87EM_1, thunk_WIN87EM_1 },
     { "WING", 1001, "WINGCREATEDC", 0, 1, fwd_WING_1001, thunk_WING_1001 },
     { "WING", 1002, "WINGRECOMMENDDIBFORMAT", 4, 1, fwd_WING_1002, thunk_WING_1002 },
@@ -14340,4 +14372,4 @@ const struct win16_entry g_win16_entries[] = {
     { "WLAN", 8, "WLANFORGETKEY", 4, 0, fwd_WLAN_8, thunk_WLAN_8 },
 };
 
-const int g_win16_count = 1240;
+const int g_win16_count = 1243;

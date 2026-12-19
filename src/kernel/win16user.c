@@ -1809,14 +1809,17 @@ BOOL W16SetWindowPos(WORD hwnd, WORD after, int x, int y, int cx, int cy,
     if (!w) return 0;
 
     /*
-     * HWND_TOPMOST and HWND_NOTOPMOST, -1 and -2 in a WORD: the one
-     * insert-after this kernel honours, because a window kept in front
-     * of the others is something a person sees. Office Manager's toolbar
-     * asks for it and was buried by the first maximised program.
+     * HWND_TOPMOST and HWND_NOTOPMOST, -1 and -2 in a WORD, because a
+     * window kept in front of the others is something a person sees:
+     * Office Manager's toolbar asks for it and was buried by the first
+     * maximised program. And HWND_TOP, HWND_BOTTOM and a sibling to go
+     * beneath, since Photoshop 3 raises its toolbox over the MDI client
+     * that way - made later, the toolbox had gone beneath it.
      */
     if (!(flags & SWP_NOZORDER)) {
         if (after == 0xFFFF) win_set_topmost((HWND)hwnd, 1);
         else if (after == 0xFFFE) win_set_topmost((HWND)hwnd, 0);
+        else win_set_after((HWND)hwnd, (HWND)after);
     }
 
     r = w->rect;

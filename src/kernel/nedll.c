@@ -234,6 +234,11 @@ static char g_task_dir[VFS_MAX_PATH];
    search: Acrobat loads its plug-ins out of a folder of their own. */
 static char g_dll_explicit[VFS_MAX_PATH];
 
+/* How deep inside a library's entry point the loader is: InitTask asks,
+   because a library is not a task (win16kernel.c). */
+static int g_lib_entry;
+int ne_dll_in_entry(void) { return g_lib_entry > 0; }
+
 void ne_dll_task_dir(const char *path, char *saved, int max)
 {
     int i, slash = -1;
@@ -257,11 +262,18 @@ static const uint8_t *dll_image(const char *name, uint32_t *size,
 
     *owned = NULL;
 
+    /* The path names the library it was given for and nothing it imports:
+       taken once, so the imports loaded while this one is relocated are
+       searched for by their own names. Left set, PSUT16.DLL's import of
+       WIN32S16 was read from PSUT16.DLL again. */
     if (g_dll_explicit[0]) {
-        uint8_t *buf = read_file(g_dll_explicit, size);
+        uint8_t *buf;
 
+        name_copy(file, g_dll_explicit, (int)sizeof(file));
+        g_dll_explicit[0] = 0;
+        buf = read_file(file, size);
         if (buf) {
-            name_copy(g_dll_path, g_dll_explicit, (int)sizeof(g_dll_path));
+            name_copy(g_dll_path, file, (int)sizeof(g_dll_path));
             kprintf("dll: \"%s\" from %s, as its caller named it\n", name,
                     g_dll_path);
             *owned = buf;
@@ -575,8 +587,10 @@ static struct dll *load(const char *name)
         DWORD r;
 
         win16_enter_regs(d->mod.heap, d->hinst, 0, 0);
+        g_lib_entry++;
         r = win16_call_ds(((DWORD)d->mod.cs << 16) | d->mod.ip,
                           d->stand_sel ? 0 : d->hinst, 0, 0);
+        g_lib_entry--;
         win16_enter_regs(0, 0, 0, 0);
 
         /*

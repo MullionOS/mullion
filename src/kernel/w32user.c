@@ -38,6 +38,7 @@
 #include "user.h"
 #include "gdi.h"
 #include "window.h"
+#include "pe.h"
 #include "win16.h"
 #include "win16kernel.h"
 #include "serial.h"
@@ -162,7 +163,22 @@ static void fill32(uint32_t msg, uint32_t wp, const uint8_t *s16p, uint32_t buf)
  */
 /* A Win16 far pointer a 32-bit procedure is to be handed as an address of
    its own instead: set by COMDLG32 around a dialog with a hook. */
+/*
+ * A Win16 block the 32-bit layer copied something into, given back:
+ * unlocked first, because GlobalFree refuses a locked block and says so -
+ * which is how Photoshop 3 used up all 2048 blocks a string at a time.
+ */
+void w32_free16(WORD h)
+{
+    int i;
+
+    if (!h) return;
+    for (i = 0; i < 8 && W16GlobalUnlock(h); i++) ;
+    W16GlobalFree(h);
+}
+
 uint32_t g_w32_lp_from, g_w32_lp_to;
+const struct pe_image *w32_module_image(uint32_t hmod, uint32_t *at);
 
 int32_t w32_wndproc(uint32_t tag, uint16_t hwnd, uint16_t msg, uint16_t wp, int32_t lp)
 {
@@ -409,7 +425,7 @@ static void done16(struct out16 *o)
         for (i = 0; s && d && i + 1 < o->backlen && s[i]; i++) d[i] = s[i];
         if (d && o->backlen) d[i] = 0;
     }
-    if (o->hmem) W16GlobalFree(o->hmem);
+    if (o->hmem) w32_free16(o->hmem);
 }
 
 uint32_t W32SendMessageA(const uint32_t *a)
@@ -866,6 +882,17 @@ uint32_t W32FillRect(const uint32_t *a)
    of its own. Everything else as the Win16 call answers. */
 uint32_t W32GetWindowLongA(const uint32_t *a)
 {
+    /*
+     * GWL_HINSTANCE is a module handle in Win32 - an address - where
+     * Win16's was a data segment at -6 as a WORD, so the Win16 window
+     * cannot hold it: a window of the program's own is the program's,
+     * which is what Photoshop 3 asks of its frame to find its resources.
+     */
+    if ((int32_t)a[1] == -6) {
+        uint32_t at = 0;
+
+        return w32_module_image(0, &at) && win_get((HWND)a[0]) ? at : 0;
+    }
     return proc_for_program((uint32_t)GetWindowLong((HWND)a[0], (int)a[1]));
 }
 

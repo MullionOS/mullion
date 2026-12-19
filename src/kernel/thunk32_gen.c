@@ -380,6 +380,8 @@ uint32_t W32TrackPopupMenu(const uint32_t *a);
 uint32_t W32TranslateAcceleratorA(const uint32_t *a);
 uint32_t W32TranslateMDISysAccel(const uint32_t *a);
 uint32_t W32TranslateMessage(const uint32_t *a);
+uint32_t W32UTRegister(const uint32_t *a);
+uint32_t W32UTUnRegister(const uint32_t *a);
 uint32_t W32UnhandledExceptionFilter(const uint32_t *a);
 uint32_t W32UnhookWindowsHookEx(const uint32_t *a);
 uint32_t W32UnionRect(const uint32_t *a);
@@ -1191,6 +1193,8 @@ const struct w32_entry g_w32_entries[] = {
     { "KERNEL32", "FreeResource", 4, W32FreeResource },
     { "KERNEL32", "SizeofResource", 8, W32SizeofResource },
     { "KERNEL32", "EnumResourceNamesA", 16, W32EnumResourceNamesA },
+    { "KERNEL32", "UTRegister", 28, W32UTRegister },
+    { "KERNEL32", "UTUnRegister", 4, W32UTUnRegister },
     { "NTDLL", "RtlUnwind", 16, W32RtlUnwind },
     { "SHELL32", "DragAcceptFiles", 8, W32_SHELL32_DragAcceptFiles },
     { "SHELL32", "DragFinish", 4, W32_SHELL32_DragFinish },
@@ -1364,4 +1368,4 @@ const struct w32_entry g_w32_entries[] = {
     { "USER32", "GetClipboardData", 4, W32GetClipboardData },
 };
 
-const int g_w32_count = 421;
+const int g_w32_count = 423;

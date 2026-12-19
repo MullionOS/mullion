@@ -29,6 +29,7 @@
 #include "types.h"
 #include "serial.h"
 #include "user.h"
+#include "window.h"
 #include "wing.h"
 
 extern char thunk16_base[];
@@ -1050,6 +1051,22 @@ LRESULT win16_wndproc(DWORD proc, HANDLE16 hwnd, WORD msg,
 
     /* A Win32 program's procedure, stored here as a tag - see w32user.c */
     if (w32_is_proc_tag(proc)) return w32_wndproc(proc, hwnd, msg, wp, lp);
+
+    /*
+     * And one of this kernel's own, as the marker GetWindowLong and
+     * GetClassInfo hand out: a program that superclasses a control of
+     * ours registers a class of its own around the marker, and one that
+     * subclasses passes it back through CallWindowProc. Photoshop 3 does
+     * both from 32-bit code, which reaches here rather than through
+     * W16CallWindowProc - where the marker has meant the class's own
+     * procedure since 16.49.
+     */
+    if (WNDPROC_IS_NATIVE(proc)) {
+        WNDPROC p = win_native_proc(proc, (HWND)hwnd);
+
+        if (p) return p((HWND)hwnd, msg, wp, lp);
+        return DefWindowProc((HWND)hwnd, msg, wp, lp);
+    }
 
     if (!win16_context(&c)) {
         /*

@@ -1666,6 +1666,60 @@ BOOL BringWindowToTop(HWND h)
     return TRUE;
 }
 
+/*
+ * **SetWindowPos's INSERT-AFTER**: HWND_TOP is BringWindowToTop, and
+ * HWND_BOTTOM and "beneath this sibling" reorder the siblings, said once
+ * and nothing done when the window is already where it was asked to go -
+ * Photoshop 3 sends its view to the bottom on every paint, and a reorder
+ * that invalidated each time would never stop painting. A topmost window
+ * stays above the ordinary ones either way.
+ */
+void win_set_after(HWND h, HWND after)
+{
+    struct window *w = win_get(h), *list[MAX_WINDOWS];
+    int i, j, n = 0, at = -1, me = -1;
+
+    if (!w) return;
+    if (after == 0) { BringWindowToTop(h); return; }
+    if (after != 1) {
+        struct window *a = win_get(after);
+
+        if (!a || a == w || a->parent != w->parent) return;
+    }
+    for (i = 0; i < MAX_WINDOWS; i++) {
+        struct window *s = &g_windows[i];
+
+        if (s->in_use && s->parent == w->parent) list[n++] = s;
+    }
+    for (i = 1; i < n; i++)                         /* lowest first */
+        for (j = i; j > 0 && list[j - 1]->z > list[j]->z; j--) {
+            struct window *x = list[j];
+            list[j] = list[j - 1];
+            list[j - 1] = x;
+        }
+    for (i = 0; i < n; i++) {
+        if (list[i] == w) me = i;
+        if (after != 1 && list[i] == win_get(after)) at = i;
+    }
+    if (me < 0) return;
+    if (after == 1) at = -1;                        /* below everything */
+    else if (at < 0) return;
+    /* already there: directly beneath AFTER, or at the bottom */
+    if ((after == 1 && me == 0) || (after != 1 && me == at - 1)) return;
+    /* out of the list, and back in directly beneath AFTER - at its
+       index, pushing it up one - or at the very bottom */
+    for (i = me; i < n - 1; i++) list[i] = list[i + 1];
+    n--;
+    if (at > me) at--;
+    if (after == 1) at = 0;
+    for (i = n; i > at; i--) list[i] = list[i - 1];
+    list[at] = w;
+    n++;
+    for (i = 0; i < n; i++) list[i]->z = g_next_z++;
+    keep_topmost(w->parent);
+    InvalidateRect(0, NULL, TRUE);
+}
+
 /* ------------------------------------------------------------------ */
 
 /*

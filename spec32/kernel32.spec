@@ -182,3 +182,5 @@ LockResource                 4  W32LockResource
 FreeResource                 4  W32FreeResource
 SizeofResource               8  W32SizeofResource
 EnumResourceNamesA          16  W32EnumResourceNamesA
+UTRegister                  28  W32UTRegister
+UTUnRegister                 4  W32UTUnRegister

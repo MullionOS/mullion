@@ -117,7 +117,8 @@ static uint32_t far_rect(WORD *h, uint32_t at)
     return fp;
 }
 
-static void free16(WORD h) { if (h) W16GlobalFree(h); }
+void w32_free16(WORD h);
+static void free16(WORD h) { w32_free16(h); }
 
 /* ---- rectangle arithmetic, in 32 bits ------------------------------- */
 

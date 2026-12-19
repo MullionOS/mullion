@@ -309,6 +309,25 @@ uint32_t w32_call(uint32_t eip, const uint32_t *args, int n)
     return r;
 }
 
+uint32_t w32_ut_call(uint32_t index, const uint32_t *a);
+void w32_ut_end(void);
+
+/*
+ * **FS IS THE PROGRAM'S TIB AND NOTHING ON THE WAY BACK RESTORES IT.** An
+ * interrupt frame carries CS and SS and the stub keeps DS and ES, and FS
+ * is left alone so that a process's thread pointer survives - so when a
+ * call made on the program's behalf ran 16-bit code, the 16-bit code's FS
+ * came back into the 32-bit program. Photoshop 3, after calling PSUT16
+ * through the universal thunk, read FS:[0] for its exception chain and
+ * got the real-mode vector table's first entry. Put back as the call ends.
+ */
+static void fs_back(void)
+{
+    uint16_t fs = g_dpmi_sel[4];
+
+    if (fs) __asm__ volatile ("movw %0, %%fs" : : "r"(fs));
+}
+
 void win32_dispatch(struct regs *r)
 {
     uint32_t index = (uint32_t)r->rax, outer = g_esp;
@@ -319,6 +338,15 @@ void win32_dispatch(struct regs *r)
         const uint32_t *eax = (const uint32_t *)w32_mem((uint32_t)r->rsp3 + 4, 4);
 
         dpmi_leave(eax ? *eax : 0);
+    }
+    if (index >= 0x7E000000u && index < 0x7E000100u) {   /* a universal thunk */
+        a = (const uint32_t *)w32_mem((uint32_t)r->rsp3 + 4, 12);
+        if (!a) { r->rax = 0; return; }
+        g_esp = (uint32_t)r->rsp3;
+        r->rax = w32_ut_call(index, a);
+        g_esp = outer;
+        fs_back();
+        return;
     }
     if (index > (uint32_t)g_w32_count) {
         kprintf("w32: call to unknown entry %u from %08x\n", index,
@@ -340,6 +368,7 @@ void win32_dispatch(struct regs *r)
     g_esp = (uint32_t)r->rsp3;
     r->rax = e->fn(a);
     g_esp = outer;
+    fs_back();
 }
 
 int win32_fault(struct regs *r)
@@ -770,6 +799,7 @@ int win32_run(const uint8_t *file, uint32_t len, const char *name,
 done:
     g_w32_active = 0;
     w32_kernel_end();
+    w32_ut_end();
     if (g_w32_cs) ldt_free(g_w32_cs);
     if (ds) ldt_free(ds);
     if (fs) ldt_free(fs);
