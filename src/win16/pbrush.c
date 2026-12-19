@@ -2214,6 +2214,8 @@ static int ask_file(int saving)
     ofn.nMaxFile = sizeof(g_path);
     ofn.lpstrDefExt = (LPSTR)"BMP";
 
+    /* Open asks for a file that is there */
+    if (!saving) ofn.Flags |= OFN_FILEMUSTEXIST;
     return saving ? GetSaveFileName(&ofn) : GetOpenFileName(&ofn);
 }
 

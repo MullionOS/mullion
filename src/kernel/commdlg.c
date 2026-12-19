@@ -148,10 +148,18 @@ DWORD g_ofn_lp16;
  * hook read an empty name and called every name invalid (17.9). A
  * template named by number has a NULL name.
  */
+/* Or a template already in memory, Win16's layout - what Win32s's
+   COMDLG32 hands over after converting a program's own (w32misc.c). */
+const uint8_t *g_ofn_tmpl_mem;
+uint32_t       g_ofn_tmpl_len;
 WORD        g_ofn_tmpl_inst;
 WORD        g_ofn_tmpl_id;
 const char *g_ofn_tmpl_name;
 int         g_ofn_hide_readonly;
+/* A program's Open that did not ask for OFN_FILEMUSTEXIST takes any name,
+   as 3.1's did: Photoshop 3's plug-in directory chooser is an Open whose
+   name is never a file. The shell's own dialogs leave it clear. */
+int         g_ofn_any_name;
 
 #define OFN_PATH_MAX 128
 #define OFN_PATTERNS 8
@@ -367,7 +375,7 @@ static int accept_name(struct ofn_state *st)
      * the whole behavioural difference between the two dialogs, and it
      * is the reason they are one function with a flag rather than two.
      */
-    if (!st->save && vfs_stat(st->result, &e) != 0) {
+    if (!st->save && !g_ofn_any_name && vfs_stat(st->result, &e) != 0) {
         MessageBox(st->dlg, "File not found.", "Open", MB_OK);
         return 0;
     }
@@ -711,10 +719,13 @@ int file_dialog_ext(HWND owner, const char *caption, const char *filter,
 
     st->tmpl = 0;
     st->caption = caption;
-    if (g_ofn_tmpl_inst) {
+    if (g_ofn_tmpl_inst || g_ofn_tmpl_mem) {
         st->tmpl = 1;
-        answer = DialogBoxParam(g_ofn_tmpl_inst, g_ofn_tmpl_id,
-                                g_ofn_tmpl_name, owner, ofn_proc, 0);
+        if (g_ofn_tmpl_mem)
+            answer = dlg_box_mem(0, g_ofn_tmpl_mem, g_ofn_tmpl_len, owner, ofn_proc, 0);
+        else
+            answer = DialogBoxParam(g_ofn_tmpl_inst, g_ofn_tmpl_id,
+                                    g_ofn_tmpl_name, owner, ofn_proc, 0);
         st->tmpl = 0;
         if (answer == -1)
             kprintf("dlg: the program's file dialog template would not "

@@ -2084,6 +2084,22 @@ int DialogBoxParam(WORD inst, WORD id, const char *name, HWND owner,
     return dlg_loop(d);
 }
 
+int dlg_box_mem(WORD inst, const uint8_t *tmpl, uint32_t len, HWND owner,
+                DLGPROC proc, LPARAM param)
+{
+    HWND dlg;
+    struct dlg *d;
+
+    if (!tmpl || !len) return -1;
+    g_mem_tmpl = tmpl;
+    g_mem_len = len;
+    dlg = dlg_build(inst, 0, NULL, owner, proc, 0, param, 1);
+    g_mem_tmpl = NULL;
+    d = dlg_of(dlg);
+    if (!d) return -1;
+    return dlg_loop(d);
+}
+
 int dlg_box16_mem(WORD inst, const uint8_t *tmpl, uint32_t len, HWND owner,
                   DWORD proc16, LPARAM param)
 {

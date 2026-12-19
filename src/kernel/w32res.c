@@ -358,6 +358,24 @@ static int dlg_convert(const uint8_t *p, uint32_t size, struct out *o)
     return o->n <= o->max ? 0 : -1;
 }
 
+/* A module's dialog template in Win16's layout, in kalloc memory the
+   caller frees - for COMDLG32's OFN_ENABLETEMPLATE. */
+uint8_t *w32_dialog_template(uint32_t hmod, uint32_t name, uint32_t *len)
+{
+    uint32_t size, at = find(hmod, RT_DIALOG_, name, &size);
+    const uint8_t *p = at ? (const uint8_t *)w32_mem(at, size) : 0;
+    struct out o;
+
+    if (!p) return 0;
+    o.max = size + 256;
+    o.n = 0;
+    o.b = (uint8_t *)kalloc(o.max);
+    if (!o.b) return 0;
+    if (dlg_convert(p, size, &o) != 0) { kfree(o.b); return 0; }
+    *len = o.n;
+    return o.b;
+}
+
 static uint32_t dialog(const uint32_t *a, int modal)
 {
     uint32_t size, at = find(a[0], RT_DIALOG_, a[1], &size);

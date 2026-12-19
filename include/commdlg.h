@@ -33,6 +33,7 @@ extern DWORD g_ofn_hook16, g_ofn_lp16;   /* OFN_ENABLEHOOK, see commdlg.c */
 extern WORD g_ofn_tmpl_inst, g_ofn_tmpl_id;  /* OFN_ENABLETEMPLATE */
 extern const char *g_ofn_tmpl_name;
 extern int  g_ofn_hide_readonly;                /* OFN_HIDEREADONLY */
+extern int  g_ofn_any_name;                     /* no OFN_FILEMUSTEXIST */
 
 int file_dialog_ext(HWND owner, const char *caption, const char *filter,
                     const char *defext, char *path, int max, int save);

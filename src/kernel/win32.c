@@ -352,6 +352,26 @@ int win32_fault(struct regs *r)
             "ebp=%08x esp=%08x\n", (uint32_t)r->rax, (uint32_t)r->rbx,
             (uint32_t)r->rcx, (uint32_t)r->rdx, (uint32_t)r->rsi,
             (uint32_t)r->rdi, (uint32_t)r->rbp, (uint32_t)r->rsp3);
+    if (r->int_no == 14) {
+        uint64_t cr2;
+
+        __asm__ volatile ("movq %%cr2, %0" : "=r"(cr2));
+        kprintf("w32: the address was %08x in the program's terms\n",
+                (uint32_t)(cr2 - (uint64_t)g_mem));
+    }
+    if (g_mem && r->rip < REGION - 16) {
+        const uint8_t *c = g_mem + r->rip;
+        kprintf("w32: code %02x %02x %02x %02x %02x %02x %02x %02x\n",
+                c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]);
+    }
+    if (g_mem && r->rsp3 >= 16 && r->rsp3 < REGION - 64) {
+        const uint32_t *w = (const uint32_t *)(g_mem + r->rsp3);
+        int i;
+
+        kprintf("w32: stack");
+        for (i = 0; i < 16; i++) kprintf(" %08x", w[i]);
+        kprintf("\n");
+    }
     w32_exit(0xC0000005u);              /* an access violation's code */
 }
 

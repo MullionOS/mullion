@@ -217,6 +217,15 @@ uint32_t W32GetProcAddress(const uint32_t *a)
     if (!(a[1] >> 16)) p = w32_proc_address(a[0], 0, a[1] & 0xFFFF);
     else if (arg_str(a[1])) p = w32_proc_address(a[0], arg_str(a[1]), 0);
     else p = 0;
+    /* what a program looks up at run time no import survey can see, so a
+       miss is said */
+    if (!p) {
+        if (a[1] >> 16) kprintf("w32: GetProcAddress(%s, \"%s\") found nothing\n",
+                                w32_module_name(a[0]) ? w32_module_name(a[0]) : "?",
+                                arg_str(a[1]) ? arg_str(a[1]) : "?");
+        else kprintf("w32: GetProcAddress(%s, #%u) found nothing\n",
+                     w32_module_name(a[0]) ? w32_module_name(a[0]) : "?", a[1]);
+    }
     return p ? p : fail(E_PROC_NOT_FOUND, 0);
 }
 

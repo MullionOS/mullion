@@ -257,6 +257,8 @@ static int ask_file(HWND hwnd, int saving, char *out)
     ofn.lpstrTitle = cap;
     ofn.lpstrDefExt = "TXT";
 
+    /* Open asks for a file that is there */
+    if (!saving) ofn.Flags |= OFN_FILEMUSTEXIST;
     return saving ? GetSaveFileName(&ofn) : GetOpenFileName(&ofn);
 }
 

@@ -65,6 +65,10 @@ int  dlg_box16(WORD inst, WORD id, const char *name, HWND owner,
                DWORD proc16, LPARAM param);
 
 /* The same from a template in memory - the Indirect calls. */
+/* A template in memory with a NATIVE procedure - the file dialog built
+   from a Win32s program's own template. */
+int  dlg_box_mem(WORD inst, const uint8_t *tmpl, uint32_t len, HWND owner,
+                 DLGPROC proc, LPARAM param);
 int  dlg_box16_mem(WORD inst, const uint8_t *tmpl, uint32_t len, HWND owner,
                    DWORD proc16, LPARAM param);
 HWND dlg_create16_mem(WORD inst, const uint8_t *tmpl, uint32_t len,

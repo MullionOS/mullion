@@ -16,8 +16,14 @@
 #include "win16seg.h"
 #include "win16kernel.h"
 #include "serial.h"
+#include "kalloc.h"
 
 BOOL W16GetOpenFileName(DWORD);
+uint32_t w32_proc_tag(uint32_t addr);
+uint8_t *w32_dialog_template(uint32_t hmod, uint32_t name, uint32_t *len);
+extern const uint8_t *g_ofn_tmpl_mem;
+extern uint32_t g_ofn_tmpl_len;
+extern uint32_t g_w32_lp_from, g_w32_lp_to;
 BOOL W16GetSaveFileName(DWORD);
 WORD W16DragQueryFile(WORD, WORD, DWORD, WORD);
 
@@ -116,7 +122,7 @@ static uint32_t file_dialog(const uint32_t *a, int save)
     f16 = block(&b, 72);
     if (!f16) return 0;
     p = (uint8_t *)w16_ptr(f16);
-    flags = rd32(o + 52) & ~0x60u;          /* no hook, no template of its own */
+    flags = rd32(o + 52) & ~0xE0u;          /* the template is handed over below */
     file = copy_in(&b, rd32(o + 28), 0, rd32(o + 32));
     title = copy_in(&b, rd32(o + 36), 0, rd32(o + 40));
     wr32(p + 0, 72);
@@ -134,8 +140,24 @@ static uint32_t file_dialog(const uint32_t *a, int save)
     wr32(p + 56, copy_in(&b, rd32(o + 60), 0, 0));
     wr32(p + 60, rd32(o + 64));
     wr32(p + 64, 0); wr32(p + 68, 0);
+    /* a hook of its own is 32-bit code, called through a tag as a window
+       procedure is, and handed the program's own OPENFILENAMEA */
+    if ((rd32(o + 52) & 0x20) && rd32(o + 68)) {
+        wr32(p + 48, flags | 0x20);
+        wr32(p + 64, w32_proc_tag(rd32(o + 68)));
+        g_w32_lp_from = f16;
+        g_w32_lp_to = a[0];
+    }
+    /* and a template of its own, from its module's resources, converted */
+    if (rd32(o + 52) & 0x40) {
+        g_ofn_tmpl_mem = w32_dialog_template(rd32(o + 8), rd32(o + 72), &g_ofn_tmpl_len);
+        if (!g_ofn_tmpl_mem) kprintf("w32: a file dialog template that would not convert\n");
+    }
 
     r = save ? W16GetSaveFileName(f16) : W16GetOpenFileName(f16);
+    if (g_ofn_tmpl_mem) kfree((void *)g_ofn_tmpl_mem);
+    g_ofn_tmpl_mem = 0;
+    g_w32_lp_from = g_w32_lp_to = 0;
     if (r) {
         copy_out(file, rd32(o + 28), rd32(o + 32));
         copy_out(title, rd32(o + 36), rd32(o + 40));

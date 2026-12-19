@@ -548,6 +548,8 @@ static int ask_file(int caption, char *out, int saving)
     ofn.nMaxFile    = MAXFILE;
     ofn.lpstrTitle  = cap;
     ofn.lpstrDefExt = ext;
+    /* Open asks for a file that is there */
+    if (!saving) ofn.Flags |= OFN_FILEMUSTEXIST;
     return saving ? GetSaveFileName(&ofn) : GetOpenFileName(&ofn);
 }
 

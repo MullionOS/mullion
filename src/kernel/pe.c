@@ -98,6 +98,12 @@ int pe_load(const uint8_t *file, uint32_t len, const struct pe_image *img,
            linker that does not fill it in meant */
         if (!vsz) vsz = rsz;
         n = rsz < vsz ? rsz : vsz;
+        /* uninitialised data has no bytes in the file, however large the
+           raw size: Microsoft's linker 2.x gave .bss its size there and a
+           file offset of nought, which read literally is the headers and
+           the code copied over memory the program counts on being zero -
+           Photoshop 3's heap table. Windows reads nothing for it. */
+        if (!raw || (rd32(s + 36) & 0xC0) == 0x80) n = 0;
         if (va > img->size || vsz > img->size - va)
             FAIL("a section lies outside the image");
         if (n && (raw > len || n > len - raw))

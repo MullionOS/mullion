@@ -160,6 +160,10 @@ static void fill32(uint32_t msg, uint32_t wp, const uint8_t *s16p, uint32_t buf)
  * Call a 32-bit window procedure with a message in its Win16 form - the
  * only way into one, because every path ends at win16_wndproc.
  */
+/* A Win16 far pointer a 32-bit procedure is to be handed as an address of
+   its own instead: set by COMDLG32 around a dialog with a hook. */
+uint32_t g_w32_lp_from, g_w32_lp_to;
+
 int32_t w32_wndproc(uint32_t tag, uint16_t hwnd, uint16_t msg, uint16_t wp, int32_t lp)
 {
     uint32_t idx = tag & 0xFFFF, a[4], esp = w32_esp(), r;
@@ -246,6 +250,10 @@ int32_t w32_wndproc(uint32_t tag, uint16_t hwnd, uint16_t msg, uint16_t wp, int3
         break;
     }
     if (s16p && buf) fill32(msg, wp, s16p, buf);
+
+    /* a common dialog's hook is handed the program's own structure where
+       the Win16 dialog hands its Win16 copy */
+    if (g_w32_lp_to && (uint32_t)lp == g_w32_lp_from) l32 = g_w32_lp_to;
 
     if (g_nflight < 16) {
         struct flight *f = &g_flight[g_nflight++];
