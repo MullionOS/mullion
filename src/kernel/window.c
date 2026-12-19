@@ -1615,6 +1615,37 @@ void win_set_topmost(HWND h, int on)
     }
 }
 
+/*
+ * **AN OWNED WINDOW STAYS IN FRONT OF ITS OWNER**, which is Windows' rule
+ * for a popup a top-level window owns: raising the owner raises what it
+ * owns above it, in the order they had. Photoshop 3's toolbox is owned by
+ * its frame, so activating the frame put it beneath and it was never seen.
+ */
+static void keep_owned(HWND owner, int depth)
+{
+    struct window *list[32];
+    int i, j, n = 0;
+
+    if (depth > 4) return;
+    for (i = 0; i < MAX_WINDOWS && n < 32; i++) {
+        struct window *t = &g_windows[i];
+
+        if (t->in_use && !(t->style & WS_CHILD) && t->owner == owner
+            && t->parent == 0)
+            list[n++] = t;
+    }
+    for (i = 1; i < n; i++)
+        for (j = i; j > 0 && list[j - 1]->z > list[j]->z; j--) {
+            struct window *x = list[j];
+            list[j] = list[j - 1];
+            list[j - 1] = x;
+        }
+    for (i = 0; i < n; i++) {
+        list[i]->z = g_next_z++;
+        keep_owned((HWND)(list[i] - g_windows + 1), depth + 1);
+    }
+}
+
 BOOL BringWindowToTop(HWND h)
 {
     struct window *w = win_get(h);
@@ -1655,11 +1686,14 @@ BOOL BringWindowToTop(HWND h)
         /* A topmost sibling is meant to be in front of an ordinary
            window, so it does not count against "already frontmost". */
         if (s->topmost && !w->topmost) continue;
+        /* nor does a popup it owns, which is meant to be in front of it */
+        if (!(s->style & WS_CHILD) && s->owner == h) continue;
         if (s->z > w->z) break;                 /* something is in front */
     }
     if (i == MAX_WINDOWS) return TRUE;          /* already frontmost */
 
     w->z = g_next_z++;
+    if (!(w->style & WS_CHILD)) keep_owned(h, 0);
     if (!w->topmost) keep_topmost(w->parent);
 
     InvalidateRect(0, NULL, TRUE);
