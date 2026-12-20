@@ -20,6 +20,8 @@
 #include "win16seg.h"
 #include "win16kernel.h"
 #include "serial.h"
+#include "gdiobj.h"
+#include "prdc.h"
 
 int  W16GetObject(WORD, int, DWORD);
 WORD W16CreateBitmap(int, int, WORD, WORD, DWORD);
@@ -540,23 +542,104 @@ uint32_t W32GetWindowOrgEx(const uint32_t *a) { return old_into(a[1], GetWindowO
 
 /* The display, and nothing else: printing from a Win32s program is stage
    5's, and a printer DC refused is what a machine with none gave. */
-uint32_t W32CreateDCA(const uint32_t *a)
+/* ---- printing, stage 5 ------------------------------------------------ */
+/*
+ * Over the printer DC a Win16 program prints through (prdc.c): a DEVMODE
+ * is the same bytes in both, a DOCINFOA three doublewords, and an escape's
+ * structures are Win16's there - a POINT or a RECT handed back is words,
+ * widened here to Win32's longs. The abort procedure is kept and never
+ * called, as for Win16: nothing here spools while the program waits.
+ */
+static int is_display(const char *d)
 {
-    const char *d = a[0] ? w32_str(a[0]) : 0;
+    static const char k[] = "DISPLAY";
+    int i;
 
-    if (d && (d[0] == 'D' || d[0] == 'd') && (d[1] == 'I' || d[1] == 'i'))
-        return (uint32_t)CreateIC();
+    for (i = 0; k[i]; i++) if (!d[i] || (d[i] & 0xDF) != k[i]) return 0;
+    return !d[i];
+}
+
+static uint32_t create_dc(const uint32_t *a, int ic)
+{
+    const char *drv = a[0] ? w32_str(a[0]) : 0, *dev = a[1] ? w32_str(a[1]) : 0;
+    const char *port = a[2] ? w32_str(a[2]) : 0;
+    const uint8_t *dm = 0;
+
+    if (drv && is_display(drv)) return (uint32_t)CreateIC();
+    if (a[3]) {
+        const uint8_t *h = (const uint8_t *)w32_mem(a[3], 40);
+
+        if (h) dm = (const uint8_t *)w32_mem(a[3], (uint32_t)(h[36] | h[37] << 8)
+                                                   + (uint32_t)(h[38] | h[39] << 8));
+    }
+    if (prdc_wants(drv, dev)) return (uint32_t)prdc_create(drv, dev, port, dm, ic);
+    kprintf("w32: CreateDC(\"%s\", \"%s\") - no such printer here\n",
+            drv ? drv : "", dev ? dev : "");
     return 0;
 }
 
-uint32_t W32CreateICA(const uint32_t *a) { return W32CreateDCA(a); }
-uint32_t W32Escape(const uint32_t *a) { (void)a; return 0; }
-uint32_t W32StartDocA(const uint32_t *a) { (void)a; return 0xFFFFFFFFu; }
-uint32_t W32StartPage(const uint32_t *a) { (void)a; return 0xFFFFFFFFu; }
-uint32_t W32EndPage(const uint32_t *a) { (void)a; return 0xFFFFFFFFu; }
-uint32_t W32EndDoc(const uint32_t *a) { (void)a; return 0xFFFFFFFFu; }
-uint32_t W32AbortDoc(const uint32_t *a) { (void)a; return 0xFFFFFFFFu; }
-uint32_t W32SetAbortProc(const uint32_t *a) { (void)a; return 0xFFFFFFFFu; }
+uint32_t W32CreateDCA(const uint32_t *a) { return create_dc(a, 0); }
+uint32_t W32CreateICA(const uint32_t *a) { return create_dc(a, 1); }
+
+#define QUERYESCSUPPORT_  8
+#define NEXTBAND_         3
+#define SETCOPYCOUNT_     17
+#define GETPHYSPAGESIZE_  12
+#define GETPRINTINGOFFSET_ 13
+#define GETSCALINGFACTOR_ 14
+
+uint32_t W32Escape(const uint32_t *a)
+{
+    struct dc *d = dc_get((HDC)a[0]);
+    int esc = (int)a[1], n = 0, i, r;
+    int16_t out16[4] = { 0, 0, 0, 0 };
+    const void *in = 0;
+    uint8_t *out;
+
+    if (!d || !d->pr) return 0;
+    switch (esc) {
+    case GETPHYSPAGESIZE_: case GETPRINTINGOFFSET_: case GETSCALINGFACTOR_: n = 2; break;
+    case NEXTBAND_: n = 4; break;
+    case SETCOPYCOUNT_: n = 1; break;
+    }
+    if (a[3]) in = w32_mem(a[3], a[2] ? a[2] : 4);
+    if (!n) return (uint32_t)(int32_t)prdc_escape((HDC)a[0], esc, (int)a[2], in,
+                                                  a[4] ? w32_mem(a[4], 4) : 0);
+    {
+        int16_t in16 = 0;
+
+        /* a count or an escape number arrives as an int: its low word */
+        if (in && (esc == SETCOPYCOUNT_ || esc == QUERYESCSUPPORT_))
+            in16 = *(const int16_t *)in;
+        r = prdc_escape((HDC)a[0], esc, 2, in ? (const void *)&in16 : 0, out16);
+    }
+    out = a[4] ? (uint8_t *)w32_mem(a[4], 4u * (uint32_t)n) : 0;
+    for (i = 0; out && i < n; i++) {
+        int32_t v = out16[i];
+
+        out[4 * i] = (uint8_t)v; out[4 * i + 1] = (uint8_t)(v >> 8);
+        out[4 * i + 2] = (uint8_t)(v >> 16); out[4 * i + 3] = (uint8_t)(v >> 24);
+    }
+    return (uint32_t)(int32_t)r;
+}
+
+uint32_t W32StartDocA(const uint32_t *a)
+{
+    const uint8_t *di = a[1] ? (const uint8_t *)w32_mem(a[1], 12) : 0;
+    uint32_t name = di ? rd32(di + 4) : 0, outp = di ? rd32(di + 8) : 0;
+
+    return (uint32_t)(int32_t)prdc_start_doc((HDC)a[0], name ? w32_str(name) : 0,
+                                             outp ? w32_str(outp) : 0);
+}
+
+uint32_t W32StartPage(const uint32_t *a) { return (uint32_t)(int32_t)prdc_start_page((HDC)a[0]); }
+uint32_t W32EndPage(const uint32_t *a)   { return (uint32_t)(int32_t)prdc_end_page((HDC)a[0]); }
+uint32_t W32EndDoc(const uint32_t *a)    { return (uint32_t)(int32_t)prdc_end_doc((HDC)a[0]); }
+uint32_t W32AbortDoc(const uint32_t *a)  { return (uint32_t)(int32_t)prdc_abort_doc((HDC)a[0]); }
+uint32_t W32SetAbortProc(const uint32_t *a)
+{
+    return (uint32_t)(int32_t)prdc_set_abort_proc((HDC)a[0], a[1]);
+}
 
 /* ---- what Photoshop's plug-ins ask for, stage 5 ---------------------- */
 

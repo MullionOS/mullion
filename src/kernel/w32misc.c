@@ -17,8 +17,12 @@
 #include "win16kernel.h"
 #include "serial.h"
 #include "kalloc.h"
+#include "prdlg.h"
 
 BOOL W16GetOpenFileName(DWORD);
+uint32_t w32_heap_alloc(uint32_t n, int zero);
+uint32_t w32_heap_size(uint32_t p);
+int      w32_heap_free(uint32_t p);
 void w32_free16(WORD h);
 uint32_t w32_proc_tag(uint32_t addr);
 uint8_t *w32_dialog_template(uint32_t hmod, uint32_t name, uint32_t *len);
@@ -178,7 +182,114 @@ uint32_t W32GetSaveFileNameA(const uint32_t *a) { return file_dialog(a, 1); }
    answered as though the person pressed Cancel, which every caller has to
    handle. */
 uint32_t W32ChooseColorA(const uint32_t *a) { (void)a; return 0; }
-uint32_t W32PrintDlgA(const uint32_t *a) { (void)a; return 0; }
+/*
+ * PRINTDLGA, 66 bytes packed, thunked down to Win16's 52: the window and
+ * the instance narrowed, the DEVMODE and DEVNAMES copied from the
+ * program's global memory into Win16 blocks and back - their layouts are
+ * the same in both - and the DC it hands back is the printer DC every
+ * GDI32 call here already takes. Its hooks and templates are its own:
+ * the templates converted out of its module, the hooks called through a
+ * tag, as the file dialogs' are.
+ */
+#define PD_HOOKS 0x0003F000u
+#define PD_TMPL_HANDLES 0x00030000u     /* ENABLE...TEMPLATEHANDLE: not here */
+extern const uint8_t *g_pd_tmpl_mem[2];
+extern uint32_t       g_pd_tmpl_len[2];
+
+static WORD dm16(uint32_t h)
+{
+    uint32_t n = h ? w32_heap_size(h) : 0xFFFFFFFFu, i;
+    const uint8_t *s;
+    WORD k;
+    DWORD fp;
+
+    if (!h || n == 0xFFFFFFFFu || !n || n > 0xFFF0 || !(s = (const uint8_t *)w32_mem(h, n)))
+        return 0;
+    k = W16GlobalAlloc(0x0042, n);
+    fp = k ? W16GlobalLock(k) : 0;
+    if (!fp) return 0;
+    for (i = 0; i < n; i++) ((uint8_t *)w16_ptr(fp))[i] = s[i];
+    W16GlobalUnlock(k);
+    return k;
+}
+
+static uint32_t dm32(WORD k)
+{
+    uint32_t n = k ? W16GlobalSize(k) : 0, p, i;
+    DWORD fp;
+    uint8_t *d;
+
+    if (!n || !(fp = W16GlobalLock(k))) return 0;
+    p = w32_heap_alloc(n, 0);
+    d = p ? (uint8_t *)w32_mem(p, n) : 0;
+    for (i = 0; d && i < n; i++) d[i] = ((const uint8_t *)w16_ptr(fp))[i];
+    W16GlobalUnlock(k);
+    return p;
+}
+
+uint32_t W32PrintDlgA(const uint32_t *a)
+{
+    uint8_t *p = (uint8_t *)w32_mem(a[0], 66), *q;
+    struct blocks b;
+    WORD hdm, hdn;
+    DWORD fp;
+    BOOL r;
+    int i;
+
+    b.n = 0;
+    if (!p || rd32(p) < 66 || !(fp = block(&b, 52))) return 0;
+    q = (uint8_t *)w16_ptr(fp);
+    for (i = 0; i < 52; i++) q[i] = 0;
+    wr32(q, 52);
+    wr16(q + 4, rd32(p + 4));
+    hdm = dm16(rd32(p + 8));
+    hdn = dm16(rd32(p + 12));
+    wr16(q + 6, hdm);
+    wr16(q + 8, hdn);
+    wr32(q + 12, rd32(p + 20) & ~PD_TMPL_HANDLES);
+    for (i = 0; i < 10; i++) q[16 + i] = p[24 + i];  /* the five page words */
+    wr32(q + 28, rd32(p + 38));
+    /* its hooks are 32-bit code, called through a tag as a window
+       procedure is, and handed the program's own PRINTDLGA */
+    if ((rd32(p + 20) & 0x1000) && rd32(p + 42)) wr32(q + 32, w32_proc_tag(rd32(p + 42)));
+    else wr32(q + 12, rd32(q + 12) & ~0x1000u);
+    if ((rd32(p + 20) & 0x2000) && rd32(p + 46)) wr32(q + 36, w32_proc_tag(rd32(p + 46)));
+    else wr32(q + 12, rd32(q + 12) & ~0x2000u);
+    g_w32_lp_from = fp;
+    g_w32_lp_to = a[0];
+    /* and its templates, from its module's resources, converted */
+    for (i = 0; i < 2; i++)
+        if (rd32(p + 20) & (0x4000u << i)) {
+            g_pd_tmpl_mem[i] = w32_dialog_template(rd32(p + 34), rd32(p + 50 + 4 * i),
+                                                   &g_pd_tmpl_len[i]);
+            if (!g_pd_tmpl_mem[i])
+                kprintf("w32: a print dialog template that would not convert\n");
+        }
+    r = print_dlg(fp);
+    for (i = 0; i < 2; i++) {
+        if (g_pd_tmpl_mem[i]) kfree((void *)g_pd_tmpl_mem[i]);
+        g_pd_tmpl_mem[i] = 0;
+    }
+    g_w32_lp_from = g_w32_lp_to = 0;
+    if (r) {
+        uint32_t odm = rd32(p + 8), odn = rd32(p + 12);
+
+        hdm = rd16(q + 6);
+        hdn = rd16(q + 8);
+        if (odm) w32_heap_free(odm);
+        if (odn) w32_heap_free(odn);
+        wr32(p + 8, dm32(hdm));
+        wr32(p + 12, dm32(hdn));
+        wr32(p + 16, rd16(q + 10));
+        wr32(p + 20, (rd32(q + 12) & ~PD_HOOKS) | (rd32(p + 20) & PD_HOOKS));
+        /* nCopies and the rest were Win16's words, and so are Win32's */
+        for (i = 0; i < 10; i++) p[24 + i] = q[16 + i];
+    }
+    if (hdm) W16GlobalFree(hdm);
+    if (hdn && hdn != hdm) W16GlobalFree(hdn);
+    blocks_free(&b);
+    return r ? 1 : 0;
+}
 uint32_t W32CommDlgExtendedError(const uint32_t *a) { (void)a; return 0; }
 
 /* ---- the registry ---------------------------------------------------- */

@@ -281,6 +281,16 @@ int W16GetDeviceCaps(WORD hdc, int index)
     case LOGPIXELSX:
     case LOGPIXELSY:    return 96;
 
+    /*
+     * **WHAT THE DISPLAY CAN DO WITH A BITMAP**, which fell through to the
+     * nought below: a device that says it cannot blit, stretch or take a
+     * DIB is one a program will not draw a picture on. Photoshop 3 asks
+     * it of every DC it draws through. The documented capabilities of a
+     * 3.1 display without a palette: BITBLT, BITMAP64, GDI20_OUTPUT,
+     * DI_BITMAP, DIBTODEV, BIGFONT, STRETCHBLT, FLOODFILL, STRETCHDIB.
+     */
+    case 38:            return 0x3E99;              /* RASTERCAPS */
+
     default:            return 0;
     }
 }

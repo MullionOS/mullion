@@ -59,6 +59,7 @@
 #include "serial.h"
 #include "winexec.h"
 #include "vfs.h"
+#include "win16.h"
 
 #define REGION    (16u * 1024 * 1024)
 #define STACK     (1u * 1024 * 1024)
@@ -102,6 +103,42 @@ static int       g_seh_depth;       /* dispatches nested in it         */
 static struct regs *g_cur_r;        /* the trap a handler is answering */
 static int       g_regs_taken;      /* and it set the registers itself */
 static void seh_service(struct regs *r, uint32_t index);
+
+/*
+ * **THE TRACE, FOR A 32-BIT PROGRAM**: every call it makes that is
+ * answered nought or -1, with its first four arguments - armed when the
+ * program's file name begins with what `trace=` names, the switch the
+ * Win16 trace has. A program stops because a call came back nought, and
+ * nothing else says which; Photoshop 3 refusing to print named no call at
+ * all. Only the noughts, because every call is tens of thousands of lines
+ * in a start of Photoshop and slows it past any harness's patience.
+ */
+static int g_w32_trace;
+
+/* Calls that say nothing about why a program stopped, and of which a
+   program makes thousands, kept out of the trace. */
+static int quiet(const char *n)
+{
+    static const char *const q[] = {
+        "EnterCriticalSection", "LeaveCriticalSection", "InitializeCriticalSection",
+        "DeleteCriticalSection", "HeapAlloc", "HeapFree", "HeapReAlloc",
+        "HeapSize", "TlsGetValue", "TlsSetValue", "GetLastError",
+        "SetLastError", "PeekMessageA", "GetMessageA", "DispatchMessageA",
+        "TranslateMessage", "DefWindowProcA", "CallWindowProcA", "GetTickCount",
+        "lstrlenA", "lstrcpyA", "GlobalLock", "GlobalUnlock", "LoadStringA",
+        "lstrcmpA", "lstrcmpiA", "FindNextFileA", "GetWindowLongA", "GetSubMenu",
+        "GetMenuItemID", "GetMenuState", "SelectObject", "GetRgnBox",
+        "GetDesktopWindow", "GetAsyncKeyState", "GetParent", "TranslateMDISysAccel",
+        "TranslateAcceleratorA", "SetTextColor", "CheckMenuItem", "FreeResource", 0
+    };
+    int i, k;
+
+    for (i = 0; q[i]; i++) {
+        for (k = 0; q[i][k] && q[i][k] == n[k]; k++) ;
+        if (!q[i][k] && !n[k]) return 1;
+    }
+    return 0;
+}
 
 static struct w32_mod {
     char     name[32];              /* as imported: W32DLL.DLL         */
@@ -434,6 +471,16 @@ void win32_dispatch(struct regs *r)
         uint32_t v = e->fn(a);
 
         if (!g_regs_taken) r->rax = v;
+        /* with `tracecalls=` the calls it names, whatever they answer;
+           without it every call answered nought or -1 */
+        if (g_w32_trace && (g_trace_calls[0] ? trace_call_wanted(e->name)
+                            : (!v || v == 0xFFFFFFFFu) && !quiet(e->name))) {
+            uint32_t n = e->argbytes / 4, k;
+
+            kprintf("w32trace: %s.%s(", e->module, e->name);
+            for (k = 0; k < n && k < 4; k++) kprintf(k ? ",%x" : "%x", a[k]);
+            kprintf("%s) -> %x\n", n > 4 ? ",..." : "", v);
+        }
     }
     g_regs_taken = 0;
     g_cur_r = 0;
@@ -1089,6 +1136,18 @@ int win32_run(const uint8_t *file, uint32_t len, const char *name,
     if (r == -1) return -1;
     if (r) { kprintf("w32: %s: %s\n", name, pe_error()); return -2; }
     if (exe->img.dll) { kprintf("w32: %s is a library, not a program\n", name); return -2; }
+    {
+        const char *b = name;
+        int k;
+
+        for (k = 0; name[k]; k++) if (name[k] == '\\' || name[k] == ':') b = name + k + 1;
+        g_w32_trace = 0;
+        if (g_trace_module[0]) {
+            for (k = 0; g_trace_module[k] && b[k]; k++)
+                if ((g_trace_module[k] | 0x20) != (b[k] | 0x20)) break;
+            g_w32_trace = !g_trace_module[k];
+        }
+    }
     if (g_w32_active || g_dpmi_active) {
         kprintf("w32: %s: another 32-bit program is running\n", name);
         return -2;
@@ -1274,7 +1333,7 @@ void win32_boot_check(const uint8_t *file, uint32_t len, const char *name)
     else if (same_name(name, "w32seh.exe"))
         want = 0x3FF;
     else if (same_name(name, "w32plug.exe"))
-        want = 0xFFF;
+        want = 0xFFFF;
     else if (same_name(name, "w32msv.exe"))
         want = (mod_image("msvcrt10.dll", 0) ? 3u : 0) | (mod_image("crtdll.dll", 0) ? 12u : 0);
     else {

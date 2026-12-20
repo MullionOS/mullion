@@ -625,7 +625,7 @@ build/w32plug.exe: src/win32/w32plug.c src/win32/w32plug.rc | build
 	$(WLINK) format windows nt runtime windows name build/w32plug.exe \
 	    file build/w32plug.obj option start=_start option quiet \
 	    option resource=build/w32plug.res \
-	    libpath $(WATCOM)/lib386/nt library user32,kernel32,gdi32,version
+	    libpath $(WATCOM)/lib386/nt library user32,kernel32,gdi32,version,comdlg32
 
 # Win32s stage 2: Open Watcom's own C runtime over KERNEL32, and a
 # library of ours it imports. See src/win32/w32crt.c.

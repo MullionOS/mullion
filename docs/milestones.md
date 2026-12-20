@@ -21693,3 +21693,43 @@ self-test with them, the cap counting across the boot; no Win32 version
 block bit 7; an unshared named mapping bit 8; the cascade closing on its
 own item cascade bit 2; and a DC that does not note what is in front,
 the drawing check's bit 1. Seventy-five self-tests and APITEST OK.
+
+## 36.5, continued: printing, and the hook that knew OK was pressed
+
+Ctrl+P in Photoshop 3 said the selected printer driver could not be
+found, and the log said nothing else: no call was refused by name. That
+needed an instrument, and it is the Win16 trace's switch, `trace=NAME`,
+made to arm a 32-bit program too. Printing every call was tens of
+thousands of lines and slowed Photoshop past any harness's patience - the
+instrument changing what it measured - so it prints the calls answered
+nought or -1, which is what a program stops on, and `tracecalls=` names
+calls to print whatever they answer. The first run named `CreateICA`:
+printing for a Win32 program had been stubs since stage 3, CreateDCA
+answering only for the display and StartDocA refusing.
+
+GDI32's printing now sits on the printer DC a Win16 program prints
+through: a DEVMODE is the same bytes in both, a DOCINFOA three
+doublewords, and an escape's POINT or RECT is widened from Win16's words
+to Win32's longs. PrintDlgA is thunked down to the Win16 PrintDlg, its
+66 bytes to 52 and its DEVMODE and DEVNAMES copied between the program's
+global memory and Win16's. And the display answers RASTERCAPS, which it
+never had: nought says a device cannot blit at all.
+
+Then Photoshop showed the Print dialog, was answered OK, and printed
+nothing - no StartDocA, no message. Its flags were 0xF900: both hooks and
+both templates. The Win16 PrintDlg had never honoured either, and
+Photoshop's hook is what notes that OK was pressed. Both dialogs are
+built from the program's template now when it gives one - converted out
+of a Win32 module as the file dialogs' are, or from a Win16 instance -
+and its hook sees every message first and WM_INITDIALOG with the
+caller's own PRINTDLG. Photoshop then put up its Printing box, the PDF
+printer asked for a file, and LICHEN.PSD came out as one A4 page, 497 KB,
+which qpdf passes.
+
+W32PLUG.EXE has four more bits: PrintDlgA's default printer with a DC, a
+DEVNAMES and a DEVMODE that agree; a DC made with CreateDCA from those, as
+Photoshop makes its own, whose page size comes back in longs; PrintDlgA
+with a hook and a template of the check's own, the hook told WM_INITDIALOG
+with its own structure in a dialog built from its template; and the
+display's RASTERCAPS. Seven wrong-direction runs, each predicted and each
+costing what was predicted.

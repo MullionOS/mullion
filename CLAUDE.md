@@ -35,7 +35,7 @@ Do not add these without an explicit decision to change scope:
   - Photoshop 3 is the one on hand - is Win32s. Sized first. **And
   begun as milestone 36**, in five stages, copying Win32s 1.30's
   behaviour exactly; four are done and the fifth begun, and Photoshop
-  3 starts, opens a file and runs its plug-in filters.
+  3 starts, opens a file, runs its plug-in filters and prints.
 - A modernised UI. If it did not look like that in 1993, it is a bug.
 
 Note that **storage and networking are deliberately not on this list**,
@@ -2994,6 +2994,11 @@ src/kernel/seh32.S    STRUCTURED EXCEPTIONS, the half in the program: 32-bit
 src/win32/w32seh.c    its check: the program's own records by hand, with
                       no C runtime - faults, RaiseException, two handlers
                       in order, RtlUnwind, the filter, the boundary
+src/kernel/win32.c    also the 32-bit TRACE: `trace=NAME` (the Win16
+                      trace's switch, or opt/mullion/trace through QEMU)
+                      armed on a program whose file name begins NAME, every
+                      call answered nought or -1 printed - or, with
+                      `tracecalls=`, the named calls whatever they answer
 src/kernel/w32ver.c   VERSION's three calls over an NE's version block or a
                       PE's UTF-16 one, and the KERNEL32 and COMDLG32 calls
                       only a Photoshop plug-in makes, 36.5
@@ -6634,7 +6639,9 @@ freed again, and Filter grows Distort, Render and Video beside
 Photoshop's own six - cascading submenus, which `menu.c` has now. Twirl
 opens its own dialog with its live preview and twirls the picture.
 `docs/screenshots/36-photoshop-filter-menu.png`, `36-photoshop-twirl.png`
-and `36-photoshop-twirled.png`. Printing is still to come.
+and `36-photoshop-twirled.png`. **And it prints**: its own Print dialog -
+its template and its hook - and the picture on a page through the PDF
+printer, `docs/screenshots/36-photoshop-print.png`.
 
 **AND INDEO VIDEO 2.1, AS 35**: RT21 read off IR21_R.DLL the same way,
 its delta tables 1 to 3 found to be table 0 at quarter-octave scales;
@@ -10918,8 +10925,13 @@ movable entries.
           cascading menus; and a window DC that keeps out of the windows
           in front of it. W32PLUG.EXE checks twelve bits, and the
           kernel the cascade and the drawing. See "36.5: the plug-ins,
-          and a menu one level down". Still to do: printing, and other
-          Win32s programs.
+          and a menu one level down". **And Photoshop prints**: GDI32's
+          printing over the printer DC Win16 prints through, PrintDlgA
+          thunked down with the program's own hook and template - which
+          the Win16 PrintDlg honours now too - and RASTERCAPS for the
+          display. W32PLUG.EXE's sixteen bits; see "36.5, continued:
+          printing, and the hook that knew OK was pressed". Still to
+          do: other Win32s programs.
 
 ## Gotchas already paid for
 
@@ -18622,6 +18634,22 @@ observation with a number attached, which is worth more than a theory.
   load alert resource" and quit.
 - **A VERSION BLOCK HAS TWO SHAPES**: Win16's keys are bytes, Win32's are
   UTF-16 with a type word, and a Win32 text value counts characters.
+- **A PROGRAM'S PRINT HOOK IS HOW IT KNOWS OK WAS PRESSED.** Photoshop
+  3 asks PrintDlgA for both hooks and both templates, and with the hook
+  left off - as the Win16 PrintDlg had always done - the dialog said OK
+  and Photoshop printed nothing, silently. The hook sees every message
+  first and WM_INITDIALOG with the caller's own PRINTDLG.
+- **AN ESCAPE'S STRUCTURES ARE WIDER IN WIN32**: a POINT or RECT handed
+  back is longs where the Win16 driver writes words - GETPHYSPAGESIZE,
+  GETPRINTINGOFFSET, NEXTBAND - and an int handed in is a doubleword.
+- **THE DISPLAY HAD NO RASTERCAPS**, which no Win16 program here had asked
+  for: nought says it cannot blit or take a DIB. 0x3E99 now.
+- **A TRACE THAT PRINTS EVERY CALL STOPS THE PROGRAM IT WATCHES**: tens of
+  thousands of lines in a Photoshop start, and no harness waited that
+  long. Print what was answered nought, as the Win16 trace's quiet mode
+  does; a program stops on a nought.
+- **QEMU's -fw_cfg READS A COMMA AS THE END OF AN OPTION**, so a list in
+  `string=` doubles them: `tracecalls,string=PrintDlgA,,CreateDCA`.
 - **ONE CLIP RECTANGLE CANNOT KEEP GetDC DRAWING OUT OF A WINDOW IN
   FRONT**, and the invalidate-above rule cannot repaint after it, because
   nothing is invalidated. A window DC now carries the rectangles of up

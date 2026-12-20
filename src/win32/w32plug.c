@@ -27,8 +27,19 @@
  *   bit 9   the IsBad...Ptr calls told good memory from bad
  *   bit 10  InterlockedExchange, a semaphore's count and GetSystemInfo
  *   bit 11  MapWindowPoints and GetCharWidthA
+ *   bit 12  PrintDlgA asked for the default printer's DC answered with
+ *           one, and a DEVNAMES and a DEVMODE that name the same printer
+ *   bit 13  a DC made with CreateDCA from those names, as Photoshop makes
+ *           its own: Escape's page size came back in longs, agreeing with
+ *           HORZRES and VERTRES, and it said it is a raster printer
+ *   bit 14  PrintDlgA with a hook and a template of the program's own -
+ *           what Photoshop 3's Print is: the dialog built from this
+ *           file's template, the hook told WM_INITDIALOG with this
+ *           file's own PRINTDLG
+ *   bit 15  the display says it can blit and stretch a DIB
  */
 #include <windows.h>
+#include <commdlg.h>
 
 typedef int (__stdcall *ADD3)(int, int, int);
 typedef int (__stdcall *ATTACHED)(void);
@@ -54,6 +65,18 @@ static BOOL CALLBACK names(HMODULE m, LPCSTR type, LPSTR name, LONG lp)
 }
 
 static char g_ver[2048];
+static int g_hook_init, g_hook_tmpl;
+static PRINTDLG *g_pd;
+
+static UINT CALLBACK print_hook(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
+{
+    (void)wp;
+    if (msg == WM_INITDIALOG) {
+        g_hook_init = lp == (LPARAM)g_pd;
+        g_hook_tmpl = GetDlgItem(dlg, 2000) != 0;
+    }
+    return 0;
+}
 
 void __cdecl start(void)
 {
@@ -179,6 +202,64 @@ void __cdecl start(void)
             && pt[1].y == 7 && dc && GetCharWidthA(dc, 'W', 'W', &w) && w > 0)
             r |= 1 << 11;
         if (dc) ReleaseDC(NULL, dc);
+    }
+
+    /* ---- printing ---- */
+    {
+        static PRINTDLG pd;
+        HDC dc;
+
+        pd.lStructSize = sizeof pd;
+        pd.Flags = PD_RETURNDEFAULT | PD_RETURNDC;
+        if (PrintDlgA(&pd) && pd.hDC && pd.hDevNames && pd.hDevMode) {
+            const DEVNAMES *dn = (const DEVNAMES *)GlobalLock(pd.hDevNames);
+            const DEVMODE *dm = (const DEVMODE *)GlobalLock(pd.hDevMode);
+
+            if (dn && dm && same((const char *)dn + dn->wDeviceOffset,
+                                 (const char *)dm->dmDeviceName))
+                r |= 1 << 12;
+            DeleteDC(pd.hDC);
+            /* made again from what the dialog named, as Photoshop makes
+               its own */
+            dc = dn && dm ? CreateDCA((const char *)dn + dn->wDriverOffset,
+                                      (const char *)dn + dn->wDeviceOffset,
+                                      (const char *)dn + dn->wOutputOffset, dm) : 0;
+            if (dc) {
+                POINT pg;
+                int q = GETPHYSPAGESIZE;
+
+                pg.x = pg.y = -1;
+                if (Escape(dc, QUERYESCSUPPORT, sizeof q, (LPCSTR)&q, NULL) > 0
+                    && Escape(dc, GETPHYSPAGESIZE, 0, NULL, &pg) > 0
+                    && pg.x == GetDeviceCaps(dc, HORZRES) && pg.y == GetDeviceCaps(dc, VERTRES)
+                    && pg.x > 1000 && GetDeviceCaps(dc, TECHNOLOGY) == DT_RASPRINTER)
+                    r |= 1 << 13;
+                DeleteDC(dc);
+            }
+            GlobalFree(pd.hDevNames);
+            GlobalFree(pd.hDevMode);
+        }
+
+        /* the dialog, which ends at once: a self-test boot has a quit
+           posted at every program, and what is checked is what its hook
+           was told as it opened */
+        pd.lStructSize = sizeof pd;
+        pd.hDevMode = pd.hDevNames = 0;
+        pd.Flags = PD_ENABLEPRINTHOOK | PD_ENABLEPRINTTEMPLATE | PD_RETURNDC;
+        pd.hInstance = (HINSTANCE)me;
+        pd.lpPrintTemplateName = MAKEINTRESOURCE(300);
+        pd.lpfnPrintHook = (LPPRINTHOOKPROC)print_hook;
+        g_pd = &pd;
+        PrintDlgA(&pd);
+        if (pd.hDC) DeleteDC(pd.hDC);
+        if (g_hook_init && g_hook_tmpl) r |= 1 << 14;
+    }
+    {
+        HDC s = GetDC(NULL);
+        int rc = s ? GetDeviceCaps(s, RASTERCAPS) : 0;
+
+        if ((rc & RC_BITBLT) && (rc & RC_STRETCHDIB) && (rc & RC_DI_BITMAP)) r |= 1 << 15;
+        if (s) ReleaseDC(NULL, s);
     }
 
     ExitProcess(r);
