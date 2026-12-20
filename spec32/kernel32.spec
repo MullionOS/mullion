@@ -184,3 +184,20 @@ SizeofResource               8  W32SizeofResource
 EnumResourceNamesA          16  W32EnumResourceNamesA
 UTRegister                  28  W32UTRegister
 UTUnRegister                 4  W32UTUnRegister
+
+# ---- Photoshop's plug-ins, stage 5
+GetSystemInfo                4  W32GetSystemInfo
+OutputDebugStringA           4  W32OutputDebugStringA
+WaitForMultipleObjects      16  W32WaitForMultipleObjects
+CreateSemaphoreA            16  W32CreateSemaphoreA
+ReleaseSemaphore            12  W32ReleaseSemaphore
+CreateFileMappingA          24  W32CreateFileMappingA
+MapViewOfFile               20  W32MapViewOfFile
+UnmapViewOfFile              4  W32UnmapViewOfFile
+IsBadReadPtr                 8  W32IsBadReadPtr
+IsBadWritePtr                8  W32IsBadWritePtr
+IsBadHugeReadPtr             8  W32IsBadReadPtr
+IsBadHugeWritePtr            8  W32IsBadWritePtr
+IsBadCodePtr                 4  W32IsBadCodePtr
+IsBadStringPtrA              8  W32IsBadStringPtrA
+InterlockedExchange          8  W32InterlockedExchange

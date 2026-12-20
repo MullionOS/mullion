@@ -296,9 +296,47 @@ static int res_level(const uint8_t *mem, uint32_t at, const struct pe_image *img
     return -1;
 }
 
+int pe_res_name(const uint8_t *mem, uint32_t at, const struct pe_image *img,
+                uint32_t type, const char *tstr, uint32_t index,
+                uint32_t *id, char *name, int max)
+{
+    uint32_t off, base = img->rsrc_rva, nm, n, k;
+    const uint8_t *t, *e;
+
+    if (!img->rsrc_rva) return -1;
+    if (res_level(mem, at, img, 0, type, tstr, &off) || !(off & 0x80000000u)) return -1;
+    off &= 0x7FFFFFFFu;
+    if (!in_image(img, base + off, 16)) return -1;
+    t = mem + at + base + off;
+    n = rd16(t + 12) + rd16(t + 14);
+    if (index >= n || !in_image(img, base + off + 16 + index * 8, 8)) return -1;
+    e = t + 16 + index * 8;
+    nm = rd32(e);
+    *id = 0;
+    if (max > 0) name[0] = 0;
+    if (!(nm & 0x80000000u)) { *id = nm & 0xFFFF; return 0; }
+    nm &= 0x7FFFFFFFu;
+    if (!in_image(img, base + nm, 2)) return -1;
+    n = rd16(mem + at + base + nm);
+    if (!in_image(img, base + nm + 2, n * 2)) return -1;
+    for (k = 0; k < n && (int)k < max - 1; k++)
+        name[k] = (char)rd16(mem + at + base + nm + 2 + 2 * k);
+    if (max > 0) name[k] = 0;
+    return 0;
+}
+
 int pe_resource(const uint8_t *mem, uint32_t at, const struct pe_image *img,
                 uint32_t type, const char *tstr, uint32_t name, const char *nstr,
                 uint32_t *rva, uint32_t *size)
+{
+    uint32_t leaf;
+
+    return pe_resource_leaf(mem, at, img, type, tstr, name, nstr, &leaf, rva, size);
+}
+
+int pe_resource_leaf(const uint8_t *mem, uint32_t at, const struct pe_image *img,
+                     uint32_t type, const char *tstr, uint32_t name, const char *nstr,
+                     uint32_t *leaf, uint32_t *rva, uint32_t *size)
 {
     uint32_t off;
     const uint8_t *d;
@@ -311,6 +349,7 @@ int pe_resource(const uint8_t *mem, uint32_t at, const struct pe_image *img,
         return -1;
     if (!in_image(img, img->rsrc_rva + off, 16)) return -1;
     d = mem + at + img->rsrc_rva + off;
+    *leaf = img->rsrc_rva + off;
     *rva = rd32(d);
     *size = rd32(d + 4);
     return in_image(img, *rva, *size) ? 0 : -1;

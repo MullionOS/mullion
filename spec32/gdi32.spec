@@ -93,3 +93,10 @@ EndPage              4  W32EndPage
 EndDoc               4  W32EndDoc
 AbortDoc             4  W32AbortDoc
 SetAbortProc         8  W32SetAbortProc
+
+# ---- Photoshop's plug-ins, stage 5
+GetCharWidthA       16  W32GetCharWidthA
+GetSystemPaletteUse  4  W32GetSystemPaletteUse
+Ellipse             20  =Ellipse
+SetStretchBltMode    8  =SetStretchBltMode
+SetTextAlign         8  =SetTextAlign

@@ -74,6 +74,20 @@ int pe_resource(const uint8_t *mem, uint32_t at, const struct pe_image *img,
                 uint32_t type, const char *tstr, uint32_t name, const char *nstr,
                 uint32_t *rva, uint32_t *size);
 
+/* The same, and the RVA of the resource's data entry - its RVA and size,
+   which is what Windows NT's HRSRC was the address of. */
+int pe_resource_leaf(const uint8_t *mem, uint32_t at, const struct pe_image *img,
+                     uint32_t type, const char *tstr, uint32_t name, const char *nstr,
+                     uint32_t *leaf, uint32_t *rva, uint32_t *size);
+
+/*
+ * The INDEX-th name a resource TYPE has: a number into *ID, or - *ID left
+ * nought - a string into NAME. 0, or -1 when there are no more.
+ */
+int pe_res_name(const uint8_t *mem, uint32_t at, const struct pe_image *img,
+                uint32_t type, const char *tstr, uint32_t index,
+                uint32_t *id, char *name, int max);
+
 const char *pe_error(void);
 
 #endif

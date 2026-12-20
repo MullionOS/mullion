@@ -34,8 +34,8 @@ Do not add these without an explicit decision to change scope:
   because people will expect what ran on 3.1 to run here and some of it
   - Photoshop 3 is the one on hand - is Win32s. Sized first. **And
   begun as milestone 36**, in five stages, copying Win32s 1.30's
-  behaviour exactly; four are done, and Photoshop 3 starts and opens a
-  file.
+  behaviour exactly; four are done and the fifth begun, and Photoshop
+  3 starts, opens a file and runs its plug-in filters.
 - A modernised UI. If it did not look like that in 1993, it is a bug.
 
 Note that **storage and networking are deliberately not on this list**,
@@ -297,7 +297,11 @@ had been guessed in 9.4:
   rule's colour, which is black where 3.x may have etched it in grey and
   white, and the column's twenty-pixel margin, which is `POPUP_RIGHT`
   reused because it is a number this project already has rather than a
-  new one. That is the reasoning 16.16 used for the combo box's
+  new one. **And a submenu, as of 36.5**: it opens beside its item, four
+  pixels over the drop-down's edge, its first row level with the item,
+  and its item carries a solid four-by-seven arrow at the right - place
+  and arrow both chosen, no capture on hand showing a 3.1 cascade.
+  That is the reasoning 16.16 used for the combo box's
   drop-down button and 16.42 for the corner grab zone.
 - ~~**Accelerator underlines** are drawn, but Alt-key navigation to match
   them needs keyboard handling.~~ Done in 16.44, and it was the oldest
@@ -2990,6 +2994,12 @@ src/kernel/seh32.S    STRUCTURED EXCEPTIONS, the half in the program: 32-bit
 src/win32/w32seh.c    its check: the program's own records by hand, with
                       no C runtime - faults, RaiseException, two handlers
                       in order, RtlUnwind, the filter, the boundary
+src/kernel/w32ver.c   VERSION's three calls over an NE's version block or a
+                      PE's UTF-16 one, and the KERNEL32 and COMDLG32 calls
+                      only a Photoshop plug-in makes, 36.5
+src/win32/w32plug.c   their check, with resources of its own (w32plug.rc):
+                      a library freed and loaded again, EnumResourceNamesA,
+                      an HRSRC that lasts, a version block, file mapping
 src/win32/w32win.c    a Win32 window program: a class, a window, painting
                       and a message loop through that translation, and
                       an MDI workspace subclassed as Photoshop 3's is
@@ -6618,6 +6628,14 @@ document window are its own drawing through USER32 and GDI32 thunked
 onto the Win16 USER and GDI. `docs/screenshots/36-photoshop.png` and
 `36-photoshop-open.png`; plug-ins and printing are stage 5.
 
+**AND ITS PLUG-INS RUN, AS 36.5 BEGINS**: the forty-four on the disc are
+found where Setup puts them, loaded one by one to read what each is and
+freed again, and Filter grows Distort, Render and Video beside
+Photoshop's own six - cascading submenus, which `menu.c` has now. Twirl
+opens its own dialog with its live preview and twirls the picture.
+`docs/screenshots/36-photoshop-filter-menu.png`, `36-photoshop-twirl.png`
+and `36-photoshop-twirled.png`. Printing is still to come.
+
 **AND INDEO VIDEO 2.1, AS 35**: RT21 read off IR21_R.DLL the same way,
 its delta tables 1 to 3 found to be table 0 at quarter-octave scales;
 the rest of its tables look trained and come from the machine's own
@@ -6685,10 +6703,9 @@ though its disabled text is plain grey. The other sixteen are the
 pressed arrows and the 3.0 forms, which nothing running here asks for,
 and `OBM_OLD_CLOSE`, whose profile does not resolve a shape. ~~SC_MOVE and SC_SIZE from the menu~~ - **done
 in 16.55**, on the same outline as the mouse. And
-**submenus**, which `menu.c` tracks one level of: the whole distribution
-contains three items two levels down and all three are in FAXVIEW.EXE,
-which is not one of the twenty-four, so it is a gap with nothing behind
-it. NTFS is read-only on purpose. ~~Nothing in the shell writes, also
+~~**submenus**, which `menu.c` tracks one level of~~ - **cascading
+since 36.5**, when Photoshop 3's plug-in filters put every one of them a
+level down. NTFS is read-only on purpose. ~~Nothing in the shell writes, also
 on purpose~~ - **decided the other way in November 2026**: File
 Manager's Delete and the prompt's writing commands work, behind the
 volume gate. **Segments are never discarded**,
@@ -10887,10 +10904,22 @@ movable entries.
           handling - RaiseException ends the program and RtlUnwind does
           nothing~~ - **done too**, dispatched in the program by
           `seh32.S` as Windows NT dispatched one, and checked by
-          W32SEH.EXE's ten bits. File mapping is not done, and Photoshop
-          does not ask for it. See "Stage 4: Photoshop 3 starts, and opens
+          W32SEH.EXE's ten bits. ~~File mapping is not done, and Photoshop
+          does not ask for it.~~ It is done in 36.5, which Kodak's Photo CD
+          libraries asked for. See "Stage 4: Photoshop 3 starts, and opens
           a file" and "Structured exceptions, dispatched in the program".
-    36.5  **Plug-ins, printing, and other Win32s programs.**
+    36.5  **Plug-ins, printing, and other Win32s programs.** Begun:
+          **Photoshop's plug-ins run**, the forty-four from its disc in
+          C:\PS3\PLUGINS with the PHOTOS30.INI Setup writes - Twirl's
+          dialog and preview, and the picture twirled. That took a
+          library loaded by its path and freed for real, the load of a
+          refused one not repeated, EnumResourceNamesA, an HRSRC that
+          is the resource's own entry, VERSION and file mapping, and
+          cascading menus; and a window DC that keeps out of the windows
+          in front of it. W32PLUG.EXE checks twelve bits, and the
+          kernel the cascade and the drawing. See "36.5: the plug-ins,
+          and a menu one level down". Still to do: printing, and other
+          Win32s programs.
 
 ## Gotchas already paid for
 
@@ -18576,6 +18605,28 @@ observation with a number attached, which is worth more than a theory.
 - **A CREATION PARAMETER IS A STRUCTURE TOO**: MDICLIENT's
   CLIENTCREATESTRUCT is two doublewords in Win32 and two words in 3.1,
   and a 32-bit CreateWindowExA had handed the client nothing at all.
+- **A LIBRARY NAMED WITH A PATH IS THAT FILE**, known afterwards by its
+  base name. The loader looked a 32-character name up beside the program
+  and in the Windows directories, so every plug-in Photoshop named as
+  C:\PS3\PLUGINS\TWIRL8B.8BF was "not here".
+- **A FREE THAT DOES NOTHING IS A COUNTDOWN.** Photoshop loads each of its
+  forty-four plug-ins and frees it; FreeLibrary did nothing and the table
+  held sixteen. A library now counts LoadLibraryA's and is unloaded when
+  none is left and no live module imports from it.
+- **AND A REFUSED LIBRARY IS REMEMBERED**, or each of a module's imports
+  from it reads and lays it out again: KPSYS32.DLL was loaded a thousand
+  times in one start, which looked like a hang.
+- **AN HRSRC IS THE RESOURCE'S OWN DATA ENTRY**, as on Windows NT. A table
+  of 64 here filled once Photoshop had looked over its plug-ins, every
+  lookup after that failed silently, and Photoshop said it "could not
+  load alert resource" and quit.
+- **A VERSION BLOCK HAS TWO SHAPES**: Win16's keys are bytes, Win32's are
+  UTF-16 with a type word, and a Win32 text value counts characters.
+- **ONE CLIP RECTANGLE CANNOT KEEP GetDC DRAWING OUT OF A WINDOW IN
+  FRONT**, and the invalidate-above rule cannot repaint after it, because
+  nothing is invalidated. A window DC now carries the rectangles of up
+  to eight windows in front of it: Photoshop drew its picture over a
+  plug-in's dialog without it.
 
 ### Indeo Video 2.1, paid for in 35
 

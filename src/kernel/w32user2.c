@@ -705,3 +705,45 @@ uint32_t W32wvsprintfA(const uint32_t *a)
     if (!f || !out || !args) return 0;
     return format(out, 1024, f, args, 32);
 }
+
+/* ---- what Photoshop's plug-ins ask for, stage 5 ---------------------- */
+
+/* Win32's BOOL is four bytes and the number is a full int, sign extended
+   when the caller asked for a signed one. */
+uint32_t W32GetDlgItemInt(const uint32_t *a)
+{
+    BOOL t = 0;
+    UINT v = GetDlgItemInt((HWND)a[0], (int)a[1], &t, (BOOL)(a[3] != 0));
+    uint8_t *p = a[2] ? (uint8_t *)w32_mem(a[2], 4) : 0;
+
+    if (p) wr32(p, t ? 1 : 0);
+    return a[3] ? (uint32_t)(int32_t)(int16_t)v : (uint32_t)v;
+}
+
+/* Points from one window's client area to another's, zero the screen at
+   either end; the answer is how far they moved, x low and y high. */
+uint32_t W32MapWindowPoints(const uint32_t *a)
+{
+    POINT o = { 0, 0 }, q;
+    uint32_t i;
+
+    if (a[0]) ClientToScreen((HWND)a[0], &o);
+    if (a[1]) ScreenToClient((HWND)a[1], &o);
+    for (i = 0; i < a[3] && i < 0x4000; i++) {
+        if (!point16(a[2] + 8 * i, &q)) return 0;
+        q.x = (int16_t)(q.x + o.x);
+        q.y = (int16_t)(q.y + o.y);
+        point32(a[2] + 8 * i, &q);
+    }
+    return (uint32_t)(uint16_t)o.x | (uint32_t)(uint16_t)o.y << 16;
+}
+
+/* There is one screen and one person in front of it, so the window that
+   is to be in front is made the active one. */
+uint32_t W32SetForegroundWindow(const uint32_t *a)
+{
+    if (!IsWindow((HWND)a[0])) return 0;
+    BringWindowToTop((HWND)a[0]);
+    SetActiveWindow((HWND)a[0]);
+    return 1;
+}

@@ -21626,3 +21626,70 @@ the kernel makes with a handler outside it; bit 9 raises one in a
 window's WM_CREATE with one there, and the same fault costs it.
 Photoshop 3 still starts, opens LICHEN.PSD and inverts it, with its C
 runtime's own handlers now live.
+
+## 36.5: the plug-ins, and a menu one level down
+
+Photoshop 3's plug-ins are forty-four PE libraries on its disc, with
+extensions of their own - .8BF a filter, .8BI a file format, .8BE an
+export - which Setup copies into PLUGINS beside the program and names in
+the Windows directory's PHOTOS30.INI. Put there as Setup would, they
+were found: Photoshop asked FindFirstFileA for each and LoadLibraryA by
+its full path, and every one was refused as "not here". The loader kept
+a 32-character name and looked for it beside the program and in the
+Windows directories; a name with a path now loads that file and is known
+by its base name afterwards.
+
+What Photoshop does with a plug-in is load it, read what it is out of a
+resource of type PIPL, and free it again, forty-four times. FreeLibrary
+had done nothing and the module table held sixteen, so the twenty-first
+plug-in failed. Libraries count their LoadLibraryA's now, record which
+modules they import from, and are unloaded - DllMain told, the range
+given back, the slot freed - when nothing holds them; PLUGIN.DLL and
+MSVCRT10.DLL come and go with each plug-in, as on Windows.
+
+The disc's Kodak libraries, KPAPI32, KPSYS32 and PCDLIB32, wanted file
+mapping, semaphores, IsBad...Ptr and InterlockedExchange, and a refused
+library was being loaded again for each of its importer's imports from
+it - a thousand times in one start. A refusal is remembered for the run.
+The plug-ins wanted VERSION and a dozen more calls, which are in
+`w32ver.c` and beside their neighbours.
+
+Then the Filter menu still showed only Photoshop's own six categories:
+EnumResourceNamesA was a stub, and that is how Photoshop finds a PIPL.
+With it Distort, Render and Video appeared - and Photoshop put up "Could
+not load alert resource!" and quit. **FindResourceA kept its handles in
+a table of 64 that nothing emptied**, filled by the plug-ins' lookups,
+and failed silently after that. An HRSRC is the resource's data entry
+now, as Windows NT's was, and needs no table at all.
+
+**The filters are one level down**, in Filter's Blur, Distort and the
+rest, and `menu.c` tracked one drop-down: the shipped desktop has three
+such items, all in FAXVIEW.EXE, so it had been a gap with nothing behind
+it. A submenu is now a second popup on a stack, opened beside its item
+by the pointer or the right arrow, its own save-under under it; returning
+to the item that opened it keeps it, any other item of the drop-down
+under it closes it, and Escape and the left arrow close one level.
+
+Twirl then ran - its own dialog, its preview drawn by the plug-in, the
+picture twirled. The first plug-in dialog, Displace, came up with
+Photoshop's document drawn over half of it: Photoshop draws its picture
+through GetDC, outside WM_PAINT, and one clip rectangle cannot keep that
+out of a window in front, nor does the invalidate-above rule repaint
+after it, nothing having been invalidated. A window DC now carries the
+rectangles of up to eight windows in front of it that overlap it, which
+is what 3.1's visible region did for this; a DC with none costs one
+comparison.
+
+W32PLUG.EXE is the check, built with no C runtime and with resources of
+its own: twelve bits, from a library loaded twice, freed twice and loaded
+again fresh, through EnumResourceNamesA, three hundred FindResourceA
+calls, a Win32 version block, named shared memory and the pointer calls.
+The kernel checks the cascade stack, eight bits, and the DC's drawing
+against two overlapping windows, four. Seven wrong-direction runs, each
+predicted and each costing what was predicted: FreeLibrary doing nothing
+costs bit 1 alone, the old image still answering for bit 2; no
+enumeration bits 3 and 4; a 64-lookup cap bits 5 and 7, and a kernel
+self-test with them, the cap counting across the boot; no Win32 version
+block bit 7; an unshared named mapping bit 8; the cascade closing on its
+own item cascade bit 2; and a DC that does not note what is in front,
+the drawing check's bit 1. Seventy-five self-tests and APITEST OK.

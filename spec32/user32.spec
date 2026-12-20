@@ -184,3 +184,9 @@ DialogBoxParamA     20  W32DialogBoxParamA
 CreateDialogParamA  20  W32CreateDialogParamA
 SetClipboardData     8  W32SetClipboardData
 GetClipboardData     4  W32GetClipboardData
+
+# ---- Photoshop's plug-ins, stage 5
+GetDlgItemInt       16  W32GetDlgItemInt
+MapWindowPoints     16  W32MapWindowPoints
+SetForegroundWindow  4  W32SetForegroundWindow
+MoveWindow          24  =MoveWindow

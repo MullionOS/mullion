@@ -1,0 +1,40 @@
+/* w32plug.rc - what W32PLUG.EXE looks for in itself: a resource of a
+   named type, as a Photoshop plug-in's PIPL is; two of a numbered type,
+   one of them named rather than numbered; and a Win32 version block. */
+
+#include <windows.h>
+
+16000 PIPL
+BEGIN
+    "plug", 0x3E80
+END
+
+1 RCDATA
+BEGIN
+    0x0101
+END
+
+NAMED RCDATA
+BEGIN
+    0x0202
+END
+
+1 VERSIONINFO
+FILEVERSION 1, 2, 3, 4
+PRODUCTVERSION 1, 2, 3, 4
+FILEFLAGSMASK 0
+FILEOS VOS__WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904E4"
+        BEGIN
+            VALUE "ProductName", "Mullion check\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1252
+    END
+END

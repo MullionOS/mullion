@@ -46,8 +46,21 @@ static uint32_t g_cmd_a, g_cmd_w;
 #define H_STDOUT    0x14u
 #define H_STDERR    0x18u
 
-enum { H_FREE, H_FILE, H_EVENT };
-static struct { int kind; struct vfs_file *f; } g_h[MAX_HANDLES];
+/* H_GONE is a file the program closed while a mapping of it lives on: the
+   file stays open until the mapping goes too. */
+enum { H_FREE, H_FILE, H_EVENT, H_SEM, H_MAP, H_GONE };
+static struct {
+    int kind;
+    struct vfs_file *f;
+    int maps;                       /* mappings of this file           */
+    int file;                       /* a mapping's file, -1 for none   */
+    uint32_t size, mem, count;      /* a mapping's size and memory, a
+                                       semaphore's count             */
+    char name[32];                  /* a named mapping                 */
+} g_h[MAX_HANDLES];
+
+#define MAX_VIEWS 16
+static struct { uint32_t at, len, off; int map, write; } g_views[MAX_VIEWS];
 
 static uint32_t fail(uint32_t err, uint32_t ret)
 {
@@ -78,6 +91,7 @@ void w32_kernel_start(void)
     g_cmd_a = g_cmd_w = 0;
     for (i = 0; i < 64; i++) { g_tls[i] = 0; g_tls_used[i] = 0; }
     for (i = 0; i < MAX_HANDLES; i++) { g_h[i].kind = H_FREE; g_h[i].f = 0; }
+    for (i = 0; i < MAX_VIEWS; i++) g_views[i].at = 0;
 }
 
 void w32_kernel_end(void)
@@ -86,7 +100,8 @@ void w32_kernel_end(void)
 
     /* a file a program left open is closed for it, as Windows did */
     for (i = 0; i < MAX_HANDLES; i++)
-        if (g_h[i].kind == H_FILE && g_h[i].f) vfs_close(g_h[i].f);
+        if ((g_h[i].kind == H_FILE || g_h[i].kind == H_GONE) && g_h[i].f)
+            vfs_close(g_h[i].f);
     for (i = 0; i < MAX_HANDLES; i++) { g_h[i].kind = H_FREE; g_h[i].f = 0; }
 }
 
@@ -95,7 +110,11 @@ static int h_new(int kind)
     int i;
 
     for (i = 0; i < MAX_HANDLES; i++)
-        if (g_h[i].kind == H_FREE) { g_h[i].kind = kind; g_h[i].f = 0; return i; }
+        if (g_h[i].kind == H_FREE) {
+            g_h[i].kind = kind; g_h[i].f = 0; g_h[i].maps = 0; g_h[i].file = -1;
+            g_h[i].size = g_h[i].mem = g_h[i].count = 0; g_h[i].name[0] = 0;
+            return i;
+        }
     return -1;
 }
 
@@ -210,7 +229,7 @@ uint32_t W32LoadLibraryA(const uint32_t *a)
 
 /* Libraries stay for as long as the program runs: Win32s unloaded them at
    its end, and so does this. */
-uint32_t W32FreeLibrary(const uint32_t *a) { (void)a; return 1; }
+uint32_t W32FreeLibrary(const uint32_t *a) { return (uint32_t)w32_free_library(a[0]); }
 
 uint32_t W32GetProcAddress(const uint32_t *a)
 {
@@ -433,14 +452,206 @@ uint32_t W32CreateFileA(const uint32_t *a)
     return H_BASE + 4u * (uint32_t)i;
 }
 
+static void map_close(int i);
+
 uint32_t W32CloseHandle(const uint32_t *a)
 {
     int i = h_get(a[0], H_FILE);
 
-    if (i >= 0) { vfs_close(g_h[i].f); g_h[i].f = 0; g_h[i].kind = H_FREE; return 1; }
-    i = h_get(a[0], H_EVENT);
-    if (i >= 0) { g_h[i].kind = H_FREE; return 1; }
+    if (i >= 0) {
+        if (g_h[i].maps) { g_h[i].kind = H_GONE; return 1; }
+        vfs_close(g_h[i].f); g_h[i].f = 0; g_h[i].kind = H_FREE; return 1;
+    }
+    if ((i = h_get(a[0], H_EVENT)) >= 0 || (i = h_get(a[0], H_SEM)) >= 0) {
+        g_h[i].kind = H_FREE;
+        return 1;
+    }
+    if ((i = h_get(a[0], H_MAP)) >= 0) { map_close(i); return 1; }
     return fail(E_INVALID_HANDLE, 0);
+}
+
+/* ---- semaphores, with one thread to count for ------------------------ */
+
+uint32_t W32CreateSemaphoreA(const uint32_t *a)
+{
+    int i = h_new(H_SEM);
+
+    if (i < 0) return fail(E_NOT_ENOUGH_MEM, 0);
+    g_h[i].count = a[1];
+    return H_BASE + 4u * (uint32_t)i;
+}
+
+uint32_t W32ReleaseSemaphore(const uint32_t *a)
+{
+    uint32_t *prev = a[2] ? (uint32_t *)w32_mem(a[2], 4) : 0;
+    int i = h_get(a[0], H_SEM);
+
+    if (i < 0) return fail(E_INVALID_HANDLE, 0);
+    if (prev) put32(prev, g_h[i].count);
+    g_h[i].count += a[1];
+    return 1;
+}
+
+/* ---- file mapping ------------------------------------------------------ */
+/*
+ * A mapping of a file, or of memory when its file is -1 - which, named,
+ * is how two Win32s modules shared memory, and with one address space a
+ * second CreateFileMappingA of the same name is the same mapping. A view
+ * of memory is that memory; a view of a file is a block of the region the
+ * file's bytes are read into, written back when it is unmapped if it was
+ * mapped to be written. Nothing here pages, so a view is whole at once.
+ */
+static void map_close(int i)
+{
+    int f = g_h[i].file;
+
+    if (g_h[i].mem) w32_release(g_h[i].mem);
+    g_h[i].kind = H_FREE;
+    if (f >= 0 && g_h[f].maps > 0 && --g_h[f].maps == 0 && g_h[f].kind == H_GONE) {
+        vfs_close(g_h[f].f);
+        g_h[f].f = 0;
+        g_h[f].kind = H_FREE;
+    }
+}
+
+static int same_map_name(const char *a, const char *b)
+{
+    int i;
+
+    for (i = 0; i < 31 && a[i] && b[i]; i++)
+        if ((a[i] | 0x20) != (b[i] | 0x20)) return 0;
+    return i == 31 || a[i] == b[i];
+}
+
+uint32_t W32CreateFileMappingA(const uint32_t *a)
+{
+    const char *name = a[5] ? arg_str(a[5]) : 0;
+    uint32_t size = a[4];
+    int i, f = -1, k;
+
+    if (a[3]) return fail(E_NOT_ENOUGH_MEM, 0);         /* past 4 GB */
+    if (name)
+        for (i = 0; i < MAX_HANDLES; i++)
+            if (g_h[i].kind == H_MAP && g_h[i].name[0] && same_map_name(g_h[i].name, name)) {
+                g_last_error = 183;                     /* ERROR_ALREADY_EXISTS */
+                return H_BASE + 4u * (uint32_t)i;
+            }
+    if (a[0] != INVALID) {
+        f = h_get(a[0], H_FILE);
+        if (f < 0) return fail(E_INVALID_HANDLE, 0);
+        if (!size) {
+            int64_t at = vfs_seek64(g_h[f].f, 0, 1), end = vfs_seek64(g_h[f].f, 0, 2);
+
+            vfs_seek64(g_h[f].f, at, 0);
+            if (end <= 0 || end > 0x7FFFFFFF) return fail(E_INVALID_PARAM, 0);
+            size = (uint32_t)end;
+        }
+    } else if (!size) {
+        return fail(E_INVALID_PARAM, 0);
+    }
+    i = h_new(H_MAP);
+    if (i < 0) return fail(E_NOT_ENOUGH_MEM, 0);
+    g_h[i].file = f;
+    g_h[i].size = size;
+    if (f < 0) {
+        g_h[i].mem = w32_reserve(0, size, W32_BLOCK);
+        if (!g_h[i].mem) { g_h[i].kind = H_FREE; return fail(E_NOT_ENOUGH_MEM, 0); }
+    } else {
+        g_h[f].maps++;
+    }
+    if (name) {
+        for (k = 0; k < 31 && name[k]; k++) g_h[i].name[k] = name[k];
+        g_h[i].name[k] = 0;
+    }
+    g_last_error = 0;
+    return H_BASE + 4u * (uint32_t)i;
+}
+
+#define FILE_MAP_WRITE 2u
+
+uint32_t W32MapViewOfFile(const uint32_t *a)
+{
+    int i = h_get(a[0], H_MAP), v;
+    uint32_t off = a[3], len = a[4], at;
+    struct vfs_file *f;
+
+    if (i < 0) return fail(E_INVALID_HANDLE, 0);
+    if (a[2] || off > g_h[i].size) return fail(E_INVALID_PARAM, 0);
+    if (!len || len > g_h[i].size - off) len = g_h[i].size - off;
+    if (g_h[i].mem) return g_h[i].mem + off;
+    for (v = 0; v < MAX_VIEWS && g_views[v].at; v++) ;
+    if (v == MAX_VIEWS) return fail(E_NOT_ENOUGH_MEM, 0);
+    at = w32_reserve(0, len ? len : 1, W32_BLOCK);
+    if (!at) return fail(E_NOT_ENOUGH_MEM, 0);
+    f = g_h[g_h[i].file].f;
+    {
+        int64_t was = vfs_seek64(f, 0, 1);
+
+        if (vfs_seek64(f, off, 0) >= 0 && len) vfs_read(f, w32_mem(at, len), len);
+        vfs_seek64(f, was, 0);
+    }
+    g_views[v].at = at;
+    g_views[v].len = len;
+    g_views[v].off = off;
+    g_views[v].map = i;
+    g_views[v].write = (a[1] & FILE_MAP_WRITE) != 0;
+    return at;
+}
+
+uint32_t W32UnmapViewOfFile(const uint32_t *a)
+{
+    int v;
+
+    for (v = 0; v < MAX_VIEWS; v++)
+        if (g_views[v].at && g_views[v].at == a[0]) {
+            int m = g_views[v].map;
+
+            if (g_views[v].write && g_h[m].kind == H_MAP && g_h[m].file >= 0) {
+                struct vfs_file *f = g_h[g_h[m].file].f;
+                int64_t was = vfs_seek64(f, 0, 1);
+
+                if (vfs_seek64(f, g_views[v].off, 0) >= 0)
+                    vfs_write(f, w32_mem(g_views[v].at, g_views[v].len), g_views[v].len);
+                vfs_seek64(f, was, 0);
+            }
+            w32_release(g_views[v].at);
+            g_views[v].at = 0;
+            return 1;
+        }
+    /* a view of memory is the memory, and stays while the mapping does */
+    return 1;
+}
+
+/* ---- pointers a program asks about ------------------------------------ */
+
+static uint32_t bad(uint32_t p, uint32_t n) { return n && !w32_mem(p, n) ? 1 : 0; }
+
+uint32_t W32IsBadReadPtr(const uint32_t *a) { return bad(a[0], a[1]); }
+uint32_t W32IsBadWritePtr(const uint32_t *a) { return bad(a[0], a[1]); }
+uint32_t W32IsBadCodePtr(const uint32_t *a) { return bad(a[0], 1); }
+
+uint32_t W32IsBadStringPtrA(const uint32_t *a)
+{
+    uint32_t i;
+
+    for (i = 0; i < a[1]; i++) {
+        const uint8_t *c = (const uint8_t *)w32_mem(a[0] + i, 1);
+
+        if (!c) return 1;
+        if (!*c) return 0;
+    }
+    return 0;
+}
+
+uint32_t W32InterlockedExchange(const uint32_t *a)
+{
+    uint8_t *p = (uint8_t *)w32_mem(a[0], 4);
+    uint32_t old;
+
+    if (!p) return 0;
+    old = (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+    put32(p, a[1]);
+    return old;
 }
 
 /* What a program writes to its standard output goes to the log. */

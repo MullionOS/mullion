@@ -1562,6 +1562,8 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
         event_peek_selftest();
         menu_selftest();
         menu_key_selftest();
+        menu_cascade_selftest();
+        dc_above_selftest();
         msg_paint_selftest();
         pm_format_selftest();
         lb_geom_selftest();

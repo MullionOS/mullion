@@ -52,6 +52,8 @@ int      w32_range_of(uint32_t addr, uint32_t *at, uint32_t *size);
    kernel itself is. */
 uint32_t    w32_module_handle(const char *name);
 uint32_t    w32_load_library(const char *name);
+int         w32_free_library(uint32_t hmod);
+uint32_t    w32_region_top(void);
 uint32_t    w32_proc_address(uint32_t hmod, const char *name, uint32_t ordinal);
 const char *w32_module_name(uint32_t hmod);
 const char *w32_cmdline(void);

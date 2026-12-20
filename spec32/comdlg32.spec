@@ -7,3 +7,6 @@ GetSaveFileNameA     4  W32GetSaveFileNameA
 ChooseColorA         4  W32ChooseColorA
 PrintDlgA            4  W32PrintDlgA
 CommDlgExtendedError 0  W32CommDlgExtendedError
+
+# ---- Photoshop's plug-ins, stage 5
+GetFileTitleA       12  W32GetFileTitleA

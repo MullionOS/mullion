@@ -85,42 +85,54 @@ static uint32_t find(uint32_t hmod, uint32_t type, uint32_t name, uint32_t *size
 
 /* ---- the KERNEL32 calls --------------------------------------------- */
 /*
- * An HRSRC is the data's address with its size kept beside it in a small
- * table, so that SizeofResource can answer; LoadResource and LockResource
- * hand the address back, which is what Win32 did - a resource is part of
- * the image and is already loaded.
+ * An HRSRC is the program address of the resource's data entry in its
+ * image - its RVA and size - which is what Windows NT handed back:
+ * LoadResource adds the RVA to the module's base, SizeofResource reads the
+ * size, and nothing has to be kept. A table of them kept here filled once
+ * Photoshop had looked over its forty-four plug-ins, and every lookup
+ * after that failed, its alerts among them.
  */
-#define MAX_HRSRC 64
-static struct { uint32_t at, size; } g_hrsrc[MAX_HRSRC];
-static int g_nhrsrc;
-
-void w32_res_start(void) { g_nhrsrc = 0; }
+void w32_res_start(void) { }
 
 uint32_t W32FindResourceA(const uint32_t *a)
 {
-    uint32_t size, at = find(a[0], a[2], a[1], &size);
-    int i;
+    const struct pe_image *img;
+    uint32_t at, tid, nid, leaf, rva, n;
+    const char *ts, *ns;
 
-    if (!at) return 0;
-    for (i = 0; i < g_nhrsrc; i++) if (g_hrsrc[i].at == at) return 0x00050000u + (uint32_t)i;
-    if (g_nhrsrc == MAX_HRSRC) return 0;
-    g_hrsrc[g_nhrsrc].at = at;
-    g_hrsrc[g_nhrsrc].size = size;
-    return 0x00050000u + (uint32_t)g_nhrsrc++;
+    res_arg(a[2], &tid, &ts);
+    res_arg(a[1], &nid, &ns);
+    img = w32_module_image(a[0], &at);
+    if (img && (tid || ts) && (nid || ns)
+        && pe_resource_leaf(w32_base(), at, img, tid, ts, nid, ns, &leaf, &rva, &n) == 0)
+        return at + leaf;
+    {
+        const char *mn = w32_module_name(a[0]);
+
+        kprintf("w32: %s has no resource ", mn ? mn : "a module");
+        if (ts) kprintf("%s", ts); else kprintf("#%u", tid);
+        if (ns) kprintf(" %s\n", ns); else kprintf(" #%u\n", nid);
+    }
+    return 0;
 }
 
-static int hrsrc(uint32_t h)
+/* The data entry an HRSRC names, checked to be inside the module's own
+   resources. */
+static const uint8_t *entry(uint32_t hmod, uint32_t h, uint32_t *base)
 {
-    uint32_t i = h - 0x00050000u;
+    const struct pe_image *img = w32_module_image(hmod, base);
 
-    return i < (uint32_t)g_nhrsrc ? (int)i : -1;
+    if (!img || !img->rsrc_rva || h < *base + img->rsrc_rva
+        || h + 8 > *base + img->rsrc_rva + img->rsrc_size) return 0;
+    return (const uint8_t *)w32_mem(h, 8);
 }
 
 uint32_t W32LoadResource(const uint32_t *a)
 {
-    int i = hrsrc(a[1]);
+    uint32_t base;
+    const uint8_t *e = entry(a[0], a[1], &base);
 
-    return i < 0 ? 0 : g_hrsrc[i].at;
+    return e ? base + rd32(e) : 0;
 }
 
 uint32_t W32LockResource(const uint32_t *a) { return a[0]; }
@@ -128,13 +140,52 @@ uint32_t W32FreeResource(const uint32_t *a) { (void)a; return 0; }
 
 uint32_t W32SizeofResource(const uint32_t *a)
 {
-    int i = hrsrc(a[1]);
+    uint32_t base;
+    const uint8_t *e = entry(a[0], a[1], &base);
 
-    return i < 0 ? 0 : g_hrsrc[i].size;
+    return e ? rd32(e + 4) : 0;
 }
 
-/* Enumeration calls a 32-bit procedure per name; nothing needs it yet. */
-uint32_t W32EnumResourceNamesA(const uint32_t *a) { (void)a; return 0; }
+/*
+ * EnumResourceNamesA(module, type, proc, lParam): PROC called with each
+ * name the type has - a number as MAKEINTRESOURCE, a string copied onto
+ * the program's stack - until it answers FALSE. This is how Photoshop 3
+ * finds a plug-in's PIPL resource, which says what the plug-in is and
+ * where in the menus it goes.
+ */
+uint32_t W32EnumResourceNamesA(const uint32_t *a)
+{
+    const struct pe_image *img;
+    uint32_t at, tid, idx, id, any = 0;
+    const char *ts;
+    char name[64];
+
+    img = w32_module_image(a[0], &at);
+    if (!img || !a[2]) return 0;
+    res_arg(a[1], &tid, &ts);
+    if (!tid && !ts) return 0;
+    for (idx = 0; pe_res_name(w32_base(), at, img, tid, ts, idx, &id, name,
+                              (int)sizeof(name)) == 0; idx++) {
+        uint32_t mark = w32_esp(), arg = id, args[4], r;
+
+        if (!id) {
+            uint32_t n = 0;
+            char *d;
+
+            while (name[n]) n++;
+            arg = w32_push(n + 1);
+            d = (char *)w32_mem(arg, n + 1);
+            if (!d) { w32_set_esp(mark); break; }
+            for (id = 0; id <= n; id++) d[id] = name[id];
+        }
+        args[0] = a[0]; args[1] = a[1]; args[2] = arg; args[3] = a[3];
+        r = w32_call(a[2], args, 4);
+        w32_set_esp(mark);
+        any = 1;
+        if (!r) break;
+    }
+    return any;
+}
 
 /* ---- strings --------------------------------------------------------- */
 

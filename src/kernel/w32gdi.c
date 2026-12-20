@@ -15,6 +15,7 @@
 #include "win32.h"
 #include "user.h"
 #include "gdi.h"
+#include "font.h"
 #include "dib.h"
 #include "win16seg.h"
 #include "win16kernel.h"
@@ -556,3 +557,30 @@ uint32_t W32EndPage(const uint32_t *a) { (void)a; return 0xFFFFFFFFu; }
 uint32_t W32EndDoc(const uint32_t *a) { (void)a; return 0xFFFFFFFFu; }
 uint32_t W32AbortDoc(const uint32_t *a) { (void)a; return 0xFFFFFFFFu; }
 uint32_t W32SetAbortProc(const uint32_t *a) { (void)a; return 0xFFFFFFFFu; }
+
+/* ---- what Photoshop's plug-ins ask for, stage 5 ---------------------- */
+
+/* Each width as TextOut would advance - a character the font lacks the
+   width of the one drawn in its place - into an int each. */
+uint32_t W32GetCharWidthA(const uint32_t *a)
+{
+    uint32_t c, n;
+    uint8_t *out;
+
+    if (a[1] > a[2] || a[2] > 0xFF) return 0;
+    n = a[2] - a[1] + 1;
+    out = (uint8_t *)w32_mem(a[3], 4 * n);
+    if (!out) return 0;
+    for (c = a[1]; c <= a[2]; c++) {
+        int adv;
+
+        if (!gdi_char_metrics((HDC)a[0], (uint8_t)c, &adv, 0, 0, 0))
+            adv = font_char_width((char)c);
+        wr32(out + 4 * (c - a[1]), (uint32_t)adv);
+    }
+    return 1;
+}
+
+/* The display's twenty static colours are always there to keep: there is
+   no palette to take them over. SYSPAL_STATIC. */
+uint32_t W32GetSystemPaletteUse(const uint32_t *a) { (void)a; return 1; }

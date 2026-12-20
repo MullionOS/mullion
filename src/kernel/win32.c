@@ -68,7 +68,7 @@
 #define KDATA_AT  0x10000u
 #define KDATA     0x30000u
 #define IMAGE_AT  0x400000u         /* the lowest an image or block goes */
-#define MAX_MODS  16
+#define MAX_MODS  32             /* deps is a bitmask of them  */
 #define MAX_RANGES 256
 
 extern uint64_t g_call16_sp;
@@ -108,9 +108,14 @@ static struct w32_mod {
     uint32_t at;
     struct pe_image img;
     int      dll, inited;
+    int      refs;                  /* LoadLibraryA's, less FreeLibrary's */
+    uint32_t deps;                  /* the modules it imports from     */
 } g_mods[MAX_MODS];
 static int g_nmods;
 static int g_init_order[MAX_MODS], g_ninit;
+#define MAX_FAILED 16
+static char g_failed[MAX_FAILED][32];   /* libraries refused this run   */
+static int g_nfailed;
 static char g_exe_path[VFS_MAX_PATH];   /* the program's own, when on a disk */
 
 void win32_set_path(const char *path)
@@ -263,6 +268,21 @@ int w32_release(uint32_t at)
             return 0;
         }
     return -1;
+}
+
+static void release_image(uint32_t at)
+{
+    int i, j;
+
+    for (i = 0; i < g_nranges; i++)
+        if (g_ranges[i].at == at && g_ranges[i].kind == W32_IMAGE) {
+            uint32_t k;
+
+            for (k = 0; k < g_ranges[i].size; k++) g_mem[at + k] = 0;
+            for (j = i; j < g_nranges - 1; j++) g_ranges[j] = g_ranges[j + 1];
+            g_nranges--;
+            return;
+        }
 }
 
 int w32_range_of(uint32_t addr, uint32_t *at, uint32_t *size)
@@ -725,6 +745,18 @@ static int ours(const char *dll)
     return 0;
 }
 
+/* A library refused - missing, not Win32, or an import short - is not
+   looked for again this run: a module imports dozens of calls from one,
+   and each would read and lay out the file again. */
+static void refused(const char *norm)
+{
+    int i;
+
+    if (g_nfailed == MAX_FAILED) return;
+    for (i = 0; i < 31 && norm[i]; i++) g_failed[g_nfailed][i] = norm[i];
+    g_failed[g_nfailed++][i] = 0;
+}
+
 static int find_mod(const char *norm)
 {
     int i;
@@ -749,20 +781,38 @@ static int load_mod(const char *dll)
     uint8_t *owned = 0;
     uint32_t len, at;
     struct w32_mod *m;
-    int i, k, r;
+    int i, k, r, slot;
 
-    norm_name(dll, norm, sizeof(norm));
-    k = find_mod(norm);
-    if (k >= 0) return k;
-    if (g_nmods == MAX_MODS) { kprintf("w32: too many libraries\n"); return -1; }
+    /* A name with a path in it is that file and nowhere else, and is known
+       afterwards by its base name: Photoshop loads each of its plug-ins as
+       C:\PS3\PLUGINS\TWIRL8B.8BF. */
+    {
+        const char *base = dll;
+
+        for (i = 0; dll[i]; i++)
+            if (dll[i] == '\\' || dll[i] == '/' || dll[i] == ':') base = dll + i + 1;
+        norm_name(base, norm, sizeof(norm));
+        k = find_mod(norm);
+        if (k >= 0) return k;
+        for (i = 0; i < g_nfailed; i++) if (same_name(g_failed[i], norm)) return -1;
+        for (slot = 1; slot < g_nmods; slot++)
+            if (!g_mods[slot].at && !g_mods[slot].name[0]) break;
+        if (slot == MAX_MODS) { kprintf("w32: too many libraries\n"); return -1; }
+        if (base != dll) {
+            file = owned = vfs_read_all(dll, 32u * 1024 * 1024, &len, 1);
+            if (!file) { kprintf("w32: no library %s\n", dll); return -1; }
+            goto found;
+        }
+    }
 
     for (i = 0; norm[i]; i++) low[i] = lower(norm[i]);
     low[i] = 0;
     file = mod_image(low, &len);
     if (!file) file = owned = disk_library(norm, &len);
-    if (!file) { kprintf("w32: no library %s here\n", norm); return -1; }
+    if (!file) { kprintf("w32: no library %s here\n", norm); refused(norm); return -1; }
 
-    m = &g_mods[g_nmods];
+found:
+    m = &g_mods[slot];
     if (pe_probe(file, len, &m->img) != 0 || !m->img.dll) {
         kprintf("w32: %s is not a Win32 library\n", norm);
         if (owned) kfree(owned);
@@ -781,16 +831,22 @@ static int load_mod(const char *dll)
     m->at = at;
     m->dll = 1;
     m->inited = 0;
-    k = g_nmods++;
+    m->refs = 0;
+    m->deps = 0;
+    k = slot;
+    if (slot == g_nmods) g_nmods++;
     kprintf("w32: library %s at %08x (asked %08x), %u bytes\n", norm, at,
             m->img.base, m->img.size);
     /* a library with an import missing would call through a slot left
        as the file had it, so it is refused, as Windows refused one */
-    r = pe_imports(g_mem, REGION, at, &g_mods[k].img, resolve, 0);
+    r = pe_imports(g_mem, REGION, at, &g_mods[k].img, resolve, &k);
     if (r != 0) {
         kprintf("w32: %s not loaded: %s\n", norm,
                 r < 0 ? pe_error() : "imports this kernel does not have");
+        release_image(at);
         g_mods[k].name[0] = 0;
+        g_mods[k].at = 0;
+        refused(norm);
         return -1;
     }
     g_init_order[g_ninit++] = k;
@@ -803,7 +859,6 @@ static int resolve(void *ctx, const char *dll, const char *name,
     int i;
     uint32_t rva;
 
-    (void)ctx;
     if (ours(dll)) {
         if (name)
             for (i = 0; i < g_w32_count; i++) {
@@ -818,6 +873,7 @@ static int resolve(void *ctx, const char *dll, const char *name,
             }
     } else {
         i = load_mod(dll);
+        if (i >= 0 && ctx) g_mods[*(int *)ctx].deps |= 1u << i;
         if (i >= 0 && pe_export(g_mem, g_mods[i].at, &g_mods[i].img, name,
                                 ordinal, &rva) == 0) {
             *addr = g_mods[i].at + rva;
@@ -861,6 +917,7 @@ uint32_t w32_load_library(const char *name)
     if (ours(name)) return w32_module_handle(name);
     k = load_mod(name);
     if (k < 0) return 0;
+    if (k) g_mods[k].refs++;
     for (i = 0; i < g_ninit; i++) {
         int m = g_init_order[i];
 
@@ -873,6 +930,62 @@ uint32_t w32_load_library(const char *name)
         }
     }
     return g_mods[k].at;
+}
+
+/*
+ * A library nothing holds any more: no LoadLibraryA left uncounted and no
+ * live module importing from it. Its DllMain is told, its memory given
+ * back and its slot freed, and then whatever it imported is asked the
+ * same question. Photoshop loads each of its forty-four plug-ins to read
+ * what it is and frees it again, so a FreeLibrary that did nothing would
+ * run out of slots and address space long before the last of them.
+ */
+static void try_unload(int k)
+{
+    struct w32_mod *m = &g_mods[k];
+    uint32_t deps;
+    int i, j;
+
+    if (k <= 0 || !m->at || m->refs > 0) return;
+    for (i = 0; i < g_nmods; i++)
+        if (i != k && g_mods[i].at && (g_mods[i].deps & (1u << k))) return;
+    if (m->inited && m->img.entry && !g_exiting) {
+        uint32_t args[3] = { m->at, 0, 0 };                /* PROCESS_DETACH */
+
+        m->inited = 0;
+        w32_call(m->at + m->img.entry, args, 3);
+    }
+    for (i = 0; i < g_ninit; i++)
+        if (g_init_order[i] == k) {
+            for (j = i; j < g_ninit - 1; j++) g_init_order[j] = g_init_order[j + 1];
+            g_ninit--;
+            break;
+        }
+    kprintf("w32: library %s unloaded\n", m->name);
+    release_image(m->at);
+    deps = m->deps;
+    m->at = 0;
+    m->name[0] = 0;
+    m->deps = 0;
+    for (i = 0; i < MAX_MODS; i++)
+        if (deps & (1u << i)) try_unload(i);
+}
+
+/* The highest address a program's own memory reaches, its stack below. */
+uint32_t w32_region_top(void) { return REGION - STACK; }
+
+int w32_free_library(uint32_t hmod)
+{
+    int i;
+
+    if (hmod >= OUR_HMOD && hmod < OUR_HMOD + (uint32_t)g_w32_count) return 1;
+    for (i = 1; i < g_nmods; i++)
+        if (g_mods[i].at && g_mods[i].at == hmod) {
+            if (g_mods[i].refs > 0) g_mods[i].refs--;
+            try_unload(i);
+            return 1;
+        }
+    return 0;
 }
 
 uint32_t w32_proc_address(uint32_t hmod, const char *name, uint32_t ordinal)
@@ -995,6 +1108,7 @@ int win32_run(const uint8_t *file, uint32_t len, const char *name,
        image's stale copy, until this was the whole region. */
     for (i = 0; i < (int)REGION; i++) g_mem[i] = 0;
     g_nranges = 0; g_nmods = 1; g_ninit = 0; g_kdata = KDATA_AT;
+    g_mods[0].deps = 0; g_mods[0].refs = 0; g_nfailed = 0;
     g_level = 0; g_exiting = 0; g_esp = 0; g_missing = 0;
 
     r = -2;
@@ -1043,7 +1157,7 @@ int win32_run(const uint8_t *file, uint32_t len, const char *name,
     g_dpmi_sel[3] = ds;
     g_dpmi_sel[4] = fs;
 
-    i = pe_imports(g_mem, REGION, at, &exe->img, resolve, 0);
+    { int me = 0; i = pe_imports(g_mem, REGION, at, &exe->img, resolve, &me); }
     if (i < 0) { kprintf("w32: %s: %s\n", name, pe_error()); goto done; }
     if (i || g_missing) {
         kprintf("w32: %s not run: %d imports this kernel does not have\n",
@@ -1118,6 +1232,10 @@ done:
  *                the boundary round a call the kernel makes into the
  *                program, with the program's own records on FS:0. See
  *                src/win32/w32seh.c.
+ *   W32PLUG.EXE  what Photoshop's plug-ins needed: a library freed and
+ *                loaded again, its own resources enumerated and found, a
+ *                Win32 version block, named file mapping. See
+ *                src/win32/w32plug.c.
  *   W32MSV.EXE   the C runtimes Photoshop's disc ships, when a builder
  *                has put them in build/: each loaded and its sprintf
  *                called. See src/win32/w32msv.c.
@@ -1155,6 +1273,8 @@ void win32_boot_check(const uint8_t *file, uint32_t len, const char *name)
         want = 0x3FFF;
     else if (same_name(name, "w32seh.exe"))
         want = 0x3FF;
+    else if (same_name(name, "w32plug.exe"))
+        want = 0xFFF;
     else if (same_name(name, "w32msv.exe"))
         want = (mod_image("msvcrt10.dll", 0) ? 3u : 0) | (mod_image("crtdll.dll", 0) ? 12u : 0);
     else {

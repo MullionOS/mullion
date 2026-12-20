@@ -198,7 +198,7 @@ MODULES += $(wildcard build/helloexec.elf)
 MODULES += $(wildcard build/ld-musl-x86_64.so.1)
 ifeq ($(HAVE_WATCOM),yes)
 MODULES += build/hellow.exe build/hello32.exe build/w32crt.exe build/w32dll.dll \
-           build/w32msv.exe build/w32win.exe build/w32seh.exe
+           build/w32msv.exe build/w32win.exe build/w32seh.exe build/w32plug.exe
 else
 MODULES += $(wildcard build/hellow.exe) $(wildcard build/hello32.exe) \
            $(wildcard build/w32crt.exe) $(wildcard build/w32dll.dll)
@@ -270,7 +270,7 @@ OBJS += build/avi.o build/cvid.o build/vdec.o build/mciavi.o
 OBJS += build/iv3.o build/iv3tab_gen.o build/rt21.o
 OBJS += build/pe.o build/win32.o build/win32api.o build/w32kernel.o build/w32kernel2.o \
         build/w32user.o build/w32user2.o build/w32gdi.o build/w32res.o \
-        build/w32kernel3.o build/w32misc.o build/w32ut.o build/seh32.o build/thunk32_gen.o
+        build/w32kernel3.o build/w32misc.o build/w32ver.o build/w32ut.o build/seh32.o build/thunk32_gen.o
 OBJS += build/wing.o
 OBJS += build/midi.o build/fmsynth.o build/fmbank_gen.o build/seq.o
 OBJS += build/stubs_gen.o
@@ -613,6 +613,19 @@ build/w32seh.exe: src/win32/w32seh.c | build
 	$(WLINK) format windows nt runtime windows name build/w32seh.exe \
 	    file build/w32seh.obj option start=_start option quiet \
 	    libpath $(WATCOM)/lib386/nt library user32,kernel32
+
+# Win32s stage 5: what Photoshop 3's plug-ins needed - a library freed and
+# loaded again, its own resources, a version block, file mapping - with no
+# runtime, and resources of its own. See src/win32/w32plug.c.
+build/w32plug.exe: src/win32/w32plug.c src/win32/w32plug.rc | build
+	$(WCC386) -bt=nt -zl -s -ox -i=$(WATCOM)/h -i=$(WATCOM)/h/nt \
+	    -fo=build/w32plug.obj src/win32/w32plug.c
+	$(WATCOM)/binl64/wrc -q -r -bt=nt -i=$(WATCOM)/h -i=$(WATCOM)/h/nt \
+	    src/win32/w32plug.rc -fo=build/w32plug.res
+	$(WLINK) format windows nt runtime windows name build/w32plug.exe \
+	    file build/w32plug.obj option start=_start option quiet \
+	    option resource=build/w32plug.res \
+	    libpath $(WATCOM)/lib386/nt library user32,kernel32,gdi32,version
 
 # Win32s stage 2: Open Watcom's own C runtime over KERNEL32, and a
 # library of ours it imports. See src/win32/w32crt.c.
