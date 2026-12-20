@@ -198,7 +198,7 @@ MODULES += $(wildcard build/helloexec.elf)
 MODULES += $(wildcard build/ld-musl-x86_64.so.1)
 ifeq ($(HAVE_WATCOM),yes)
 MODULES += build/hellow.exe build/hello32.exe build/w32crt.exe build/w32dll.dll \
-           build/w32msv.exe build/w32win.exe
+           build/w32msv.exe build/w32win.exe build/w32seh.exe
 else
 MODULES += $(wildcard build/hellow.exe) $(wildcard build/hello32.exe) \
            $(wildcard build/w32crt.exe) $(wildcard build/w32dll.dll)
@@ -270,7 +270,7 @@ OBJS += build/avi.o build/cvid.o build/vdec.o build/mciavi.o
 OBJS += build/iv3.o build/iv3tab_gen.o build/rt21.o
 OBJS += build/pe.o build/win32.o build/win32api.o build/w32kernel.o build/w32kernel2.o \
         build/w32user.o build/w32user2.o build/w32gdi.o build/w32res.o \
-        build/w32kernel3.o build/w32misc.o build/w32ut.o build/thunk32_gen.o
+        build/w32kernel3.o build/w32misc.o build/w32ut.o build/seh32.o build/thunk32_gen.o
 OBJS += build/wing.o
 OBJS += build/midi.o build/fmsynth.o build/fmbank_gen.o build/seq.o
 OBJS += build/stubs_gen.o
@@ -603,6 +603,15 @@ build/hello32.exe: src/win32/hello32.c | build
 	    -fo=build/hello32.obj src/win32/hello32.c
 	$(WLINK) format windows nt runtime windows name build/hello32.exe \
 	    file build/hello32.obj option start=_start option quiet \
+	    libpath $(WATCOM)/lib386/nt library user32,kernel32
+
+# Win32s stage 4: structured exceptions, with the program's own handlers
+# on the chain by hand and no runtime's. See src/win32/w32seh.c.
+build/w32seh.exe: src/win32/w32seh.c | build
+	$(WCC386) -bt=nt -zl -s -ox -i=$(WATCOM)/h -i=$(WATCOM)/h/nt \
+	    -fo=build/w32seh.obj src/win32/w32seh.c
+	$(WLINK) format windows nt runtime windows name build/w32seh.exe \
+	    file build/w32seh.obj option start=_start option quiet \
 	    libpath $(WATCOM)/lib386/nt library user32,kernel32
 
 # Win32s stage 2: Open Watcom's own C runtime over KERNEL32, and a

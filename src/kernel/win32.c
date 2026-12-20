@@ -87,6 +87,22 @@ static int       g_exiting;
 static uint32_t  g_exit_code;
 static uint32_t  g_esp;             /* where a nested call builds below */
 
+/* Structured exceptions: the dispatcher seh32.S copied into the region,
+   and what the dispatch under way has built. See seh_raise. */
+extern const uint8_t seh32_start[], seh32_end[], seh32_dispatch[],
+                     seh32_unwind[], seh32_boundary[];
+static uint32_t  g_seh;             /* seh32_start in the program      */
+#define SEH_AT(sym) (g_seh + (uint32_t)((sym) - seh32_start))
+#define SEH_CONTINUE  0x7F000001u
+#define SEH_UNHANDLED 0x7F000002u
+#define CTX_SIZE      0x2CCu        /* a CONTEXT, extended registers too */
+#define REC_SIZE      80u           /* an EXCEPTION_RECORD             */
+static uint32_t  g_seh_frame;       /* the last dispatch's frame       */
+static int       g_seh_depth;       /* dispatches nested in it         */
+static struct regs *g_cur_r;        /* the trap a handler is answering */
+static int       g_regs_taken;      /* and it set the registers itself */
+static void seh_service(struct regs *r, uint32_t index);
+
 static struct w32_mod {
     char     name[32];              /* as imported: W32DLL.DLL         */
     uint32_t at;
@@ -278,6 +294,12 @@ static void put32(uint8_t *p, uint32_t v)
     p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
 }
 
+static uint32_t rd32le(const uint8_t *p)
+{
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16
+         | (uint32_t)p[3] << 24;
+}
+
 /*
  * Call the program's EIP with N arguments, first argument first, and
  * return what it leaves in EAX. Below the stack pointer the program last
@@ -290,6 +312,21 @@ uint32_t w32_call(uint32_t eip, const uint32_t *args, int n)
     uint64_t saved_ksp, saved_rsp0;
     int i;
 
+    /*
+     * A boundary on the exception chain, so that a dispatch inside this
+     * call stops at it rather than hand the exception to a handler
+     * outside it - which would jump out of this call and never come
+     * back to the sentinel. See seh32.S.
+     */
+    uint32_t chain = 0;
+
+    if (g_seh) {
+        esp -= 8;
+        chain = rd32le(g_mem + TIB_AT);
+        put32(g_mem + esp, chain);
+        put32(g_mem + esp + 4, SEH_AT(seh32_boundary));
+        put32(g_mem + TIB_AT, esp);
+    }
     esp -= 4u * (uint32_t)n + 4;
     put32(g_mem + esp, g_sentinel);
     for (i = 0; i < n; i++) put32(g_mem + esp + 4 + 4u * (uint32_t)i, args[i]);
@@ -304,6 +341,7 @@ uint32_t w32_call(uint32_t eip, const uint32_t *args, int n)
     thread_set_rsp0(saved_rsp0);
     for (i = 0; i < 6; i++) g_dpmi_sel[i] = saved_sel[i];
     g_esp = outer;
+    if (g_seh) put32(g_mem + TIB_AT, chain);
     /* ExitProcess under this call leaves through the call that made it */
     if (g_exiting && g_level > 0) dpmi_leave(g_exit_code);
     return r;
@@ -348,6 +386,10 @@ void win32_dispatch(struct regs *r)
         fs_back();
         return;
     }
+    if (index == SEH_CONTINUE || index == SEH_UNHANDLED) {
+        seh_service(r, index);
+        return;
+    }
     if (index > (uint32_t)g_w32_count) {
         kprintf("w32: call to unknown entry %u from %08x\n", index,
                 (uint32_t)r->rip);
@@ -366,14 +408,266 @@ void win32_dispatch(struct regs *r)
     }
     msg_present_due();
     g_esp = (uint32_t)r->rsp3;
-    r->rax = e->fn(a);
+    g_cur_r = r;
+    g_regs_taken = 0;
+    {
+        uint32_t v = e->fn(a);
+
+        if (!g_regs_taken) r->rax = v;
+    }
+    g_regs_taken = 0;
+    g_cur_r = 0;
     g_esp = outer;
     fs_back();
 }
 
+/*
+ * A CONTEXT out of a trap frame, and back. The layout is the published
+ * i386 one; the selectors are the program's own.
+ */
+static void ctx_from(uint8_t *c, const struct regs *r, uint32_t eip, uint32_t esp)
+{
+    put32(c + 0x00, 0x10007u);              /* CONTEXT_FULL */
+    put32(c + 0x8C, g_dpmi_sel[5]);         /* gs */
+    put32(c + 0x90, g_dpmi_sel[4]);         /* fs */
+    put32(c + 0x94, g_dpmi_sel[3]);         /* es */
+    put32(c + 0x98, g_dpmi_sel[2]);         /* ds */
+    put32(c + 0x9C, (uint32_t)r->rdi);
+    put32(c + 0xA0, (uint32_t)r->rsi);
+    put32(c + 0xA4, (uint32_t)r->rbx);
+    put32(c + 0xA8, (uint32_t)r->rdx);
+    put32(c + 0xAC, (uint32_t)r->rcx);
+    put32(c + 0xB0, (uint32_t)r->rax);
+    put32(c + 0xB4, (uint32_t)r->rbp);
+    put32(c + 0xB8, eip);
+    put32(c + 0xBC, g_w32_cs);
+    put32(c + 0xC0, (uint32_t)r->rflags);
+    put32(c + 0xC4, esp);
+    put32(c + 0xC8, g_dpmi_sel[1]);         /* ss */
+    put32(c + 0x1C, 0x037Fu);               /* the FPU's control word */
+}
+
+/*
+ * The registers a CONTEXT names, into the trap frame - 0 when its EIP
+ * or ESP is not in the program. The flags a program may set are the
+ * arithmetic ones and the direction, never the interrupt or trap flag.
+ */
+static int ctx_to(struct regs *r, const uint8_t *c)
+{
+    uint32_t eip = rd32le(c + 0xB8), esp = rd32le(c + 0xC4);
+
+    if (eip >= REGION || esp < 4 || esp > REGION) return 0;
+    r->rdi = rd32le(c + 0x9C); r->rsi = rd32le(c + 0xA0);
+    r->rbx = rd32le(c + 0xA4); r->rdx = rd32le(c + 0xA8);
+    r->rcx = rd32le(c + 0xAC); r->rax = rd32le(c + 0xB0);
+    r->rbp = rd32le(c + 0xB4);
+    r->rip = eip; r->rsp3 = esp;
+    r->rflags = (r->rflags & ~0xCD5ull) | (rd32le(c + 0xC0) & 0xCD5u);
+    return 1;
+}
+
+/*
+ * Raise an exception into the program: its record and context on its
+ * own stack below BELOW, and the program resumed in seh32_dispatch with
+ * the two of them on top. 0 when there is no dispatcher, no stack room,
+ * or the dispatch has recursed too deep - a handler that faults each
+ * time it is called would otherwise be called until the stack ran out.
+ */
+static int seh_raise(struct regs *r, uint32_t below, uint32_t code,
+                     uint32_t flags, uint32_t addr, uint32_t n,
+                     const uint32_t *info, uint32_t eip, uint32_t esp)
+{
+    uint32_t sp, ctx, rec, i;
+    uint8_t *p;
+
+    if (!g_seh || !g_mem) return 0;
+    if (r->rip >= g_seh && r->rip < g_seh + (uint32_t)(seh32_end - seh32_start))
+        return 0;                           /* the dispatcher itself */
+    if (g_seh_frame && below <= g_seh_frame) g_seh_depth++;
+    else g_seh_depth = 0;
+    if (g_seh_depth > 16) {
+        kprintf("w32: exception %08x raised inside its own dispatch, "
+                "sixteen deep\n", code);
+        return 0;
+    }
+    sp = (below - 16 - CTX_SIZE - REC_SIZE - 8) & ~15u;
+    if (below > REGION || sp < REGION - STACK + 256) return 0;
+    ctx = sp + 8;
+    rec = ctx + CTX_SIZE;
+    p = g_mem + sp;
+    for (i = 0; i < 8 + CTX_SIZE + REC_SIZE; i++) p[i] = 0;
+    ctx_from(g_mem + ctx, r, eip, esp);
+    p = g_mem + rec;
+    put32(p + 0, code);
+    put32(p + 4, flags);
+    put32(p + 12, addr);
+    if (n > 15) n = 15;
+    put32(p + 16, n);
+    for (i = 0; i < n; i++) put32(p + 20 + 4 * i, info[i]);
+    put32(g_mem + sp, rec);
+    put32(g_mem + sp + 4, ctx);
+    r->rsp3 = sp;
+    r->rip = SEH_AT(seh32_dispatch);
+    r->rflags &= ~0x500ull;                 /* no trap flag, DF clear */
+    g_seh_frame = sp;
+    return 1;
+}
+
+/*
+ * What an exception nobody handled says in the log: its code, where,
+ * the registers out of its context, the code there and the stack.
+ */
+void w32_report(uint32_t rec, uint32_t ctx)
+{
+    const uint8_t *e = (const uint8_t *)w32_mem(rec, REC_SIZE);
+    const uint8_t *c = (const uint8_t *)w32_mem(ctx, 0xCC);
+    uint32_t eip, esp;
+
+    if (!e || !c) {
+        kprintf("w32: an exception with its record outside the program\n");
+        return;
+    }
+    eip = rd32le(c + 0xB8); esp = rd32le(c + 0xC4);
+    kprintf("w32: exception %08x at %08x that nothing handled\n",
+            rd32le(e), rd32le(e + 12));
+    if (rd32le(e) == 0xC0000005u && rd32le(e + 16) >= 2)
+        kprintf("w32: a %s of %08x in the program's terms\n",
+                rd32le(e + 20) ? "write" : "read", rd32le(e + 24));
+    kprintf("w32: eax=%08x ebx=%08x ecx=%08x edx=%08x esi=%08x edi=%08x "
+            "ebp=%08x esp=%08x eip=%08x\n", rd32le(c + 0xB0), rd32le(c + 0xA4),
+            rd32le(c + 0xAC), rd32le(c + 0xA8), rd32le(c + 0xA0),
+            rd32le(c + 0x9C), rd32le(c + 0xB4), esp, eip);
+    if (eip < REGION - 16) {
+        const uint8_t *k = g_mem + eip;
+        kprintf("w32: code %02x %02x %02x %02x %02x %02x %02x %02x\n",
+                k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7]);
+    }
+    if (esp >= 16 && esp < REGION - 64) {
+        const uint8_t *w = g_mem + esp;
+        int i;
+
+        kprintf("w32: stack");
+        for (i = 0; i < 16; i++) kprintf(" %08x", rd32le(w + 4 * i));
+        kprintf("\n");
+    }
+}
+
+/* The dispatcher's two calls back: ESP names [record][context]. */
+static void seh_service(struct regs *r, uint32_t index)
+{
+    const uint32_t *pp = (const uint32_t *)w32_mem((uint32_t)r->rsp3, 8);
+    const uint8_t *e, *c;
+    uint32_t outer = g_esp;
+
+    e = pp ? (const uint8_t *)w32_mem(pp[0], REC_SIZE) : 0;
+    c = pp ? (const uint8_t *)w32_mem(pp[1], CTX_SIZE) : 0;
+    if (!e || !c) {
+        kprintf("w32: the exception dispatcher lost its record\n");
+        w32_exit(0xC0000005u);
+    }
+    if (index == SEH_UNHANDLED) {
+        g_esp = (uint32_t)r->rsp3;
+        if (w32_unhandled((uint32_t)r->rsp3) != 0xFFFFFFFFu) {
+            g_esp = outer;
+            w32_exit(rd32le(e));
+        }
+        g_esp = outer;
+    } else if (rd32le(e + 4) & 1) {         /* EXCEPTION_NONCONTINUABLE */
+        kprintf("w32: a handler continued a noncontinuable exception\n");
+        w32_report(pp[0], pp[1]);
+        w32_exit(0xC0000025u);
+    }
+    if (!ctx_to(r, c)) {
+        kprintf("w32: an exception handler resumed outside the program\n");
+        w32_exit(rd32le(e));
+    }
+    g_seh_frame = 0;
+    g_seh_depth = 0;
+    fs_back();
+}
+
+/*
+ * RaiseException, from inside the KERNEL32 call that asked: the context
+ * is the caller's as the call will return to it, past its arguments.
+ */
+void w32_raise(uint32_t code, uint32_t flags, uint32_t n, const uint32_t *info)
+{
+    struct regs *r = g_cur_r;
+    const uint32_t *ret = r ? (const uint32_t *)w32_mem((uint32_t)r->rsp3, 4) : 0;
+
+    if (!ret || !seh_raise(r, (uint32_t)r->rsp3, code, flags & 1, *ret, n,
+                           info, *ret, (uint32_t)r->rsp3 + 4 + 16)) {
+        kprintf("w32: exception %08x raised with no way to dispatch it\n", code);
+        w32_exit(code);
+    }
+    g_regs_taken = 1;
+}
+
+/*
+ * RtlUnwind is seh32_unwind, in the program: the call is sent there as
+ * though the program had called it directly, its return address and
+ * arguments where the stub found them.
+ */
+void w32_unwind(void)
+{
+    struct regs *r = g_cur_r;
+
+    if (!r || !g_seh) return;
+    r->rip = SEH_AT(seh32_unwind);
+    g_regs_taken = 1;
+    g_seh_frame = 0;
+    g_seh_depth = 0;
+}
+
+/*
+ * A fault in the program is an exception the program may handle, as on
+ * Windows: an access violation, a divide by zero, an illegal
+ * instruction. Only when it cannot be dispatched is the program ended
+ * here, with what the trap frame says.
+ */
 int win32_fault(struct regs *r)
 {
+    uint32_t code, info[2], n = 0, eip = (uint32_t)r->rip;
+
     if (!g_w32_active || (uint16_t)r->cs != g_w32_cs) return 0;
+    /*
+     * An INT 3 from ring 3 arrives as a general protection fault naming
+     * vector 3, whose gate is the kernel's. It is a breakpoint, and as
+     * on Windows NT the context's EIP is the INT 3 itself: a handler
+     * that continues steps past it, or meets it again.
+     */
+    if (r->int_no == 13 && r->err_code == ((3u << 3) | 2u)
+        && eip < REGION && g_mem[eip] == 0xCC) {
+        code = 0x80000003u;
+        goto raise;
+    }
+    if (r->int_no == 3) eip--;
+    switch (r->int_no) {
+    case 0:  code = 0xC0000094u; break;     /* integer divide by zero */
+    case 1:  code = 0x80000004u; break;     /* single step */
+    case 3:  code = 0x80000003u; break;     /* breakpoint */
+    case 4:  code = 0xC0000095u; break;     /* integer overflow */
+    case 5:  code = 0xC000008Cu; break;     /* array bounds exceeded */
+    case 6:  code = 0xC000001Du; break;     /* illegal instruction */
+    case 16: code = 0xC0000090u; break;     /* floating point */
+    case 17: code = 0x80000002u; break;     /* misalignment */
+    default:
+        code = 0xC0000005u;                 /* an access violation */
+        info[0] = 0; info[1] = 0xFFFFFFFFu; n = 2;
+        if (r->int_no == 14) {
+            uint64_t cr2;
+
+            __asm__ volatile ("movq %%cr2, %0" : "=r"(cr2));
+            info[0] = (r->err_code & 2) ? 1 : 0;
+            info[1] = (uint32_t)(cr2 - (uint64_t)g_mem);
+        }
+        break;
+    }
+raise:
+    if (seh_raise(r, (uint32_t)r->rsp3, code, 0, eip, n, info, eip,
+                  (uint32_t)r->rsp3))
+        return 1;
+
     kprintf("w32: FAULT in 32-bit code: exception %u (error %x) at %08x, "
             "the program is ended\n", (uint32_t)r->int_no,
             (uint32_t)r->err_code, (uint32_t)r->rip);
@@ -381,27 +675,13 @@ int win32_fault(struct regs *r)
             "ebp=%08x esp=%08x\n", (uint32_t)r->rax, (uint32_t)r->rbx,
             (uint32_t)r->rcx, (uint32_t)r->rdx, (uint32_t)r->rsi,
             (uint32_t)r->rdi, (uint32_t)r->rbp, (uint32_t)r->rsp3);
-    if (r->int_no == 14) {
-        uint64_t cr2;
-
-        __asm__ volatile ("movq %%cr2, %0" : "=r"(cr2));
-        kprintf("w32: the address was %08x in the program's terms\n",
-                (uint32_t)(cr2 - (uint64_t)g_mem));
-    }
+    if (n) kprintf("w32: the address was %08x in the program's terms\n", info[1]);
     if (g_mem && r->rip < REGION - 16) {
         const uint8_t *c = g_mem + r->rip;
         kprintf("w32: code %02x %02x %02x %02x %02x %02x %02x %02x\n",
                 c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]);
     }
-    if (g_mem && r->rsp3 >= 16 && r->rsp3 < REGION - 64) {
-        const uint32_t *w = (const uint32_t *)(g_mem + r->rsp3);
-        int i;
-
-        kprintf("w32: stack");
-        for (i = 0; i < 16; i++) kprintf(" %08x", w[i]);
-        kprintf("\n");
-    }
-    w32_exit(0xC0000005u);              /* an access violation's code */
+    w32_exit(code);
 }
 
 /* ------------------------------------------------------------------ */
@@ -747,6 +1027,13 @@ int win32_run(const uint8_t *file, uint32_t len, const char *name,
     g_cmdline[n] = 0;
 
     build_stubs();
+    {
+        uint32_t len = (uint32_t)(seh32_end - seh32_start);
+
+        g_seh = w32_kdata(len);
+        for (i = 0; g_seh && i < (int)len; i++) g_mem[g_seh + i] = seh32_start[i];
+    }
+    g_seh_frame = 0; g_seh_depth = 0;
     w32_kernel_start();
     g_w32_active = 1;               /* DllMain runs before the program */
     for (i = 0; i < 6; i++) g_dpmi_sel[i] = 0;
@@ -798,6 +1085,7 @@ int win32_run(const uint8_t *file, uint32_t len, const char *name,
 
 done:
     g_w32_active = 0;
+    g_seh = 0;
     w32_kernel_end();
     w32_ut_end();
     if (g_w32_cs) ldt_free(g_w32_cs);
@@ -825,6 +1113,11 @@ done:
  *                messages translated, painting, a message loop, and an
  *                MDI workspace subclassed the way Photoshop 3's is. See
  *                src/win32/w32win.c.
+ *   W32SEH.EXE   structured exceptions: faults, RaiseException, two
+ *                handlers in order, RtlUnwind, the top-level filter, and
+ *                the boundary round a call the kernel makes into the
+ *                program, with the program's own records on FS:0. See
+ *                src/win32/w32seh.c.
  *   W32MSV.EXE   the C runtimes Photoshop's disc ships, when a builder
  *                has put them in build/: each loaded and its sprintf
  *                called. See src/win32/w32msv.c.
@@ -860,6 +1153,8 @@ void win32_boot_check(const uint8_t *file, uint32_t len, const char *name)
         want = w32crt_expected();
     else if (same_name(name, "w32win.exe"))
         want = 0x3FFF;
+    else if (same_name(name, "w32seh.exe"))
+        want = 0x3FF;
     else if (same_name(name, "w32msv.exe"))
         want = (mod_image("msvcrt10.dll", 0) ? 3u : 0) | (mod_image("crtdll.dll", 0) ? 12u : 0);
     else {

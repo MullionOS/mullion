@@ -2980,6 +2980,16 @@ src/kernel/w32ut.c    THE UNIVERSAL THUNK, 36.4: UTRegister loads the
                       calls it with every pointer its translation list
                       names made 16:16; WIN311.UT16CALLBACK goes back,
                       and spec/win32s16.spec is WIN32S16's two calls
+src/kernel/seh32.S    STRUCTURED EXCEPTIONS, the half in the program: 32-bit
+                      code copied into each program's region, which walks
+                      the handler chain at FS:0 and is RtlUnwind - so a
+                      handler that unwinds and jumps leaves no kernel
+                      frame behind. win32.c's seh_raise builds the record
+                      and context on the program's stack and resumes it
+                      there; a w32_call puts a boundary on the chain
+src/win32/w32seh.c    its check: the program's own records by hand, with
+                      no C runtime - faults, RaiseException, two handlers
+                      in order, RtlUnwind, the filter, the boundary
 src/win32/w32win.c    a Win32 window program: a class, a window, painting
                       and a message loop through that translation, and
                       an MDI workspace subclassed as Photoshop 3's is
@@ -10873,10 +10883,13 @@ movable entries.
           library's path leaking into its imports, 16-bit code's FS,
           2048 global blocks freed while locked, owned windows, and the
           MDI messages Win32 repacked. W32WIN.EXE checks the last at
-          boot, fourteen bits. **Still not done**: structured exception
+          boot, fourteen bits. ~~**Still not done**: structured exception
           handling - RaiseException ends the program and RtlUnwind does
-          nothing - and file mapping, which Photoshop does not ask for.
-          See "Stage 4: Photoshop 3 starts, and opens a file".
+          nothing~~ - **done too**, dispatched in the program by
+          `seh32.S` as Windows NT dispatched one, and checked by
+          W32SEH.EXE's ten bits. File mapping is not done, and Photoshop
+          does not ask for it. See "Stage 4: Photoshop 3 starts, and opens
+          a file" and "Structured exceptions, dispatched in the program".
     36.5  **Plug-ins, printing, and other Win32s programs.**
 
 ## Gotchas already paid for
@@ -18546,6 +18559,20 @@ observation with a number attached, which is worth more than a theory.
 - **A SUBCLASS PASSES ON WITH CallWindowProcA WHAT IT WAS HANDED**, so a
   message in flight goes on in its Win16 form, as with DefWindowProcA:
   translated again, Photoshop's WM_MDICREATE read a far pointer as flat.
+- **AN EXCEPTION IS DISPATCHED IN THE PROGRAM, NOT FROM THE KERNEL.**
+  A handler that takes one unwinds and JUMPS to its own code, never
+  returning; called through w32_call it would have left a kernel frame
+  for every exception caught. The kernel only builds the record and
+  context on the program's stack and resumes it in `seh32.S`.
+- **AND A CALL INTO THE PROGRAM IS A BOUNDARY ON ITS CHAIN**: a
+  handler outside a window procedure the kernel is calling must not be
+  handed an exception raised inside it, or the jump leaves that call for
+  ever. A dispatch that reaches the boundary goes to the top-level
+  filter. Only a test with a handler outside the call could see this.
+- **AN INT 3 FROM RING 3 IS A GENERAL PROTECTION FAULT NAMING VECTOR
+  3**, its gate being the kernel's - raised as an access violation, a
+  handler that continued it looped. And the context's EIP is the INT 3
+  itself, as NT has it.
 - **A CREATION PARAMETER IS A STRUCTURE TOO**: MDICLIENT's
   CLIENTCREATESTRUCT is two doublewords in Win32 and two words in 3.1,
   and a 32-bit CreateWindowExA had handed the client nothing at all.

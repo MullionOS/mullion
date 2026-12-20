@@ -422,18 +422,23 @@ uint32_t W32PeekConsoleInputA(const uint32_t *a) { (void)a; return fail(E_INVALI
 uint32_t W32ReadConsoleA(const uint32_t *a) { (void)a; return fail(E_INVALID_HANDLE, 0); }
 
 /*
- * An exception raised with nobody to catch it here ends the program,
- * which is the end an unhandled one has; walking the program's own
- * handler chain at FS:0 is what stage 4 owes. RtlUnwind is that walk's
- * other half and returns having unwound nothing.
+ * RaiseException(code, flags, count, arguments): dispatched to the
+ * program's own handler chain at FS:0, by seh32.S in the program, as a
+ * fault is. RtlUnwind is the walk's other half and runs there too. See
+ * win32.c's seh_raise.
  */
 uint32_t W32RaiseException(const uint32_t *a)
 {
-    kprintf("w32: exception %08x raised, which ends the program\n", a[0]);
-    w32_exit(a[0]);
+    const uint32_t *info = 0;
+    uint32_t n = a[2] > 15 ? 15 : a[2];
+
+    if (n) info = (const uint32_t *)w32_mem(a[3], 4 * n);
+    if (!info) n = 0;
+    w32_raise(a[0], a[1], n, info);
+    return 0;
 }
 
-uint32_t W32RtlUnwind(const uint32_t *a) { (void)a; return 0; }
+uint32_t W32RtlUnwind(const uint32_t *a) { (void)a; w32_unwind(); return 0; }
 
 /* ---- directories, and finding files --------------------------------- */
 

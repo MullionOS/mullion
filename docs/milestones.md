@@ -21579,3 +21579,50 @@ creation parameter costs bit 13. **WM_MDIACTIVATE left untranslated
 cost nothing at first**, because with no window losing the activation
 3.1's lParam and Win32's are the same number: the check uses a second
 child now, and the same fault costs bit 10.
+
+### Structured exceptions, dispatched in the program
+
+A Win32 program handles its own faults: a handler on the chain at FS:0
+is called for an access violation, a divide by zero or a RaiseException,
+and answers whether to continue or to search on - and __except, the
+common case, answers by unwinding the chain with RtlUnwind and jumping
+into its own code. That jump is what decides the design. A handler
+called from the kernel, through w32_call, would leave a kernel frame
+behind it every time it took an exception, never to be returned to. So
+it is dispatched the way Windows NT dispatches one: the kernel builds the
+EXCEPTION_RECORD and the CONTEXT on the program's own stack and resumes
+the program in a dispatcher that runs there.
+
+That dispatcher is `seh32.S`, thirty-two bit code assembled into the
+kernel as data and copied into each program's region at start, so it is
+written position independent. It walks the chain calling each handler,
+and calls back into the kernel through vector 30h for two things only:
+to resume the program with a context a handler changed, and to report
+that nothing took the exception - when the program's top-level filter is
+asked, and the program ends unless it says to continue. RtlUnwind is in
+it too: a KERNEL32 import, sent there as though called directly.
+
+**A call the kernel makes into the program puts a boundary record on
+the chain**, whose handler the dispatcher recognises and stops at. An
+exception raised in a window procedure must not reach a handler outside
+it, because that handler's jump would leave the kernel's call - and
+everything the kernel was doing for it - for ever. Win32s's own rule is
+not known; stopping is the one that cannot break the kernel.
+
+W32SEH.EXE is the check, built with no C runtime so that the only
+records on the chain are the ones it puts there by hand, and its ten
+bits answered at the second boot. The first found one thing: **an INT 3
+from ring 3 arrives as a general protection fault naming vector 3**,
+because the gate is the kernel's, and raised as an access violation it
+was continued at the INT 3 again and again. It is a breakpoint now, its
+context at the INT 3 itself as NT has it.
+
+Five wrong-direction runs: no boundary costs bit 0; RtlUnwind without
+EXCEPTION_UNWINDING costs bit 5; RaiseException's context sixteen bytes
+short ends the program with an access violation; the filter not asked
+ends it with the raised code. **The dispatcher ignoring the boundary cost
+nothing at first**, because no exception had been raised inside a call
+the kernel makes with a handler outside it; bit 9 raises one in a
+window's WM_CREATE with one there, and the same fault costs it.
+Photoshop 3 still starts, opens LICHEN.PSD and inverts it, with its C
+runtime's own handlers now live.

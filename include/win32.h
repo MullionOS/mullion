@@ -78,6 +78,15 @@ void win32_dispatch(struct regs *r);
    not the program's. */
 int  win32_fault(struct regs *r);
 
+/* Structured exceptions, seh32.S's kernel half. From inside a KERNEL32
+   call: RaiseException's dispatch, and RtlUnwind sent to the dispatcher
+   in the program. w32_unhandled is UnhandledExceptionFilter, handed an
+   EXCEPTION_POINTERS; w32_report puts an exception in the log. */
+void     w32_raise(uint32_t code, uint32_t flags, uint32_t n, const uint32_t *info);
+void     w32_unwind(void);
+uint32_t w32_unhandled(uint32_t ptrs);
+void     w32_report(uint32_t rec, uint32_t ctx);
+
 /* End the running program with CODE, from inside a call it made. */
 void w32_exit(uint32_t code) __attribute__((noreturn));
 

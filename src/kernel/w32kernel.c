@@ -352,8 +352,29 @@ uint32_t W32SetUnhandledExceptionFilter(const uint32_t *a)
     return old;
 }
 
-/* EXCEPTION_EXECUTE_HANDLER: the program's own handler ends it. */
-uint32_t W32UnhandledExceptionFilter(const uint32_t *a) { (void)a; return 1; }
+/*
+ * UnhandledExceptionFilter(EXCEPTION_POINTERS *): the filter the program
+ * set is asked first, and its answer stands when it is to continue the
+ * program (-1) or to run the handler (1). Otherwise the exception is put
+ * in the log and the answer is EXCEPTION_EXECUTE_HANDLER, with which a C
+ * runtime's own top-level handler ends the program - Win32s put up its
+ * error box at the same moment. seh32.S's dispatch asks the same when
+ * no handler at all took an exception.
+ */
+uint32_t w32_unhandled(uint32_t ptrs)
+{
+    const uint32_t *p = (const uint32_t *)w32_mem(ptrs, 8);
+
+    if (g_filter) {
+        uint32_t a[1] = { ptrs }, r = w32_call(g_filter, a, 1);
+
+        if (r == 1 || r == 0xFFFFFFFFu) return r;
+    }
+    if (p) w32_report(p[0], p[1]);
+    return 1;
+}
+
+uint32_t W32UnhandledExceptionFilter(const uint32_t *a) { return w32_unhandled(a[0]); }
 
 /* ---- the console, which Win32s did not have ------------------------ */
 
