@@ -845,6 +845,26 @@ void win_module_gone(WORD module)
     }
 }
 
+/* The same for a 32-bit library, whose classes carry no module: each one
+   whose procedure `gone` says lies in the library. Win32s ran on 3.1's
+   USER, which released a library's classes as it was freed - and a
+   Photoshop plug-in registers its classes each time it runs, after
+   Photoshop has loaded and freed it once to read what it is. */
+int win_classes_gone(int (*gone)(DWORD proc16))
+{
+    int i, n = 0;
+
+    for (i = 0; i < MAX_CLASSES; i++) {
+        if (!g_classes[i].in_use || !g_classes[i].proc16) continue;
+        if (!gone(g_classes[i].proc16)) continue;
+        g_classes[i].in_use = 0;
+        g_classes[i].proc16 = 0;
+        g_classes[i].menu16 = 0;
+        n++;
+    }
+    return n;
+}
+
 void win_task_ended(int task)
 {
     int i, windows = 0, classes = 0, menus, dialogs, hooks, keys, accels, libs;
@@ -3499,18 +3519,33 @@ BOOL InvalidateRect(HWND h, const RECT *r, BOOL erase)
      */
     for (i = 0; i < n; i++) if (order[i] == h) { self = i; break; }
     if (self < 0) return TRUE;
+    {
+        RECT kept_r[DC_ABOVE];
+        int kept = win_rects_above(h, 1, kept_r) >= 0;
 
-    for (i = self + 1; i < n; i++) {
-        struct window *above = win_get(order[i]);
+        for (i = self + 1; i < n; i++) {
+            struct window *above = win_get(order[i]);
 
-        if (above && rects_overlap(&above->rect, &w->rect))
-            invalidate_one(above, NULL, erase);
+            if (kept && !win_is_ancestor(h, order[i])) continue;
+            if (above && rects_overlap(&above->rect, &w->rect))
+                invalidate_one(above, NULL, erase);
+        }
     }
 
     return TRUE;
 }
 
 /*
+ * **ONLY THE ONES ITS PAINT CAN REACH**, since December 2026: its own
+ * children, which a parent draws across, and - on a crowded screen - any
+ * window beyond the eight in front that a DC keeps its drawing out of.
+ * The rest are kept out of its client and its frame alike (see
+ * win_rects_above), so they need no repaint, and repainting them was
+ * worse than waste: Filter Factory draws its preview through GetDC when
+ * its WM_PAINT arrives and leaves the message to DefDlgProc, whose
+ * BeginPaint then erased it - because Photoshop had repainted its picture
+ * behind the dialog and marked the dialog to repaint after it.
+ *
  * **THE WINDOWS ABOVE HAVE TO BE MARKED WHEN THE PAINT HAPPENS, NOT ONLY
  * WHEN IT WAS ASKED FOR.**
  *
@@ -3532,17 +3567,20 @@ BOOL InvalidateRect(HWND h, const RECT *r, BOOL erase)
 void win_invalidate_above(HWND h)
 {
     HWND order[MAX_WINDOWS];
-    int n = win_paint_order(order, MAX_WINDOWS), self = -1, i;
+    RECT kept_r[DC_ABOVE];
+    int n = win_paint_order(order, MAX_WINDOWS), self = -1, i, kept;
     struct window *w = win_get(h);
 
     if (!w) return;
 
     for (i = 0; i < n; i++) if (order[i] == h) { self = i; break; }
     if (self < 0) return;
+    kept = win_rects_above(h, 1, kept_r) >= 0;
 
     for (i = self + 1; i < n; i++) {
         struct window *above = win_get(order[i]);
 
+        if (kept && !win_is_ancestor(h, order[i])) continue;
         if (above && rects_overlap(&above->rect, &w->rect))
             invalidate_one(above, NULL, TRUE);
     }

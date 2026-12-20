@@ -37,12 +37,22 @@
  *           file's template, the hook told WM_INITDIALOG with this
  *           file's own PRINTDLG
  *   bit 15  the display says it can blit and stretch a DIB
+ *   bit 16  a class this program registered and one of the same name its
+ *           library registered both stand - a class is its module's, so
+ *           Filter Factory's "Slider" is not refused for Photoshop's -
+ *           and the library may not register its own twice
+ *   bit 17  and freed and loaded again, the library registers it afresh:
+ *           its class went with it, as the plug-in that runs a second
+ *           time needs
+ *   bit 18  GlobalMemoryStatus agrees with itself: physical and swap add
+ *           up to what is free, and none of it is more than the total
  */
 #include <windows.h>
 #include <commdlg.h>
 
 typedef int (__stdcall *ADD3)(int, int, int);
 typedef int (__stdcall *ATTACHED)(void);
+typedef int (__stdcall *REGCLASS)(const char *);
 
 static int g_pipl, g_rc_num, g_rc_named, g_calls;
 
@@ -260,6 +270,43 @@ void __cdecl start(void)
 
         if ((rc & RC_BITBLT) && (rc & RC_STRETCHDIB) && (rc & RC_DI_BITMAP)) r |= 1 << 15;
         if (s) ReleaseDC(NULL, s);
+    }
+
+    /* ---- a class is its module's, and goes with a library ---- */
+    {
+        WNDCLASSA wc;
+        REGCLASS reg;
+
+        wc.style = 0;
+        wc.lpfnWndProc = (WNDPROC)DefWindowProcA;
+        wc.cbClsExtra = 0;
+        wc.cbWndExtra = 0;
+        wc.hInstance = me;
+        wc.hIcon = 0;
+        wc.hCursor = 0;
+        wc.hbrBackground = 0;
+        wc.lpszMenuName = 0;
+        wc.lpszClassName = "W32PSLID";
+        h1 = LoadLibraryA("W32DLL.DLL");
+        reg = h1 ? (REGCLASS)GetProcAddress(h1, "_RegClass@4") : 0;
+        if (RegisterClassA(&wc) && reg && reg("W32PSLID") && !reg("W32PSLID"))
+            r |= 1 << 16;
+        if (h1) FreeLibrary(h1);
+        h1 = LoadLibraryA("W32DLL.DLL");
+        reg = h1 ? (REGCLASS)GetProcAddress(h1, "_RegClass@4") : 0;
+        if (reg && reg("W32PSLID")) r |= 1 << 17;
+        if (h1) FreeLibrary(h1);
+    }
+    {
+        MEMORYSTATUS ms;
+
+        ms.dwLength = sizeof(ms);
+        GlobalMemoryStatus(&ms);
+        if (ms.dwTotalPhys && ms.dwAvailVirtual
+            && ms.dwAvailPhys + ms.dwAvailPageFile == ms.dwAvailVirtual
+            && ms.dwAvailVirtual <= ms.dwTotalVirtual
+            && ms.dwAvailPhys <= ms.dwTotalPhys && ms.dwMemoryLoad <= 100)
+            r |= 1 << 18;
     }
 
     ExitProcess(r);

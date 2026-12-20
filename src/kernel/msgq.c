@@ -416,6 +416,7 @@ LRESULT DispatchMessage(const MSG *m)
             nw = win_get(m->hwnd);
             if (nw) nw->in_ncpaint = 0;
         }
+        win_erase_now(m->hwnd);
     }
 
     {

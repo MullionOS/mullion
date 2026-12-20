@@ -166,6 +166,8 @@ struct dc_state {
     HANDLE16 palette;
 };
 
+#define DC_ABOVE 8   /* windows in front a DC keeps its drawing out of */
+
 struct dc {
     int      in_use;
     int      is_memory;
@@ -199,7 +201,7 @@ struct dc {
      * clip rectangle could not keep a window's drawing out of a dialog in
      * front of it, and Photoshop 3 drew its picture through a plug-in's.
      */
-    RECT     above[8];
+    RECT     above[DC_ABOVE];
     int      nabove;
 
     struct surface surf;

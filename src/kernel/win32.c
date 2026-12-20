@@ -61,7 +61,9 @@
 #include "vfs.h"
 #include "win16.h"
 
-#define REGION    (16u * 1024 * 1024)
+/* 32MB since Filter Factory, December 2026: 16 left Photoshop 3 and a
+   plug-in nothing to share. kalloc.c's low arena holds it. */
+#define REGION    (32u * 1024 * 1024)
 #define STACK     (1u * 1024 * 1024)
 #define TIB_AT    0x0800u
 #define THUNK_AT  0x1000u
@@ -289,6 +291,18 @@ uint32_t w32_reserve(uint32_t want, uint32_t size, int kind)
     for (at = IMAGE_AT; at <= top - size; at += 0x10000)
         if (!overlaps(at, size)) return take(at, size, kind);
     return 0;
+}
+
+/* How much of the region is not yet reserved, and how big it is: what
+   GlobalMemoryStatus answers from. */
+uint32_t w32_region_free(uint32_t *total)
+{
+    uint32_t used = 0;
+    int i;
+
+    for (i = 0; i < g_nranges; i++) used += g_ranges[i].size;
+    if (total) *total = REGION;
+    return used < REGION - STACK - IMAGE_AT ? REGION - STACK - IMAGE_AT - used : 0;
 }
 
 int w32_release(uint32_t at)
@@ -938,6 +952,33 @@ static int resolve(void *ctx, const char *dll, const char *name,
    library the kernel is, which nothing dereferences. */
 #define OUR_HMOD 0x00030000u
 
+/*
+ * **A CLASS BELONGS TO THE MODULE THAT REGISTERED IT**, in Win32s as in
+ * 3.1, so USER is told which 32-bit module a class, a window or a dialog
+ * is: a word that no Win16 instance can be - those are selectors ending
+ * in 7 or F, and this is even. Photoshop 3 registers a "Slider" class
+ * and so does Filter Factory, a plug-in of another vendor's, and with
+ * no owner on either the plug-in's was refused and it did nothing.
+ */
+#define MOD_WORD 0xFE00u
+
+WORD w32_module_word(uint32_t hmod)
+{
+    int k;
+
+    for (k = 0; hmod && k < g_nmods; k++)
+        if (g_mods[k].at == hmod) return (WORD)(MOD_WORD | (unsigned)k << 1);
+    return 0;
+}
+
+uint32_t w32_module_of_word(WORD w)
+{
+    unsigned k = (w & ~MOD_WORD) >> 1;
+
+    if ((w & 0xFF01) != MOD_WORD || k >= (unsigned)g_nmods) return 0;
+    return g_mods[k].at;
+}
+
 uint32_t w32_module_handle(const char *name)
 {
     char norm[32];
@@ -1009,6 +1050,7 @@ static void try_unload(int k)
             break;
         }
     kprintf("w32: library %s unloaded\n", m->name);
+    w32_library_classes_gone(m->at, m->at + m->img.size);
     release_image(m->at);
     deps = m->deps;
     m->at = 0;
@@ -1333,7 +1375,7 @@ void win32_boot_check(const uint8_t *file, uint32_t len, const char *name)
     else if (same_name(name, "w32seh.exe"))
         want = 0x3FF;
     else if (same_name(name, "w32plug.exe"))
-        want = 0xFFFF;
+        want = 0x7FFFF;
     else if (same_name(name, "w32msv.exe"))
         want = (mod_image("msvcrt10.dll", 0) ? 3u : 0) | (mod_image("crtdll.dll", 0) ? 12u : 0);
     else {

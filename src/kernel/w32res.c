@@ -442,8 +442,8 @@ static uint32_t dialog(const uint32_t *a, int modal)
     if (dlg_convert(p, size, &o) == 0) {
         DWORD proc = a[3] ? w32_proc_tag(a[3]) : 0;
 
-        if (modal) r = (uint32_t)dlg_box16_mem(0, o.b, o.n, (HWND)a[2], proc, (LPARAM)a[4]);
-        else r = (uint32_t)dlg_create16_mem(0, o.b, o.n, (HWND)a[2], proc, (LPARAM)a[4]);
+        if (modal) r = (uint32_t)dlg_box16_mem(w32_module_word(a[0]), o.b, o.n, (HWND)a[2], proc, (LPARAM)a[4]);
+        else r = (uint32_t)dlg_create16_mem(w32_module_word(a[0]), o.b, o.n, (HWND)a[2], proc, (LPARAM)a[4]);
     }
     kfree(o.b);
     return r;

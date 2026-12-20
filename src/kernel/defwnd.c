@@ -127,6 +127,36 @@ HDC BeginPaint(HWND hwnd, PAINTSTRUCT *ps)
     return hdc;
 }
 
+/*
+ * **THE BACKGROUND IS ERASED BEFORE WM_PAINT IS DELIVERED**, so that the
+ * BeginPaint inside it finds nothing left to erase - as in Windows, where
+ * the window manager erases a window it shows or moves there and then. A
+ * dialog procedure that draws through GetDC when its WM_PAINT arrives and
+ * leaves the message to DefDlgProc depends on it: Filter Factory's
+ * preview, which DefDlgProc's BeginPaint erased a moment after it had
+ * been drawn.
+ *
+ * **NOT WHILE THE DESKTOP IS STILL TO PAINT**, which covers the whole
+ * screen with nothing kept out and leaves every window to repaint over it,
+ * erase and all: erased first, the dialog was left grey. Then BeginPaint
+ * erases, as it always did.
+ */
+void win_erase_now(HWND hwnd)
+{
+    struct window *w = win_get(hwnd);
+    HDC hdc;
+
+    if (!w || !w->erase || !w->needs_paint || g_desktop_dirty
+        || !win_on_screen(hwnd)) return;
+    hdc = GetDC(hwnd);
+    if (!hdc) return;
+    overlay_suspend();
+    w->erase = 0;
+    SendMessage(hwnd, WM_ERASEBKGND, (WPARAM)hdc, 0);
+    ReleaseDC(hwnd, hdc);
+    overlay_resume();
+}
+
 BOOL EndPaint(HWND hwnd, const PAINTSTRUCT *ps)
 {
     if (!ps) return FALSE;

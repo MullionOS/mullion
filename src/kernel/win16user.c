@@ -829,6 +829,7 @@ void UpdateWindow(HWND hwnd)
             if (!w) return;
             w->in_ncpaint = 0;
         }
+        win_erase_now(hwnd);
         SendMessage(hwnd, WM_PAINT, 0, 0);
         /* "Now" means on the screen, which a busy program's splash
            would otherwise reach only at its first message. */

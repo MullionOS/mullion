@@ -51,9 +51,12 @@ int      w32_range_of(uint32_t addr, uint32_t *at, uint32_t *size);
 /* Modules: a handle is an image's base, or a token for a library the
    kernel itself is. */
 uint32_t    w32_module_handle(const char *name);
+WORD        w32_module_word(uint32_t hmod);     /* the word USER knows it by */
+uint32_t    w32_module_of_word(WORD w);
 uint32_t    w32_load_library(const char *name);
 int         w32_free_library(uint32_t hmod);
 uint32_t    w32_region_top(void);
+uint32_t    w32_region_free(uint32_t *total);
 uint32_t    w32_proc_address(uint32_t hmod, const char *name, uint32_t ordinal);
 const char *w32_module_name(uint32_t hmod);
 const char *w32_cmdline(void);
@@ -70,6 +73,7 @@ int      w32_is_proc_tag(uint32_t p);
 uint32_t w32_proc_tag(uint32_t addr);
 int32_t  w32_wndproc(uint32_t tag, uint16_t hwnd, uint16_t msg, uint16_t wp, int32_t lp);
 void     w32_user_start(void);
+void     w32_library_classes_gone(uint32_t lo, uint32_t hi);
 
 /* Call the program at EIP with N arguments, first argument first. */
 uint32_t w32_call(uint32_t eip, const uint32_t *args, int n);

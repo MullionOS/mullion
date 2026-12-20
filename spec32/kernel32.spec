@@ -111,6 +111,7 @@ GetFullPathNameA            16  W32GetFullPathNameA
 CreateDirectoryA             8  W32CreateDirectoryA
 RemoveDirectoryA             4  W32RemoveDirectoryA
 MoveFileA                    8  W32MoveFileA
+CopyFileA                   12  W32CopyFileA
 GetFileAttributesA           4  W32GetFileAttributesA
 SetFileAttributesA           8  W32SetFileAttributesA
 GetDriveTypeA                4  W32GetDriveTypeA

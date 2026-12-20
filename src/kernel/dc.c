@@ -256,35 +256,62 @@ static void dc_set_surface(struct dc *d, uint32_t *bits, int w, int h, int pitch
  * and explains nothing.
  */
 /*
- * The windows in front of HWND that overlap its client area, which a DC
- * for it keeps its drawing out of - not its own children, which a 3.1
- * DC drew over too, and not a window inside one already counted.
+ * The windows in front of HWND that overlap its client area - or with
+ * WHOLE its whole rectangle, frame included - which a DC for it keeps its
+ * drawing out of: not its own children, which a 3.1 DC drew over too,
+ * and not a window inside one already counted. How many, into OUT, or -1
+ * when there are more than DC_ABOVE - the first DC_ABOVE in OUT even so.
+ * win_invalidate_above asks it too: what is kept out needs no repaint.
  */
-static void dc_note_above(HDC h, HWND hwnd)
+int win_rects_above(HWND hwnd, int whole, RECT *out)
 {
-    struct dc *d = dc_get(h);
     struct window *w = win_get(hwnd);
-    HWND order[MAX_WINDOWS], took[8];
-    int n, i, k, self = -1;
+    HWND order[MAX_WINDOWS], took[DC_ABOVE];
+    const RECT *r;
+    int n, i, k, self = -1, got = 0;
 
-    if (!d) return;
-    d->nabove = 0;
-    if (!w) return;
+    if (!w) return 0;
+    r = whole ? &w->rect : &w->client;
     n = win_paint_order(order, MAX_WINDOWS);
     for (i = 0; i < n; i++) if (order[i] == hwnd) { self = i; break; }
-    if (self < 0) return;
-    for (i = self + 1; i < n && d->nabove < 8; i++) {
+    if (self < 0) return 0;
+    for (i = self + 1; i < n; i++) {
         struct window *a = win_get(order[i]);
 
         if (!a || win_is_ancestor(hwnd, order[i])) continue;
-        if (a->rect.left >= w->client.right || w->client.left >= a->rect.right
-            || a->rect.top >= w->client.bottom || w->client.top >= a->rect.bottom)
+        if (a->rect.left >= r->right || r->left >= a->rect.right
+            || a->rect.top >= r->bottom || r->top >= a->rect.bottom)
             continue;
-        for (k = 0; k < d->nabove; k++) if (win_is_ancestor(took[k], order[i])) break;
-        if (k < d->nabove) continue;
-        took[d->nabove] = order[i];
-        d->above[d->nabove++] = a->rect;
+        for (k = 0; k < got; k++) if (win_is_ancestor(took[k], order[i])) break;
+        if (k < got) continue;
+        if (got == DC_ABOVE) return -1;
+        took[got] = order[i];
+        out[got++] = a->rect;
     }
+    return got;
+}
+
+static void dc_note_above(HDC h, HWND hwnd)
+{
+    struct dc *d = dc_get(h);
+    int n;
+
+    if (!d) return;
+    n = win_rects_above(hwnd, 0, d->above);
+    d->nabove = n < 0 ? DC_ABOVE : n;
+}
+
+/* The same for a screen DC the frame painter draws a window's frame
+   through, which keeps it out of the windows in front as its client
+   area is kept out of them. */
+void dc_exclude_above(HDC h, HWND hwnd)
+{
+    struct dc *d = dc_get(h);
+    int n;
+
+    if (!d) return;
+    n = win_rects_above(hwnd, 1, d->above);
+    d->nabove = n < 0 ? DC_ABOVE : n;
 }
 
 static void dc_clip_to_window(HDC h, HWND hwnd)
@@ -1939,7 +1966,10 @@ void dc_hidden_selftest(void)
  * the screen read back through the screen's own DC: the lower one's ink
  * lands where nothing covers it and not where the upper one does, the
  * upper one draws all over its own, and a child is drawn over by its
- * parent as a 3.1 DC did. Four bits.
+ * parent as a 3.1 DC did. Four bits - and two more for what followed
+ * from it, December 2026: the screen DC the frame painter draws a
+ * window's frame through keeps out of the same windows, and so a repaint
+ * of the lower window marks its child and not the window in front.
  */
 void dc_above_selftest(void)
 {
@@ -1978,11 +2008,32 @@ void dc_above_selftest(void)
     }
     if (d) ReleaseDC(hi, d);
     if (s) ReleaseDC(0, s);
+    s = GetDC(0);
+    if (s) {
+        dc_exclude_above(s, lo);
+        SetPixel(s, 32, 312, blue);         /* lo's, uncovered */
+        SetPixel(s, 82, 362, red);          /* under hi        */
+        ReleaseDC(0, s);
+    }
+    s = GetDC(0);
+    if (s && GetPixel(s, 32, 312) == blue && GetPixel(s, 82, 362) != red)
+        score |= 1 << 4;
+    if (s) ReleaseDC(0, s);
+    ValidateRect(lo, NULL);
+    ValidateRect(hi, NULL);
+    ValidateRect(kid, NULL);
+    InvalidateRect(lo, NULL, TRUE);
+    {
+        RECT u;
+
+        if (!GetUpdateRect(hi, &u, FALSE) && GetUpdateRect(kid, &u, FALSE))
+            score |= 1 << 5;
+    }
     DestroyWindow(hi);
     DestroyWindow(lo);
 
-    if (score == 15)
-        kprintf("gdi: above selftest OK, %d of 15\n", score);
+    if (score == 63)
+        kprintf("gdi: above selftest OK, %d of 63\n", score);
     else
-        kprintf("gdi: ABOVE SELFTEST WRONG, %d of 15\n", score);
+        kprintf("gdi: ABOVE SELFTEST WRONG, %d of 63\n", score);
 }

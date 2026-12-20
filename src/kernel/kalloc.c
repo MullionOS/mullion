@@ -34,8 +34,12 @@
  * a 24MB region as its whole address space, and its flat selectors need
  * it below 4GB like any other segment. The floor machine has four
  * gigabytes, so this is not a trade worth agonising over.
+ *
+ * **80MB SINCE DECEMBER 2026**, when a Win32s program's region went from
+ * 16MB to 32: the two may be running at once, and the NE modules beside
+ * them took most of the 8MB that 48 left.
  */
-#define LOW_ARENA    (48ull * 1024 * 1024)
+#define LOW_ARENA    (80ull * 1024 * 1024)
 #define MAIN_ARENA   (64ull * 1024 * 1024)
 #define ALIGN        8u
 #define MAGIC_USED   0xA110C8EDu

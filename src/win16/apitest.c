@@ -4222,13 +4222,33 @@ int __far __pascal ApiTestPaintProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
             score += 4;
 
         /* 4. **THE CONTROL.** Shown, the same call on the same windows
-              has to mark the one that is standing on top of it. */
+              leaves the one standing on top of it clean too - since
+              December 2026, when a DC for `hid` began to keep out of the
+              windows in front, so nothing `hid` paints can reach it. Until
+              then it was marked, because a paint could. So what is
+              asserted is what makes leaving it right: black through
+              `hid`'s own DC turns a pixel of `hid` black and leaves the
+              one under `above` as it was, read through the dialog's -
+              at y 34, between the template's label and its check box,
+              which are in front of `hid` and kept out as well. */
         SHOWWINDOW(hid, SW_SHOW16);
         VALIDATERECT(hid, (const struct rect16 __far *)0);
         VALIDATERECT(above, (const struct rect16 __far *)0);
         VALIDATERECT(away, (const struct rect16 __far *)0);
         INVALIDATERECT(hid, (const struct rect16 __far *)0, 1);
-        if (GETUPDATERECT(above, &rc, 0)) score += 8;
+        if (!GETUPDATERECT(above, &rc, 0)) {
+            WORD ddc = GETDC(hdlg), hdc = GETDC(hid);
+            DWORD under = ddc ? GETPIXEL(ddc, 40, 34) : 0;
+
+            if (ddc && hdc && under != 0L && under != 0xFFFFFFFFL) {
+                PATBLT(hdc, 0, 0, 120, 40, 0x00000042L);   /* BLACKNESS */
+                if (GETPIXEL(ddc, 40, 34) == under
+                    && GETPIXEL(ddc, 20, 34) == 0L)
+                    score += 8;
+            }
+            if (hdc) RELEASEDC(hid, hdc);
+            if (ddc) RELEASEDC(hdlg, ddc);
+        }
 
         /* 5. And still not one it does not overlap, whoever is on top.
               Painting is clipped to a rectangle, so what has to be

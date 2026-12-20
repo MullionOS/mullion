@@ -95,17 +95,27 @@ uint32_t W32GlobalSize(const uint32_t *a)
     return n == INVALID ? 0 : n;
 }
 
-/* MEMORYSTATUS: the region is the program's memory, and it says so. */
+/*
+ * MEMORYSTATUS: the region is the program's memory, and it says so - what
+ * is not yet reserved, HALF of it called physical and the rest the swap
+ * file. Photoshop 3 takes the share of physical memory its Memory setting
+ * names, 100 per cent by default, and a plug-in then allocates for itself:
+ * on a real machine that came out of swap. Filter Factory asks for a
+ * picture's size and was refused while this said 8 MB free whatever the
+ * truth was, because Photoshop had taken all of it.
+ */
 uint32_t W32GlobalMemoryStatus(const uint32_t *a)
 {
     uint8_t *m = (uint8_t *)w32_mem(a[0], 32);
 
+    uint32_t total, free = w32_region_free(&total);
+
     if (!m) return 0;
     wr32(m, 32);
-    wr32(m + 4, 50);
-    wr32(m + 8, 16u << 20);  wr32(m + 12, 8u << 20);
-    wr32(m + 16, 16u << 20); wr32(m + 20, 8u << 20);
-    wr32(m + 24, 16u << 20); wr32(m + 28, 8u << 20);
+    wr32(m + 4, total ? 100 - (uint32_t)((uint64_t)free * 100 / total) : 100);
+    wr32(m + 8, total);      wr32(m + 12, free / 2);
+    wr32(m + 16, total);     wr32(m + 20, free - free / 2);
+    wr32(m + 24, total);     wr32(m + 28, free);
     return 0;
 }
 

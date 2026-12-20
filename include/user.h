@@ -1425,6 +1425,9 @@ BOOL    InSendMessage(void);
 /* A 16-bit task has ended; release what it owned. See window.c. */
 void    win_task_ended(int task);
 void    win_module_gone(WORD module);   /* a library's classes, as it unloads */
+int     win_classes_gone(int (*gone)(DWORD proc16)); /* a 32-bit library's */
+int     win_rects_above(HWND hwnd, int whole, RECT *out);   /* dc.c */
+void    dc_exclude_above(HDC h, HWND hwnd);
 int     accel_release_task16(int task);
 HMENU   GetMenu(HWND hwnd);
 
@@ -1513,6 +1516,7 @@ int     DrawText(HDC hdc, const char *s, int n, RECT *rc, UINT format);
 
 HDC     BeginPaint(HWND hwnd, PAINTSTRUCT *ps);
 BOOL    EndPaint(HWND hwnd, const PAINTSTRUCT *ps);
+void    win_erase_now(HWND hwnd);       /* WM_ERASEBKGND before WM_PAINT */
 
 LRESULT DefWindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 

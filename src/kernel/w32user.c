@@ -75,6 +75,29 @@ uint32_t w32_proc_tag(uint32_t addr)
     return W32_PROC_SEL << 16 | (uint32_t)g_nprocs++;
 }
 
+/* The classes a 32-bit library registered, released as it unloads: those
+   whose procedure is inside the image from lo to hi. */
+static uint32_t g_gone_lo, g_gone_hi;
+
+static int proc_in_gone(DWORD p)
+{
+    uint32_t a;
+
+    if (!w32_is_proc_tag(p) || (p & 0xFFFF) >= (uint32_t)g_nprocs) return 0;
+    a = g_procs[p & 0xFFFF];
+    return a >= g_gone_lo && a < g_gone_hi;
+}
+
+void w32_library_classes_gone(uint32_t lo, uint32_t hi)
+{
+    int n;
+
+    g_gone_lo = lo;
+    g_gone_hi = hi;
+    n = win_classes_gone(proc_in_gone);
+    if (n) kprintf("w32: %d class%s of the library released\n", n, n == 1 ? "" : "es");
+}
+
 /* What a 32-bit program is told a procedure is: its own address for one
    of its own, and the tag of anything else, which it can only hand back. */
 static uint32_t proc_for_program(uint32_t p)
@@ -602,7 +625,8 @@ static uint32_t register_class(const uint8_t *wc)
                                           (UINT)rd32(wc + 0), (int)rd32(wc + 12),
                                           (int)rd32(wc + 8), 0,
                                           (HICON)rd32(wc + 20),
-                                          (HCURSOR)rd32(wc + 24), 0);
+                                          (HCURSOR)rd32(wc + 24),
+                                          w32_module_word(rd32(wc + 16)));
 }
 
 /* WNDCLASSA: style, the procedure, two extras, the instance, icon,
@@ -660,7 +684,8 @@ uint32_t W32CreateWindowExA(const uint32_t *a)
         }
         w16_set_createparams(fp ? fp : a[11]);
         h = CreateWindow(cls, title ? title : "", a[3], x, y, cx, cy, (HWND)a[8],
-                         (HMENU)a[9], 0, fp ? w16_ptr(fp) : 0);
+                         (HMENU)a[9], (HINSTANCE)w32_module_word(a[10]),
+                         fp ? w16_ptr(fp) : 0);
         w16_set_createparams(0);
         if (o.hmem) w32_free16(o.hmem);
     }
@@ -1019,7 +1044,10 @@ uint32_t W32GetWindowLongA(const uint32_t *a)
     if ((int32_t)a[1] == -6) {
         uint32_t at = 0;
 
-        return w32_module_image(0, &at) && win_get((HWND)a[0]) ? at : 0;
+        struct window *w = win_get((HWND)a[0]);
+
+        if (w && w32_module_of_word(w->instance)) return w32_module_of_word(w->instance);
+        return w32_module_image(0, &at) && w ? at : 0;
     }
     return proc_for_program((uint32_t)GetWindowLong((HWND)a[0], (int)a[1]));
 }

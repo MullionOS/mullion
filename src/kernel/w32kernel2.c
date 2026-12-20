@@ -16,6 +16,7 @@
 
 #include "win32.h"
 #include "vfs.h"
+#include "kalloc.h"
 #include "dosfs.h"
 #include "rtc.h"
 #include "timer.h"
@@ -25,6 +26,7 @@
 
 #define INVALID 0xFFFFFFFFu
 #define E_FILE_NOT_FOUND  2u
+#define E_FILE_EXISTS     80u
 #define E_PATH_NOT_FOUND  3u
 #define E_ACCESS_DENIED   5u
 #define E_INVALID_HANDLE  6u
@@ -517,6 +519,39 @@ uint32_t W32MoveFileA(const uint32_t *a)
 
     if (!f || !t) return fail(E_INVALID_PARAM, 0);
     return vfs_rename(f, t) == 0 ? 1 : fail(E_ACCESS_DENIED, 0);
+}
+
+/* CopyFileA(from, to, fail_if_exists): the whole file read and written,
+   keeping its date and attributes, as Windows' copy does. A file of more
+   than thirty-two megabytes is refused: the region a Win32s program runs in
+   is no larger, so nothing it could make is bigger. */
+uint32_t W32CopyFileA(const uint32_t *a)
+{
+    char b1[VFS_MAX_PATH], b2[VFS_MAX_PATH];
+    const char *f = full(a[0], b1, sizeof(b1)), *t = full(a[1], b2, sizeof(b2));
+    struct vfs_dirent st;
+    struct vfs_file *out;
+    uint8_t *data;
+    uint32_t n = 0;
+    int ok;
+
+    if (!f || !t) return fail(E_INVALID_PARAM, 0);
+    if (vfs_stat(f, &st) != 0) return fail(E_FILE_NOT_FOUND, 0);
+    if (a[2] && vfs_stat(t, &st) == 0) return fail(E_FILE_EXISTS, 0);
+    data = vfs_read_all(f, 32u << 20, &n, 0);
+    if (!data && st.size) return fail(E_NOT_ENOUGH_MEM, 0);
+    vfs_stat(f, &st);
+    if (vfs_create(t, &out) != 0) {
+        if (data) kfree(data);
+        return fail(E_ACCESS_DENIED, 0);
+    }
+    ok = !n || vfs_write(out, data, n) == (int)n;
+    if (st.mtime) vfs_set_mtime(out, st.mtime);
+    vfs_close(out);
+    if (data) kfree(data);
+    if (!ok) return fail(E_ACCESS_DENIED, 0);
+    if (st.attr & 0x27) vfs_setattr(t, (uint8_t)(st.attr & 0x27));
+    return 1;
 }
 
 /* FILE_ATTRIBUTE_NORMAL is 0x80, and what a file with none of the others

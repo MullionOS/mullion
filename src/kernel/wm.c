@@ -573,9 +573,12 @@ void wm_paint_nonclient(HWND hwnd)
     if (!win_on_screen(hwnd)) return;
 
     /* The non-client area is everything the client DC deliberately
-       excludes, so this is the screen. */
+       excludes, so this is the screen - kept out of the windows in front,
+       as the client area is, so that a frame painted out of order does
+       not have to have them repainted after it. */
     hdc = GetDC(0);
     if (!hdc) return;
+    dc_exclude_above(hdc, hwnd);
 
     /*
      * The pointer comes off the screen for the duration, exactly as it does

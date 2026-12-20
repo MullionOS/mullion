@@ -2934,7 +2934,7 @@ src/kernel/pe.c       a Win32 PE IMAGE, 36: probed, laid out at an address
                       the caller chooses with its base relocations, and
                       its imports walked by name and ordinal - with no
                       VFS, selector or allocation in it
-src/kernel/win32.c    WIN32S, 36: a PE program in a 16 MB region that is
+src/kernel/win32.c    WIN32S, 36: a PE program in a 32 MB region that is
                       its whole address space, on flat 32-bit selectors
                       as dpmi.c's, every import a stub of `mov eax, i` /
                       `int 30h` / `ret N` - vector 30h being Win16's, told
@@ -6641,7 +6641,11 @@ opens its own dialog with its live preview and twirls the picture.
 `docs/screenshots/36-photoshop-filter-menu.png`, `36-photoshop-twirl.png`
 and `36-photoshop-twirled.png`. **And it prints**: its own Print dialog -
 its template and its hook - and the picture on a page through the PDF
-printer, `docs/screenshots/36-photoshop-print.png`.
+printer, `docs/screenshots/36-photoshop-print.png`. **And another
+vendor's 32-bit plug-ins run in it**: Filter Factory, on the same disc,
+opens its editor with a live preview and compiles its formulas into code
+it runs - `docs/screenshots/36-filterfactory.png` and
+`36-filterfactory-example.png`.
 
 **AND INDEO VIDEO 2.1, AS 35**: RT21 read off IR21_R.DLL the same way,
 its delta tables 1 to 3 found to be table 0 at quarter-octave scales;
@@ -6700,6 +6704,12 @@ So the engine `region.c` built stays available and unused by the window
 manager, which is where 16.22 left it, and this is now a recorded
 negative result rather than an open item. What would reopen it is a
 program that paints enough for thirty to become thirty thousand.
+
+**And the rule itself is narrower since December 2026**: a window DC
+and the frame painter keep out of up to eight windows in front, so the
+rule marks a window's own children and, past eight, the rest - not the
+windows its paint can no longer reach. See "36.5, continued: Filter
+Factory, and a preview the dialog erased".
 ~~Four of the eleven predefined cursors~~ - **all eleven are drawn as of
 16.55**. **The OBM_ bitmaps**: all 34 are measured and eighteen are
 drawn, composed from shapes this kernel already owns - the inactive
@@ -10930,8 +10940,15 @@ movable entries.
           thunked down with the program's own hook and template - which
           the Win16 PrintDlg honours now too - and RASTERCAPS for the
           display. W32PLUG.EXE's sixteen bits; see "36.5, continued:
-          printing, and the hook that knew OK was pressed". Still to
-          do: other Win32s programs.
+          printing, and the hook that knew OK was pressed". **And
+          another vendor's**: Filter Factory, whose seven filters on the
+          Photoshop disc are 32-bit - a class is its module's and goes
+          when its library is freed, GlobalMemoryStatus tells the truth
+          about a region now 32 MB, and a window behind no longer has
+          the windows in front repainted after it, which erased the
+          preview. W32PLUG.EXE's nineteen bits; see "36.5, continued:
+          Filter Factory, and a preview the dialog erased". Still to
+          do: the disc's 16-bit plug-ins, and other Win32s programs.
 
 ## Gotchas already paid for
 
@@ -18655,6 +18672,28 @@ observation with a number attached, which is worth more than a theory.
   nothing is invalidated. A window DC now carries the rectangles of up
   to eight windows in front of it: Photoshop drew its picture over a
   plug-in's dialog without it.
+- **A CLASS IS ITS MODULE'S**, in Win32s as in 3.1, and 32-bit classes
+  were registered with no owner: Photoshop's "Slider" then refused
+  Filter Factory's, and the plug-in gave up without a word. A 32-bit
+  module is told to USER as a word no Win16 instance can be.
+- **AND A LIBRARY'S CLASSES GO WITH IT**, or a plug-in Photoshop loaded
+  once to read and freed cannot register them when it runs.
+- **A FIXED ANSWER TO GlobalMemoryStatus IS A LIE A PROGRAM ACTS ON**:
+  Photoshop took the 8 MB it was told was free, all of it, and Filter
+  Factory's 768 KB was refused 32 times. Half of what is free is called
+  physical, the rest swap.
+- **A WINDOW BEHIND MUST NOT HAVE THE WINDOWS IN FRONT REPAINTED AFTER
+  IT** once its drawing keeps out of them: Filter Factory draws its
+  preview through GetDC in WM_PAINT and leaves the message to
+  DefDlgProc, whose BeginPaint erased it, because Photoshop repainting
+  behind the dialog had marked the dialog. Its frame painter keeps out
+  too, and the background is erased before WM_PAINT is delivered - but
+  never before a pending desktop paint, which covers everything and left
+  the dialog grey.
+- **THE ANSWER IS OFTEN IN A CALL FROM ANOTHER MODULE.** Filter Factory
+  draws nothing itself; Photoshop draws the preview for it. A probe on
+  the return address - calls from inside the plug-in - and one on the
+  drawing calls from anyone, in one run, put the two side by side.
 
 ### Indeo Video 2.1, paid for in 35
 

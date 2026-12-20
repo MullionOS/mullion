@@ -27,6 +27,7 @@ extern WORD CreateRectRgn(int, int, int, int);
 extern int DeleteDC(WORD);
 extern BOOL DeleteMenu(WORD, WORD, WORD);
 extern BOOL DestroyMenu(WORD);
+extern BOOL DrawIcon(WORD, int, int, WORD);
 extern int Ellipse(WORD, int, int, int, int);
 extern BOOL EnableWindow(WORD, BOOL);
 extern BOOL FillRgn(WORD, WORD, WORD);
@@ -115,6 +116,7 @@ uint32_t W32CloseHandle(const uint32_t *a);
 uint32_t W32CommDlgExtendedError(const uint32_t *a);
 uint32_t W32CompareFileTime(const uint32_t *a);
 uint32_t W32CompareStringW(const uint32_t *a);
+uint32_t W32CopyFileA(const uint32_t *a);
 uint32_t W32CreateBitmap(const uint32_t *a);
 uint32_t W32CreateBitmapIndirect(const uint32_t *a);
 uint32_t W32CreateBrushIndirect(const uint32_t *a);
@@ -629,6 +631,11 @@ static uint32_t W32_USER32_BringWindowToTop(const uint32_t *a)
 static uint32_t W32_USER32_CheckDlgButton(const uint32_t *a)
 {
     return (uint32_t)CheckDlgButton(a[0], a[1], a[2]);
+}
+
+static uint32_t W32_USER32_DrawIcon(const uint32_t *a)
+{
+    return (uint32_t)DrawIcon(a[0], a[1], a[2], a[3]);
 }
 
 static uint32_t W32_USER32_CheckRadioButton(const uint32_t *a)
@@ -1178,6 +1185,7 @@ const struct w32_entry g_w32_entries[] = {
     { "KERNEL32", "CreateDirectoryA", 8, W32CreateDirectoryA },
     { "KERNEL32", "RemoveDirectoryA", 4, W32RemoveDirectoryA },
     { "KERNEL32", "MoveFileA", 8, W32MoveFileA },
+    { "KERNEL32", "CopyFileA", 12, W32CopyFileA },
     { "KERNEL32", "GetFileAttributesA", 4, W32GetFileAttributesA },
     { "KERNEL32", "SetFileAttributesA", 8, W32SetFileAttributesA },
     { "KERNEL32", "GetDriveTypeA", 4, W32GetDriveTypeA },
@@ -1299,6 +1307,7 @@ const struct w32_entry g_w32_entries[] = {
     { "USER32", "SetWindowLongA", 12, W32SetWindowLongA },
     { "USER32", "BringWindowToTop", 4, W32_USER32_BringWindowToTop },
     { "USER32", "CheckDlgButton", 12, W32_USER32_CheckDlgButton },
+    { "USER32", "DrawIcon", 16, W32_USER32_DrawIcon },
     { "USER32", "CheckRadioButton", 16, W32_USER32_CheckRadioButton },
     { "USER32", "CloseClipboard", 0, W32_USER32_CloseClipboard },
     { "USER32", "CreateMenu", 0, W32_USER32_CreateMenu },
@@ -1441,4 +1450,4 @@ const struct w32_entry g_w32_entries[] = {
     { "VERSION", "VerQueryValueA", 16, W32VerQueryValueA },
 };
 
-const int g_w32_count = 451;
+const int g_w32_count = 453;

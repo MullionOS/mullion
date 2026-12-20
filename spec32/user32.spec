@@ -47,6 +47,7 @@ SetWindowLongA    12  W32SetWindowLongA
 # ---- its arguments as they are: `=Name` generates the call
 BringWindowToTop     4  =BringWindowToTop
 CheckDlgButton      12  =CheckDlgButton
+DrawIcon            16  =DrawIcon
 CheckRadioButton    16  =CheckRadioButton
 CloseClipboard       0  =CloseClipboard
 CreateMenu           0  =CreateMenu

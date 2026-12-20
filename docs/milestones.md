@@ -21733,3 +21733,92 @@ with a hook and a template of the check's own, the hook told WM_INITDIALOG
 with its own structure in a dialog built from its template; and the
 display's RASTERCAPS. Seven wrong-direction runs, each predicted and each
 costing what was predicted.
+
+## 36.5, continued: Filter Factory, and a preview the dialog erased
+
+Asked for other Win32s programs, the Photoshop disc had some already:
+its GOODIES folder carries filters from other vendors. Fourteen are
+16-bit - Kai's Power Tools 2.0, Alien Skin, Andromeda, Gallery Effects -
+which Photoshop runs through a helper of its own. Seven are 32-bit:
+Filter Factory, a filter that compiles formulas typed into it, and six
+filters made with it. Those were the first Win32s code from a vendor
+other than Photoshop's own to run here.
+
+**Measured first.** Their imports against the spec files left two calls
+missing, CopyFileA and DrawIcon. Both went in, the first beside
+MoveFileA, the second generated.
+
+**Then they appeared and were greyed**, under Synthetic, because the
+texture opened was greyscale and Filter Factory works on RGB alone -
+which is right. Converted to RGB they enabled, and the Example filter
+ran Filter Factory's compiled code and turned the texture into dots.
+
+**Filter Factory itself did nothing.** Its dialog never opened, and the
+log said only that a class "Slider" was already registered. Photoshop
+registers a "Slider" too, at startup; a class belongs to the module that
+registered it, and 32-bit classes had been registered with no owner, so
+the plug-in's was refused. A 32-bit module is now told to USER as a word
+of its own, `w32_module_word`, which no Win16 instance can be - those
+are selectors ending in 7 or F, and this is even. And a library's
+classes are released when it is unloaded, `w32_library_classes_gone`,
+or a plug-in Photoshop loaded once to read could not register them when
+it ran.
+
+**Then OK said there was not enough memory.** The trace of calls
+answered nought showed GlobalAlloc refused 32 times for 768 KB - a
+512 by 512 picture's three channels. GlobalMemoryStatus had always said
+8 MB free of 16, and Photoshop, its memory setting at 100 per cent, took
+all of it. It answers from the region now: half of what is not reserved
+called physical, the rest swap, which is what a plug-in's allocation
+came out of on a real machine. And the region is 32 MB rather than 16,
+with kalloc.c's low arena 80 MB to hold it beside a DOS program's 24.
+
+**And its preview was blank.** That took three probes, kept out of the
+tree. The first, on calls whose return address is inside the plug-in,
+showed Filter Factory drawing nothing at all: it compiles its formulas
+from resources and leaves the drawing to Photoshop. The second, on the
+drawing calls from anyone, showed Photoshop drawing it - on WM_PAINT,
+through GetDC, after which Filter Factory returns FALSE and DefDlgProc's
+BeginPaint erases it. The third, on who set the dialog's erase flag,
+named `win_invalidate_above`: Photoshop repainting its document BEHIND
+the dialog had marked the dialog to be repainted after it, erase and
+all.
+
+That rule is milestone 5's, from when a window's paint drew straight
+over the windows in front. Since 36.5 a window DC keeps out of up to
+eight of them, so the rule now marks only a window's own children and,
+past eight, the rest - and the frame painter keeps out of the same
+windows, through `dc_exclude_above`, since it draws through the screen
+DC and was the other way a lower window could reach them. One function,
+`win_rects_above`, answers all three.
+
+**And two wrong turns on the way, both measured.** Erasing a window as
+it is shown, which Windows does, left the dialog grey: the desktop was
+still to paint, covers everything, and relies on every window erasing
+after it. The erase moved to just before WM_PAINT is delivered, and
+never while the desktop is pending. Then the dialog was white and the
+preview stayed.
+
+**APITEST's paint pass asserted the old rule** - that a sibling standing
+on top of an invalidated window is marked - and failed on purpose. Its
+bit 8 now asserts what makes leaving it right: black through the lower
+window's DC turns its own pixel black and leaves the one under the
+sibling as it was. Its first version read a point under the dialog's own
+label, which is in front and kept out as well.
+
+**Checked**: W32PLUG.EXE grows three bits, to 0x7FFFF - a class of the
+program's and one of its library's under one name, the library's
+registered afresh after a free, and GlobalMemoryStatus agreeing with
+itself - and the kernel's DC check two, to 63: the frame painter's DC
+keeps out, and a repaint marks the child and not the window in front.
+CopyFileA is not in a boot check, needing a writable disk. Five faults,
+each costing what was predicted:
+
+    1  classes with no owner           W32PLUG 0x4FFFF
+    2  classes kept after an unload    W32PLUG 0x5FFFF
+    3  the old fixed memory answer     W32PLUG 0x3FFFF
+    4  the old invalidate-above rule   DC check 31 of 63, APITEST 119
+    5  no frame exclusion              DC check 47 of 63
+
+Erasing before WM_PAINT has no boot check; the photograph is its check,
+taken with it out and with it in.
