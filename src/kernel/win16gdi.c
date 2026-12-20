@@ -281,6 +281,16 @@ int W16GetDeviceCaps(WORD hdc, int index)
     case LOGPIXELSX:
     case LOGPIXELSY:    return 96;
 
+    /*
+     * **WHAT THE DISPLAY CAN DO WITH A BITMAP**, which fell through to the
+     * nought below: a device that says it cannot blit, stretch or take a
+     * DIB is one a program will not draw a picture on. Photoshop 3 asks
+     * it of every DC it draws through. The documented capabilities of a
+     * 3.1 display without a palette: BITBLT, BITMAP64, GDI20_OUTPUT,
+     * DI_BITMAP, DIBTODEV, BIGFONT, STRETCHBLT, FLOODFILL, STRETCHDIB.
+     */
+    case 38:            return 0x3E99;              /* RASTERCAPS */
+
     default:            return 0;
     }
 }
@@ -1787,10 +1797,16 @@ static uint32_t bits_room(DWORD lpbits, uint32_t want)
     return (want > room) ? room : want;
 }
 
-LONG W16GetBitmapBits(WORD hbm, LONG count, DWORD lpbits)
+/*
+ * The copy itself, into or out of ROOM bytes of flat memory: the Win16
+ * entry points below bound it by the selector, and Win32s's by the
+ * program's region - see w32gdi.c, where a bitmap is routinely larger
+ * than any one segment could describe.
+ */
+LONG gdi_get_bitmap_bits(WORD hbm, LONG count, void *buf, uint32_t room)
 {
     struct gdi_obj *o = obj_get((HGDIOBJ)hbm, OBJ_BITMAP);
-    uint8_t *out = (uint8_t *)w16_ptr(lpbits);
+    uint8_t *out = (uint8_t *)buf;
     uint32_t n, rowbytes, y;
 
     if (!o || !out || count <= 0) return 0;
@@ -1798,7 +1814,7 @@ LONG W16GetBitmapBits(WORD hbm, LONG count, DWORD lpbits)
     rowbytes = (uint32_t)o->u.bitmap.surf.w * 4u;
     n = bitmap_bytes(o);
     if ((uint32_t)count < n) n = (uint32_t)count;
-    n = bits_room(lpbits, n);
+    if (n > room) n = room;
     if (!rowbytes) return 0;
     if (o->u.bitmap.mono) {
         mono_get(o, out, n);
@@ -1819,10 +1835,18 @@ LONG W16GetBitmapBits(WORD hbm, LONG count, DWORD lpbits)
     return (LONG)n;
 }
 
-LONG W16SetBitmapBits(WORD hbm, LONG count, DWORD lpbits)
+LONG W16GetBitmapBits(WORD hbm, LONG count, DWORD lpbits)
+{
+    void *out = w16_ptr(lpbits);
+
+    if (!out || count <= 0) return 0;
+    return gdi_get_bitmap_bits(hbm, count, out, bits_room(lpbits, (uint32_t)count));
+}
+
+LONG gdi_set_bitmap_bits(WORD hbm, LONG count, const void *buf, uint32_t room)
 {
     struct gdi_obj *o = obj_get((HGDIOBJ)hbm, OBJ_BITMAP);
-    const uint8_t *in = (const uint8_t *)w16_ptr(lpbits);
+    const uint8_t *in = (const uint8_t *)buf;
     uint32_t n, rowbytes, y;
 
     if (!o || !in || count <= 0) return 0;
@@ -1830,7 +1854,7 @@ LONG W16SetBitmapBits(WORD hbm, LONG count, DWORD lpbits)
     rowbytes = (uint32_t)o->u.bitmap.surf.w * 4u;
     n = bitmap_bytes(o);
     if ((uint32_t)count < n) n = (uint32_t)count;
-    n = bits_room(lpbits, n);
+    if (n > room) n = room;
     if (!rowbytes) return 0;
     if (o->u.bitmap.mono) {
         mono_set(o, in, n);
@@ -1853,6 +1877,14 @@ LONG W16SetBitmapBits(WORD hbm, LONG count, DWORD lpbits)
         }
     }
     return (LONG)n;
+}
+
+LONG W16SetBitmapBits(WORD hbm, LONG count, DWORD lpbits)
+{
+    const void *in = w16_ptr(lpbits);
+
+    if (!in || count <= 0) return 0;
+    return gdi_set_bitmap_bits(hbm, count, in, bits_room(lpbits, (uint32_t)count));
 }
 
 /*

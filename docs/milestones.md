@@ -21304,3 +21304,432 @@ The boot check is built from made-up tables - its own code widths, its
 own order, its own base at the four scales - and an 8 by 8 picture
 worked out on paper, 255 of 255; four wrong-direction runs each cost
 their own bits.
+
+## 36: Win32s, and a loader beside the extender
+
+Win32s ran a Win32 program on Windows 3.1 as a 16-bit task with a flat
+32-bit address space beside it, translating its calls into the 16-bit
+USER and GDI. Both halves were already here: dpmi.c runs a DOS
+extender's 32-bit program natively in compatibility mode on two flat
+selectors, and USER and GDI are native C that a 32-bit caller reaches as
+easily as a 16-bit one. So this is Win32s rather than a loader for
+Microsoft's, as with MCI's drivers and ATM, and decision 9 would have
+kept Microsoft's out anyway. The person whose project this is decided
+to copy Win32s 1.30's behaviour exactly, and to aim at Photoshop 3; the
+five stages are in the milestone list.
+
+**Stage 1 is the loader and the call path, and it is small because the
+extender paid for it.** `pe.c` reads a PE the published format's way
+and lays it out at an address of the caller's choosing, applying its
+base relocations when that is not where it asked to be. `win32.c` gives
+the program a 16 MB region as its whole address space - program address
+0 is the region's first byte, which is dpmi.c's arrangement - with flat
+32-bit code and data selectors, a thread information block for FS, and
+the stack at the top. Every import is a stub built at load time:
+`mov eax, index`, `int 30h`, `ret N`. Vector 30h is already a DPL 3
+gate, Win16's, and the dispatcher tells a 32-bit call by its code
+selector; the arguments are where stdcall left them, above the return
+address. `dpmi_enter` and `dpmi_leave` enter the program and end it,
+unchanged.
+
+The spec files are decision 6 one bitness along: a Win32 import is by
+name, so a line is the exported name, the bytes `ret N` cleans and the
+handler, and `tools/mkthunk32.py` generates the table the stubs index.
+
+**The check is a program built here**, HELLO32.EXE, from Open Watcom's
+NT target with no C runtime, so that it imports exactly ExitProcess,
+MessageBoxA, CharUpperA and GetSystemMetrics. It answers through its
+exit code: MessageBoxA's IDCANCEL under the boot's posted quit, a string
+uppercased in its own memory and the same pointer handed back, a single
+character uppercased, and the screen's width, which the kernel compares
+with its own. Three stdcall calls in a row with locals live across them
+are the check on `ret N`. It ran right the first time, and then again a
+megabyte from its base, because a linker's default base always fits and
+the relocation code would otherwise never run.
+
+**And two of the first three wrong-direction runs failed nothing**,
+which is the milestone's finding. With the relocations skipped, the
+moved run still answered right: the region was the last run's memory,
+and its unrelocated pointers read the first run's image, still lying at
+0x400000. The region is zeroed whole now, which a fresh program is owed
+anyway, and the same fault ends in an invalid opcode at a wild address.
+With `ret N` cleaning four bytes too many it answered right too, because
+optimised code keeps its locals in registers and never returns, so
+nothing read the wrong ESP; the program now compares ESP before and
+after each call, and that fault costs its bit. The third, arguments read
+at the return address, failed from the start.
+
+### Stage 2, first half: libraries and a C runtime
+
+A library is the second thing a Win32 program needs after the loader,
+and the kernel calling INTO the program is what a library's DllMain
+needs - which the extender already had in another shape. `w32_call`
+puts arguments and a return address on the program's stack and enters
+it with dpmi_enter; the return address is a sentinel stub, one index past
+the spec table, that hands EAX back through dpmi_leave. Nested, it is
+how a window procedure will be called in stage 3.
+
+The region became a table of ranges, so that an image placed at the base
+it asks for, a library moved because that base is taken, and a
+VirtualAlloc block can never overlap; a library's imports are resolved
+before its own place in the DllMain order is taken, so a library is
+initialised after the ones it calls.
+
+What to answer was measured rather than guessed: Open Watcom's NT C
+runtime, linked into a program built here, imports 50 KERNEL32 calls
+before WinMain runs a line, and they are the same families the disc's
+runtimes want - memory, files, TLS, critical sections, code pages,
+modules. Win32s 1.30's behaviour decides the rest: one thread, so
+CreateThread fails and a critical section excludes nothing; the top bit
+of GetVersion; no console, so a standard handle is a pseudo-handle whose
+output goes to the log.
+
+W32CRT.EXE answers twelve bits - the import, DllMain called exactly once,
+GetProcAddress, 300000 bytes of malloc, sprintf with a float, a file
+written and read back, the Win32s bit, TLS, the command line, the last
+error, the instance - and answered all of them at the first boot, at its
+base and moved. Two wrong-direction runs each fail it: DllMain never
+called costs its bit, and ranges allowed to overlap lay the library over
+the program and refuse the run.
+
+A Win32 program then started from Program Manager: WinExec hands a PE
+to a context of its own, as it does a Win16 program, so its message loop
+gives the processor up at GetMessage and the shell goes on answering
+meanwhile - which is what Win32s gave a Win32 program by making it a
+16-bit task. Its libraries are looked for beside it and then where 3.1
+and Win32s kept theirs, and GetModuleFileName answers its whole path,
+which a program finds its own files by. `docs/screenshots/36-hello32.png`
+is HELLO32.EXE's MessageBoxA over Program Manager, typed at File - Run.
+
+### Stage 2, second half: the disc's own runtimes
+
+Photoshop 3's disc ships MSVCRT10.DLL and CRTDLL.DLL, Microsoft's C
+runtimes, and they ask 88 KERNEL32 calls each - Watcom's runtime asked 50,
+and the rest are a heap, directories and the file search, the time,
+string types, and the calls Win32s only refused: CreateProcess, pipes,
+DuplicateHandle, the console. `w32kernel2.c` answers them. The heap is a
+real allocator rather than a block per call, because MSVCRT10's malloc
+is HeapAlloc a block at a time: first-fit over arenas of a megabyte, each
+a range of the region, with a freed block merged into a free one after.
+
+They are Microsoft's, so they reach the machine as build/calc.exe does:
+put in build/ by whoever holds the disc, on the ISO only then, and on
+FOREIGN_MODULES' list so that no release carries them. W32MSV.EXE, ours,
+loads each - which runs its DllMain, the runtime's whole start - and
+calls its own sprintf with "%d-%s-%.2f"; at a self-test boot both answer
+"7-ok-1.25". With neither present it answers nought, which is what the
+kernel then expects.
+
+The one thing the first boot found was RtlUnwind imported from KERNEL32,
+where the spec had it under NTDLL alone: early NT exported it from both.
+The library loaded anyway with that slot as the file had it, which would
+have called nowhere the first time an exception unwound; a library with
+an import missing is refused now, as Windows refused one.
+
+### Stage 3 begun: a window, and a message in two forms
+
+Win32s's USER32 was thunks over the 16-bit USER: a Win32 window was a
+Win16 window, and a message reached a 32-bit window procedure in its
+16-bit form and was translated on the way in. The same arrangement fits
+here for a reason Win32s did not have to state: some seventy places in
+this kernel reach a window procedure through `proc16`, the one field a
+Win16 procedure lives in. A 32-bit procedure is stored there too, as a
+tag in a selector no LDT entry ever has, and win16_wndproc - the one
+place that enters a procedure - sends a tagged one to `w32user.c`.
+
+There the message is translated. Most widen a word to a doubleword.
+WM_COMMAND, the scroll messages, WM_ACTIVATE and WM_MENUSELECT moved
+their halves between wParam and lParam when Win32 widened a handle, and
+WM_CTLCOLOR became seven messages. The ones that carry a pointer carry a
+far pointer to a Win16 structure; it is rebuilt in its 32-bit shape on
+the program's own stack, below where it trapped, and what the procedure
+wrote copied back. The other way - a program's SendMessageA to a native
+control - copies a string into a Win16 block and back out.
+
+A procedure hands what it does not handle to DefWindowProcA in the form
+it was given, and translating that back would be a second translation
+that has to agree with the first. So the message in flight is
+remembered, and DefWindowProcA given it calls the native DefWindowProc
+with the original. **The first run of W32WIN.EXE answered every bit but
+one**, SetWindowTextA and GetWindowTextA disagreeing: the native
+DefWindowProc wrote the text into the Win16 buffer, and the copy back of
+the 32-bit buffer, which nothing had written, overwrote it. The copy is
+refilled from the Win16 structure after a pass-through now, which also
+keeps WM_NCCALCSIZE's client rectangle and WM_GETMINMAXINFO's limits.
+
+W32WIN.EXE, built here with Open Watcom's runtime, registers a class,
+creates a window, paints it, sends itself a WM_COMMAND in Win32's
+packing, renames itself, reads its client rectangle and its own
+procedure back, and leaves its message loop on the boot's quit: eight
+bits, all of them, at its base and moved. Three wrong-direction runs -
+WM_COMMAND untranslated, no refill after DefWindowProcA, a CREATESTRUCT
+with its width and height swapped - each cost their bit.
+
+### Stage 3 finished: everything Photoshop imports
+
+Photoshop 3 and its PLUGIN.DLL imported 268 USER32, GDI32, KERNEL32 and
+other calls this kernel did not answer, and about a hundred of them are
+the native function of the same name, or a Win16 handler, called with
+nothing but numbers. So `mkthunk32.py` generates those: a spec line
+whose handler is written `=Name` becomes a wrapper with the native
+prototype in scope, and **the compiler refuses the line if any argument
+is a pointer** - which is what sorted out the rest for writing by hand,
+in `w32user2.c` and `w32gdi.c`. A native function taking a flat pointer
+is handed the program's memory; a RECT, POINT, LOGFONT, TEXTMETRIC,
+LOGBRUSH or BITMAP is converted between Win16's words and Win32's
+doublewords; a Win16 handler taking a far pointer is handed a Win16
+block. Rectangle arithmetic is done in thirty-two bits, and a DIB goes to
+the native calls in the program's own memory, because a picture is
+larger than any segment.
+
+KERNEL32's third part, `w32kernel3.c`, is what Photoshop asks beyond the
+C runtimes: the Global heap, a block's handle being its address on the
+heap HeapAlloc already had; the lstr functions; the profile files; and
+`_lopen` and OpenFile over CreateFile's handles. `w32res.c` reads a PE's
+own resources: `pe.c` walks the three-level tree, and each kind is
+turned into what the native loaders take - UTF-16 strings for
+LoadStringA, a menu built with AppendMenu, an accelerator table's
+eight-byte entries narrowed to Win16's five, a dialog template rewritten
+in Win16's layout for the in-memory dialog loader with its procedure
+tagged, and a bitmap handed to CreateDIBitmap as the DIB it already is.
+`w32misc.c` thunks the rest down: the file dialogs with every string
+copied into Win16 memory, ADVAPI32's registry over 3.1's one tree, and
+the clipboard. Measured against PHOTOSHP.EXE, PLUGIN.DLL and PSUT32.DLL
+afterwards, no import was missing.
+
+### Stage 4: Photoshop 3 starts, and opens a file
+
+With every import answered Photoshop loaded and faulted at once, at an
+address in its own heap table - which held the file's headers. **A
+section with a raw size and a file offset of nought is uninitialised
+data**, and Microsoft's linker 2.x writes .bss that way; `pe.c` read
+SizeOfRawData bytes from offset 0 into it. It reads nothing now.
+
+Then its own Select Plug-in Directory dialog appeared, which is two
+findings. The template and hook a Win32s program hands GetOpenFileNameA
+were being dropped: the template is converted out of its module's
+resources now and built from memory, and the hook is a tagged procedure
+handed the program's own OPENFILENAMEA rather than the Win16 copy. And
+**Open accepted no name that was not a file**, where 3.1's accepts one
+unless the program sets OFN_FILEMUSTEXIST - and that dialog is an Open
+whose name is never a file. Notepad, Cardfile, Paintbrush and Write set
+the flag now, so they refuse as before.
+
+**The universal thunk is Win32s's one road from 32-bit code to 16-bit**,
+and Photoshop asked for it next. `w32ut.c` is UTRegister: the 16-bit
+library is loaded beside the program, its init routine called with a
+16-bit callback, and the program handed a stub that calls the library's
+procedure with its buffer - and every pointer its translation list
+names - made 16:16 on selectors given back after the call.
+WIN311.UT16CALLBACK goes the other way, and WIN32S16 is a built-in
+module for the two calls the 16-bit half makes. Getting PSUT16.DLL to
+run found five things:
+
+- **a library's explicit path leaked into its own imports**, so its
+  import of WIN32S16 was looked for in PSUT16.DLL itself;
+- **PSUT16 is linked with an application's startup**, which on Win32s
+  cannot have reached WinMain - InitTask from a library's entry fails,
+  or the runtime says "no main procedure";
+- **16-bit code's FS came back into the 32-bit program**, whose FS:[0]
+  then read the real-mode vector table: FS is put back as each call ends;
+- a native window procedure's marker reached win16_wndproc from 32-bit
+  code, and is the class's own procedure there as in CallWindowProc;
+- **every string the 32-bit layer copied into Win16 memory was freed
+  while locked**, which GlobalFree refuses, and Photoshop used up all
+  2048 global blocks a string at a time.
+
+Photoshop then drew its main window, menus and status bar, and its
+toolbox and palettes were created, shown, painted and never seen. **A
+popup a window owns stays above that window**, and this kernel did not
+keep it there: activating the frame raised it over its own palettes.
+Raising a window raises what it owns now, in the order they had - and a
+popup a window owns does not count against the window being in front
+already, or every raise of the frame would repaint the whole screen.
+With it, SetWindowPos honours HWND_TOP, HWND_BOTTOM and a sibling to go
+beneath, which "Still missing in USER" had listed. That is
+`docs/screenshots/36-photoshop.png`.
+
+**Opening a file found the MDI messages.** File - Open took the name and
+Photoshop asked its MDI client for a document window, with WM_MDICREATE
+carrying MDICREATESTRUCTA - nine doublewords where 3.1's structure is
+twenty-six bytes - and the client refused a flat address as a far
+pointer. Converted, it still failed, because **Photoshop subclasses its
+MDI client** and passes the message on with CallWindowProcA, which
+translated the already-translated far pointer a second time:
+CallWindowProcA now passes a message in flight on in its Win16 form, as
+DefWindowProcA does. And the client had never been told its Window menu:
+a 32-bit CreateWindowExA handed MDICLIENT no creation parameter at all,
+and CLIENTCREATESTRUCT is two doublewords where 3.1's is two words. The
+child's WM_CREATE carries the program's own structure back, and
+WM_MDIACTIVATE, WM_MDIGETACTIVE and WM_MDISETMENU are translated, each
+having moved its halves in Win32.
+
+LICHEN.PSD from the disc's textures opened at 1:2 with its Background
+layer, and Image - Invert changed it and drew it again:
+`docs/screenshots/36-photoshop-open.png`.
+
+**W32WIN.EXE has an MDI workspace now**, made the way Photoshop's is -
+a client with a Window menu, subclassed, a child created through
+WM_MDICREATE - and six more bits, fourteen in all, at its base and
+moved. Five wrong-direction runs, one per piece of the change:
+CallWindowProcA without the message in flight loses all six; the
+child's lpCreateParams left as the Win16 copy costs bit 9; WM_MDIGETACTIVE
+left in 3.1's packing costs bits 11 and 12; and MDICLIENT given no
+creation parameter costs bit 13. **WM_MDIACTIVATE left untranslated
+cost nothing at first**, because with no window losing the activation
+3.1's lParam and Win32's are the same number: the check uses a second
+child now, and the same fault costs bit 10.
+
+### Structured exceptions, dispatched in the program
+
+A Win32 program handles its own faults: a handler on the chain at FS:0
+is called for an access violation, a divide by zero or a RaiseException,
+and answers whether to continue or to search on - and __except, the
+common case, answers by unwinding the chain with RtlUnwind and jumping
+into its own code. That jump is what decides the design. A handler
+called from the kernel, through w32_call, would leave a kernel frame
+behind it every time it took an exception, never to be returned to. So
+it is dispatched the way Windows NT dispatches one: the kernel builds the
+EXCEPTION_RECORD and the CONTEXT on the program's own stack and resumes
+the program in a dispatcher that runs there.
+
+That dispatcher is `seh32.S`, thirty-two bit code assembled into the
+kernel as data and copied into each program's region at start, so it is
+written position independent. It walks the chain calling each handler,
+and calls back into the kernel through vector 30h for two things only:
+to resume the program with a context a handler changed, and to report
+that nothing took the exception - when the program's top-level filter is
+asked, and the program ends unless it says to continue. RtlUnwind is in
+it too: a KERNEL32 import, sent there as though called directly.
+
+**A call the kernel makes into the program puts a boundary record on
+the chain**, whose handler the dispatcher recognises and stops at. An
+exception raised in a window procedure must not reach a handler outside
+it, because that handler's jump would leave the kernel's call - and
+everything the kernel was doing for it - for ever. Win32s's own rule is
+not known; stopping is the one that cannot break the kernel.
+
+W32SEH.EXE is the check, built with no C runtime so that the only
+records on the chain are the ones it puts there by hand, and its ten
+bits answered at the second boot. The first found one thing: **an INT 3
+from ring 3 arrives as a general protection fault naming vector 3**,
+because the gate is the kernel's, and raised as an access violation it
+was continued at the INT 3 again and again. It is a breakpoint now, its
+context at the INT 3 itself as NT has it.
+
+Five wrong-direction runs: no boundary costs bit 0; RtlUnwind without
+EXCEPTION_UNWINDING costs bit 5; RaiseException's context sixteen bytes
+short ends the program with an access violation; the filter not asked
+ends it with the raised code. **The dispatcher ignoring the boundary cost
+nothing at first**, because no exception had been raised inside a call
+the kernel makes with a handler outside it; bit 9 raises one in a
+window's WM_CREATE with one there, and the same fault costs it.
+Photoshop 3 still starts, opens LICHEN.PSD and inverts it, with its C
+runtime's own handlers now live.
+
+## 36.5: the plug-ins, and a menu one level down
+
+Photoshop 3's plug-ins are forty-four PE libraries on its disc, with
+extensions of their own - .8BF a filter, .8BI a file format, .8BE an
+export - which Setup copies into PLUGINS beside the program and names in
+the Windows directory's PHOTOS30.INI. Put there as Setup would, they
+were found: Photoshop asked FindFirstFileA for each and LoadLibraryA by
+its full path, and every one was refused as "not here". The loader kept
+a 32-character name and looked for it beside the program and in the
+Windows directories; a name with a path now loads that file and is known
+by its base name afterwards.
+
+What Photoshop does with a plug-in is load it, read what it is out of a
+resource of type PIPL, and free it again, forty-four times. FreeLibrary
+had done nothing and the module table held sixteen, so the twenty-first
+plug-in failed. Libraries count their LoadLibraryA's now, record which
+modules they import from, and are unloaded - DllMain told, the range
+given back, the slot freed - when nothing holds them; PLUGIN.DLL and
+MSVCRT10.DLL come and go with each plug-in, as on Windows.
+
+The disc's Kodak libraries, KPAPI32, KPSYS32 and PCDLIB32, wanted file
+mapping, semaphores, IsBad...Ptr and InterlockedExchange, and a refused
+library was being loaded again for each of its importer's imports from
+it - a thousand times in one start. A refusal is remembered for the run.
+The plug-ins wanted VERSION and a dozen more calls, which are in
+`w32ver.c` and beside their neighbours.
+
+Then the Filter menu still showed only Photoshop's own six categories:
+EnumResourceNamesA was a stub, and that is how Photoshop finds a PIPL.
+With it Distort, Render and Video appeared - and Photoshop put up "Could
+not load alert resource!" and quit. **FindResourceA kept its handles in
+a table of 64 that nothing emptied**, filled by the plug-ins' lookups,
+and failed silently after that. An HRSRC is the resource's data entry
+now, as Windows NT's was, and needs no table at all.
+
+**The filters are one level down**, in Filter's Blur, Distort and the
+rest, and `menu.c` tracked one drop-down: the shipped desktop has three
+such items, all in FAXVIEW.EXE, so it had been a gap with nothing behind
+it. A submenu is now a second popup on a stack, opened beside its item
+by the pointer or the right arrow, its own save-under under it; returning
+to the item that opened it keeps it, any other item of the drop-down
+under it closes it, and Escape and the left arrow close one level.
+
+Twirl then ran - its own dialog, its preview drawn by the plug-in, the
+picture twirled. The first plug-in dialog, Displace, came up with
+Photoshop's document drawn over half of it: Photoshop draws its picture
+through GetDC, outside WM_PAINT, and one clip rectangle cannot keep that
+out of a window in front, nor does the invalidate-above rule repaint
+after it, nothing having been invalidated. A window DC now carries the
+rectangles of up to eight windows in front of it that overlap it, which
+is what 3.1's visible region did for this; a DC with none costs one
+comparison.
+
+W32PLUG.EXE is the check, built with no C runtime and with resources of
+its own: twelve bits, from a library loaded twice, freed twice and loaded
+again fresh, through EnumResourceNamesA, three hundred FindResourceA
+calls, a Win32 version block, named shared memory and the pointer calls.
+The kernel checks the cascade stack, eight bits, and the DC's drawing
+against two overlapping windows, four. Seven wrong-direction runs, each
+predicted and each costing what was predicted: FreeLibrary doing nothing
+costs bit 1 alone, the old image still answering for bit 2; no
+enumeration bits 3 and 4; a 64-lookup cap bits 5 and 7, and a kernel
+self-test with them, the cap counting across the boot; no Win32 version
+block bit 7; an unshared named mapping bit 8; the cascade closing on its
+own item cascade bit 2; and a DC that does not note what is in front,
+the drawing check's bit 1. Seventy-five self-tests and APITEST OK.
+
+## 36.5, continued: printing, and the hook that knew OK was pressed
+
+Ctrl+P in Photoshop 3 said the selected printer driver could not be
+found, and the log said nothing else: no call was refused by name. That
+needed an instrument, and it is the Win16 trace's switch, `trace=NAME`,
+made to arm a 32-bit program too. Printing every call was tens of
+thousands of lines and slowed Photoshop past any harness's patience - the
+instrument changing what it measured - so it prints the calls answered
+nought or -1, which is what a program stops on, and `tracecalls=` names
+calls to print whatever they answer. The first run named `CreateICA`:
+printing for a Win32 program had been stubs since stage 3, CreateDCA
+answering only for the display and StartDocA refusing.
+
+GDI32's printing now sits on the printer DC a Win16 program prints
+through: a DEVMODE is the same bytes in both, a DOCINFOA three
+doublewords, and an escape's POINT or RECT is widened from Win16's words
+to Win32's longs. PrintDlgA is thunked down to the Win16 PrintDlg, its
+66 bytes to 52 and its DEVMODE and DEVNAMES copied between the program's
+global memory and Win16's. And the display answers RASTERCAPS, which it
+never had: nought says a device cannot blit at all.
+
+Then Photoshop showed the Print dialog, was answered OK, and printed
+nothing - no StartDocA, no message. Its flags were 0xF900: both hooks and
+both templates. The Win16 PrintDlg had never honoured either, and
+Photoshop's hook is what notes that OK was pressed. Both dialogs are
+built from the program's template now when it gives one - converted out
+of a Win32 module as the file dialogs' are, or from a Win16 instance -
+and its hook sees every message first and WM_INITDIALOG with the
+caller's own PRINTDLG. Photoshop then put up its Printing box, the PDF
+printer asked for a file, and LICHEN.PSD came out as one A4 page, 497 KB,
+which qpdf passes.
+
+W32PLUG.EXE has four more bits: PrintDlgA's default printer with a DC, a
+DEVNAMES and a DEVMODE that agree; a DC made with CreateDCA from those, as
+Photoshop makes its own, whose page size comes back in longs; PrintDlgA
+with a hook and a template of the check's own, the hook told WM_INITDIALOG
+with its own structure in a dialog built from its template; and the
+display's RASTERCAPS. Seven wrong-direction runs, each predicted and each
+costing what was predicted.

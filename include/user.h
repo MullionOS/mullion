@@ -1408,6 +1408,8 @@ void    menu_sys_window_gone(HWND hwnd);
    looks exactly like one whose setting is off. */
 void    menu_selftest(void);
 void    menu_key_selftest(void);
+void    menu_cascade_selftest(void);
+void    dc_above_selftest(void);
 
 /* A menu bar item highlighted by the PROGRAM rather than by the system.
    See menu.c, where the bar's own drawing serves both. */

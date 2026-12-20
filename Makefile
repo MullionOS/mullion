@@ -40,6 +40,7 @@ LDFLAGS := -m elf_x86_64 -T linker.ld -nostdlib -z noexecstack
 # somewhere else if it is installed elsewhere.
 WATCOM      ?= /opt/watcom
 WCC         := $(WATCOM)/binl64/wcc
+WCC386      := $(WATCOM)/binl64/wcc386
 WLINK       := $(WATCOM)/binl64/wlink
 HAVE_WATCOM := $(shell test -x $(WCC) && echo yes)
 
@@ -196,9 +197,11 @@ MODULES += $(wildcard build/hellopie.elf)
 MODULES += $(wildcard build/helloexec.elf)
 MODULES += $(wildcard build/ld-musl-x86_64.so.1)
 ifeq ($(HAVE_WATCOM),yes)
-MODULES += build/hellow.exe
+MODULES += build/hellow.exe build/hello32.exe build/w32crt.exe build/w32dll.dll \
+           build/w32msv.exe build/w32win.exe build/w32seh.exe build/w32plug.exe
 else
-MODULES += $(wildcard build/hellow.exe)
+MODULES += $(wildcard build/hellow.exe) $(wildcard build/hello32.exe) \
+           $(wildcard build/w32crt.exe) $(wildcard build/w32dll.dll)
 endif
 
 # A real third-party program, built by hand against our musl - see
@@ -226,6 +229,11 @@ MODULES += fonts/DejaVuSans.ttf
 # draws with these - see tfont.h.
 MODULES += $(sort $(wildcard fonts/Liberation*.ttf))
 
+# The C runtimes Photoshop 3's disc ships, Microsoft's: put in build/ by
+# whoever holds the disc, they let W32MSV.EXE check Win32s stage 2
+# against the real thing. See src/win32/w32msv.c.
+MODULES += $(wildcard build/msvcrt10.dll) $(wildcard build/crtdll.dll)
+
 # The builder's own copies of Microsoft's programs, picked up above when
 # they are in build/. A release leaves them out (decision 9), and so does
 # any image made with PUBLIC=1 - a release's mullion.iso and mullion.img,
@@ -237,7 +245,7 @@ FOREIGN_MODULES := calc.exe cardfile.exe charmap.exe clipbrd.exe clock.exe \
     commctrl.dll control.exe ddeml.dll mplayer.exe nddeapi.dll notepad.exe \
     packager.exe pbrush.dll pbrush.exe pifedit.exe recorder.dll recorder.exe \
     regedit.exe sol.exe soundrec.exe sysedit.exe terminal.exe winhelp.exe \
-    winmine.exe wintutor.exe winver.exe write.exe
+    winmine.exe wintutor.exe winver.exe write.exe msvcrt10.dll crtdll.dll
 ifeq ($(PUBLIC),1)
 MODULES := $(filter-out $(addprefix build/,$(FOREIGN_MODULES)),$(MODULES))
 endif
@@ -260,6 +268,9 @@ OBJS += build/scroll.o build/filemgr.o build/fmglyph_data.o build/obm.o
 OBJS += build/rtc.o build/wave.o build/riff.o build/mci.o
 OBJS += build/avi.o build/cvid.o build/vdec.o build/mciavi.o
 OBJS += build/iv3.o build/iv3tab_gen.o build/rt21.o
+OBJS += build/pe.o build/win32.o build/win32api.o build/w32kernel.o build/w32kernel2.o \
+        build/w32user.o build/w32user2.o build/w32gdi.o build/w32res.o \
+        build/w32kernel3.o build/w32misc.o build/w32ver.o build/w32ut.o build/seh32.o build/thunk32_gen.o
 OBJS += build/wing.o
 OBJS += build/midi.o build/fmsynth.o build/fmbank_gen.o build/seq.o
 OBJS += build/stubs_gen.o
@@ -585,6 +596,61 @@ hello: build/hello.exe
 # Milestone 8: the same job done by a toolchain that has never heard of us.
 # No C runtime, because the startup code would want a real KERNEL; the entry
 # point is the module's own function and the imports are the ones we control.
+# The first Win32 program, Win32s stage 1: the NT target with no C
+# runtime, so it imports exactly what it calls. See src/win32/hello32.c.
+build/hello32.exe: src/win32/hello32.c | build
+	$(WCC386) -bt=nt -zl -s -ox -i=$(WATCOM)/h -i=$(WATCOM)/h/nt \
+	    -fo=build/hello32.obj src/win32/hello32.c
+	$(WLINK) format windows nt runtime windows name build/hello32.exe \
+	    file build/hello32.obj option start=_start option quiet \
+	    libpath $(WATCOM)/lib386/nt library user32,kernel32
+
+# Win32s stage 4: structured exceptions, with the program's own handlers
+# on the chain by hand and no runtime's. See src/win32/w32seh.c.
+build/w32seh.exe: src/win32/w32seh.c | build
+	$(WCC386) -bt=nt -zl -s -ox -i=$(WATCOM)/h -i=$(WATCOM)/h/nt \
+	    -fo=build/w32seh.obj src/win32/w32seh.c
+	$(WLINK) format windows nt runtime windows name build/w32seh.exe \
+	    file build/w32seh.obj option start=_start option quiet \
+	    libpath $(WATCOM)/lib386/nt library user32,kernel32
+
+# Win32s stage 5: what Photoshop 3's plug-ins needed - a library freed and
+# loaded again, its own resources, a version block, file mapping - with no
+# runtime, and resources of its own. See src/win32/w32plug.c.
+build/w32plug.exe: src/win32/w32plug.c src/win32/w32plug.rc | build
+	$(WCC386) -bt=nt -zl -s -ox -i=$(WATCOM)/h -i=$(WATCOM)/h/nt \
+	    -fo=build/w32plug.obj src/win32/w32plug.c
+	$(WATCOM)/binl64/wrc -q -r -bt=nt -i=$(WATCOM)/h -i=$(WATCOM)/h/nt \
+	    src/win32/w32plug.rc -fo=build/w32plug.res
+	$(WLINK) format windows nt runtime windows name build/w32plug.exe \
+	    file build/w32plug.obj option start=_start option quiet \
+	    option resource=build/w32plug.res \
+	    libpath $(WATCOM)/lib386/nt library user32,kernel32,gdi32,version,comdlg32
+
+# Win32s stage 2: Open Watcom's own C runtime over KERNEL32, and a
+# library of ours it imports. See src/win32/w32crt.c.
+build/w32dll.dll: src/win32/w32dll.c | build
+	WATCOM=$(WATCOM) INCLUDE=$(WATCOM)/h:$(WATCOM)/h/nt PATH=$(WATCOM)/binl64:$(WATCOM)/binl:$$PATH \
+	    wcl386 -q -bt=nt -bd -l=nt_dll -fo=build/w32dll.obj \
+	    -fe=build/w32dll.dll src/win32/w32dll.c
+	WATCOM=$(WATCOM) PATH=$(WATCOM)/binl64:$(WATCOM)/binl:$$PATH \
+	    wlib -q -n build/w32dll.lib +build/w32dll.dll
+
+build/w32crt.exe: src/win32/w32crt.c build/w32dll.dll | build
+	WATCOM=$(WATCOM) INCLUDE=$(WATCOM)/h:$(WATCOM)/h/nt PATH=$(WATCOM)/binl64:$(WATCOM)/binl:$$PATH \
+	    wcl386 -q -bt=nt -l=nt_win -fo=build/w32crt.obj \
+	    -fe=build/w32crt.exe src/win32/w32crt.c build/w32dll.lib
+
+build/w32win.exe: src/win32/w32win.c | build
+	WATCOM=$(WATCOM) INCLUDE=$(WATCOM)/h:$(WATCOM)/h/nt PATH=$(WATCOM)/binl64:$(WATCOM)/binl:$$PATH \
+	    wcl386 -q -bt=nt -l=nt_win -fo=build/w32win.obj \
+	    -fe=build/w32win.exe src/win32/w32win.c
+
+build/w32msv.exe: src/win32/w32msv.c | build
+	WATCOM=$(WATCOM) INCLUDE=$(WATCOM)/h:$(WATCOM)/h/nt PATH=$(WATCOM)/binl64:$(WATCOM)/binl:$$PATH \
+	    wcl386 -q -bt=nt -l=nt_win -fo=build/w32msv.obj \
+	    -fe=build/w32msv.exe src/win32/w32msv.c
+
 build/hellow.exe: src/win16/hello.c src/win16/hello.lnk | build
 	$(WCC) -ms -zw -bt=windows -s -zl -fo=build/hellow.obj src/win16/hello.c
 	$(WLINK) @src/win16/hello.lnk
@@ -1401,6 +1467,7 @@ font:
 
 thunks:
 	python3 tools/mkthunk.py spec/*.spec
+	python3 tools/mkthunk32.py spec32/*.spec > src/kernel/thunk32_gen.c
 
 # Logging stubs for every entry point no spec file answers, sized from
 # the vendor SDK headers - then make thunks. See tools/mkstubs.py.

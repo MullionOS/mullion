@@ -23,6 +23,7 @@
  * running under the next.
  */
 
+#include "win32.h"
 #include "registry.h"
 #include "winexec.h"
 #include "nedll.h"
@@ -288,6 +289,70 @@ static void body(void *arg)
 }
 
 /*
+ * **A WIN32 PROGRAM GETS A CONTEXT OF ITS OWN TOO**, which Win32s gave it
+ * as a 16-bit task: its message loop hands the processor over at
+ * GetMessage like any other program's, and the shell that started it goes
+ * on answering its own windows meanwhile. See win32.c.
+ */
+struct pe_job {
+    const uint8_t *image;
+    uint8_t *owned;
+    uint32_t size;
+    int      task;
+    char     file[VFS_MAX_PATH], path[VFS_MAX_PATH], args[128];
+};
+
+static void pe_body(void *arg)
+{
+    struct pe_job *j = (struct pe_job *)arg;
+    uint32_t code = 0;
+
+    win32_set_path(j->path[0] ? j->path : 0);
+    if (win32_run(j->image, j->size, j->file, j->args, &code) != 0)
+        code = 0xFFFFFFFFu;
+    win32_set_path(0);
+    win_task_ended(j->task);
+    profile_flush();
+    kprintf("exec: \"%s\" exited with %08x\n", j->file, code);
+    task_free(j->task);
+    if (j->owned) kfree(j->owned);
+    kfree(j);
+}
+
+static int pe_start(const char *file, const char *path, const char *args,
+                    const uint8_t *image, uint8_t *owned, uint32_t size)
+{
+    struct pe_job *j = (struct pe_job *)kalloc(sizeof(*j));
+    int tid = j ? task_alloc(file) : 0, c, n;
+
+    if (!tid) {
+        if (j) kfree(j);
+        if (owned) kfree(owned);
+        return 8;                       /* not enough memory */
+    }
+    j->image = image;
+    j->owned = owned;
+    j->size = size;
+    j->task = tid;
+    for (n = 0; file[n] && n < (int)sizeof(j->file) - 1; n++) j->file[n] = file[n];
+    j->file[n] = 0;
+    for (n = 0; path[n] && n < (int)sizeof(j->path) - 1; n++) j->path[n] = path[n];
+    j->path[n] = 0;
+    for (n = 0; args[n] && n < (int)sizeof(j->args) - 1; n++) j->args[n] = args[n];
+    j->args[n] = 0;
+    kprintf("exec: starting Win32 program \"%s\" as task %d\n", file, tid);
+    c = ctx_spawn(tid, j->args, pe_body, j);
+    if (c < 0) {
+        task_free(tid);
+        if (owned) kfree(owned);
+        kfree(j);
+        return 8;
+    }
+    ctx_run(c);
+    return 33;
+}
+
+/*
  * A boot module by its own name, or by the name a person types: any
  * case, and with the .EXE left off - which is how File - Run finds a
  * program on a disk too. "WCONTROL" is wcontrol.exe.
@@ -422,6 +487,10 @@ int WinExec(const char *cmdline, int show)
         }
     }
     if (args[0]) kprintf("exec: \"%s\" with arguments \"%s\"\n", file, args);
+
+    /* A Win32 program is Win32s's rather than the NE loader's. */
+    if (win32_is_pe(image, size) && !sync)
+        return pe_start(file, path, args, image, owned, size);
 
     j = (struct job *)kalloc(sizeof(*j));
     tid = j ? task_alloc(file) : 0;

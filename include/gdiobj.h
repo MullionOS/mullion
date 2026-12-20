@@ -192,6 +192,16 @@ struct dc {
     /* Handed out FOR a window - see g_dc_excl. */
     int      win_dc;
 
+    /*
+     * **AND THE WINDOWS IN FRONT OF IT**, which its drawing keeps out of:
+     * the rectangles of up to eight that overlap its client area, taken
+     * when it is handed out. 3.1 had a visible region for this; here one
+     * clip rectangle could not keep a window's drawing out of a dialog in
+     * front of it, and Photoshop 3 drew its picture through a plug-in's.
+     */
+    RECT     above[8];
+    int      nabove;
+
     struct surface surf;
 
     /*
@@ -423,6 +433,15 @@ static inline int dc_clipped(const struct dc *d, int dx, int dy)
         && dx >= g_dc_excl.left && dx < g_dc_excl.right
         && dy >= g_dc_excl.top && dy < g_dc_excl.bottom)
         return 1;
+
+    if (d->nabove) {
+        int k;
+
+        for (k = 0; k < d->nabove; k++)
+            if (dx >= d->above[k].left && dx < d->above[k].right
+                && dy >= d->above[k].top && dy < d->above[k].bottom)
+                return 1;
+    }
 
     /*
      * The application's own clip, and the test is written this way

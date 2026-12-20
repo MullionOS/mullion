@@ -296,6 +296,7 @@ WORD win_class_word_by_name(const char *name, int index);
  */
 WNDPROC win_class_proc(HWND h);
 WNDPROC win_native_proc(DWORD marker, HWND h);
+void    win_set_after(HWND h, HWND after);
 HWND GetDesktopWindow(void);
 HWND GetParent(HWND hwnd);
 BOOL IsWindowEnabled(HWND hwnd);

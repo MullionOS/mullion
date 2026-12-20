@@ -16,6 +16,7 @@
 #include "prdc.h"
 #include "metafile.h"
 #include "window.h"
+#include "user.h"
 #include "fb.h"
 #include "serial.h"
 #include "wing.h"
@@ -154,6 +155,7 @@ static HDC dc_alloc(struct dc **out)
         g_dcs[i].owner      = 0;
         g_dcs[i].by_task    = 0;
         g_dcs[i].win_dc     = 0;
+        g_dcs[i].nabove     = 0;
         g_dcs[i].pen        = GetStockObject(BLACK_PEN);
         g_dcs[i].brush      = GetStockObject(WHITE_BRUSH);
         g_dcs[i].font       = GetStockObject(SYSTEM_FONT);
@@ -253,6 +255,38 @@ static void dc_set_surface(struct dc *d, uint32_t *bits, int w, int h, int pitch
  * and a DC still clipped to where the window used to be draws nothing
  * and explains nothing.
  */
+/*
+ * The windows in front of HWND that overlap its client area, which a DC
+ * for it keeps its drawing out of - not its own children, which a 3.1
+ * DC drew over too, and not a window inside one already counted.
+ */
+static void dc_note_above(HDC h, HWND hwnd)
+{
+    struct dc *d = dc_get(h);
+    struct window *w = win_get(hwnd);
+    HWND order[MAX_WINDOWS], took[8];
+    int n, i, k, self = -1;
+
+    if (!d) return;
+    d->nabove = 0;
+    if (!w) return;
+    n = win_paint_order(order, MAX_WINDOWS);
+    for (i = 0; i < n; i++) if (order[i] == hwnd) { self = i; break; }
+    if (self < 0) return;
+    for (i = self + 1; i < n && d->nabove < 8; i++) {
+        struct window *a = win_get(order[i]);
+
+        if (!a || win_is_ancestor(hwnd, order[i])) continue;
+        if (a->rect.left >= w->client.right || w->client.left >= a->rect.right
+            || a->rect.top >= w->client.bottom || w->client.top >= a->rect.bottom)
+            continue;
+        for (k = 0; k < d->nabove; k++) if (win_is_ancestor(took[k], order[i])) break;
+        if (k < d->nabove) continue;
+        took[d->nabove] = order[i];
+        d->above[d->nabove++] = a->rect;
+    }
+}
+
 static void dc_clip_to_window(HDC h, HWND hwnd)
 {
     struct window *w = hwnd ? win_get(hwnd) : NULL;
@@ -272,6 +306,7 @@ static void dc_clip_to_window(HDC h, HWND hwnd)
     if (c.bottom > vis.bottom) c.bottom = vis.bottom;
 
     SetClipRect(h, c.left, c.top, c.right, c.bottom);
+    dc_note_above(h, hwnd);
 }
 
 /*
@@ -352,6 +387,7 @@ static void dc_aim_at_window(HDC h, HWND hwnd)
 
     SetClipRect(h, c.left, c.top, c.right, c.bottom);
     dc_set_device_origin(h, w->client.left, w->client.top);
+    dc_note_above(h, hwnd);
 }
 
 static HDC dc_common(HWND hwnd);
@@ -1894,4 +1930,59 @@ void dc_hidden_selftest(void)
 
     kprintf("dc: hidden selftest %s, %d of 63\n",
             bits == 63 ? "OK" : "WRONG", bits);
+}
+
+/*
+ * **A WINDOW'S DRAWING KEEPS OUT OF THE WINDOWS IN FRONT OF IT**, which
+ * one clip rectangle could not do and Photoshop 3 showed: it drew its
+ * picture through GetDC over a plug-in's dialog. Two windows overlapping,
+ * the screen read back through the screen's own DC: the lower one's ink
+ * lands where nothing covers it and not where the upper one does, the
+ * upper one draws all over its own, and a child is drawn over by its
+ * parent as a 3.1 DC did. Four bits.
+ */
+void dc_above_selftest(void)
+{
+    HWND lo, hi, kid;
+    HDC d, s;
+    int score = 0;
+    COLORREF red = RGB(255, 0, 0), blue = RGB(0, 0, 255);
+
+    lo = CreateWindow("STATIC", "", WS_POPUP | WS_VISIBLE, 20, 300, 100, 100, 0, 0, 0, 0);
+    hi = CreateWindow("STATIC", "", WS_POPUP | WS_VISIBLE, 70, 350, 100, 100, 0, 0, 0, 0);
+    kid = lo ? CreateWindow("STATIC", "", WS_CHILD | WS_VISIBLE, 0, 0, 20, 20,
+                            lo, 0, 0, 0) : 0;
+    if (!lo || !hi || !kid) {
+        kprintf("gdi: ABOVE SELFTEST WRONG, no windows\n");
+        if (lo) DestroyWindow(lo);
+        if (hi) DestroyWindow(hi);
+        return;
+    }
+    BringWindowToTop(hi);
+
+    d = GetDC(lo);
+    s = GetDC(0);
+    if (d && s) {
+        SetPixel(d, 10, 10, red);           /* screen 30,310 - uncovered */
+        SetPixel(d, 60, 60, red);           /* screen 80,360 - under hi  */
+        SetPixel(d, 5, 5, red);             /* over its own child        */
+        if (GetPixel(s, 30, 310) == red) score |= 1 << 0;
+        if (GetPixel(s, 80, 360) != red) score |= 1 << 1;
+        if (GetPixel(s, 25, 305) == red) score |= 1 << 3;
+    }
+    if (d) ReleaseDC(lo, d);
+    d = GetDC(hi);
+    if (d && s) {
+        SetPixel(d, 10, 10, blue);          /* screen 80,360 */
+        if (GetPixel(s, 80, 360) == blue) score |= 1 << 2;
+    }
+    if (d) ReleaseDC(hi, d);
+    if (s) ReleaseDC(0, s);
+    DestroyWindow(hi);
+    DestroyWindow(lo);
+
+    if (score == 15)
+        kprintf("gdi: above selftest OK, %d of 15\n", score);
+    else
+        kprintf("gdi: ABOVE SELFTEST WRONG, %d of 15\n", score);
 }

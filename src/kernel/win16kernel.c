@@ -968,6 +968,19 @@ void Win16InitTask(struct regs *r)
     struct win16_ctx c;
     int me = task_cur();
 
+    /*
+     * **A LIBRARY IS NOT A TASK.** PSUT16.DLL, Photoshop 3's 16-bit half,
+     * was linked with an application's startup: InitTask, WaitEvent,
+     * InitApp, then WinMain - which in a library is the runtime's stub,
+     * "R6021 - no main procedure" and FatalAppExit. Photoshop ran on
+     * Win32s, so that path cannot have been taken there: InitTask from a
+     * library's entry fails, and the runtime's own exit ends the entry.
+     */
+    if (ne_dll_in_entry()) {
+        kprintf("w16: InitTask from a library's entry point, which is not a task\n");
+        r->rax = 0;
+        return;
+    }
     if (me >= 0 && me <= TASK_MAX) g_start_event[me] = 1;
 
     if (!win16_context(&c)) {

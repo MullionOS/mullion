@@ -42,3 +42,8 @@
 # at the first _lwrite, which is what the real one did too.
 12  LCREAT       pw    word    Win16LCreat
 13  LWRITE       wpw   word    Win16LWrite
+
+# The universal thunk's 16-bit callback, Win32s stage 4 (w32ut.c): what a
+# Win32s program's 16-bit library calls to reach the 32-bit side. Handed
+# to the library's init routine by UTRegister; nothing imports it.
+14  UT16CALLBACK pdp   dword   W16UTCallback

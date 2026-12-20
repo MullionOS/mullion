@@ -2468,6 +2468,8 @@ static int ask_file(int saving, char *out)
     ofn.nMaxFile = sizeof g_file;
     ofn.lpstrTitle = cap;
     ofn.lpstrDefExt = "WRI";
+    /* Open asks for a file that is there */
+    if (!saving) ofn.Flags |= OFN_FILEMUSTEXIST;
     if (!(saving ? GetSaveFileName(&ofn) : GetOpenFileName(&ofn))) return 0;
 
     /* a name typed with no extension gets the one the format has */

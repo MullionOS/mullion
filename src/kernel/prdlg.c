@@ -27,8 +27,9 @@
  *   empty, as Exit Windows' icon is.
  * - Options... and Help are greyed: the PDF printer has no options
  *   dialog of its own, and there is no help file for this one.
- * - A hook or a custom template (PD_ENABLE...) is not honoured, and the
- *   log says so.
+ * - A program's own hook and template (PD_ENABLE...) are honoured since
+ *   Win32s stage 5; ENABLE...TEMPLATEHANDLE, a template in memory the
+ *   program loaded itself, is not.
  *
  * Copyright (c) 2026 the Mullion authors. MIT licence, as the tree.
  */
@@ -62,6 +63,10 @@
 #define PD_RETURNDEFAULT    0x00000400ul
 #define PD_SHOWHELP         0x00000800ul
 #define PD_HOOKS_TEMPLATES  0x0003F000ul
+#define PD_ENABLEPRINTHOOK  0x00001000ul
+#define PD_ENABLESETUPHOOK  0x00002000ul
+#define PD_ENABLEPRINTTEMPLATE 0x00004000ul
+#define PD_ENABLESETUPTEMPLATE 0x00008000ul
 #define PD_USEDEVMODECOPIES 0x00040000ul
 #define PD_DISABLEPRINTTOFILE 0x00080000ul
 #define PD_HIDEPRINTTOFILE  0x00100000ul
@@ -661,9 +666,58 @@ static void setup_printer_changed(HWND dlg, int reread)
     combo_select(GetDlgItem(dlg, ID_SOURCE), 0);
 }
 
+/*
+ * **A PROGRAM'S OWN HOOKS AND TEMPLATES**, PD_ENABLE...: the Print and the
+ * Setup dialog each built from the program's template when it gives one -
+ * COMMDLG's controls at their own ids and whatever it added beside them -
+ * and its hook shown every message first, WM_INITDIALOG last with the
+ * caller's own PRINTDLG, which is 3.1's contract. Photoshop 3 asks for
+ * all four, and its hook is what notes that OK was pressed: with none
+ * called it printed nothing. [0] is Print and [1] Setup. A Win32s
+ * program's come through w32misc.c, the template already converted and
+ * the hook a tag.
+ */
+static DWORD g_pd_hook[2], g_pd_lp16;
+const uint8_t *g_pd_tmpl_mem[2];
+uint32_t       g_pd_tmpl_len[2];
+static WORD        g_pd_inst;
+static DWORD       g_pd_tmpl16[2];
+
+static int hooked(int which, HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
+{
+    return g_pd_hook[which] && msg != WM_INITDIALOG &&
+           (WORD)win16_wndproc(g_pd_hook[which], (HANDLE16)dlg, (WORD)msg,
+                               (WORD)wp, (LONG)lp);
+}
+
+static BOOL hook_init(int which, HWND dlg)
+{
+    if (!g_pd_hook[which]) return TRUE;
+    return (WORD)win16_wndproc(g_pd_hook[which], (HANDLE16)dlg, WM_INITDIALOG,
+                               0, (LONG)g_pd_lp16) != 0;
+}
+
+/* The dialog, from the program's template when there is one. */
+static int run_dialog(int which, const char *caption, int w, int h, HWND owner,
+                      DLGPROC proc, const struct ctl *c, int n)
+{
+    HWND dlg;
+
+    if (g_pd_tmpl_mem[which])
+        return dlg_box_mem(0, g_pd_tmpl_mem[which], g_pd_tmpl_len[which], owner, proc, 0);
+    if (g_pd_tmpl16[which]) {
+        DWORD t = g_pd_tmpl16[which];
+
+        return DialogBoxParam(g_pd_inst, (t >> 16) ? 0 : (WORD)t,
+                              (t >> 16) ? (const char *)w16_ptr(t) : 0, owner, proc, 0);
+    }
+    dlg = build(caption, w, h, owner, proc, c, n);
+    return dlg ? dlg_run(dlg, 0) : IDCANCEL;
+}
+
 static BOOL setup_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
 {
-    (void)lp;
+    if (hooked(1, dlg, msg, wp, lp)) return TRUE;
     switch (msg) {
     case WM_INITDIALOG: {
         struct prdc_printer d;
@@ -702,7 +756,7 @@ static BOOL setup_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
                      g_set.paper == DMPAPER_LETTER ? 1 : 0);
         setup_printer_changed(dlg, 0);
         EnableWindow(GetDlgItem(dlg, ID_HELP), FALSE);
-        return TRUE;
+        return hook_init(1, dlg);
     }
 
     case WM_COMMAND:
@@ -748,10 +802,8 @@ static BOOL setup_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
 /* Print Setup over `owner`, editing g_set: IDOK or IDCANCEL. */
 static int setup_dialog(HWND owner)
 {
-    HWND dlg = build("Print Setup", 287, 122, owner, setup_proc, SETUP,
-                     (int)(sizeof SETUP / sizeof SETUP[0]));
-
-    return dlg ? dlg_run(dlg, 0) : IDCANCEL;
+    return run_dialog(1, "Print Setup", 287, 122, owner, setup_proc, SETUP,
+                      (int)(sizeof SETUP / sizeof SETUP[0]));
 }
 
 /*
@@ -914,7 +966,7 @@ static BOOL print_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
 {
     char t[12];
 
-    (void)lp;
+    if (hooked(0, dlg, msg, wp, lp)) return TRUE;
     switch (msg) {
     case WM_INITDIALOG:
         printer_line(dlg);
@@ -940,7 +992,7 @@ static BOOL print_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
         if (!(g_pd.flags & PD_SHOWHELP))
             ShowWindow(GetDlgItem(dlg, ID_HELP), SW_HIDE);
         EnableWindow(GetDlgItem(dlg, ID_HELP), FALSE);
-        return TRUE;
+        return hook_init(0, dlg);
 
     case WM_COMMAND:
         switch ((int)wp) {
@@ -1004,9 +1056,14 @@ BOOL print_dlg(DWORD lppd)
     g_pd.copies = rd16(pd + 24);
     if (g_pd.max < g_pd.min) g_pd.max = g_pd.min;
     if (g_pd.copies < 1) g_pd.copies = 1;
-    if (g_pd.flags & PD_HOOKS_TEMPLATES)
-        kprintf("dlg: PrintDlg flags 0x%08x - a hook or a template is not "
-                "honoured here\n", (unsigned)g_pd.flags);
+    g_pd_lp16 = lppd;
+    g_pd_inst = rd16(pd + 26);
+    g_pd_hook[0] = (g_pd.flags & PD_ENABLEPRINTHOOK) ? rd32(pd + 32) : 0;
+    g_pd_hook[1] = (g_pd.flags & PD_ENABLESETUPHOOK) ? rd32(pd + 36) : 0;
+    g_pd_tmpl16[0] = (g_pd.flags & PD_ENABLEPRINTTEMPLATE) && !g_pd_tmpl_mem[0]
+                     ? rd32(pd + 40) : 0;
+    g_pd_tmpl16[1] = (g_pd.flags & PD_ENABLESETUPTEMPLATE) && !g_pd_tmpl_mem[1]
+                     ? rd32(pd + 44) : 0;
 
     if (!from_devnames(block(hdn), &g_pr)) prdc_default_printer(&g_pr);
     defaults(&g_set, &g_pr);
@@ -1015,14 +1072,13 @@ BOOL print_dlg(DWORD lppd)
     from_setup = (g_pd.flags & PD_PRINTSETUP) != 0;
 
     if (!(g_pd.flags & PD_RETURNDEFAULT)) {
-        if (from_setup) {
+        if (from_setup)
             answer = setup_dialog(owner);
-        } else {
-            HWND dlg = build("Print", 225, 130, owner, print_proc, PRINT,
-                             (int)(sizeof PRINT / sizeof PRINT[0]));
-
-            answer = dlg ? dlg_run(dlg, 0) : IDCANCEL;
-        }
+        else
+            answer = run_dialog(0, "Print", 225, 130, owner, print_proc, PRINT,
+                                (int)(sizeof PRINT / sizeof PRINT[0]));
+        g_pd_hook[0] = g_pd_hook[1] = 0;
+        g_pd_tmpl16[0] = g_pd_tmpl16[1] = 0;
         if (answer != IDOK) return FALSE;
         if (from_setup) {
             prdc_save_settings(g_pr.device, g_pr.port, g_set.paper,

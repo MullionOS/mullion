@@ -9,6 +9,7 @@
  * starts chattering before we are ready cannot spin us.
  */
 
+#include "win32.h"
 #include "idt.h"
 #include "io.h"
 #include "win16.h"
@@ -333,6 +334,14 @@ void isr_dispatch(struct regs *r)
         && dpmi_trap(r))
         return;
 
+    /* A Win32 program's call arrives on the same vector, from its own
+       32-bit code selector - see win32.c. */
+    if (g_w32_active && r->int_no == VEC_WIN16_CALL
+        && (uint16_t)r->cs == g_w32_cs) {
+        win32_dispatch(r);
+        return;
+    }
+
     if (r->int_no == VEC_WIN16_CALL) {
         win16_dispatch(r);
         return;
@@ -365,6 +374,7 @@ void isr_dispatch(struct regs *r)
          * It has to be checked BEFORE the signal path, which would
          * otherwise kill whichever process happened to be current.
          */
+        if ((r->cs & 3) == 3 && win32_fault(r)) return;
         if ((r->cs & 3) == 3 && (r->cs & 4) && win16_fault(r)) return;
 
         if ((r->cs & 3) == 3 && sig_from_exception(r)) return;

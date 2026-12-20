@@ -8,9 +8,12 @@
  * the pointer uses, and it is the reason this needs no window management at
  * all: the menu is pixels, and closing it is arithmetic.
  *
- * One level deep. Submenus, keyboard navigation, accelerators and checked
- * or bitmap items are not here; the tracking state machine is shaped so
- * that a submenu is another popup on a stack rather than a rewrite.
+ * A submenu is another popup on a stack: the drop-down that opened it
+ * keeps its pixels and its highlighted item, and closing the submenu puts
+ * back what its own save-under held. Photoshop 3 is what asked - every
+ * filter its plug-ins add is one level down, in Filter's Blur, Distort
+ * and the rest - where the shipped desktop has three such items, all in
+ * FAXVIEW.EXE, which nothing here runs.
  */
 
 #include "task.h"
@@ -68,6 +71,7 @@
 #define POPUP_LEFT  20          /* left margin, where a tick would go  */
 #define POPUP_RIGHT 20
 #define POPUP_PAD   3           /* border to first item                */
+#define ARROW_ROOM  8           /* a submenu's arrow, beside its item   */
 
 /*
  * **THE TICK IS ARTWORK**, on the same terms as the caption glyphs and
@@ -139,6 +143,14 @@ static int     g_popup_col;     /* x of the accelerator column, 0 none */
 static int     g_hot;           /* highlighted item in the popup, -1 none */
 static HDC     g_save_dc;
 static HBITMAP g_save_bm;
+
+/* The drop-downs a submenu was opened from, the first at [0]: the open
+   one is always the globals above, and these are what lies under it. */
+#define MAX_CASCADE 4
+static struct {
+    HMENU popup; RECT rect; int col, hot; HDC save_dc; HBITMAP save_bm;
+} g_parent[MAX_CASCADE];
+static int g_depth;
 
 /* What WM_MENUSELECT last said, and to whom. See menu_select_note. */
 static struct {
@@ -823,9 +835,10 @@ static void draw_check(HDC hdc, int x, int y, COLORREF fg)
  */
 static void popup_measure(HDC hdc, struct menu *m, int *w, int *h, int *colx)
 {
-    int i, widest = 0, keys = 0, total = POPUP_PAD * 2;
+    int i, widest = 0, keys = 0, total = POPUP_PAD * 2, subs = 0;
 
     for (i = 0; i < m->count; i++) {
+        if (m->item[i].flags & MF_POPUP) subs = 1;
         const char *k = item_keys(m->item[i].text);
         int tw = accel_text_width(hdc, m->item[i].text);
 
@@ -839,13 +852,15 @@ static void popup_measure(HDC hdc, struct menu *m, int *w, int *h, int *colx)
 
     *colx = keys ? POPUP_LEFT + widest + POPUP_RIGHT : 0;
     *w = POPUP_LEFT + widest + POPUP_RIGHT + (keys ? keys + POPUP_RIGHT : 0);
+    if (subs && !keys) *w += ARROW_ROOM;
     *h = total;
 }
 
-/* Which item a point is over, or -1. Separators are never hit. */
-static int popup_item_at(struct menu *m, int py)
+/* Which item a point is over in a drop-down whose top is TOP, or -1.
+   Separators are never hit. */
+static int popup_item_at(struct menu *m, int top, int py)
 {
-    int i, y = g_popup_rect.top + POPUP_PAD;
+    int i, y = top + POPUP_PAD;
 
     for (i = 0; i < m->count; i++) {
         int ih = item_height(&m->item[i]);
@@ -913,6 +928,20 @@ static void popup_paint(void)
             draw_accel_text(hdc, r.left + POPUP_LEFT,
                             y + (ih - FONT_HEIGHT) / 2, it->text, fg);
 
+            /* A submenu's arrow: a solid triangle pointing right, 4 by 7,
+               which is the caption's 7 by 4 on its side. Its place and
+               size are chosen - no capture on hand shows a 3.1 cascade. */
+            if (it->flags & MF_POPUP) {
+                int ax = r.right - 4 - 4, ay = y + (ih - 7) / 2, row;
+
+                for (row = 0; row < 7; row++) {
+                    int len = row < 4 ? row + 1 : 7 - row, col;
+
+                    for (col = 0; col < len; col++)
+                        SetPixel(hdc, ax + col, ay + row, fg);
+                }
+            }
+
             /* And the accelerator in the item's OWN colour, for the
                reason the tick is: the highlight is the caption navy, so
                anything left black disappears into it. */
@@ -970,9 +999,9 @@ static void popup_restore(void)
     int w = g_popup_rect.right - g_popup_rect.left;
     int h = g_popup_rect.bottom - g_popup_rect.top;
 
-    g_dc_excl_on = 0;
+    if (!g_depth) g_dc_excl_on = 0;
     if (!g_save_dc) {
-        if (g_caret_held) { g_caret_held = 0; caret_resume(); }
+        if (g_caret_held && !g_depth) { g_caret_held = 0; caret_resume(); }
         return;
     }
     screen = GetDC(0);
@@ -986,7 +1015,146 @@ static void popup_restore(void)
     DeleteObject(g_save_bm);
     g_save_dc = 0;
     g_save_bm = 0;
-    if (g_caret_held) { g_caret_held = 0; caret_resume(); }
+    if (g_caret_held && !g_depth) { g_caret_held = 0; caret_resume(); }
+}
+
+/* What a window's drawing has to stay out of: every drop-down open. */
+static void excl_all(void)
+{
+    RECT u = g_popup_rect;
+    int k;
+
+    for (k = 0; k < g_depth; k++) {
+        const RECT *r = &g_parent[k].rect;
+
+        if (r->left < u.left) u.left = r->left;
+        if (r->top < u.top) u.top = r->top;
+        if (r->right > u.right) u.right = r->right;
+        if (r->bottom > u.bottom) u.bottom = r->bottom;
+    }
+    g_dc_excl = u;
+    g_dc_excl_on = 1;
+}
+
+/* Where an item's row starts, from its drop-down's top. */
+static int item_top(struct menu *m, int index)
+{
+    int i, y = POPUP_PAD;
+
+    for (i = 0; i < index && i < m->count; i++) y += item_height(&m->item[i]);
+    return y;
+}
+
+/*
+ * The highlighted item's submenu, opened beside it: to the right, or to
+ * the left where the right would leave the screen, its first item level
+ * with the item that opened it.
+ */
+static void open_sub(void)
+{
+    struct menu *m = menu_get(g_popup), *sm;
+    HMENU sub;
+    HDC hdc;
+    RECT pr;
+    int pw, ph, col, x, y;
+
+    if (!m || g_hot < 0 || g_hot >= m->count || g_depth >= MAX_CASCADE) return;
+    if (!(m->item[g_hot].flags & MF_POPUP) || (m->item[g_hot].flags & MF_GRAYED)) return;
+    sub = (HMENU)m->item[g_hot].id;
+    SendMessage(g_track_wnd, WM_INITMENUPOPUP, (WPARAM)sub, MAKELONG(g_hot, 0));
+    m = menu_get(g_popup);
+    sm = menu_get(sub);
+    if (!m || !sm || g_hot < 0 || g_hot >= m->count) return;
+    hdc = GetDC(0);
+    if (!hdc) return;
+    popup_measure(hdc, sm, &pw, &ph, &col);
+    ReleaseDC(0, hdc);
+
+    pr = g_popup_rect;
+    x = pr.right - 4;
+    if (x + pw > (int)fb_width()) x = pr.left - pw + 4;
+    if (x < 0) x = 0;
+    y = pr.top + item_top(m, g_hot) - POPUP_PAD;
+    if (y + ph > (int)fb_height()) y = (int)fb_height() - ph;
+    if (y < 0) y = 0;
+
+    g_parent[g_depth].popup = g_popup;
+    g_parent[g_depth].rect = g_popup_rect;
+    g_parent[g_depth].col = g_popup_col;
+    g_parent[g_depth].hot = g_hot;
+    g_parent[g_depth].save_dc = g_save_dc;
+    g_parent[g_depth].save_bm = g_save_bm;
+    g_depth++;
+
+    g_popup = sub;
+    g_popup_col = col;
+    g_hot = -1;
+    g_save_dc = 0;
+    g_save_bm = 0;
+    g_popup_rect.left = (int16_t)x;
+    g_popup_rect.top = (int16_t)y;
+    g_popup_rect.right = (int16_t)(x + pw);
+    g_popup_rect.bottom = (int16_t)(y + ph);
+
+    overlay_suspend();
+    popup_save();
+    excl_all();
+    popup_paint();
+    overlay_resume();
+}
+
+/* The open submenu closed, and the drop-down under it open again. */
+static void close_sub(void)
+{
+    if (!g_depth) return;
+    overlay_suspend();
+    popup_restore();
+    g_depth--;
+    g_popup = g_parent[g_depth].popup;
+    g_popup_rect = g_parent[g_depth].rect;
+    g_popup_col = g_parent[g_depth].col;
+    g_hot = g_parent[g_depth].hot;
+    g_save_dc = g_parent[g_depth].save_dc;
+    g_save_bm = g_parent[g_depth].save_bm;
+    excl_all();
+    overlay_resume();
+}
+
+static int in_rect(const RECT *r, int x, int y)
+{
+    return x >= r->left && x < r->right && y >= r->top && y < r->bottom;
+}
+
+/* Which drop-down a point is in: g_depth for the open one, a smaller
+   number for one under it, -1 for none. */
+static int level_at(int x, int y)
+{
+    int k;
+
+    if (!g_popup) return -1;
+    if (in_rect(&g_popup_rect, x, y)) return g_depth;
+    for (k = g_depth - 1; k >= 0; k--)
+        if (in_rect(&g_parent[k].rect, x, y)) return k;
+    return -1;
+}
+
+/*
+ * A point in a drop-down a submenu hangs from: the submenus over it are
+ * closed, unless it is on the very item that opened the one above it,
+ * which stays. Nonzero when that is where it is.
+ */
+static int to_level(int lvl, int x, int y)
+{
+    if (lvl < 0 || lvl >= g_depth) return 0;
+    if (lvl == g_depth - 1) {
+        struct menu *pm = menu_get(g_parent[lvl].popup);
+
+        if (pm && popup_item_at(pm, g_parent[lvl].rect.top, y) == g_parent[lvl].hot)
+            return 1;
+    }
+    (void)x;
+    while (g_depth > lvl) close_sub();
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1065,9 +1233,12 @@ static void open_bar_item(HWND hwnd, int index)
     overlay_resume();
 }
 
+static void popup_repaint(void);
+
 static void close_popup(void)
 {
     if (!g_popup) return;
+    while (g_depth) close_sub();
 
     overlay_suspend();
     popup_restore();
@@ -1238,12 +1409,19 @@ void menu_track(int x, int y)
         }
     }
 
+    {
+        int lvl = level_at(x, y);
+
+        /* outside every drop-down, a submenu stays as it is */
+        if (lvl < 0 && g_depth) return;
+        if (to_level(lvl, x, y)) return;
+    }
     m = menu_get(g_popup);
     if (!m) return;
 
     over = (x >= g_popup_rect.left && x < g_popup_rect.right &&
             y >= g_popup_rect.top  && y < g_popup_rect.bottom)
-           ? popup_item_at(m, y) : -1;
+           ? popup_item_at(m, g_popup_rect.top, y) : -1;
 
     if (over == g_hot) return;
     g_hot = over;
@@ -1252,6 +1430,7 @@ void menu_track(int x, int y)
     popup_paint();
     overlay_resume();
     menu_select_note();
+    if (over >= 0 && (m->item[over].flags & MF_POPUP)) open_sub();
 }
 
 void menu_release(int x, int y)
@@ -1262,9 +1441,23 @@ void menu_release(int x, int y)
 
     if (!g_tracking) return;
 
+    if (g_depth) {
+        int lvl = level_at(x, y);
+
+        if (lvl < 0) return;                    /* the submenus stay */
+        if (to_level(lvl, x, y)) return;        /* on the item that opened one */
+        m = menu_get(g_popup);
+    }
     if (m && x >= g_popup_rect.left && x < g_popup_rect.right &&
         y >= g_popup_rect.top && y < g_popup_rect.bottom)
-        chosen = popup_item_at(m, y);
+        chosen = popup_item_at(m, g_popup_rect.top, y);
+
+    /* an item with a submenu opens it rather than being chosen */
+    if (chosen >= 0 && (m->item[chosen].flags & MF_POPUP)) {
+        if (g_hot != chosen) { g_hot = chosen; popup_repaint(); }
+        open_sub();
+        return;
+    }
 
     /*
      * **A BAR ITEM WITH NO DROP-DOWN IS CHOSEN WHERE IT IS RELEASED**,
@@ -1327,8 +1520,7 @@ void menu_cancel(void)
 int menu_hits(int x, int y)
 {
     if (!g_tracking || !g_popup) return 0;
-    return x >= g_popup_rect.left && x < g_popup_rect.right
-        && y >= g_popup_rect.top  && y < g_popup_rect.bottom;
+    return level_at(x, y) >= 0;
 }
 
 int menu_tracking(void)
@@ -1433,10 +1625,19 @@ static int menu_mouse_body(UINT msg, int x, int y)
  */
 int menu_popup_covers(const RECT *r)
 {
+    int k;
+
     if (!g_popup || !g_save_dc) return 0;
     if (!r) return 1;
-    return r->left < g_popup_rect.right && g_popup_rect.left < r->right &&
-           r->top < g_popup_rect.bottom && g_popup_rect.top < r->bottom;
+    if (r->left < g_popup_rect.right && g_popup_rect.left < r->right &&
+        r->top < g_popup_rect.bottom && g_popup_rect.top < r->bottom) return 1;
+    for (k = 0; k < g_depth; k++) {
+        const RECT *p = &g_parent[k].rect;
+
+        if (r->left < p->right && p->left < r->right &&
+            r->top < p->bottom && p->top < r->bottom) return 1;
+    }
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1807,7 +2008,9 @@ static int menu_key_body(UINT msg, WORD vk)
     case VK_ESCAPE:
         /* One level at a time: a drop-down closes back to its bar item,
            and only then does the bar itself go. */
-        if (m && g_bar_item >= 0) {
+        if (g_depth) {
+            close_sub();
+        } else if (m && g_bar_item >= 0) {
             close_popup();
             wm_paint_nonclient(hwnd);
         } else {
@@ -1826,6 +2029,20 @@ static int menu_key_body(UINT msg, WORD vk)
         struct menu *bar = w ? menu_get(w->menu) : NULL;
         int dir = (vk == VK_RIGHT) ? 1 : -1;
         int next;
+
+        /* Right on an item with a submenu opens it, its first item
+           selected; Left in a submenu goes back to the one under it. */
+        if (m && dir > 0 && g_hot >= 0 && (m->item[g_hot].flags & MF_POPUP)) {
+            struct menu *sm;
+
+            open_sub();
+            if (g_depth && (sm = menu_get(g_popup)) != NULL) {
+                g_hot = popup_step(sm, -1, 1);
+                popup_repaint();
+            }
+            return 1;
+        }
+        if (dir < 0 && g_depth) { close_sub(); return 1; }
 
         if (!bar || bar->count <= 0 || g_bar_item < 0) return 1;
         next = (g_bar_item + dir + bar->count) % bar->count;
@@ -1846,6 +2063,15 @@ static int menu_key_body(UINT msg, WORD vk)
 
     case VK_RETURN:
         if (!m) key_open(hwnd, g_bar_item, 1);
+        else if (g_hot >= 0 && (m->item[g_hot].flags & MF_POPUP)) {
+            struct menu *sm;
+
+            open_sub();
+            if (g_depth && (sm = menu_get(g_popup)) != NULL) {
+                g_hot = popup_step(sm, -1, 1);
+                popup_repaint();
+            }
+        }
         else if (g_hot >= 0) menu_choose(m, g_hot);
         return 1;
 
@@ -1872,7 +2098,17 @@ static int menu_key_body(UINT msg, WORD vk)
          * first press moves to one and the second moves to the other
          * rather than either of them happening at once.
          */
-        if (count == 1) {
+        if (count == 1 && (m->item[at].flags & MF_POPUP)) {
+            struct menu *sm;
+
+            g_hot = at;
+            popup_repaint();
+            open_sub();
+            if (g_depth && (sm = menu_get(g_popup)) != NULL) {
+                g_hot = popup_step(sm, -1, 1);
+                popup_repaint();
+            }
+        } else if (count == 1) {
             menu_choose(m, at);
         } else {
             g_hot = at;
@@ -2611,4 +2847,118 @@ void menu_key_selftest(void)
 BOOL RemoveMenu(HMENU h, UINT item, UINT flags)
 {
     return DeleteMenu(h, item, flags);
+}
+
+/*
+ * **A SUBMENU IS A SECOND DROP-DOWN ON A STACK**, opened beside the item
+ * that names it, and this asks the stack the questions the pointer and
+ * the keyboard ask it, on the real screen through the real save-unders:
+ * a submenu opened beside its item, where a point is, that returning to
+ * the item that opened one keeps it, that any other item of the drop-down
+ * under it closes it, and that closing the menu closes every level. Eight
+ * bits, and the screen is as it was afterwards.
+ */
+void menu_cascade_selftest(void)
+{
+    HMENU top = CreatePopupMenu(), sub = CreatePopupMenu();
+    struct menu *m;
+    HDC hdc;
+    int score = 0, pw, ph, ix, iy;
+
+    if (!top || !sub || g_tracking) {
+        kprintf("menu: CASCADE SELFTEST WRONG, no menus to build on\n");
+        if (top) DestroyMenu(top);
+        if (sub) DestroyMenu(sub);
+        return;
+    }
+    AppendMenu(top, MF_STRING, 401, "&First");
+    AppendMenu(top, MF_POPUP, (UINT)sub, "&Distort");
+    AppendMenu(sub, MF_STRING, 402, "&Twirl...");
+    AppendMenu(sub, MF_STRING, 403, "&Wave...");
+    m = menu_get(top);
+    hdc = GetDC(0);
+    if (!m || !hdc) {
+        kprintf("menu: CASCADE SELFTEST WRONG, no screen\n");
+        if (hdc) ReleaseDC(0, hdc);
+        DestroyMenu(sub); DestroyMenu(top);
+        return;
+    }
+    popup_measure(hdc, m, &pw, &ph, &g_popup_col);
+    ReleaseDC(0, hdc);
+
+    g_tracking = 1;
+    g_track_wnd = 0;
+    g_bar_item = -1;
+    g_popup = top;
+    g_popup_rect.left = 40;
+    g_popup_rect.top = 40;
+    g_popup_rect.right = (int16_t)(40 + pw);
+    g_popup_rect.bottom = (int16_t)(40 + ph);
+    overlay_suspend();
+    popup_save();
+    popup_paint();
+    overlay_resume();
+
+    /* 1. The submenu opens beside its item, its first row level with it. */
+    g_hot = 1;
+    open_sub();
+    if (g_depth == 1 && g_popup == sub && g_parent[0].hot == 1
+        && g_popup_rect.left == 40 + pw - 4
+        && g_popup_rect.top == 40 + item_top(m, 1) - POPUP_PAD) score |= 1 << 0;
+
+    /* 2. A point is in the submenu, in the drop-down under it, or in
+          neither - and a press in either is the menu's. */
+    ix = g_popup_rect.left + 10;
+    iy = g_popup_rect.top + POPUP_PAD + 2;
+    if (level_at(ix, iy) == 1 && level_at(45, 40 + item_top(m, 0) + 2) == 0
+        && level_at(5, 5) == -1 && menu_hits(ix, iy) && menu_hits(45, 45)
+        && !menu_hits(5, 5)) score |= 1 << 1;
+
+    /* 3. Back on the item that opened it, the submenu stays. */
+    if (to_level(0, 45, 40 + item_top(m, 1) + 2) == 1 && g_depth == 1) score |= 1 << 2;
+
+    /* 4. On another item of the drop-down under it, it closes, and that
+          drop-down is the open one again with its own highlight. */
+    if (to_level(0, 45, 40 + item_top(m, 0) + 2) == 0 && g_depth == 0
+        && g_popup == top && g_hot == 1) score |= 1 << 3;
+
+    /* 5. An item that names no submenu opens none. */
+    g_hot = 0;
+    open_sub();
+    if (g_depth == 0 && g_popup == top) score |= 1 << 4;
+
+    /* 6. A window's drawing keeps out of both while both are open. */
+    g_hot = 1;
+    open_sub();
+    if (g_depth == 1 && g_dc_excl_on && g_dc_excl.left == 40
+        && g_dc_excl.right == g_popup_rect.right) score |= 1 << 5;
+
+    /* 7. Closing the menu closes every level, and gives back what the
+          window drawing was kept out of. */
+    close_popup();
+    if (g_depth == 0 && !g_popup && !g_dc_excl_on && !g_save_dc) score |= 1 << 6;
+
+    /* 8. And a submenu's own drop-down is wider for its arrow. */
+    {
+        int w2, h2, c2, w3;
+
+        hdc = GetDC(0);
+        popup_measure(hdc, menu_get(sub), &w3, &h2, &c2);
+        ReleaseDC(0, hdc);
+        AppendMenu(sub, MF_POPUP, (UINT)top, "&Loop");
+        hdc = GetDC(0);
+        popup_measure(hdc, menu_get(sub), &w2, &h2, &c2);
+        ReleaseDC(0, hdc);
+        DeleteMenu(sub, 2, MF_BYPOSITION);
+        if (w2 >= w3 + ARROW_ROOM) score |= 1 << 7;
+    }
+
+    g_tracking = 0;
+    g_hot = -1;
+    DestroyMenu(sub);
+    DestroyMenu(top);
+    if (score == 255)
+        kprintf("menu: cascade selftest OK, %d of 255\n", score);
+    else
+        kprintf("menu: CASCADE SELFTEST WRONG, %d of 255\n", score);
 }

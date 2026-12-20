@@ -205,6 +205,7 @@ static BOOL ofn_common(DWORD lpofn, int save)
         }
     }
     g_ofn_hide_readonly = (rd32(ofn, OFN_FLAGS) & OFN_HIDEREADONLY_FLAG) != 0;
+    g_ofn_any_name = !(rd32(ofn, OFN_FLAGS) & 0x1000);      /* OFN_FILEMUSTEXIST */
     i = file_dialog_ext((HWND)rd16(ofn, OFN_HWNDOWNER), title, filter,
                         (const char *)w16_ptr(rd32(ofn, OFN_DEFEXT)),
                         path, (int)sizeof(path), save);
@@ -214,6 +215,7 @@ static BOOL ofn_common(DWORD lpofn, int save)
     g_ofn_tmpl_id   = 0;
     g_ofn_tmpl_name = NULL;
     g_ofn_hide_readonly = 0;
+    g_ofn_any_name = 0;
     if (!i)
         return 0;                       /* Cancel, and not an error */
 
