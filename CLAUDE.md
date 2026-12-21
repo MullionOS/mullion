@@ -2983,7 +2983,9 @@ src/kernel/w32ut.c    THE UNIVERSAL THUNK, 36.4: UTRegister loads the
                       16-bit library and hands the program a stub that
                       calls it with every pointer its translation list
                       names made 16:16; WIN311.UT16CALLBACK goes back,
-                      and spec/win32s16.spec is WIN32S16's two calls
+                      and spec/win32s16.spec is WIN32S16's two calls.
+                      The region is one huge block to 16-bit code, and
+                      16-bit memory handed over is aliased into it
 src/kernel/seh32.S    STRUCTURED EXCEPTIONS, the half in the program: 32-bit
                       code copied into each program's region, which walks
                       the handler chain at FS:0 and is RtlUnwind - so a
@@ -6645,7 +6647,10 @@ printer, `docs/screenshots/36-photoshop-print.png`. **And another
 vendor's 32-bit plug-ins run in it**: Filter Factory, on the same disc,
 opens its editor with a live preview and compiles its formulas into code
 it runs - `docs/screenshots/36-filterfactory.png` and
-`36-filterfactory-example.png`.
+`36-filterfactory-example.png`. **And the disc's 16-bit plug-ins**:
+Andromeda's 3-D, Gallery Effects through Video for Windows' DrawDib, and
+Kai's Power Tools - `36-andromeda-3d.png`, `36-gallery-effects.png` and
+`36-kpt-gradient.png`.
 
 **AND INDEO VIDEO 2.1, AS 35**: RT21 read off IR21_R.DLL the same way,
 its delta tables 1 to 3 found to be table 0 at quarter-octave scales;
@@ -6706,10 +6711,12 @@ negative result rather than an open item. What would reopen it is a
 program that paints enough for thirty to become thirty thousand.
 
 **And the rule itself is narrower since December 2026**: a window DC
-and the frame painter keep out of up to eight windows in front, so the
-rule marks a window's own children and, past eight, the rest - not the
-windows its paint can no longer reach. See "36.5, continued: Filter
-Factory, and a preview the dialog erased".
+and the frame painter keep out of up to eight windows of OTHER top-level
+windows in front, so the rule marks the windows of its own top-level
+window - its children and its siblings, which 3.1 let it draw over - and,
+past eight, the rest. See "36.5, continued: Filter Factory, and a
+preview the dialog erased" and "36.5, continued: the 16-bit plug-ins,
+and an INT 31h that was not a return".
 ~~Four of the eleven predefined cursors~~ - **all eleven are drawn as of
 16.55**. **The OBM_ bitmaps**: all 34 are measured and eighteen are
 drawn, composed from shapes this kernel already owns - the inactive
@@ -10947,8 +10954,16 @@ movable entries.
           about a region now 32 MB, and a window behind no longer has
           the windows in front repainted after it, which erased the
           preview. W32PLUG.EXE's nineteen bits; see "36.5, continued:
-          Filter Factory, and a preview the dialog erased". Still to
-          do: the disc's 16-bit plug-ins, and other Win32s programs.
+          Filter Factory, and a preview the dialog erased". **And the
+          disc's 16-bit plug-ins**: Andromeda, Gallery Effects and Kai's
+          Power Tools, through Photoshop's own 16-bit half - its 16-bit
+          memory aliased into the region, the region one huge block to
+          16-bit code, DPMI answered for a Win16 program's own INT 31h,
+          a held GetDC DC remade when windows change, and SetWindowText
+          drawing only a caption. `apitest`'s pass 37 is the DPMI; see
+          "36.5, continued: the 16-bit plug-ins, and an INT 31h that was
+          not a return". Still to do: Alien Skin's Drop Shadow, which
+          Photoshop does not list, and other Win32s programs.
 
 ## Gotchas already paid for
 
@@ -18671,7 +18686,10 @@ observation with a number attached, which is worth more than a theory.
   FRONT**, and the invalidate-above rule cannot repaint after it, because
   nothing is invalidated. A window DC now carries the rectangles of up
   to eight windows in front of it: Photoshop drew its picture over a
-  plug-in's dialog without it.
+  plug-in's dialog without it. **Only windows of OTHER top-level
+  windows**, though: siblings drew over each other in 3.1 unless a
+  control asked for WS_CLIPSIBLINGS, and counting them was a rule 3.1
+  did not have.
 - **A CLASS IS ITS MODULE'S**, in Win32s as in 3.1, and 32-bit classes
   were registered with no owner: Photoshop's "Slider" then refused
   Filter Factory's, and the plug-in gave up without a word. A 32-bit
@@ -18694,6 +18712,36 @@ observation with a number attached, which is worth more than a theory.
   draws nothing itself; Photoshop draws the preview for it. A probe on
   the return address - calls from inside the plug-in - and one on the
   drawing calls from anyone, in one run, put the two side by side.
+- **A 16:16 POINTER THE 16-BIT SIDE HANDS OVER MAY BE ITS OWN MEMORY.**
+  Win32s had one address space; here a program sees its region alone,
+  so the pages are aliased into a window of the region.
+- **THE REGION IS ONE HUGE BLOCK TO 16-BIT CODE**, a run of selectors
+  __AHINCR apart. A plug-in walks a picture past 64K by adding to the
+  selector, and tiles made one at a time put the rows past 64K into its
+  own buffer.
+- **A WIN16 PROGRAM'S OWN INT 31h IS DPMI**, as in 386 enhanced Windows,
+  and isr49 had taken every one as a callback's return. The stub is the
+  INT at offset 0 of the thunk segment: a return arrives with IP 2 and
+  that selector, and nothing else is one. MSVIDEO.DLL sets the D bit on
+  its own code that way.
+- **A DC A PROGRAM HOLDS FROM GetDC IS REMADE WHEN WINDOWS CHANGE**, as a
+  CS_OWNDC DC already was: one taken in WM_INITDIALOG, before its dialog
+  is shown, drew nothing for ever.
+- **SetWindowText ON A WINDOW WITH A CAPTION DRAWS THE CAPTION**, and
+  invalidates nothing: a plug-in that retitles its dialog in WM_PAINT
+  otherwise paints for ever.
+- **WHERE A LIBRARY CAME FROM IS COPIED BEFORE ITS IMPORTS LOAD**, which
+  write the same buffer: Gallery Effects was told it lived beside
+  MSVIDEO.DLL.
+- **A REMEMBERED LOAD FAILURE GIVES WAY TO A LIBRARY THAT LOADS**:
+  Photoshop offers its 32-bit plug-ins to LoadLibrary too, and they
+  filled the table.
+- **READ THE VENDOR'S README BEFORE BLAMING THE KERNEL**: MSVIDEO.DLL
+  goes in SYSTEM and KPT20HUB.DLL in the Windows directory, and with
+  them missing the faults were the test's.
+- **`mmd` ASKS ON A DIRECTORY THAT EXISTS**, and a script waited on it
+  for a quarter of an hour; mcopy into it is enough. And `python -I -`
+  was typed again, and hung: script files, by name.
 
 ### Indeo Video 2.1, paid for in 35
 

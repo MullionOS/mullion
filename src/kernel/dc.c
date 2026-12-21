@@ -64,6 +64,7 @@ void dc_report(void)
 unsigned g_win_gen = 1;
 
 static void dc_clip_to_window(HDC h, HWND hwnd);
+static void dc_move_dev(struct dc *d, int x, int y);
 
 /*
  * **AN OWN DC'S CLIP IS REMADE WHEN THE WINDOWS CHANGE**, because it is
@@ -72,6 +73,14 @@ static void dc_clip_to_window(HDC h, HWND hwnd);
  * every character it drew was clipped away. Anything that shows, hides,
  * moves or destroys a window bumps g_win_gen, and the next call on an
  * own DC remakes its clip first. One comparison for every other DC.
+ *
+ * **AND SO IS ONE OF THE FIVE THAT A PROGRAM HOLDS**, its origin moved
+ * after the window, which is what 3.1's USER did for every DC it had
+ * handed out when windows changed. Andromeda's 3-D filter takes its
+ * dialog's DC in WM_INITDIALOG, before the dialog is shown, and draws
+ * its wireframe through it from then on: a clip made once, while the
+ * dialog was hidden, kept all of it off the screen. A paint's DC is not
+ * remade - its clip is the update rectangle - and nor is GetWindowDC's.
  */
 struct dc *dc_get(HDC h)
 {
@@ -81,7 +90,15 @@ struct dc *dc_get(HDC h)
     i = (int)H_INDEX(h, 0x1FFF);
     if (i < 0 || i >= MAX_DCS || !g_dcs[i].in_use) return NULL;
     if (g_dcs[i].own_wnd && g_dcs[i].own_gen != g_win_gen) {
+        struct window *w = win_get(g_dcs[i].own_wnd);
+
         g_dcs[i].own_gen = g_win_gen;
+        if (w && g_dcs[i].common) {
+            dc_move_dev(&g_dcs[i], g_dcs[i].dev.x + w->client.left - g_dcs[i].own_x,
+                        g_dcs[i].dev.y + w->client.top - g_dcs[i].own_y);
+            g_dcs[i].own_x = w->client.left;
+            g_dcs[i].own_y = w->client.top;
+        }
         dc_clip_to_window(h, g_dcs[i].own_wnd);
     }
     if (g_wing_count && g_dcs[i].is_memory) wing_dc_touch(&g_dcs[i]);
@@ -258,16 +275,20 @@ static void dc_set_surface(struct dc *d, uint32_t *bits, int w, int h, int pitch
 /*
  * The windows in front of HWND that overlap its client area - or with
  * WHOLE its whole rectangle, frame included - which a DC for it keeps its
- * drawing out of: not its own children, which a 3.1 DC drew over too,
- * and not a window inside one already counted. How many, into OUT, or -1
- * when there are more than DC_ABOVE - the first DC_ABOVE in OUT even so.
- * win_invalidate_above asks it too: what is kept out needs no repaint.
+ * drawing out of: the windows of OTHER top-level windows, and not one
+ * inside one already counted. Its own children and its siblings it draws
+ * over, as a 3.1 DC did - a control's siblings clipped it only when it
+ * asked for WS_CLIPSIBLINGS, and dialogs did not. How many, into OUT,
+ * or -1 when there are more than DC_ABOVE - the first DC_ABOVE in OUT
+ * even so. win_invalidate_above asks it too: what is kept out needs no
+ * repaint.
  */
 int win_rects_above(HWND hwnd, int whole, RECT *out)
 {
     struct window *w = win_get(hwnd);
     HWND order[MAX_WINDOWS], took[DC_ABOVE];
     const RECT *r;
+    HWND top;
     int n, i, k, self = -1, got = 0;
 
     if (!w) return 0;
@@ -275,10 +296,11 @@ int win_rects_above(HWND hwnd, int whole, RECT *out)
     n = win_paint_order(order, MAX_WINDOWS);
     for (i = 0; i < n; i++) if (order[i] == hwnd) { self = i; break; }
     if (self < 0) return 0;
+    top = win_top(hwnd);
     for (i = self + 1; i < n; i++) {
         struct window *a = win_get(order[i]);
 
-        if (!a || win_is_ancestor(hwnd, order[i])) continue;
+        if (!a || win_top(order[i]) == top) continue;
         if (a->rect.left >= r->right || r->left >= a->rect.right
             || a->rect.top >= r->bottom || r->top >= a->rect.bottom)
             continue;
@@ -508,6 +530,12 @@ static HDC dc_common(HWND hwnd)
                    (int)(fb_pitch() / 4));
 
     dc_aim_at_window(h, hwnd);
+    if (hwnd && win_get(hwnd)) {
+        d->own_wnd = hwnd;
+        d->own_gen = g_win_gen;
+        d->own_x   = win_get(hwnd)->client.left;
+        d->own_y   = win_get(hwnd)->client.top;
+    }
     return h;
 }
 
@@ -532,6 +560,7 @@ HDC GetWindowDC(HWND hwnd)
 
     d = dc_get(h);
     if (!d) return h;
+    d->own_wnd = 0;                 /* not remade: see dc_get */
 
     win_visible_rect(hwnd, &vis);
     d->clip = w->rect;
@@ -2032,8 +2061,32 @@ void dc_above_selftest(void)
     DestroyWindow(hi);
     DestroyWindow(lo);
 
-    if (score == 63)
-        kprintf("gdi: above selftest OK, %d of 63\n", score);
+    /* 6 and 7: a DC taken from GetDC while its window was hidden, and
+       held, draws once the window is shown - and where the window has
+       moved to. Andromeda's 3-D filter draws its whole dialog so. */
+    {
+        HWND late = CreateWindow("STATIC", "", WS_POPUP, 200, 300, 50, 50,
+                                 0, 0, 0, 0);
+        HDC held = late ? GetDC(late) : 0;
+
+        if (late && held) {
+            ShowWindow(late, SW_SHOWNA);
+            SetPixel(held, 5, 5, red);
+            s = GetDC(0);
+            if (s && GetPixel(s, 205, 305) == red) score |= 1 << 6;
+            if (s) ReleaseDC(0, s);
+            MoveWindow(late, 220, 300, 50, 50, FALSE);
+            SetPixel(held, 6, 6, blue);
+            s = GetDC(0);
+            if (s && GetPixel(s, 226, 306) == blue) score |= 1 << 7;
+            if (s) ReleaseDC(0, s);
+        }
+        if (held) ReleaseDC(late, held);
+        if (late) DestroyWindow(late);
+    }
+
+    if (score == 255)
+        kprintf("gdi: above selftest OK, %d of 255\n", score);
     else
-        kprintf("gdi: ABOVE SELFTEST WRONG, %d of 63\n", score);
+        kprintf("gdi: ABOVE SELFTEST WRONG, %d of 255\n", score);
 }

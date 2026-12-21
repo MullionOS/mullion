@@ -153,6 +153,7 @@ void win16_ending_redirect(struct regs *r)
 #define CALL16_STACK  16384     /* 512 bytes for each of CALL16_DEPTH_MAX levels */
 
 static uint16_t g_thunk_sel;
+uint16_t g_thunk_sel16;      /* the same, for isr49 to compare against */
 static uint16_t g_stack_sel;
 static uint16_t g_stack_sel_boot;   /* context 0's, which is never given back */
 static uint8_t *g_stack_mem;
@@ -889,6 +890,17 @@ int win16_fault(struct regs *r)
     if (r->int_no == 13 && r->err_code)
         kprintf("w16: the selector refused was 0x%04x\n",
                 (uint32_t)(r->err_code & 0xFFFF));
+    /* A page fault's is the linear address that was not there, which a
+       selector's base turns back into whose memory it was. */
+    if (r->int_no == 14) {
+        uint64_t cr2;
+
+        __asm__ volatile ("mov %%cr2, %0" : "=r"(cr2));
+        kprintf("w16: the address was 0x%08lx, error %lx; ds base 0x%08x "
+                "limit 0x%x, es base 0x%08x\n", (unsigned long)cr2,
+                (unsigned long)r->err_code, ldt_base((uint16_t)r->ds),
+                ldt_limit((uint16_t)r->ds), ldt_base((uint16_t)r->es));
+    }
 
     /*
      * **AND THE REGISTERS, AND THE TOP OF THE STACK.** This is the
@@ -1518,6 +1530,7 @@ void win16_init(void)
 
     if (!base) return;
     g_thunk_sel = ldt_alloc(base, size, 1);
+    g_thunk_sel16 = g_thunk_sel;
 
     /* Low, not merely anywhere: a selector is going to describe it. */
     g_stack_mem = (uint8_t *)kalloc_low(CALL16_STACK);

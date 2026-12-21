@@ -21822,3 +21822,134 @@ each costing what was predicted:
 
 Erasing before WM_PAINT has no boot check; the photograph is its check,
 taken with it out and with it in.
+
+## 36.5, continued: the 16-bit plug-ins, and an INT 31h that was not a return
+
+The Photoshop disc's GOODIES folder carries fourteen 16-bit filters from
+other vendors: Andromeda's 3-D and cMultiDemo, Aldus Gallery Effects,
+Kai's Power Tools 2.0 and Alien Skin's Drop Shadow. Photoshop 3 runs them
+through a 16-bit half of its own, PSUT16.DLL, reached by the universal
+thunk 36.4 wrote. Four of the five vendors' filters run now. Nine things
+stood in the way, and most of them were not about plug-ins.
+
+**The pointers PSUT16 hands back are its own.** It translates each
+plug-in's resources and buffers with UTSelectorOffsetToLinear, and they
+are 16-bit memory, outside the Win32 program's region - which 36.4 had
+refused with "a 16:16 pointer outside the program's memory", on the
+belief that Win32s could not translate one either. It could: it had one
+address space. The pages such a segment lies on are now aliased into a
+window of the region, the same frames, so a write on either side is seen
+on the other (`alias_of` in w32ut.c). With that the filters registered
+and appeared on the Filter menu.
+
+**Fifty-six controls.** Andromeda's 3-D dialog has 56 and DLG_ITEM_MAX
+was 48. A Win16 template counts its controls in a byte, so 255 now -
+every template there can be, and no number chosen.
+
+**Then a page fault in the plug-in's memcpy**, three bytes from a far
+pointer 0x5C10 bytes into a 630-byte block. A dump of the plug-in's
+filter record at the fault named it: inData was `02e7:0010`, a tile of
+the region, and the plug-in walks the whole 512 by 512 picture from it as
+a huge pointer, adding __AHINCR to the selector for every 64K. The tiles
+had been made one at a time, as each was first asked for, wherever the
+LDT had room - so the rows past the first 64K landed in the plug-in's own row buffer,
+which happened to sit eight selectors on. **The region is one huge block
+to 16-bit code now**: a run of selectors __AHINCR apart over all of it,
+made the first time one is asked for (`W16UTLinearToSelectorOffset`).
+
+**Then the dialog repainted for ever.** Two windows painted in turn,
+round after round, a hundred callbacks into Photoshop each time. A probe
+on what invalidated the dialog named SetWindowText: the plug-in sets the
+dialog's title in every WM_PAINT, and SetWindowText invalidated the whole
+window. A caption is non-client; 3.1's DefWindowProc redrew the frame for
+WM_SETTEXT and nothing else. So a window with a caption has its frame
+drawn at once, as WM_NCACTIVATE does, and only a window without one - a
+control, whose text is its client area - is invalidated.
+
+**Then the controls drew and the wireframe and preview stayed white.**
+The plug-in's BitBlts all succeeded. The DC they went to was one it took
+with GetDC in WM_INITDIALOG, before the dialog was shown, and kept: the
+clip made then, for a hidden window, was empty, and nothing remade it.
+Word 6 had found the same for a CS_OWNDC DC, and `dc_get` remakes
+an own DC's clip when g_win_gen has moved. **A common DC a program holds
+is remade the same way now**, its origin moved after the window as well,
+which is what 3.1's USER did for every DC it had handed out. A paint's DC
+is not - its clip is the update rectangle - and nor is GetWindowDC's.
+`dc_above_selftest` has two bits for it, 255 of 255: a DC taken while the
+window is hidden draws once it is shown, and where it has moved to.
+
+**And one correction to 36.5's own rule, on the way.** Filter Factory's
+preview had needed a window DC to keep out of the windows in front, and
+that rule counted the window's sibling controls too. 3.1 did not: a
+control's siblings clipped it only when it asked for WS_CLIPSIBLINGS,
+and a dialog's controls do not. Only the windows of other top-level
+windows keep a DC out now, and the same windows are the ones the
+invalidate-above rule may skip; `apitest`'s paint pass asserts the 3.1
+behaviour again, as it did before Filter Factory. Measured: the 3-D
+filter's picture is byte for byte the same with the old rule, so it was
+not the cause; the paint pass is what says which is right.
+
+**Gallery Effects stopped on four imports from MSVIDEO.** Its README
+says to put MSVIDEO.DLL, Video for Windows' DrawDib library, in
+WINDOWS\SYSTEM, and with it there it loaded - and then drew a "Profiling
+Display" window that never went away, a callback came back with SP 0x468
+below where it went in, and the plug-in said an error had occurred. The
+callback had come back with 000Bh in AX. **That is DPMI's Get
+Descriptor**: MSVIDEO reads its own code descriptor with INT 31h, sets
+the D bit and writes it back with 000Ch, to run the 32-bit blitters it
+compiles - and isr49 took every INT 31h from 16-bit code as the trap a
+callback returns through, and unwound. 386 enhanced Windows was a DPMI
+host to every program. The return stub is the INT at offset 0 of the
+thunk segment, so a return arrives with IP 2 and that selector, and
+isr49 now sends anything else through the common tail to `win16_dpmi`,
+which answers the descriptor half of DPMI 0.9 - allocate, free, base,
+limit, rights, alias, get and set - and refuses the rest with 8001h. A
+descriptor a program writes must be a present ring 3 code or data
+descriptor that is not 64-bit (`ldt_set_raw`); a gate or a ring 0
+segment is refused.
+
+`apitest`'s pass 37 is eight bits of it, checked against KERNEL's own
+GetSelectorBase and GetSelectorLimit, which reach the LDT another way:
+255.
+
+**Then Gallery Effects wrote its settings into C:\MULLION\SYSTEM.**
+GetModuleFileName said it lived there. The loader records where a
+library came from in one buffer, and loading MSVIDEO, from SYSTEM, while
+resolving the plug-in's imports, wrote that buffer before the plug-in's
+own path was read from it. It is copied before the imports load now.
+
+**Kai's Power Tools found no room.** Photoshop offers every plug-in in
+its folder to LoadLibrary, and its 32-bit ones are NE files to nobody -
+so they filled the 32-slot table as remembered failures, and
+KPT20HUB.DLL, loaded when a KPT filter is chosen, was refused. A
+remembered failure now gives way to a library that loads, and the table
+is 64. KPT also needs KPT20HUB.DLL and its help in the Windows
+directory, which its own README says.
+
+**What did not run: Alien Skin's Drop Shadow.** It loads, and Photoshop
+asks it for resources named "PiPL" and "_8BFM", finds neither and does
+not list it. Its own are numeric types, 32513 and 32514, with "Alien
+Skin" and "Drop shadow..." in them. Whether Photoshop 3 on Win32s listed
+it is the question; nothing on hand says, so it is recorded rather than
+guessed at.
+
+Also seen and not settled: Gallery Effects opens its help on first use,
+and our viewer shows that topic empty - pictures are not drawn, which
+17.10 records.
+
+**Wrong-direction runs**, each with its number measured:
+
+       fault                                   result
+    1  a held GetDC DC not remade              above check 63 of 255
+    2  a system descriptor accepted             pass 37 answers 223
+    3  every INT 31h taken as a return         APITEST WRONG
+    4  siblings keep a DC out again            paint pass 119
+    5  the old sibling rule, on the 3-D filter its picture byte for byte
+                                               the same: not the cause
+
+The tiles, the title, the path and the table were each seen failing
+before their fix, in the run that found them. The self-test boot gives
+75 checks OK, APITEST OK and all six Win32 checks OK.
+
+`docs/screenshots/36-andromeda-3d.png`, `36-gallery-effects.png` and
+`36-kpt-gradient.png`.

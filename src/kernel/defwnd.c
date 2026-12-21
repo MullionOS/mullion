@@ -37,6 +37,13 @@ HDC BeginPaint(HWND hwnd, PAINTSTRUCT *ps)
 
     hdc = GetDC(hwnd);
     if (!hdc) return 0;
+    {
+        /* A paint's clip is the update rectangle, made here and not
+           remade - see dc_get. An own DC keeps its window. */
+        struct dc *pd = dc_get(hdc);
+
+        if (pd && pd->common) pd->own_wnd = 0;
+    }
 
     overlay_suspend();
 

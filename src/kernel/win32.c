@@ -61,9 +61,7 @@
 #include "vfs.h"
 #include "win16.h"
 
-/* 32MB since Filter Factory, December 2026: 16 left Photoshop 3 and a
-   plug-in nothing to share. kalloc.c's low arena holds it. */
-#define REGION    (32u * 1024 * 1024)
+#define REGION    W32_REGION
 #define STACK     (1u * 1024 * 1024)
 #define TIB_AT    0x0800u
 #define THUNK_AT  0x1000u

@@ -51,6 +51,8 @@ void     win16_selftest(void);
 
 /* Called from the INT 30h vector. */
 void     win16_dispatch(struct regs *r);
+/* A Win16 program's own INT 31h: DPMI, as 386 enhanced mode answered. */
+void     win16_dpmi(struct regs *r);
 
 /*
  * A fault taken in 16-bit code. Ends the task rather than the machine

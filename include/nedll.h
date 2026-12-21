@@ -54,7 +54,7 @@
 #include "types.h"
 #include "neload.h"
 
-#define NE_DLL_MAX      32      /* Office 4.2 setup loads seven at once */
+#define NE_DLL_MAX      64      /* Office 4.2 setup loads seven at once; Photoshop 3 offers 44 */
 #define NE_DLL_DEPTH    4       /* a library that imports a library */
 
 /*

@@ -45,6 +45,12 @@ uint32_t ldt_flat(uint16_t sel, uint16_t off);
 uint32_t ldt_base(uint16_t sel);
 uint32_t ldt_limit(uint16_t sel);
 
+/* A descriptor's eight bytes as the processor reads them, and written
+   back - for DPMI's 000Bh and 000Ch. The write refuses anything but a
+   present ring 3 code or data descriptor that is not 64-bit. */
+int      ldt_get_raw(uint16_t sel, uint8_t out[8]);
+int      ldt_set_raw(uint16_t sel, const uint8_t in[8]);
+
 /* Whether a selector names a descriptor this kernel allocated. */
 int      ldt_valid(uint16_t sel);
 int      ldt_is_code(uint16_t sel);

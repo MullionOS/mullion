@@ -252,6 +252,40 @@ int ldt_valid(uint16_t sel)
     return sel_ok(sel);
 }
 
+int ldt_get_raw(uint16_t sel, uint8_t out[8])
+{
+    uint64_t d;
+    int i;
+
+    if (!sel_ok(sel)) return 0;
+    d = g_ldt[SEL_INDEX(sel)];
+    for (i = 0; i < 8; i++) out[i] = (uint8_t)(d >> (8 * i));
+    return 1;
+}
+
+/*
+ * **A PROGRAM MAY WRITE ITS OWN DESCRIPTOR, WITHIN WHAT A DESCRIPTOR OF
+ * ITS OWN COULD ALREADY BE.** Present, ring 3, code or data (the S bit),
+ * and never 64-bit: a system descriptor - a gate, an LDT, a TSS - is the
+ * one thing that would reach past ring 3, and the L bit a mode the
+ * program cannot run in. The D bit is allowed, which is what MSVIDEO.DLL
+ * sets to run the 32-bit blitters it compiles. Paging is still what
+ * confines the base and the limit, as decision 1 says.
+ */
+int ldt_set_raw(uint16_t sel, const uint8_t in[8])
+{
+    uint64_t d = 0;
+    int i;
+
+    if (!sel_ok(sel)) return 0;
+    for (i = 0; i < 8; i++) d |= (uint64_t)in[i] << (8 * i);
+    if (!((d >> 44) & 1) || ((d >> 45) & 3) != 3 || !((d >> 47) & 1)
+        || ((d >> 53) & 1))
+        return 0;
+    g_ldt[SEL_INDEX(sel)] = d;
+    return 1;
+}
+
 /* Whether a selector of ours describes CODE, which is what IsBadCodePtr
    and IsBadWritePtr ask: bit 43 is the descriptor's executable bit. */
 int ldt_is_code(uint16_t sel)

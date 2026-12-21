@@ -25,8 +25,14 @@
  * log rather than losing them silently, which is the rule this file
  * already followed - lost the last three. A dialog that a shipped
  * application ships is the measurement, not a number chosen here.
+ *
+ * **AND FORTY-EIGHT WAS NOT EITHER**: Andromeda's 3-D filter, a 16-bit
+ * Photoshop plug-in, has fifty-six, and the eight lost were two fields,
+ * four sliders, its wireframe and its preview.
+ * A Win16 template counts its controls in a byte, so 255 is every
+ * template there can be and no number is being chosen any more.
  */
-#define DLG_ITEM_MAX   48
+#define DLG_ITEM_MAX   255
 #define DLG_MAX        32      /* several tasks, each with its own */
 
 /*

@@ -22,6 +22,8 @@ option heapsize=1024
 option stack=4096
 
 # GDI
+import GETSELECTORBASE KERNEL.186
+import GETSELECTORLIMIT KERNEL.188
 import SETBKCOLOR      GDI.1
 import MOVETO          GDI.20
 import TEXTOUT         GDI.33

@@ -412,6 +412,7 @@ static struct dll *load(const char *name)
     struct dll *d = NULL;
     int before;
     int i;
+    char path[VFS_MAX_PATH];
 
     if (g_depth >= NE_DLL_DEPTH) {
         kprintf("dll: \"%s\" is more than %d libraries deep\n",
@@ -421,6 +422,19 @@ static struct dll *load(const char *name)
 
     for (i = 0; i < NE_DLL_MAX; i++)
         if (!g_dll[i].in_use && !g_dll[i].failed) { d = &g_dll[i]; break; }
+    /*
+     * **AND A FAILURE REMEMBERED GIVES WAY TO A LIBRARY THAT LOADS.**
+     * Photoshop 3 offers every plug-in in its folder to LoadLibrary, and
+     * its 32-bit ones are NE files to nobody - so they filled the table
+     * as remembered failures, and KPT20HUB.DLL, which Kai's Power Tools
+     * loads when its filter is chosen, found no room. Forgetting one
+     * costs at most its being tried again.
+     */
+    for (i = 0; !d && i < NE_DLL_MAX; i++)
+        if (!g_dll[i].in_use && g_dll[i].failed) {
+            d = &g_dll[i];
+            d->failed = 0;
+        }
     if (!d) {
         kprintf("dll: %d libraries loaded, no room for \"%s\"\n",
                 NE_DLL_MAX, name);
@@ -429,6 +443,16 @@ static struct dll *load(const char *name)
 
     image = dll_image(name, &size, &owned);
     if (!image) return NULL;
+
+    /*
+     * **WHERE IT CAME FROM IS KEPT BEFORE ITS IMPORTS ARE LOADED**,
+     * because loading one finds a file of its own and writes the same
+     * buffer. Gallery Effects' samplers import MSVIDEO.DLL, which lives
+     * in the system directory, and were told by GetModuleFileName that
+     * they lived there too - so each looked for its help and wrote its
+     * settings beside MSVIDEO rather than beside itself.
+     */
+    name_copy(path, g_dll_path, (int)sizeof(path));
 
     /*
      * **THE SLOT IS TAKEN BEFORE THE LOAD, NOT AFTER.** A library that
@@ -469,9 +493,9 @@ static struct dll *load(const char *name)
     }
 
     if (owned && d->mod.dgroup >= 1 && d->mod.dgroup <= d->mod.nsegments)
-        w16_module_name(d->mod.seg[d->mod.dgroup - 1].sel, g_dll_path);
+        w16_module_name(d->mod.seg[d->mod.dgroup - 1].sel, path);
 
-    if (owned && ne_selfload(&d->mod, g_dll_path) != 0) {
+    if (owned && ne_selfload(&d->mod, path) != 0) {
         kprintf("dll: \"%s\" loaded itself and failed\n", name);
         ne_unload(&d->mod);
         d->in_use = 0;
@@ -542,7 +566,7 @@ static struct dll *load(const char *name)
                      ? ldt_alloc(seg_linear(d->stand_mem), 16, 0) : 0;
         if (d->stand_sel) {
             d->hinst = d->stand_sel;
-            w16_module_name(d->hinst, owned ? g_dll_path : d->mod.name);
+            w16_module_name(d->hinst, owned ? path : d->mod.name);
             ne_res_register(d->hinst, d->mod.image, d->mod.size, d->mod.hdr);
         }
     }
@@ -551,7 +575,7 @@ static struct dll *load(const char *name)
        is no LibMain to call. */
     if (d->mod.stub_sel) {
         d->hinst = d->mod.stub_sel;
-        if (owned) w16_module_name(d->hinst, g_dll_path);
+        if (owned) w16_module_name(d->hinst, path);
         kprintf("dll: \"%s\" loaded, resources only, instance 0x%04x\n",
                 name, (uint32_t)d->hinst);
         return d;

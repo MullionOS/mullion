@@ -1484,6 +1484,148 @@ WORD W16FreeSelector(WORD sel)
     return 0;
 }
 
+/* ---- DPMI, for a Win16 program --------------------------------------- */
+
+/*
+ * **386 ENHANCED WINDOWS WAS A DPMI HOST TO EVERY WIN16 PROGRAM**, and a
+ * program could call INT 31h directly for what KERNEL's selector calls
+ * did not offer. MSVIDEO.DLL does - Video for Windows' DrawDib, which
+ * Gallery Effects draws its previews with - reading its own code
+ * descriptor with 000Bh, setting the D bit and writing it back with
+ * 000Ch, so that the blitters it compiles run as 32-bit code. Until
+ * December 2026 isr49 took every INT 31h from 16-bit code as a callback
+ * coming back, so MSVIDEO's first one unwound its caller mid-way.
+ *
+ * What is answered is the descriptor half of DPMI 0.9, on the LDT this
+ * kernel keeps; memory, real mode and interrupt vectors are refused with
+ * 8001h, "unsupported function", which is what a host says.
+ */
+static uint32_t raw_base(const uint8_t *d)
+{
+    return (uint32_t)d[2] | (uint32_t)d[3] << 8 | (uint32_t)d[4] << 16
+         | (uint32_t)d[7] << 24;
+}
+
+static void raw_set_base(uint8_t *d, uint32_t b)
+{
+    d[2] = (uint8_t)b; d[3] = (uint8_t)(b >> 8);
+    d[4] = (uint8_t)(b >> 16); d[7] = (uint8_t)(b >> 24);
+}
+
+/* DPMI's rule: past a megabyte the limit is in pages, so its low twelve
+   bits must all be set. */
+static int raw_set_limit(uint8_t *d, uint32_t lim)
+{
+    if (lim > 0xFFFFFu) {
+        if ((lim & 0xFFFu) != 0xFFFu) return 0;
+        lim >>= 12;
+        d[6] |= 0x80;
+    } else
+        d[6] &= (uint8_t)~0x80;
+    d[0] = (uint8_t)lim; d[1] = (uint8_t)(lim >> 8);
+    d[6] = (uint8_t)((d[6] & 0xF0) | ((lim >> 16) & 0x0F));
+    return 1;
+}
+
+static uint8_t *dpmi_buf(struct regs *r)
+{
+    uint16_t es = (uint16_t)r->es, di = (uint16_t)r->rdi;
+
+    if (!ldt_valid(es) || (uint32_t)di + 8 > ldt_limit(es) + 1) return NULL;
+    return (uint8_t *)(uint64_t)(ldt_base(es) + di);
+}
+
+#define R16(x)    ((uint16_t)(x))
+#define SET16(x, v) ((x) = ((x) & ~0xFFFFull) | (uint16_t)(v))
+
+void win16_dpmi(struct regs *r)
+{
+    uint16_t fn = R16(r->rax), bx = R16(r->rbx);
+    uint8_t d[8], *buf;
+    int ok = 1;
+    static int said[16];
+
+    switch (fn) {
+    case 0x0000: {                      /* allocate CX descriptors */
+        uint16_t n = R16(r->rcx), sel, i;
+
+        sel = n ? ldt_alloc_raw(0, (uint32_t)n * TILE_SIZE, 0) : 0;
+        if (!sel) { ok = 0; break; }
+        for (i = 0; i < n; i++)
+            ldt_set16((uint16_t)(sel + 8 * i), 0, 1, 0);
+        SET16(r->rax, sel);
+        break;
+    }
+    case 0x0001:                        /* free a descriptor */
+        if (!ldt_valid(bx)) ok = 0;
+        else ldt_free(bx);
+        break;
+    case 0x0003:                        /* the selector increment */
+        SET16(r->rax, 8);
+        break;
+    case 0x0006:                        /* get the base: CX:DX */
+        if (!ldt_get_raw(bx, d)) { ok = 0; break; }
+        SET16(r->rcx, raw_base(d) >> 16);
+        SET16(r->rdx, raw_base(d));
+        break;
+    case 0x0007:                        /* set the base from CX:DX */
+        if (!ldt_get_raw(bx, d)) { ok = 0; break; }
+        raw_set_base(d, (uint32_t)R16(r->rcx) << 16 | R16(r->rdx));
+        ok = ldt_set_raw(bx, d);
+        break;
+    case 0x0008:                        /* set the limit from CX:DX */
+        if (!ldt_get_raw(bx, d)) { ok = 0; break; }
+        ok = raw_set_limit(d, (uint32_t)R16(r->rcx) << 16 | R16(r->rdx))
+             && ldt_set_raw(bx, d);
+        break;
+    case 0x0009:                        /* access rights: CL, and CH's top */
+        if (!ldt_get_raw(bx, d)) { ok = 0; break; }
+        d[5] = (uint8_t)r->rcx;
+        d[6] = (uint8_t)((d[6] & 0x0F) | ((r->rcx >> 8) & 0xF0));
+        ok = ldt_set_raw(bx, d);
+        break;
+    case 0x000A: {                      /* a data alias of a code selector */
+        uint16_t a;
+
+        if (!ldt_get_raw(bx, d) || !(a = ldt_alloc_desc())) { ok = 0; break; }
+        d[5] = (uint8_t)((d[5] & 0xF0) | 0x02);     /* data, writable */
+        if (!ldt_set_raw(a, d)) { ldt_free(a); ok = 0; break; }
+        SET16(r->rax, a);
+        break;
+    }
+    case 0x000B:                        /* the descriptor, to ES:DI */
+        buf = dpmi_buf(r);
+        if (!buf || !ldt_get_raw(bx, d)) { ok = 0; break; }
+        for (fn = 0; fn < 8; fn++) buf[fn] = d[fn];
+        break;
+    case 0x000C:                        /* the descriptor, from ES:DI */
+        buf = dpmi_buf(r);
+        if (!buf) { ok = 0; break; }
+        for (fn = 0; fn < 8; fn++) d[fn] = buf[fn];
+        ok = ldt_set_raw(bx, d);
+        break;
+    case 0x0400:                        /* version 0.90, a 386 */
+        SET16(r->rax, 0x005A);
+        SET16(r->rbx, 0x0005);          /* 32-bit host, virtual memory */
+        SET16(r->rcx, 0x0003);
+        SET16(r->rdx, 0x0870);          /* the real-mode PIC bases */
+        break;
+    default:
+        if (!said[fn & 15]++)
+            kprintf("w16: DPMI function %04x from %04x:%04x - not here\n",
+                    (uint32_t)fn, (uint32_t)R16(r->cs),
+                    (uint32_t)R16(r->rip));
+        SET16(r->rax, 0x8001);
+        r->rflags |= 1;
+        return;
+    }
+    if (ok) r->rflags &= ~1ull;
+    else {
+        SET16(r->rax, 0x8022);          /* invalid selector */
+        r->rflags |= 1;
+    }
+}
+
 /* Moves the BASE of the pointer's selector on by `add`, in place: the
    offset is untouched, which is what makes it the opposite of adding to
    the pointer. */

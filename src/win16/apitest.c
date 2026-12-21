@@ -4221,28 +4221,28 @@ int __far __pascal ApiTestPaintProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
         if (!GETUPDATERECT(above, &rc, 0) && !GETUPDATERECT(away, &rc, 0))
             score += 4;
 
-        /* 4. **THE CONTROL.** Shown, the same call on the same windows
-              leaves the one standing on top of it clean too - since
-              December 2026, when a DC for `hid` began to keep out of the
-              windows in front, so nothing `hid` paints can reach it. Until
-              then it was marked, because a paint could. So what is
-              asserted is what makes leaving it right: black through
-              `hid`'s own DC turns a pixel of `hid` black and leaves the
-              one under `above` as it was, read through the dialog's -
-              at y 34, between the template's label and its check box,
-              which are in front of `hid` and kept out as well. */
+        /* 4. **THE CONTROL.** Shown, the same call marks the one
+              standing on top of it, because a paint of `hid` reaches
+              it: sibling controls draw over each other in 3.1 unless
+              they ask for WS_CLIPSIBLINGS, which these do not. December
+              2026 asserted the opposite for a month, when a DC began to
+              keep out of the windows in front, and Andromeda's 3-D
+              filter is what said siblings were never meant: what keeps
+              a DC out is a window of ANOTHER top-level window. So black
+              through `hid`'s own DC turns a pixel of `hid` black and the
+              one under `above` too, read through the dialog's - at y 34,
+              between the template's label and its check box. */
         SHOWWINDOW(hid, SW_SHOW16);
         VALIDATERECT(hid, (const struct rect16 __far *)0);
         VALIDATERECT(above, (const struct rect16 __far *)0);
         VALIDATERECT(away, (const struct rect16 __far *)0);
         INVALIDATERECT(hid, (const struct rect16 __far *)0, 1);
-        if (!GETUPDATERECT(above, &rc, 0)) {
+        if (GETUPDATERECT(above, &rc, 0)) {
             WORD ddc = GETDC(hdlg), hdc = GETDC(hid);
-            DWORD under = ddc ? GETPIXEL(ddc, 40, 34) : 0;
 
-            if (ddc && hdc && under != 0L && under != 0xFFFFFFFFL) {
+            if (ddc && hdc) {
                 PATBLT(hdc, 0, 0, 120, 40, 0x00000042L);   /* BLACKNESS */
-                if (GETPIXEL(ddc, 40, 34) == under
+                if (GETPIXEL(ddc, 40, 34) == 0L
                     && GETPIXEL(ddc, 20, 34) == 0L)
                     score += 8;
             }
@@ -7170,6 +7170,138 @@ DWORD __far __pascal ApiTestDdeCb(WORD type, WORD fmt, DWORD conv,
     return 0;
 }
 
+/* ------------------------------------------------------------------ */
+/*
+ * **PASS 37: DPMI, AS A WIN16 PROGRAM ASKS FOR IT.** 386 enhanced Windows
+ * was a DPMI host to every program, and a library could call INT 31h
+ * for what KERNEL's selector calls did not offer - MSVIDEO.DLL reads its
+ * own code descriptor and sets the D bit on it. Until December 2026 this
+ * kernel took every INT 31h from 16-bit code as a callback coming back,
+ * so the first one unwound its caller. Each answer is checked against
+ * KERNEL's own selector calls, which reach the LDT by another road; and
+ * the two refusals are what keep a program inside ring 3.
+ */
+extern DWORD __far __pascal GETSELECTORBASE(WORD sel);
+extern DWORD __far __pascal GETSELECTORLIMIT(WORD sel);
+
+/* AX after INT 31h, or 0xFFFF when the carry said it failed. */
+WORD dpmi_call(WORD ax, WORD bx, WORD cx, WORD dx);
+#pragma aux dpmi_call =         \
+    "int 0x31"                  \
+    "sbb cx, cx"                \
+    "or ax, cx"                 \
+    parm [ax] [bx] [cx] [dx] value [ax] modify [cx dx];
+
+WORD dpmi_cx(WORD ax, WORD bx);
+#pragma aux dpmi_cx =           \
+    "int 0x31"                  \
+    parm [ax] [bx] value [cx] modify [ax dx];
+
+WORD dpmi_dx(WORD ax, WORD bx);
+#pragma aux dpmi_dx =           \
+    "int 0x31"                  \
+    parm [ax] [bx] value [dx] modify [ax cx];
+
+/* 000Bh and 000Ch with ES:DI on a buffer in DGROUP; the carry, as 1 or 0. */
+WORD dpmi_desc(WORD ax, WORD sel, WORD di);
+#pragma aux dpmi_desc =         \
+    "push es"                   \
+    "push ds"                   \
+    "pop es"                    \
+    "int 0x31"                  \
+    "pop es"                    \
+    "sbb ax, ax"                \
+    "neg ax"                    \
+    parm [ax] [bx] [di] value [ax];
+
+WORD dpmi_ds(void);
+#pragma aux dpmi_ds = "mov ax, ds" value [ax];
+
+/* A byte through a selector, at offset nought. */
+unsigned char peek0(WORD sel);
+#pragma aux peek0 =             \
+    "push ds"                   \
+    "mov ds, ax"                \
+    "mov al, ds:[0]"            \
+    "pop ds"                    \
+    parm [ax] value [al];
+
+static unsigned char g_desc[8], g_desc2[8];
+static unsigned char g_peek = 0xA5;
+
+int __far __pascal ApiTestDpmiProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
+{
+    WORD ds = dpmi_ds(), sel;
+    DWORD base, lim;
+    int score = 0, i;
+
+    (void)wp; (void)lp;
+    if (msg != WM_INITDIALOG) return 0;
+
+    /* 1. The version: 0.90, and the carry clear. */
+    if (dpmi_call(0x0400, 0, 0, 0) == 0x005A) score += 1;
+
+    /* 2. DGROUP's base, which GetSelectorBase also answers. */
+    base = (DWORD)dpmi_cx(0x0006, ds) << 16 | dpmi_dx(0x0006, ds);
+    if (base == GETSELECTORBASE(ds)) score += 2;
+
+    /* 3. Its descriptor's eight bytes, the limit in the first two and the
+          base in bytes 2, 3, 4 and 7. */
+    lim = GETSELECTORLIMIT(ds);
+    if (dpmi_desc(0x000B, ds, (WORD)(DWORD)(void __near *)g_desc) == 0
+        && (g_desc[0] | (WORD)g_desc[1] << 8) == (WORD)lim
+        && ((DWORD)g_desc[2] | (DWORD)g_desc[3] << 8
+            | (DWORD)g_desc[4] << 16 | (DWORD)g_desc[7] << 24) == base)
+        score += 4;
+
+    /* 4. A descriptor of its own, aimed at DGROUP with 0007h and 0008h:
+          the byte it reads is the one DGROUP holds. */
+    sel = dpmi_call(0x0000, 0, 1, 0);
+    if (sel != 0xFFFF && sel
+        && dpmi_call(0x0007, sel, (WORD)(base >> 16), (WORD)base) != 0xFFFF
+        && dpmi_call(0x0008, sel, 0, 0xFFFF) != 0xFFFF) {
+        WORD off = (WORD)(DWORD)(void __near *)&g_peek;
+
+        if (dpmi_call(0x0007, sel, (WORD)((base + off) >> 16),
+                      (WORD)(base + off)) != 0xFFFF
+            && peek0(sel) == 0xA5)
+            score += 8;
+    }
+
+    /* 5. Written back with 000Ch and read again, unchanged - the D bit
+          set as MSVIDEO sets it on its own. */
+    if (sel && sel != 0xFFFF
+        && dpmi_desc(0x000B, sel, (WORD)(DWORD)(void __near *)g_desc2) == 0) {
+        g_desc2[6] |= 0x40;
+        if (dpmi_desc(0x000C, sel, (WORD)(DWORD)(void __near *)g_desc2) == 0
+            && dpmi_desc(0x000B, sel, (WORD)(DWORD)(void __near *)g_desc) == 0) {
+            for (i = 0; i < 8 && g_desc[i] == g_desc2[i]; i++) ;
+            if (i == 8) score += 16;
+        }
+    }
+
+    /* 6. **A SYSTEM DESCRIPTOR IS REFUSED**: the S bit cleared makes the
+          eight bytes an LDT or a gate, which would reach past ring 3. */
+    if (sel && sel != 0xFFFF) {
+        g_desc2[5] &= (unsigned char)~0x10;
+        if (dpmi_desc(0x000C, sel, (WORD)(DWORD)(void __near *)g_desc2) == 1)
+            score += 32;
+        g_desc2[5] |= 0x10;
+        g_desc2[5] &= (unsigned char)~0x60;     /* and ring 0 */
+        if (dpmi_desc(0x000C, sel, (WORD)(DWORD)(void __near *)g_desc2) == 1)
+            score += 64;
+    }
+
+    /* 7. Freed, and a function this host does not have refused with
+          8001h rather than unwinding anything. */
+    if (sel && sel != 0xFFFF && dpmi_call(0x0001, sel, 0, 0) != 0xFFFF
+        && dpmi_call(0x0300, 0, 0, 0) == 0xFFFF)
+        score += 128;
+
+    ENDDIALOG(hdlg, score);
+    return 1;
+}
+
 int __far __pascal ApiTestDdeProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
 {
     static char buf[16];
@@ -7872,6 +8004,8 @@ DWORD __far __pascal apitest_main(void)
                                  (void __far *)ApiTestWskProc, inst);
             void __far *dd = MAKEPROCINSTANCE(
                                  (void __far *)ApiTestDdeProc, inst);
+            void __far *dm = MAKEPROCINSTANCE(
+                                 (void __far *)ApiTestDpmiProc, inst);
 
             /*
              * **WHAT THE WAVE PASS ANSWERS DEPENDS ON THE MACHINE**, and
@@ -8004,6 +8138,8 @@ DWORD __far __pascal apitest_main(void)
                 && DIALOGBOXPARAM(inst, dlgname, 0, ws, 34L) == 16383
                 && dd
                 && DIALOGBOXPARAM(inst, dlgname, 0, dd, 35L) == 16383
+                && dm
+                && DIALOGBOXPARAM(inst, dlgname, 0, dm, 37L) == 255
                 && si
                 && DIALOGBOXPARAM(inst, dlgname, 0, si, 31L) == 4095
                 && gp

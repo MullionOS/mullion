@@ -326,6 +326,8 @@ void win_visible_rect(HWND h, RECT *out);
 
 /* Whether h is anywhere up the parent chain from child. */
 int  win_is_ancestor(HWND h, HWND child);
+/* The top-level window h is inside, or h itself. */
+HWND win_top(HWND h);
 void win_child_activate(HWND h);
 
 /* A maximised window moved back to where a maximised window goes. */

@@ -226,6 +226,22 @@ isr49:
      */
     cmpb  $0, g_dpmi_active(%rip)
     jne   isr49_dpmi
+
+    /*
+     * **AND A WIN16 PROGRAM'S OWN INT 31h IS DPMI TOO**, which 386
+     * enhanced Windows answered for every program: MSVIDEO.DLL reads
+     * and writes descriptors through it. The return stub is the INT at
+     * offset 0 of the thunk segment, so a return arrives with IP 2 and
+     * that selector; anything else goes through the common tail to
+     * win16_dpmi. RCX is the program's until the tail has saved it.
+     */
+    cmpq  $2, 0(%rsp)
+    jne   isr49_dpmi
+    pushq %rcx
+    movzwl g_thunk_sel16(%rip), %ecx
+    cmpq  %rcx, 16(%rsp)
+    popq  %rcx
+    jne   isr49_dpmi
     movw  $0x10, %cx                /* kernel data, before touching memory */
     movw  %cx, %ds
     movw  %cx, %es

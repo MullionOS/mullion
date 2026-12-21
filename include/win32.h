@@ -14,6 +14,11 @@
 
 #include "types.h"
 
+/* A Win32s program's whole address space. 32MB since Filter Factory,
+   December 2026: 16 left Photoshop 3 and a plug-in nothing to share.
+   kalloc.c's low arena holds it. */
+#define W32_REGION  (32u * 1024 * 1024)
+
 struct regs;
 
 struct w32_entry {

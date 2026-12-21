@@ -171,7 +171,8 @@ struct dc_state {
 struct dc {
     int      in_use;
     int      is_memory;
-    HWND     own_wnd;           /* CS_OWNDC: the window it belongs to */
+    HWND     own_wnd;           /* CS_OWNDC, or a GetDC held: its window */
+    int16_t  own_x, own_y;      /* a held GetDC's client corner when aimed */
     unsigned own_gen;           /* g_win_gen when its clip was last made */
     int      common;            /* came from GetDC, counts against the five */
 

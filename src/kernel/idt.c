@@ -347,6 +347,13 @@ void isr_dispatch(struct regs *r)
         return;
     }
 
+    /* The return stub's INT 31h never reaches here - isr49 unwinds it -
+       so one that does is a Win16 program asking for DPMI. */
+    if (r->int_no == VEC_WIN16_RETURN && (r->cs & 7) == 7) {
+        win16_dpmi(r);
+        return;
+    }
+
     if (r->int_no < IRQ_BASE) {
         /*
          * A FAULT AT RING 3 IS THE PROGRAM'S PROBLEM, NOT THE

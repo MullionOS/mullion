@@ -1598,6 +1598,17 @@ int win_is_ancestor(HWND h, HWND child)
     return 0;
 }
 
+HWND win_top(HWND h)
+{
+    struct window *w = win_get(h);
+
+    while (w && w->parent && win_get(w->parent)) {
+        h = w->parent;
+        w = win_get(h);
+    }
+    return h;
+}
+
 /*
  * **A TOPMOST WINDOW STAYS IN FRONT OF ITS SIBLINGS**, which is all 3.1's
  * HWND_TOPMOST meant: whenever an ordinary window is raised or made, the
@@ -2915,8 +2926,20 @@ BOOL SetWindowText(HWND h, LPCSTR text)
     if (!w) return FALSE;
     if (!win_set_text(w, text)) return FALSE;
 
-    /* The caption is non-client, so the frame is what needs repainting. */
-    InvalidateRect(h, NULL, TRUE);
+    /*
+     * **A CAPTION IS NON-CLIENT, SO ONLY THE FRAME IS REPAINTED**, as
+     * DefWindowProc's WM_SETTEXT did in 3.1 - drawn at once, the way
+     * WM_NCACTIVATE draws it, with what it covers marked. Andromeda's 3-D
+     * filter sets its dialog's title in every WM_PAINT, and with the
+     * whole window invalidated each paint asked for the next, for ever.
+     * A window with no caption shows its text in its client area - a
+     * control - and that is what is repainted.
+     */
+    if ((w->style & WS_CAPTION) == WS_CAPTION) {
+        wm_paint_nonclient(h);
+        win_invalidate_covering(h);
+    } else
+        InvalidateRect(h, NULL, TRUE);
 
     /* A maximised MDI child's title is shown in its frame's caption. */
     if ((w->style & WS_MAXIMIZE) && w->parent && mdi_is_client(w->parent))
@@ -3526,7 +3549,7 @@ BOOL InvalidateRect(HWND h, const RECT *r, BOOL erase)
         for (i = self + 1; i < n; i++) {
             struct window *above = win_get(order[i]);
 
-            if (kept && !win_is_ancestor(h, order[i])) continue;
+            if (kept && win_top(order[i]) != win_top(h)) continue;
             if (above && rects_overlap(&above->rect, &w->rect))
                 invalidate_one(above, NULL, erase);
         }
@@ -3536,11 +3559,14 @@ BOOL InvalidateRect(HWND h, const RECT *r, BOOL erase)
 }
 
 /*
- * **ONLY THE ONES ITS PAINT CAN REACH**, since December 2026: its own
- * children, which a parent draws across, and - on a crowded screen - any
- * window beyond the eight in front that a DC keeps its drawing out of.
- * The rest are kept out of its client and its frame alike (see
- * win_rects_above), so they need no repaint, and repainting them was
+ * **ONLY THE ONES ITS PAINT CAN REACH**, since December 2026: those
+ * inside its own top-level window - its children, which a parent draws
+ * across, and its siblings, which 3.1 let a control draw over unless it
+ * asked for WS_CLIPSIBLINGS - and, on a crowded screen, any window
+ * beyond the eight in front that a DC keeps its drawing out of. The
+ * windows of other top-level windows are kept out of its client and its
+ * frame alike (see win_rects_above), so they need no repaint, and
+ * repainting them was
  * worse than waste: Filter Factory draws its preview through GetDC when
  * its WM_PAINT arrives and leaves the message to DefDlgProc, whose
  * BeginPaint then erased it - because Photoshop had repainted its picture
@@ -3580,7 +3606,7 @@ void win_invalidate_above(HWND h)
     for (i = self + 1; i < n; i++) {
         struct window *above = win_get(order[i]);
 
-        if (kept && !win_is_ancestor(h, order[i])) continue;
+        if (kept && win_top(order[i]) != win_top(h)) continue;
         if (above && rects_overlap(&above->rect, &w->rect))
             invalidate_one(above, NULL, TRUE);
     }
