@@ -151,7 +151,8 @@ enum {
     HI_HOTEND,
     HI_PICTURE,     /* n the |bmN, hot where: HP_INLINE, HP_LEFT, HP_RIGHT */
     HI_NBSP,        /* a space that does not break */
-    HI_NBHYPHEN
+    HI_NBHYPHEN,
+    HI_CELL         /* a table's cell starts: n indexes cells[] */
 };
 
 /* What a hotspot does. */
@@ -172,6 +173,22 @@ struct hlp_item {
 
 #define HLP_MAX_ITEMS 512
 #define HLP_MAX_TABS  32
+#define HLP_MAX_COLS  32
+#define HLP_MAX_CELLS 64
+
+/*
+ * A cell of a table: which column it is in and its own paragraph format.
+ * A column's text may run over several cells - each a run of one format,
+ * its text ending in HI_PARA or just where the next cell starts.
+ */
+struct hlp_cell {
+    uint8_t col;
+    int16_t above, below, lines, left, right, first;
+    int     border;
+    int     ntabs;
+    int16_t tabs[HLP_MAX_TABS];
+    uint8_t tabtype[HLP_MAX_TABS];
+};
 
 struct hlp_para {
     int16_t above, below, lines, left, right, first;
@@ -179,15 +196,27 @@ struct hlp_para {
     int16_t tabs[HLP_MAX_TABS];
     uint8_t tabtype[HLP_MAX_TABS];
     int     border;
+
+    /*
+     * A TABLE, type 0x23, is one row: ncols columns, nought for a
+     * paragraph. Kind 0 or 2 has a minimum width and its column widths
+     * are shares of 32767; kind 1 or 3 has none and its widths are half
+     * points. Each column is a width and a gap, as the file gives them.
+     */
+    int     ncols, tkind;
+    int16_t minw;
+    int16_t colw[HLP_MAX_COLS], gap[HLP_MAX_COLS];
+    int     ncells;
+    struct hlp_cell cells[HLP_MAX_CELLS];
+
     int     nitems;
     struct hlp_item items[HLP_MAX_ITEMS];
     char    text[4096];     /* the record's text, phrases expanded */
 };
 
 /*
- * Parse record `rec` into `p`. 0 when it is not a paragraph this reader
- * understands - a topic header, or a table, which no help file written
- * here contains and only two on the media use.
+ * Parse record `rec` into `p`: a paragraph, or a table's row. 0 when it
+ * is neither - a topic header.
  */
 int hlp_para(const struct hlp *h, int rec, struct hlp_para *p);
 

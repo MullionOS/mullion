@@ -22118,3 +22118,99 @@ hourglass.
 **The 16-bit FindResource failure log is capped at 24 lines**, and Drop
 Shadow was where it ran out, which is why the first reading saw only
 "PiPL" #1 and #2. A probe keyed on the instance gave the rest.
+
+## 17.10, continued: tables in Help, and a space that had to fit
+
+The last thing the help viewer skipped. Two files on the media have
+tables - RASPHONE.HLP 81 rows and MSMAIL.HLP one - and the corpus the
+pictures were measured over has 35,191 in 107 files, Office's help
+above all.
+
+**The format was read off the files, and every row parses exactly.** A
+table record, type 0x23, is one row: the paragraph's two compressed
+numbers, a column count, a kind, a minimum width for kinds 0 and 2, a
+width and a gap per column, then cells - a column word, a byte that is
+1 in all 117,731, a compressed size of what follows, and a paragraph's
+body. A column of -1 ends it. Kind 0's widths add up to about 32767;
+kind 1's are small numbers. `hlpscan.py --tables` reads all 35,191 to
+the last byte, and `hlp.c` reads every one the same in all 304 files it
+can open - the check `hlpcheck.sh` now runs.
+
+The first parse stopped in 580 rows at a picture command followed by
+0x05 rather than 0x22: an **embedded window**, a compressed size, three
+words and "DLL, class, data" - a live window a DLL draws, which
+Office's help uses for its toolbar pictures. It is in ordinary
+paragraphs too, where `hlp.c` stopped and lost the rest of the text;
+read past, Word's help gains "Pen Annotation button" and the like. The
+DLLs are the products', so nothing is drawn where one was.
+
+**What the layout is was measured with the real WINHELP.EXE**, on
+`tools/mktabtest.py`'s page of rows whose numbers differ one at a time,
+mkhlp.py having learnt to write rows. The first picture put column 0's
+text in every column: **the two bytes after a cell's size are not
+constant** but a compressed number, where the cell's text starts in the
+record, and the real viewer draws what it names. A paragraph carries
+the same field, nought in all 563,288; in every cell on hand it is the
+text offset. mkhlp wrote nought.
+
+With that fixed, the real one's rows settled it, each read as the
+first ink of each cell's text against the client area's edge:
+
+- kind 1 is half points - three columns of 100 start 66 pixels apart,
+  each value truncated on its own, not 67;
+- a column's gap comes BEFORE it: cell k starts at the margin plus
+  every gap up to its own plus the widths before it, which RASPHONE's
+  (237, 1) and (133, 11) land exactly - "Add" at 173;
+- kind 0 is shares of 32767 of the window less its margin, 516 pixels
+  at a client of 524 - a column of 32000 beside one of 767 puts the
+  second at 511, and 515 would put it at 510 - or of the minimum width
+  when that is more, 900 half points giving 600;
+- the table starts at the margin, not at a paragraph's indent;
+- a cell wraps at its full width less its right indent - the gap is in
+  front, not inside;
+- a row is as tall as its tallest column, each column starting at the
+  row's top with its own space above, and the next row or paragraph
+  starts where it ends.
+
+**And one rule was the viewer's rather than the table's: a word fits
+when its trailing spaces do.** An indented cell wrapped "to see where /
+a cell's" in the real one and "to see where a" in ours: "a" ends at 99
+of an edge at 102, and with its space at 103. The cell's last word,
+"from.", ends at exactly 102 and fits, having no space after it. The
+rule changes nothing on CALC.HLP's contents or the picture page, which
+already matched - so paragraphs never showed it - and is applied to
+both.
+
+**A one-pixel shift was put in and taken out.** Comparing the real
+page's first ink of "Text above" with the table's "AAAA" read as every
+row drawn a pixel lower than a paragraph; ours with the shift was a
+pixel low throughout. The glyphs' tops differ, not the lines'.
+
+Our viewer has a horizontal scroll bar now, which the real one shows
+when a row's minimum width is wider than the window; a step is a line's
+height, chosen.
+
+**Checked**: the test page's topic area, scroll bar included, is the
+real one's pixel for pixel; RASPHONE.HLP's Cabling Requirements table
+too, shifted to each window's client. CALC, PROGMAN and the picture
+page are as before.
+
+**Wrong-direction runs**, each with its number measured. The reader's,
+over five files with tables, against hlpscan:
+
+       fault                                     tables differ
+    0  none                                      0 of 5
+    1  no minimum width read for kind 0          3 (the files with kind 0)
+    2  the byte after a column not skipped       5
+    3  an embedded window ends the paragraph     1 (the file with one in a
+                                                   table)
+
+The viewer's, against the real one's page, in its 33 lines of ink:
+
+    L1 a word's trailing spaces not counted      4  (the indented cell)
+    L2 kind 0 shares of the whole client         3  (the kind 0 rows at the
+                                                    window's width)
+    L3 a column's gap after it, not before       14 (every row with a gap)
+
+`docs/screenshots/17-winhelp-tables.png`, the test page in ours, and
+`17-winhelp-rasphone.png`, RASPHONE.HLP's table.

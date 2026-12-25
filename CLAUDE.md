@@ -447,8 +447,9 @@ had been guessed in 9.4:
   line plus ten; a tab past the last stop goes to the next half inch;
   the History window's size and place and the black rule under a
   non-scrolling region; Always on Top is a tick with no topmost z order
-  behind it; tables are not drawn, and a secondary window's topic is
-  shown in the main one. And **an underline at cell + ascent sits on our
+  behind it; a secondary window's topic is shown in the main one; a
+  sideways scroll moves a line's height a step; and an embedded window,
+  which a DLL drew, is left blank. And **an underline at cell + ascent sits on our
   system font's bottom row of ink** - the real WINHELP on this kernel now
   draws its jumps through GDI's synthesized underline a row lower, whose
   row is chosen too, so neither settles it. **Pictures, as of December
@@ -458,6 +459,9 @@ had been guessed in 9.4:
   first stretched by its dots per inch), a metafile's extent read as
   hundredths of a millimetre, a line a picture makes taller ignoring
   exact spacing, and a second margin picture going below the first.
+  **Tables, as of December 2026**, are measured throughout - columns,
+  gaps, widths, wrapping, row height - and RASPHONE.HLP's are the real
+  one's to the pixel; nothing about them is chosen.
 - **TrueType text, as of October 2026.** Drawn bilevel at half coverage,
   and **HINTED as of December 2026**: the face's own fpgm, prep and
   glyph programs run in `ttfhint.c`, so stems land on whole pixels as
@@ -3662,7 +3666,9 @@ src/kernel/hlp.c      a 3.1 HELP FILE, read - 17.10. No window, no handle
                       which is what lets the host compile it and compare
                       it with hlpscan.py, 42 files of 42 - and its
                       PICTURES since December 2026, |bmN unpacked into a
-                      packed DIB or a metafile, 314 files of 314
+                      packed DIB or a metafile, 314 files of 314; and a
+                      TABLE's row as cells, each with its own format,
+                      304 readable files of 304 against hlpscan.py
 src/kernel/winhelp.c  WINDOWS HELP, written here and NATIVE, because
                       WinExec does not return until its program exits
                       and help stays open beside its caller. A topic is
@@ -3671,7 +3677,10 @@ src/kernel/winhelp.c  WINDOWS HELP, written here and NATIVE, because
                       classes and hand cursor are made at boot, outside
                       any task. A picture is a run - in the line, at a
                       margin with the text beside it, or a hotspot's
-                      area inside one
+                      area inside one. A paragraph and a table's cell
+                      go through one `flow`; `table_row` places the
+                      columns by the rules the real one was measured to
+                      follow
 src/kernel/dosprompt.c  THE MS-DOS PROMPT, 18.1: a console window over
                       the VFS and a command interpreter written here,
                       native for Help's reason. The writing commands are
@@ -3807,10 +3816,14 @@ tools/hlpscan.py      the instrument the format was measured with: every
                       docstring
 tools/mkhlp.py        writes a help file from src/help's markup, in the
                       subset the media's text uses - and pictures,
-                      {bmc FILE}, {bml FILE}, {bmr FILE}
+                      {bmc FILE}, {bml FILE}, {bmr FILE}, and table
+                      rows, a block starting `||`
 tools/mkpictest.py    a help page with three computed pictures, in the
                       line and at both margins, which both viewers on
                       this kernel are shown
+tools/mktabtest.py    a help page of table rows whose numbers are
+                      chosen, the same way: what said how a table's
+                      widths and gaps become pixels
 tools/hlpcheck.sh     hlp.c on the host against hlpscan.py, file by
                       file, then every jump and keyword resolved
 src/win16/clipbrd.c   CLIPBOOK VIEWER, written here - 17.9. An MDI frame
@@ -4474,7 +4487,8 @@ sh tools/hlpcheck.sh DIR
                 # a builder's own copy of the media's for theirs. And
                 # every picture both ways, a hash of its colours and its
                 # bits - python3 tools/mkpictest.py build/pictest makes
-                # a file with three to check on
+                # a file with three to check on - and every table row,
+                # its columns and each cell's format and text
 make cbico      # regenerate ClipBook Viewer's three icons and its
                 # toolbar strip from tools/mkcbico.py
 make notepadico # regenerate src/win16/notepad.ico from
@@ -6359,7 +6373,10 @@ and metafiles, in the line and at either margin, with the hotspots in
 them - checked by the real WINHELP.EXE drawing the same page to the
 pixel. `docs/screenshots/17-winhelp-pictures.png` and
 `17-winhelp-mail.png`; see "17.10, continued: pictures in Help, and a
-margin the real viewer measured".
+margin the real viewer measured". **And tables**, the last thing it
+skipped: RASPHONE.HLP's cabling table is the real one's to the pixel.
+`docs/screenshots/17-winhelp-tables.png` and `17-winhelp-rasphone.png`;
+see "17.10, continued: tables in Help, and a space that had to fit".
 
 **AND THE MS-DOS PROMPT OPENS**, as of 18.1, which is the item in Main
 that had had no module behind it since 9.5: a console over the VFS that
@@ -10323,6 +10340,11 @@ movable entries.
           live, and the test page pixel-identical to the real
           WINHELP.EXE's. See "17.10, continued: pictures in Help, and a
           margin the real viewer measured".
+
+          **And tables**, measured over 35,191 rows in 107 files and
+          laid out as the real viewer lays out a page of chosen
+          numbers, which ours now draws identically. See "17.10,
+          continued: tables in Help, and a space that had to fit".
 
     **The form each one takes is decided per application** - Win16
     binary, native C, or otherwise - because what is being required is
@@ -14595,6 +14617,25 @@ been consistent with nothing having changed.
 - **THE REAL VIEWER ON THIS KERNEL IS THE CHECK FOR A LAYOUT RULE**:
   show both the same page and compare the topic area. Two numbers 17.10
   had chosen came out of the first comparison.
+
+### Tables in Help, paid for in December 2026
+
+- **TWO BYTES THAT ARE NOUGHT IN EVERY PARAGRAPH ARE A NUMBER.** In a
+  table's cell they are where its text starts; a file written with
+  nought there showed column 0's text in every column of the real
+  viewer. A field constant over half a million records can still
+  matter in the one place it varies - check it where it varies.
+- **A WORD FITS WHEN ITS SPACES DO.** The real viewer wraps a word whose
+  trailing spaces would cross the edge; a paragraph's last word has
+  none. Nothing written here showed it until a cell's edge fell between
+  a word and its space; it changes no paragraph page on hand.
+- **A GLYPH'S TOP IS NOT ITS LINE'S.** Comparing the first ink of 'A'
+  with 'T' read as a one-pixel shift of every table row, which was put
+  in and then taken out by the comparison it broke. Compare the same
+  text drawn both ways, never two different glyphs.
+- **An embedded window, 0x86-0x88 then 0x05, ended the paragraph**, so
+  Office's help lost the text after every toolbar picture; it is read
+  past now.
 
 ### The MS-DOS Prompt, paid for in 18.1
 

@@ -12,6 +12,8 @@
  *        src/kernel/hlp.c
  *     build/hlptest --text FILE.HLP      the topics, as hlpscan prints them
  *     build/hlptest --check FILE.HLP     the indexes
+ *     build/hlptest --tables FILE.HLP    every table row, as hlpscan prints
+ *                                        them
  *     build/hlptest --pictures FILE.HLP  every picture, as hlpscan prints
  *                                        them
  */
@@ -54,7 +56,7 @@ static void text(struct hlp *h)
             char line[8192];
             int n = 0;
 
-            if (!hlp_para(h, r, &g_p)) continue;
+            if (h->recs[r].type != 0x20 || !hlp_para(h, r, &g_p)) continue;
             line[0] = 0;
             for (i = 0; i < g_p.nitems; i++) {
                 struct hlp_item *it = &g_p.items[i];
@@ -80,6 +82,54 @@ static void text(struct hlp *h)
                 default:
                     break;
                 }
+            }
+        }
+    }
+}
+
+/* Every table row as hlpscan.py --tables prints it. */
+static void tables(struct hlp *h)
+{
+    int r, i, j;
+
+    for (r = 0; r < h->nrecs; r++) {
+        char line[8192];
+        int n = 0, cell = -1;
+
+        if (h->recs[r].type != 0x23 || !hlp_para(h, r, &g_p)) continue;
+        printf("T %d %d ", g_p.ncols, g_p.tkind);
+        if (g_p.tkind == 0 || g_p.tkind == 2) printf("%d", g_p.minw);
+        else printf("-");
+        for (j = 0; j < g_p.ncols; j++)
+            printf("%s%d,%d", j ? " " : " ", g_p.colw[j], g_p.gap[j]);
+        printf("\n");
+        for (i = 0; i <= g_p.nitems; i++) {
+            struct hlp_item *it = i < g_p.nitems ? &g_p.items[i] : NULL;
+
+            if (!it || it->kind == HI_CELL) {
+                if (cell >= 0) {
+                    struct hlp_cell *c = &g_p.cells[cell];
+                    line[n] = 0;
+                    printf("  C %d %d %d %d %d %d %d %d: %s\n", c->col,
+                           c->above, c->below, c->lines, c->left, c->right,
+                           c->first, c->ntabs, line);
+                }
+                if (!it) break;
+                cell = it->n;
+                n = 0;
+                continue;
+            }
+            switch (it->kind) {
+            case HI_TEXT:
+                if (n + it->len < (int)sizeof(line) - 8) {
+                    memcpy(line + n, it->s, it->len);
+                    n += it->len;
+                }
+                break;
+            case HI_PARA:  line[n++] = '|'; break;
+            case HI_BREAK: memcpy(line + n, " / ", 3); n += 3; break;
+            case HI_TAB:   line[n++] = '\t'; break;
+            default: break;
             }
         }
     }
@@ -196,11 +246,12 @@ int main(int argc, char **argv)
     int i, ok = 1, mode;
 
     if (argc < 3) {
-        fprintf(stderr, "usage: hlptest --text|--check FILE...\n");
+        fprintf(stderr, "usage: hlptest --text|--pictures|--tables|--check FILE...\n");
         return 2;
     }
     mode = strcmp(argv[1], "--text") == 0 ? 1
-         : strcmp(argv[1], "--pictures") == 0 ? 2 : 0;
+         : strcmp(argv[1], "--pictures") == 0 ? 2
+         : strcmp(argv[1], "--tables") == 0 ? 3 : 0;
     for (i = 2; i < argc; i++) {
         uint32_t len;
         unsigned char *d = slurp(argv[i], &len);
@@ -212,6 +263,7 @@ int main(int argc, char **argv)
         if (r < 0) { printf("%s: refused %d\n", argv[i], r); ok = 0; }
         else if (mode == 1) text(&h);
         else if (mode == 2) pictures(&h);
+        else if (mode == 3) tables(&h);
         else if (!check(&h, argv[i])) ok = 0;
         if (r >= 0) hlp_close(&h);
         free(d);

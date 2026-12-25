@@ -35,6 +35,16 @@ THE SOURCE is a small markup of this project's own:
                       with the text beside it - the help compiler's own
                       spellings. FILE is a DIB, beside the source.
 
+    || KIND MINW W,G W,G ...            a table's row: the kind, the
+    |0 text                             minimum width ('-' for kinds 1
+    |1:L,R text                         and 3) and a width and a gap per
+    |2:L,R,A,B text                     column, as the file holds them;
+                                        then a cell per line, in its
+                                        column, with a left and a right
+                                        indent when given, and space
+                                        above and below. Two lines in
+                                        one column are two paragraphs.
+
 WHAT IT WRITES is the subset of the format the help files on the media
 use for text: |SYSTEM, |TOPIC, |FONT, |CONTEXT, |TTLBTREE, |CTXOMAP and
 the keyword trio. **The topics are not compressed and there is no
@@ -122,6 +132,7 @@ STYLE = {
     'item':    (0x0274, {2: 4, 4: 40, 5: 18, 6: -27}, [40]),
     'step':    (0x0274, {2: 6, 4: 40, 5: 18, 6: -27}, [40]),
     'stepmore': (0x0034, {2: 6, 4: 40, 5: 18}, None),
+    'cell':    (0x0000, {}, None),
 }
 
 
@@ -149,9 +160,17 @@ class Para(object):
         self.cmd(0x82)
         self.cmd(0xFF)
 
-    def encode(self):
-        flags, vals, tabs = STYLE[self.style]
-        body = b'\x00\x80\x00\x00' + struct.pack('<H', flags)
+    rtype = 0x20
+
+    def body(self, textoff=0):
+        """The offset of its text, a word of nought, the flag word and its
+        values, and the commands - what a paragraph and a table's cell
+        share. The offset is a compressed number, always nought in a
+        paragraph and where the cell's own text starts in a table's row:
+        the real WINHELP.EXE draws the text it names."""
+        flags, vals, tabs = (self.style if isinstance(self.style, tuple)
+                             else STYLE[self.style])
+        body = comp_long(textoff) + b'\x00\x00' + struct.pack('<H', flags)
         for bit in range(1, 8):
             if flags & (1 << bit):
                 body += comp_short(vals[bit])
@@ -160,7 +179,41 @@ class Para(object):
             for t in tabs:
                 body += comp_ushort(t)
         body += b''.join(self.cmds)
+        return body
+
+    def encode(self):
+        body = self.body()
         text = b''.join(s.encode('latin-1') + b'\0' for s in self.segs)
+        ld1 = comp_long(len(body)) + comp_ushort(len(text)) + body
+        return ld1, text
+
+
+class Table(object):
+    """A table's row, record type 0x23: the column count and kind, the
+    minimum width for kinds 0 and 2, a width and a gap per column, and
+    each cell as its column, a byte of 1, a compressed size and a
+    paragraph's body; a column of -1 ends it. hlpscan.py's table()
+    is the reading this inverts."""
+
+    rtype = 0x23
+
+    def __init__(self, kind, minw, cols):
+        self.kind, self.minw, self.cols = kind, minw, cols
+        self.cells = []
+
+    def encode(self):
+        body = bytes([len(self.cols), self.kind])
+        if self.kind in (0, 2):
+            body += struct.pack('<h', self.minw)
+        for w, g in self.cols:
+            body += struct.pack('<hh', w, g)
+        segs = []
+        for col, p in self.cells:
+            pb = p.body(sum(len(q.encode('latin-1')) + 1 for q in segs))
+            body += struct.pack('<h', col) + b'\x01' + comp_long(len(pb)) + pb
+            segs += p.segs
+        body += struct.pack('<h', -1)
+        text = b''.join(s.encode('latin-1') + b'\0' for s in segs)
         ld1 = comp_long(len(body)) + comp_ushort(len(text)) + body
         return ld1, text
 
@@ -251,6 +304,33 @@ def parse(path):
         lines = block[:]
         del block[:]
         first = lines[0]
+        if first.startswith('|| '):
+            f = first[3:].split()
+            kind = int(f[0])
+            minw = 0 if f[1] == '-' else int(f[1])
+            cols = [tuple(int(v) for v in c.split(',')) for c in f[2:]]
+            t = Table(kind, minw, cols)
+            for l in lines[1:]:
+                m = re.match(r'\|(\d+)(?::(-?\d+),(-?\d+)'
+                             r'(?:,(-?\d+),(-?\d+))?)? ?(.*)', l)
+                if not m:
+                    continue
+                if m.group(4) is not None:
+                    style = (0x0036, {1: int(m.group(4)), 2: int(m.group(5)),
+                                      4: int(m.group(2)), 5: int(m.group(3))},
+                             None)
+                elif m.group(2) is not None:
+                    style = (0x0030, {4: int(m.group(2)), 5: int(m.group(3))},
+                             None)
+                else:
+                    style = 'cell'
+                c = Para(style)
+                c.font(FONT_BODY)
+                inline(c, m.group(6), FONT_BODY)
+                c.finish()
+                t.cells.append((int(m.group(1)), c))
+            cur.paras.append(t)
+            return
         if first.startswith('## '):
             # A heading is its line alone; what follows it in the block is
             # a block of its own, usually the list the heading introduces.
@@ -347,7 +427,7 @@ def build_topic(topics):
         recs.append((2, None, t.title.encode('latin-1'), ti))
         for p in t.paras:
             ld1, ld2 = p.encode()
-            recs.append((0x20, ld1, ld2, None))
+            recs.append((p.rtype, ld1, ld2, None))
 
     # Lay the records out in the stream to know every position first.
     sizes = []

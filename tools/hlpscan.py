@@ -17,6 +17,7 @@ last byte with exactly one command per NUL in their text.
     python3 tools/hlpscan.py --text FILE.HLP          the topics, as text
     python3 tools/hlpscan.py --dump FILE.HLP NAME [OFFSET LEN]
     python3 tools/hlpscan.py --pictures FILE.HLP      every picture
+    python3 tools/hlpscan.py --tables FILE.HLP        every table row
 
 THE CONTAINER. A sixteen-byte header - magic 0x00035F3F, the offset of
 the directory, -1, and the length of the whole file (which is what says
@@ -58,7 +59,9 @@ record's text is a phrase, 256 * (byte - 1) + next byte, halved, with a
 space after it when that number is odd.
 
 A PARAGRAPH's first part is a compressed length equal to what follows
-it, a compressed count, four bytes, a flag word whose bits 1 to 7 each
+it, a compressed count, a compressed number that is nought in every
+paragraph (it is a table cell's text offset, below), a word, a flag
+word whose bits 1 to 7 each
 add one signed compressed value, bit 8 a three-byte border and bit 9 a
 tab list, and then COMMANDS. Its second part is text in NUL-terminated
 segments, one for each command, the segment before a command being the
@@ -72,6 +75,29 @@ text that precedes it.
     0xEA 0xEB 0xEE 0xEF a hotspot elsewhere (a word length, a type
                         byte, the hash and a file name)
     0xFF end
+
+and 0x86-0x88 followed by 0x05 rather than 0x22 is an EMBEDDED WINDOW:
+a compressed size and SIZE bytes, three words and "DLL, class, data" -
+a live window a DLL draws, which Office's help uses for its toolbar
+pictures. With it read past, all 563,288 paragraphs of the 304 files on
+hand that this reads parse exactly.
+
+A TABLE, record type 0x23, is one row - measured in December 2026 over
+the 35,191 in 107 of those files (82 in two on the media, RASPHONE.HLP
+and MSMAIL.HLP), every one of which `--tables` reads to its last byte:
+the same two compressed numbers as a paragraph, then a column count, a
+kind byte, a signed word of minimum width for kinds 0 and 2 (kinds 0
+and 1 are the only ones on hand), and a width and a gap per column as
+signed words. Kind 0's widths and gaps add up to about 32767 and are
+shares of the topic's width; kind 1's are half points. Then the CELLS:
+a column word, a byte (1 in all 117,731), a compressed size of what
+follows, and a paragraph's body from its offset on - and that offset
+is where the cell's own text starts in the record's second part, in
+every cell on hand; the real WINHELP.EXE draws what it names, so a
+file that leaves it nought shows column 0's text in every column. A
+column of -1 ends the row. Columns come in order; a column's text may
+run over several cells, each a run of one format, its text ending in
+0x82 or just where the next cell starts.
 
 |FONT is the face count, the descriptor count and the offsets of each;
 a face name is twenty bytes and a descriptor eleven: attributes, half
@@ -352,6 +378,14 @@ def paragraph(l1):
     """(flags, values, commands, consumed) of a type 0x20 first part."""
     _, o = comp_long(l1, 0)
     _, o = comp_ushort(l1, o)
+    return para_body(l1, o)
+
+
+def para_body(l1, o):
+    """What a paragraph and a table's cell share: the offset of its text
+    as a compressed number - nought in a paragraph, where the cell's own
+    text starts in a table's row - a word, the flag word and its values,
+    and the commands to an 0xFF."""
     o += 4
     flags = u16(l1, o)
     o += 2
@@ -386,6 +420,13 @@ def paragraph(l1):
             n = u16(l1, o)
             cmds.append((c, l1[o + 2:o + 2 + n]))
             o += 2 + n
+        elif c in (0x86, 0x87, 0x88) and l1[o] == 0x05:
+            # An embedded window: a compressed size, then three words and
+            # "DLL, class, data" - a live window a DLL draws, which Office's
+            # help uses for its toolbar pictures. Kept as its bytes.
+            size, o2 = comp_long(l1, o + 1)
+            cmds.append((c | 0x100, l1[o2:o2 + size]))
+            o = o2 + size
         elif c in (0x86, 0x87, 0x88) and l1[o] == 0x22:
             size, o2 = comp_long(l1, o + 1)
             _, o3 = comp_ushort(l1, o2)
@@ -394,6 +435,38 @@ def paragraph(l1):
         else:
             raise ValueError('command 0x%02x' % c)
     return flags, vals, cmds, o
+
+
+def table(l1):
+    """(columns, type, minwidth, [(width, gap)], [(column, cell)],
+    consumed) of a type 0x23 first part; each cell is para_body's
+    (flags, values, commands)."""
+    _, o = comp_long(l1, 0)
+    _, o = comp_ushort(l1, o)
+    ncol, kind = l1[o], l1[o + 1]
+    o += 2
+    minw = None
+    if kind in (0, 2):
+        minw = s16(l1, o)
+        o += 2
+    cols = []
+    for _ in range(ncol):
+        cols.append((s16(l1, o), s16(l1, o + 2)))
+        o += 4
+    cells = []
+    while o + 2 <= len(l1):
+        col = s16(l1, o)
+        o += 2
+        if col == -1:
+            break
+        unk = l1[o]
+        size, o = comp_long(l1, o + 1)
+        start = o
+        flags, vals, cmds, o = para_body(l1, o)
+        if o - start != size:
+            raise ValueError('cell of %d bytes says %d' % (o - start, size))
+        cells.append((col, unk, (flags, vals, cmds)))
+    return ncol, kind, minw, cols, cells, o
 
 
 # ---- pictures ------------------------------------------------------- #
@@ -570,6 +643,35 @@ def text(path):
                     line += '\t'
 
 
+def tables(path):
+    """Every table row: its geometry, then each cell's column, format
+    and text - in the form hlptest --tables prints, for hlpcheck.sh."""
+    h = Help(path)
+    for ty, l1, l2, _ in h.records():
+        if ty != 0x23:
+            continue
+        n, kind, minw, cols, cells, _ = table(l1)
+        print('T %d %d %s %s' % (n, kind, '-' if minw is None else minw,
+                                 ' '.join('%d,%d' % c for c in cols)))
+        segs = l2.split(b'\0')
+        i = 0
+        for col, _, (flags, vals, cmds) in cells:
+            line = ''
+            for c, arg in cmds:
+                line += segs[i].decode('latin-1') if i < len(segs) else ''
+                i += 1
+                if c == 0x82:
+                    line += '|'
+                elif c == 0x81:
+                    line += ' / '
+                elif c == 0x83:
+                    line += '\t'
+            print('  C %d %d %d %d %d %d %d %d: %s'
+                  % (col, vals.get(1, 0), vals.get(2, 0), vals.get(3, 0),
+                     vals.get(4, 0), vals.get(5, 0), vals.get(6, 0),
+                     len(vals.get('tabs', [])), line))
+
+
 def main():
     args = sys.argv[1:]
     if not args:
@@ -580,6 +682,9 @@ def main():
     if args[0] == '--pictures':
         for p in args[1:]:
             pictures(p)
+        return 0
+    if args[0] == '--tables':
+        tables(args[1])
         return 0
     if args[0] == '--text':
         text(args[1])

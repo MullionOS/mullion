@@ -22,6 +22,7 @@ void  hlp_free(void *p)     { if (p) kfree(p); }
 #define INFLATED    0x4000
 
 static uint16_t u16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
+static int16_t  s16(const uint8_t *p) { return (int16_t)u16(p); }
 static uint32_t u32(const uint8_t *p)
 {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16
@@ -773,29 +774,24 @@ static const char *segment(struct hlp_para *p, uint32_t *pos, uint32_t tlen,
     return s;
 }
 
-int hlp_para(const struct hlp *h, int rec, struct hlp_para *p)
+/*
+ * What a paragraph and a table's cell share: four bytes, a flag word and
+ * the values it says are there, and then the commands, each after its
+ * segment of the text, to an 0xFF. 1 at the 0xFF, 0 where a command is
+ * not one this reader knows - which keeps what came before it.
+ */
+static int body(const uint8_t *d1, uint32_t *po, uint32_t n1,
+                struct hlp_para *p, struct hlp_cell *f, uint32_t *tpos,
+                uint32_t tlen)
 {
-    const uint8_t *r, *d1;
-    uint32_t size, l1, o, n1, tlen, tpos = 0;
+    uint32_t o = *po;
     uint16_t flags;
-    int bit;
+    int bit, ret = 0;
 
-    if (rec < 0 || rec >= h->nrecs || h->recs[rec].type != 0x20) return 0;
-    r    = h->stream + h->recs[rec].at;
-    size = u32(r);
-    l1   = u32(r + 16);
-    d1   = r + 21;
-    n1   = l1 - 21;
-
-    p->above = p->below = p->lines = p->left = p->right = p->first = 0;
-    p->ntabs = p->border = p->nitems = 0;
-    tlen = expand(h, r + l1, size - l1, p->text, (uint32_t)sizeof(p->text));
-
-    o = 0;
-    comp_long(d1, &o);
-    comp_ushort(d1, &o);
+    f->above = f->below = f->lines = f->left = f->right = f->first = 0;
+    f->ntabs = f->border = 0;
     o += 4;
-    if (o + 2 > n1) return 0;
+    if (o + 2 > n1) goto out;
     flags = u16(d1 + o);
     o += 2;
 
@@ -804,32 +800,32 @@ int hlp_para(const struct hlp *h, int rec, struct hlp_para *p)
         if (!(flags & (1 << bit))) continue;
         v = comp_short(d1, &o);
         switch (bit) {
-        case 1: p->above = (int16_t)v; break;
-        case 2: p->below = (int16_t)v; break;
-        case 3: p->lines = (int16_t)v; break;
-        case 4: p->left  = (int16_t)v; break;
-        case 5: p->right = (int16_t)v; break;
-        case 6: p->first = (int16_t)v; break;
+        case 1: f->above = (int16_t)v; break;
+        case 2: f->below = (int16_t)v; break;
+        case 3: f->lines = (int16_t)v; break;
+        case 4: f->left  = (int16_t)v; break;
+        case 5: f->right = (int16_t)v; break;
+        case 6: f->first = (int16_t)v; break;
         default: break;
         }
     }
-    if (flags & 0x100) { p->border = d1[o]; o += 3; }
+    if (flags & 0x100) { f->border = d1[o]; o += 3; }
     if (flags & 0x200) {
         int32_t cnt = comp_short(d1, &o), i;
         for (i = 0; i < cnt && o < n1; i++) {
             uint32_t pos = comp_ushort(d1, &o), type = 0;
             if (pos & 0x4000) type = comp_ushort(d1, &o);
-            if (p->ntabs < HLP_MAX_TABS) {
-                p->tabs[p->ntabs]    = (int16_t)(pos & 0x3FFF);
-                p->tabtype[p->ntabs] = (uint8_t)type;
-                p->ntabs++;
+            if (f->ntabs < HLP_MAX_TABS) {
+                f->tabs[f->ntabs]    = (int16_t)(pos & 0x3FFF);
+                f->tabtype[f->ntabs] = (uint8_t)type;
+                f->ntabs++;
             }
         }
     }
 
     while (o < n1) {
         int c = d1[o++], len;
-        const char *seg = segment(p, &tpos, tlen, &len);
+        const char *seg = segment(p, tpos, tlen, &len);
 
         if (len) item(p, HI_TEXT, seg, len);
 
@@ -845,7 +841,7 @@ int hlp_para(const struct hlp *h, int rec, struct hlp_para *p)
         case 0x89: item(p, HI_HOTEND, NULL, 0); break;
         case 0x8B: item(p, HI_NBSP, NULL, 0); break;
         case 0x8C: item(p, HI_NBHYPHEN, NULL, 0); break;
-        case 0xFF: return 1;
+        case 0xFF: ret = 1; goto out;
 
         case 0xE2: case 0xE3: case 0xE6: case 0xE7:
             item(p, HI_HOT, NULL, 0);
@@ -889,18 +885,32 @@ int hlp_para(const struct hlp *h, int rec, struct hlp_para *p)
          * plus one, and SIZE bytes - a word of nought and the N of
          * |bmN, which is the shape of every one on hand. Anything else
          * would be a picture embedded in the text, and is skipped.
+         *
+         * **Or an EMBEDDED WINDOW**: 0x05, a compressed size, and SIZE
+         * bytes - three words and "DLL, class, data" - a live window a
+         * DLL draws, which Office's help uses for its toolbar pictures.
+         * The DLLs are the products', so nothing is drawn; until
+         * December 2026 the paragraph stopped here and lost the rest of
+         * its text.
          */
         case 0x86: case 0x87: case 0x88: {
             int32_t sz;
             uint32_t start;
-            if (d1[o] != 0x22) return 1;
+            if (d1[o] == 0x05) {
+                o++;
+                sz = comp_long(d1, &o);
+                if (sz < 0 || o + (uint32_t)sz > n1) goto out;
+                o += (uint32_t)sz;
+                break;
+            }
+            if (d1[o] != 0x22) goto out;
             o++;
             sz = comp_long(d1, &o);
-            if (sz < 0) return 1;
+            if (sz < 0) goto out;
             comp_ushort(d1, &o);
             start = o;
             o += (uint32_t)sz;
-            if (o > n1) return 1;
+            if (o > n1) goto out;
             if (sz >= 4 && u16(d1 + start) == 0) {
                 item(p, HI_PICTURE, NULL, 0);
                 p->items[p->nitems - 1].n   = u16(d1 + start + 2);
@@ -910,8 +920,99 @@ int hlp_para(const struct hlp *h, int rec, struct hlp_para *p)
         }
 
         default:
-            return 1;           /* a command this reader does not know */
+            goto out;           /* a command this reader does not know */
         }
+    }
+out:
+    *po = o;
+    return ret;
+}
+
+int hlp_para(const struct hlp *h, int rec, struct hlp_para *p)
+{
+    const uint8_t *r, *d1;
+    uint32_t size, l1, o, n1, tlen, tpos = 0;
+    struct hlp_cell f;
+    int type;
+
+    if (rec < 0 || rec >= h->nrecs) return 0;
+    type = h->recs[rec].type;
+    if (type != 0x20 && type != 0x23) return 0;
+    r    = h->stream + h->recs[rec].at;
+    size = u32(r);
+    l1   = u32(r + 16);
+    d1   = r + 21;
+    n1   = l1 - 21;
+
+    p->above = p->below = p->lines = p->left = p->right = p->first = 0;
+    p->ntabs = p->border = p->nitems = 0;
+    p->ncols = p->tkind = p->ncells = 0;
+    p->minw = 0;
+    tlen = expand(h, r + l1, size - l1, p->text, (uint32_t)sizeof(p->text));
+
+    o = 0;
+    comp_long(d1, &o);
+    comp_ushort(d1, &o);
+
+    if (type == 0x20) {
+        body(d1, &o, n1, p, &f, &tpos, tlen);
+        p->above = f.above; p->below = f.below; p->lines = f.lines;
+        p->left  = f.left;  p->right = f.right; p->first = f.first;
+        p->border = f.border;
+        p->ntabs = f.ntabs;
+        {
+            int i;
+            for (i = 0; i < f.ntabs; i++) {
+                p->tabs[i]    = f.tabs[i];
+                p->tabtype[i] = f.tabtype[i];
+            }
+        }
+        return 1;
+    }
+
+    /*
+     * A TABLE's row: a column count, a kind, a minimum width for kinds 0
+     * and 2, a width and a gap per column, and then the cells - each a
+     * column word, a byte (1 in all 117,731 on hand), a compressed size
+     * of what follows, and a paragraph's body. A column of -1 ends it.
+     * Measured over the 35,191 tables of 107 files by hlpscan.py, every
+     * one of which this reads to its last byte.
+     */
+    if (o + 2 > n1) return 1;
+    p->ncols = d1[o];
+    p->tkind = d1[o + 1];
+    o += 2;
+    if (p->ncols > HLP_MAX_COLS) p->ncols = 0;
+    if (p->tkind == 0 || p->tkind == 2) { p->minw = s16(d1 + o); o += 2; }
+    {
+        int i;
+        for (i = 0; i < p->ncols; i++) {
+            if (o + 4 > n1) { p->ncols = i; break; }
+            p->colw[i] = s16(d1 + o);
+            p->gap[i]  = s16(d1 + o + 2);
+            o += 4;
+        }
+    }
+    if (!p->ncols) return 1;
+    while (o + 2 <= n1 && p->ncells < HLP_MAX_CELLS) {
+        int col = s16(d1 + o);
+        struct hlp_cell *c;
+        int32_t sz;
+        uint32_t at;
+
+        o += 2;
+        if (col < 0 || col >= p->ncols) break;
+        o++;
+        sz = comp_long(d1, &o);
+        at = o;
+        c  = &p->cells[p->ncells];
+        c->col = (uint8_t)col;
+        item(p, HI_CELL, NULL, 0);
+        p->items[p->nitems - 1].n = (uint16_t)p->ncells;
+        p->ncells++;
+        if (!body(d1, &o, n1, p, c, &tpos, tlen)) break;
+        c->col = (uint8_t)col;          /* body cleared the format, not this */
+        if (sz < 0 || o - at != (uint32_t)sz) break;
     }
     return 1;
 }

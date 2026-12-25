@@ -338,8 +338,8 @@ static int g_fl_bot[2], g_fl_w[2];
 static int fl_left(int y)  { return y < g_fl_bot[0] ? g_fl_w[0] : 0; }
 static int fl_right(int y) { return y < g_fl_bot[1] ? g_fl_w[1] : 0; }
 
-static void line_finish(struct lay *L, int *y, const struct hlp_para *p,
-                        int font, int *x, int left)
+static void line_finish(struct lay *L, int *y, int lines, int font, int *x,
+                        int left)
 {
     int i, asc = 0, desc = 0, lh, picasc = 0;
 
@@ -362,8 +362,8 @@ static void line_finish(struct lay *L, int *y, const struct hlp_para *p,
        does; a line it makes taller is as tall as it needs. */
     if (picasc > asc) asc = picasc;
     lh = asc + desc;
-    if (p->lines < 0) lh = HP(-p->lines);       /* exact */
-    else if (p->lines > 0 && HP(p->lines) > lh) lh = HP(p->lines);
+    if (lines < 0) lh = HP(-lines);             /* exact */
+    else if (lines > 0 && HP(lines) > lh) lh = HP(lines);
     if (picasc && lh < picasc + desc) lh = picasc + desc;
 
     for (i = g_line_first; i < L->nruns; i++) {
@@ -574,9 +574,253 @@ static int text_w(HDC hdc, int font, const char *s, int n)
 }
 
 /*
- * Lay records [first, end) out at `width`. The rules are the measured
- * ones: half points, truncated value by value; text eight pixels in;
- * a line as tall as its tallest font unless the paragraph says exactly.
+ * What a run of text is laid out by: a paragraph's format, or a table
+ * cell's, with its edges already in pixels and where its tab stops are
+ * measured from - the margin for a paragraph, the cell's own left for a
+ * cell.
+ */
+struct fmt {
+    int lines, below, first;
+    int ntabs;
+    const int16_t *tabs;
+    int left, right, tab0;
+};
+
+/*
+ * Items [i0, i1) of `p` laid out between f's edges from *y down. The
+ * rules are the measured ones: half points, truncated value by value; a
+ * line as tall as its tallest font unless the format says exactly.
+ */
+static void flow(struct lay *L, HDC hdc, const struct hlp_para *p, int i0,
+                 int i1, const struct fmt *f, int *py, int *pfont, int *phot)
+{
+    int y = *py, font = *pfont, hot = *phot, i;
+    int left = f->left, right = f->right;
+    int x = left + HP(f->first) + fl_left(y);
+
+    g_line_first = L->nruns;
+    g_line_items = 0;
+
+    for (i = i0; i < i1; i++) {
+        const struct hlp_item *it = &p->items[i];
+
+        switch (it->kind) {
+        case HI_FONT:
+            if (it->n < g_h.nfonts) font = it->n;
+            break;
+
+        case HI_TEXT: {
+            const char *s = it->s;
+            int n = it->len, k = 0;
+
+            while (k < n) {
+                int a = k, wend, w, sw;
+
+                while (k < n && s[k] != ' ') k++;
+                wend = k;
+                while (k < n && s[k] == ' ') k++;
+                w  = text_w(hdc, font, s + a, wend - a);
+                sw = text_w(hdc, font, s + wend, k - wend);
+                if (x + w + sw > right - fl_right(y) && g_line_items) {
+                    line_finish(L, &y, f->lines, font, &x, left);
+                    if (wend == a) continue;        /* only spaces */
+                }
+                add_run(L, x, w + sw, font, hot, s + a, k - a);
+                x += w + sw;
+            }
+            break;
+        }
+
+        case HI_NBSP:
+            add_run(L, x, text_w(hdc, font, " ", 1), font, hot, " ", 1);
+            x += text_w(hdc, font, " ", 1);
+            break;
+
+        case HI_NBHYPHEN:
+            add_run(L, x, text_w(hdc, font, "-", 1), font, hot, "-", 1);
+            x += text_w(hdc, font, "-", 1);
+            break;
+
+        /*
+         * A tab goes to the next stop past the pen, a stop measured
+         * from the margin as the indents are; past the last one, to
+         * the next half inch, which is RTF's own default.
+         */
+        case HI_TAB: {
+            int t, stop = 0;
+            for (t = 0; t < f->ntabs; t++) {
+                int s2 = f->tab0 + HP(f->tabs[t]);
+                if (s2 > x) { stop = s2; break; }
+            }
+            if (!stop) {
+                int step = HP(72);
+                stop = f->tab0 + ((x - f->tab0) / step + 1) * step;
+            }
+            x = stop;
+            break;
+        }
+
+        case HI_BREAK:
+            line_finish(L, &y, f->lines, font, &x, left);
+            break;
+
+        /*
+         * One record may hold several paragraphs - CALC.HLP's
+         * contents list is one record and thirteen ends of paragraph
+         * - and each starts again at the first-line indent: the
+         * real one on this kernel puts every item of that list where
+         * it puts the first, and this put all but the first at the
+         * hanging indent.
+         */
+        case HI_PARA:
+            line_finish(L, &y, f->lines, font, &x, left);
+            y += HP(f->below);
+            x = left + HP(f->first) + fl_left(y);
+            break;
+
+        case HI_HOT:
+            if (L->nhots < HOT_MAX) {
+                struct hot *ht = &L->hots[L->nhots];
+                ht->kind  = it->hot;
+                ht->plain = it->plain;
+                ht->hash  = it->hash;
+                ht->target[0] = 0;
+                if (it->s) {
+                    int n = it->len < 127 ? it->len : 127, k;
+                    for (k = 0; k < n; k++) ht->target[k] = it->s[k];
+                    ht->target[n] = 0;
+                }
+                hot = L->nhots++;
+            }
+            break;
+
+        case HI_HOTEND:
+            hot = -1;
+            break;
+
+        /*
+         * A picture: in the line, where it is a character as wide
+         * as itself; or at a margin, below any picture already
+         * there, with the text beside it until its bottom.
+         */
+        case HI_PICTURE: {
+            struct hlp_pic hp;
+            int pi = pic_load(L, it->n, &hp), side, top, pw;
+            if (pi < 0) break;
+            pw = L->pics[pi].w;
+            if (it->hot == HP_INLINE) {
+                if (x + pw > right - fl_right(y) && g_line_items)
+                    line_finish(L, &y, f->lines, font, &x, left);
+                add_pic(L, x, 0, RF_PIC, pi, hot, &hp);
+                g_line_items++;
+                x += pw;
+                break;
+            }
+            side = it->hot == HP_RIGHT;
+            top = y > g_fl_bot[side] ? y : g_fl_bot[side];
+            add_pic(L, side ? right - pw : left, top, RF_FLOAT, pi,
+                    hot, &hp);
+            {
+                int edge = side ? right : left + pw;
+                if (edge > L->widest) L->widest = edge;
+            }
+            g_fl_bot[side] = top + L->pics[pi].h;
+            g_fl_w[side] = pw + FLOAT_GAP;
+            if (!g_line_items && !side) x = left + HP(f->first) + fl_left(y);
+            break;
+        }
+
+        default:
+            break;
+        }
+    }
+    if (g_line_items) line_finish(L, &y, f->lines, font, &x, left);
+    *py = y;
+    *pfont = font;
+    *phot = hot;
+}
+
+/*
+ * A TABLE's row, laid out as the real WINHELP.EXE lays out
+ * `tools/mktabtest.py`'s page on this kernel, every number below
+ * measured off that:
+ *
+ * - The row starts at the margin, not at a paragraph's indent, and each
+ *   column's GAP comes before it: cell k starts at the margin plus every
+ *   gap up to and including its own plus the widths before it.
+ * - Kind 1 is in half points, and kind 0 in shares of 32767 of the
+ *   width the topic has - the window less its margin, 516 pixels at a
+ *   client of 524 - or of the minimum width when that is more. Each
+ *   value is turned into pixels on its own, truncated, as a paragraph's
+ *   are: three columns of 100 half points start 66 apart, not 67.
+ * - A cell is laid out between its start plus its left indent and its
+ *   start plus its width less its right indent - it wraps at its full
+ *   width, the next column's gap being that column's.
+ * - Every column starts at the row's top, a cell's space above it
+ *   included, and the row is as tall as its tallest column.
+ * - And its text is drawn a pixel lower than a paragraph's would be,
+ *   the row's height not growing by it: rows of one line are thirteen
+ *   apart, as lines are, and the first is eighteen below a paragraph
+ *   with four pixels below it.
+ */
+static void table_row(struct lay *L, HDC hdc, const struct hlp_para *p,
+                      int width, int *py, int *pfont, int *phot)
+{
+    int xs[HLP_MAX_COLS], cw[HLP_MAX_COLS], colY[HLP_MAX_COLS];
+    int top = *py, bottom = *py, k, i, x = MARGIN, W = width - MARGIN;
+    int rel = p->tkind == 0 || p->tkind == 2;
+    int fl_bot[2], fl_w[2];
+
+    if (rel && HP(p->minw) > W) W = HP(p->minw);
+    for (k = 0; k < p->ncols; k++) {
+        int gw = rel ? (int)((long)p->gap[k] * W / 32767) : HP(p->gap[k]);
+        cw[k]  = rel ? (int)((long)p->colw[k] * W / 32767) : HP(p->colw[k]);
+        x += gw;
+        xs[k] = x;
+        x += cw[k];
+        colY[k] = top;
+    }
+    if (x > L->widest) L->widest = x;
+
+    /* A picture at a margin is the topic's, not a cell's. */
+    for (k = 0; k < 2; k++) {
+        fl_bot[k] = g_fl_bot[k]; fl_w[k] = g_fl_w[k];
+        g_fl_bot[k] = 0; g_fl_w[k] = 0;
+    }
+
+    for (i = 0; i < p->nitems; ) {
+        const struct hlp_cell *c;
+        struct fmt f;
+        int j, y;
+
+        if (p->items[i].kind != HI_CELL) { i++; continue; }
+        c = &p->cells[p->items[i].n];
+        for (j = i + 1; j < p->nitems && p->items[j].kind != HI_CELL; j++)
+            ;
+        k = c->col < p->ncols ? c->col : 0;
+        f.lines = c->lines;
+        f.below = c->below;
+        f.first = c->first;
+        f.ntabs = c->ntabs;
+        f.tabs  = c->tabs;
+        f.left  = xs[k] + HP(c->left);
+        f.right = xs[k] + cw[k] - HP(c->right);
+        if (f.right < f.left + 8) f.right = f.left + 8;
+        f.tab0  = xs[k];
+        y = colY[k] + HP(c->above);
+        flow(L, hdc, p, i + 1, j, &f, &y, pfont, phot);
+        colY[k] = y;
+        if (y > bottom) bottom = y;
+        i = j;
+    }
+
+    for (k = 0; k < 2; k++) { g_fl_bot[k] = fl_bot[k]; g_fl_w[k] = fl_w[k]; }
+    *py = bottom;
+}
+
+/*
+ * Lay records [first, end) out at `width`: text eight pixels in, a
+ * paragraph's own indents and spacing, and a table's rows as above.
  */
 static void layout(struct lay *L, HDC hdc, int first, int end, int width)
 {
@@ -592,9 +836,15 @@ static void layout(struct lay *L, HDC hdc, int first, int end, int width)
 
     for (r = first; r < end; r++) {
         const struct hlp_para *p = &g_para;
-        int left, right, x, i;
+        struct fmt f;
 
         if (!hlp_para(&g_h, r, &g_para)) continue;
+
+        if (p->ncols) {
+            table_row(L, hdc, p, width, &y, &font, &hot);
+            hot = -1;
+            continue;
+        }
 
         y += HP(p->above);
         /*
@@ -604,147 +854,16 @@ static void layout(struct lay *L, HDC hdc, int first, int end, int width)
          * ends twelve pixels from the window's edge - CALC.HLP's 18 half
          * points - and a line of text runs as far as that.
          */
-        left  = MARGIN + HP(p->left);
-        right = width - HP(p->right);
-        if (right < left + 8) right = left + 8;
-        x = left + HP(p->first) + fl_left(y);
-        g_line_first = L->nruns;
-        g_line_items = 0;
-
-        for (i = 0; i < p->nitems; i++) {
-            const struct hlp_item *it = &p->items[i];
-
-            switch (it->kind) {
-            case HI_FONT:
-                if (it->n < g_h.nfonts) font = it->n;
-                break;
-
-            case HI_TEXT: {
-                const char *s = it->s;
-                int n = it->len, k = 0;
-
-                while (k < n) {
-                    int a = k, wend, w, sw;
-
-                    while (k < n && s[k] != ' ') k++;
-                    wend = k;
-                    while (k < n && s[k] == ' ') k++;
-                    w  = text_w(hdc, font, s + a, wend - a);
-                    sw = text_w(hdc, font, s + wend, k - wend);
-                    if (x + w > right - fl_right(y) && g_line_items) {
-                        line_finish(L, &y, p, font, &x, left);
-                        if (wend == a) continue;        /* only spaces */
-                    }
-                    add_run(L, x, w + sw, font, hot, s + a, k - a);
-                    x += w + sw;
-                }
-                break;
-            }
-
-            case HI_NBSP:
-                add_run(L, x, text_w(hdc, font, " ", 1), font, hot, " ", 1);
-                x += text_w(hdc, font, " ", 1);
-                break;
-
-            case HI_NBHYPHEN:
-                add_run(L, x, text_w(hdc, font, "-", 1), font, hot, "-", 1);
-                x += text_w(hdc, font, "-", 1);
-                break;
-
-            /*
-             * A tab goes to the next stop past the pen, a stop measured
-             * from the margin as the indents are; past the last one, to
-             * the next half inch, which is RTF's own default.
-             */
-            case HI_TAB: {
-                int t, stop = 0;
-                for (t = 0; t < p->ntabs; t++) {
-                    int s2 = MARGIN + HP(p->tabs[t]);
-                    if (s2 > x) { stop = s2; break; }
-                }
-                if (!stop) {
-                    int step = HP(72);
-                    stop = MARGIN + ((x - MARGIN) / step + 1) * step;
-                }
-                x = stop;
-                break;
-            }
-
-            case HI_BREAK:
-                line_finish(L, &y, p, font, &x, left);
-                break;
-
-            /*
-             * One record may hold several paragraphs - CALC.HLP's
-             * contents list is one record and thirteen ends of paragraph
-             * - and each starts again at the first-line indent: the
-             * real one on this kernel puts every item of that list where
-             * it puts the first, and this put all but the first at the
-             * hanging indent.
-             */
-            case HI_PARA:
-                line_finish(L, &y, p, font, &x, left);
-                y += HP(p->below);
-                x = left + HP(p->first) + fl_left(y);
-                break;
-
-            case HI_HOT:
-                if (L->nhots < HOT_MAX) {
-                    struct hot *ht = &L->hots[L->nhots];
-                    ht->kind  = it->hot;
-                    ht->plain = it->plain;
-                    ht->hash  = it->hash;
-                    ht->target[0] = 0;
-                    if (it->s) {
-                        int n = it->len < 127 ? it->len : 127, k;
-                        for (k = 0; k < n; k++) ht->target[k] = it->s[k];
-                        ht->target[n] = 0;
-                    }
-                    hot = L->nhots++;
-                }
-                break;
-
-            case HI_HOTEND:
-                hot = -1;
-                break;
-
-            /*
-             * A picture: in the line, where it is a character as wide
-             * as itself; or at a margin, below any picture already
-             * there, with the text beside it until its bottom.
-             */
-            case HI_PICTURE: {
-                struct hlp_pic hp;
-                int pi = pic_load(L, it->n, &hp), side, top, pw;
-                if (pi < 0) break;
-                pw = L->pics[pi].w;
-                if (it->hot == HP_INLINE) {
-                    if (x + pw > right - fl_right(y) && g_line_items)
-                        line_finish(L, &y, p, font, &x, left);
-                    add_pic(L, x, 0, RF_PIC, pi, hot, &hp);
-                    g_line_items++;
-                    x += pw;
-                    break;
-                }
-                side = it->hot == HP_RIGHT;
-                top = y > g_fl_bot[side] ? y : g_fl_bot[side];
-                add_pic(L, side ? right - pw : left, top, RF_FLOAT, pi,
-                        hot, &hp);
-                {
-                    int edge = side ? right : left + pw;
-                    if (edge > L->widest) L->widest = edge;
-                }
-                g_fl_bot[side] = top + L->pics[pi].h;
-                g_fl_w[side] = pw + FLOAT_GAP;
-                if (!g_line_items && !side) x = left + HP(p->first) + fl_left(y);
-                break;
-            }
-
-            default:
-                break;
-            }
-        }
-        if (g_line_items) line_finish(L, &y, p, font, &x, left);
+        f.lines = p->lines;
+        f.below = p->below;
+        f.first = p->first;
+        f.ntabs = p->ntabs;
+        f.tabs  = p->tabs;
+        f.left  = MARGIN + HP(p->left);
+        f.right = width - HP(p->right);
+        if (f.right < f.left + 8) f.right = f.left + 8;
+        f.tab0  = MARGIN;
+        flow(L, hdc, p, 0, p->nitems, &f, &y, &font, &hot);
         hot = -1;
     }
     if (g_fl_bot[0] > y) y = g_fl_bot[0];
@@ -1589,12 +1708,12 @@ static void activate(struct lay *L, int hot, POINT at)
 
 /* ---- the topic window ----------------------------------------------------- */
 
-static int g_scroll;
+static int g_scroll, g_hscroll;
 
 static void set_scroll(void)
 {
     RECT rc;
-    int max;
+    int max, hmax;
 
     GetClientRect(g_view, &rc);
     max = g_lay[L_TOPIC].height - rc.bottom;
@@ -1603,12 +1722,21 @@ static void set_scroll(void)
     if (g_scroll < 0) g_scroll = 0;
     SetScrollRange(g_view, SB_VERT, 0, max, FALSE);
     SetScrollPos(g_view, SB_VERT, g_scroll, TRUE);
+    hmax = g_lay[L_TOPIC].widest - rc.right;
+    if (hmax < 0) hmax = 0;
+    if (g_hscroll > hmax) g_hscroll = hmax;
+    if (g_hscroll < 0) g_hscroll = 0;
+    SetScrollRange(g_view, SB_HORZ, 0, hmax, FALSE);
+    SetScrollPos(g_view, SB_HORZ, g_hscroll, TRUE);
 }
 
 /*
  * Lay the topic out at the window's width - twice when the first answer
  * is taller than the window, because the scroll bar that then appears
- * takes sixteen pixels of the width it was laid out at.
+ * takes sixteen pixels of the width it was laid out at. And a horizontal
+ * bar when the topic is wider than the window, which a table with a
+ * minimum width can be: the real one shows one for tools/mktabtest.py's
+ * page, whose last kind 0 row asks for 600 pixels at a client of 524.
  */
 static void relayout(void)
 {
@@ -1650,6 +1778,7 @@ static void relayout(void)
 
     GetClientRect(g_view, &rc);
     SetScrollRange(g_view, SB_VERT, 0, 0, FALSE);
+    SetScrollRange(g_view, SB_HORZ, 0, 0, FALSE);
     GetClientRect(g_view, &rc);
     layout(&g_lay[L_TOPIC], hdc, first, end, rc.right);
     if (g_lay[L_TOPIC].height > rc.bottom) {
@@ -1657,10 +1786,21 @@ static void relayout(void)
         GetClientRect(g_view, &rc);
         layout(&g_lay[L_TOPIC], hdc, first, end, rc.right);
     }
+    if (g_lay[L_TOPIC].widest > rc.right) {
+        int tall = g_lay[L_TOPIC].height > rc.bottom;
+        SetScrollRange(g_view, SB_HORZ, 0, 1, FALSE);
+        GetClientRect(g_view, &rc);
+        if (!tall && g_lay[L_TOPIC].height > rc.bottom) {
+            SetScrollRange(g_view, SB_VERT, 0, 1, FALSE);
+            GetClientRect(g_view, &rc);
+            layout(&g_lay[L_TOPIC], hdc, first, end, rc.right);
+        }
+    }
     ReleaseDC(g_view, hdc);
     busy = 0;
 
     g_scroll = 0;
+    g_hscroll = 0;
     set_scroll();
     InvalidateRect(g_view, NULL, TRUE);
     if (g_nsr) InvalidateRect(g_nsr, NULL, TRUE);
@@ -1669,6 +1809,13 @@ static void relayout(void)
 static void scroll_to(int pos)
 {
     g_scroll = pos;
+    set_scroll();
+    InvalidateRect(g_view, NULL, TRUE);
+}
+
+static void hscroll_to(int pos)
+{
+    g_hscroll = pos;
     set_scroll();
     InvalidateRect(g_view, NULL, TRUE);
 }
@@ -1696,11 +1843,11 @@ static LRESULT view_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         GetClientRect(hwnd, &rc);
         if (g_topic >= 0) {
             int i;
-            draw_lay(L, hdc, 0, -g_scroll, 0, rc.bottom);
+            draw_lay(L, hdc, -g_hscroll, -g_scroll, 0, rc.bottom);
             for (i = 0; g_sel >= 0 && i < L->nruns; i++)
                 if (L->runs[i].hot == g_sel) {
                     RECT r;
-                    r.left = L->runs[i].x;
+                    r.left = L->runs[i].x - g_hscroll;
                     r.top = L->runs[i].y - g_scroll;
                     r.right = r.left + L->runs[i].w;
                     r.bottom = r.top + L->runs[i].h;
@@ -1738,12 +1885,35 @@ static LRESULT view_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     }
 
+    /* Sideways by a line's height at a time, chosen; by the window less
+       a line a page, as down. */
+    case WM_HSCROLL: {
+        RECT rc;
+        int page;
+        GetClientRect(hwnd, &rc);
+        page = rc.right - FONT_HEIGHT;
+        if (page < FONT_HEIGHT) page = FONT_HEIGHT;
+        switch (wp) {
+        case SB_LINEUP:   hscroll_to(g_hscroll - FONT_HEIGHT); break;
+        case SB_LINEDOWN: hscroll_to(g_hscroll + FONT_HEIGHT); break;
+        case SB_PAGEUP:   hscroll_to(g_hscroll - page); break;
+        case SB_PAGEDOWN: hscroll_to(g_hscroll + page); break;
+        case SB_THUMBTRACK:
+        case SB_THUMBPOSITION: hscroll_to((int)(int16_t)LOWORD(lp)); break;
+        case SB_TOP:      hscroll_to(0); break;
+        case SB_BOTTOM:   hscroll_to(0x7FFF); break;
+        }
+        return 0;
+    }
+
     case WM_KEYDOWN:
         switch (wp) {
         case VK_UP:    SendMessage(hwnd, WM_VSCROLL, SB_LINEUP, 0); return 0;
         case VK_DOWN:  SendMessage(hwnd, WM_VSCROLL, SB_LINEDOWN, 0); return 0;
         case VK_PRIOR: SendMessage(hwnd, WM_VSCROLL, SB_PAGEUP, 0); return 0;
         case VK_NEXT:  SendMessage(hwnd, WM_VSCROLL, SB_PAGEDOWN, 0); return 0;
+        case VK_LEFT:  SendMessage(hwnd, WM_HSCROLL, SB_LINEUP, 0); return 0;
+        case VK_RIGHT: SendMessage(hwnd, WM_HSCROLL, SB_LINEDOWN, 0); return 0;
         case VK_HOME:  scroll_to(0); return 0;
         case VK_END:   scroll_to(0x7FFF); return 0;
         case VK_TAB:   select_hot(GetKeyState(VK_SHIFT) < 0 ? -1 : 1); return 0;
@@ -1754,7 +1924,7 @@ static LRESULT view_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 pt.x = pt.y = 0;
                 for (i = 0; i < L->nruns; i++)
                     if (L->runs[i].hot == g_sel) {
-                        pt.x = L->runs[i].x + L->runs[i].w / 2;
+                        pt.x = L->runs[i].x + L->runs[i].w / 2 - g_hscroll;
                         pt.y = L->runs[i].y + L->runs[i].h - g_scroll;
                         break;
                     }
@@ -1776,7 +1946,7 @@ static LRESULT view_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             POINT pt;
             GetCursorPos(&pt);
             ScreenToClient(hwnd, &pt);
-            cursor_set(hot_at(L, pt.x, pt.y + g_scroll) >= 0 && g_hand
+            cursor_set(hot_at(L, pt.x + g_hscroll, pt.y + g_scroll) >= 0 && g_hand
                        ? g_hand : cursor_arrow());
             return TRUE;
         }
@@ -1784,7 +1954,7 @@ static LRESULT view_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_LBUTTONDOWN: {
         int x = (int)(int16_t)LOWORD(lp), y = (int)(int16_t)HIWORD(lp);
-        int h = hot_at(L, x, y + g_scroll);
+        int h = hot_at(L, x + g_hscroll, y + g_scroll);
         SetFocus(hwnd);
         if (h >= 0) {
             POINT pt;
@@ -1793,8 +1963,8 @@ static LRESULT view_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             pt.y = y;
             /* below the hotspot's own line, as the real one placed it */
             for (i = 0; i < L->nruns; i++)
-                if (L->runs[i].hot == h && x >= L->runs[i].x
-                    && x < L->runs[i].x + L->runs[i].w
+                if (L->runs[i].hot == h && x + g_hscroll >= L->runs[i].x
+                    && x + g_hscroll < L->runs[i].x + L->runs[i].w
                     && y + g_scroll >= L->runs[i].y
                     && y + g_scroll < L->runs[i].y + L->runs[i].h)
                     pt.y = L->runs[i].y + L->runs[i].h - g_scroll;
@@ -2181,7 +2351,8 @@ static int ensure_window(void)
                            : S_TITLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                            x, 2, sx - x - 2, sy - 4, 0, build_menu(), 0, NULL);
     if (!g_frame) return 0;
-    g_view = CreateWindow("WHTopic", "", WS_CHILD | WS_VISIBLE | WS_VSCROLL,
+    g_view = CreateWindow("WHTopic", "", WS_CHILD | WS_VISIBLE | WS_VSCROLL
+                          | WS_HSCROLL,
                           0, BAR_H, 10, 10, g_frame, 0, 0, NULL);
     make_buttons();
     frame_layout();

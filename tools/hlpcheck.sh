@@ -46,4 +46,20 @@ for f in $files; do
     fi
 done
 echo "pictures: $same identical, $diff different"
+# And every table row: its columns, and each cell's column, format and
+# text.
+same=0; diff=0
+for f in $files; do
+    PYTHONIOENCODING=latin-1 python3 tools/hlpscan.py --tables "$f" \
+        > build/hlp_py.txt
+    build/hlptest --tables "$f" > build/hlp_c.txt
+    if cmp -s build/hlp_py.txt build/hlp_c.txt; then
+        same=$((same + 1))
+    else
+        diff=$((diff + 1))
+        echo "TABLES DIFFER: $f"
+        diff build/hlp_py.txt build/hlp_c.txt | head -6
+    fi
+done
+echo "tables: $same identical, $diff different"
 build/hlptest --check $files
