@@ -16,6 +16,7 @@ last byte with exactly one command per NUL in their text.
     python3 tools/hlpscan.py --dir FILE.HLP           the internal files
     python3 tools/hlpscan.py --text FILE.HLP          the topics, as text
     python3 tools/hlpscan.py --dump FILE.HLP NAME [OFFSET LEN]
+    python3 tools/hlpscan.py --pictures FILE.HLP      every picture
 
 THE CONTAINER. A sixteen-byte header - magic 0x00035F3F, the offset of
 the directory, -1, and the length of the whole file (which is what says
@@ -75,6 +76,54 @@ text that precedes it.
 |FONT is the face count, the descriptor count and the offsets of each;
 a face name is twenty bytes and a descriptor eleven: attributes, half
 points, family, face, and two colours.
+
+PICTURES, measured in December 2026 over the media's 41 files and the
+help files of Office 4.2, Office 4.3 and the Photoshop disc - 314 files,
+7,324 bitmaps and 143 metafiles counting each resolution, 1,154
+hotspots - and **every one decodes to exactly the size its header says**
+(four RLE ones and two LZ77 ones run a few bytes long, which is
+padding). `--pictures` is the view that checks it, and hlpcheck.sh
+compares it with what src/kernel/hlp.c reads.
+
+A picture command is 0x86 (in the line, as a character), 0x87 (at the
+left margin) or 0x88 (at the right), then 0x22, a compressed size, an
+unsigned compressed count that is the picture's HOTSPOTS PLUS ONE - in
+all 37,407 references in the distinct files on hand, against the count
+in the picture itself - and then SIZE bytes: a word of nought and the
+word N of the internal file |bmN. Every one is that reference; no file
+on hand embeds a picture in its text.
+
+|bmN is 'lP' (0x506C) or 'lp' (0x706C) - the second in three files of
+Office's, with the same layout behind it - a count of pictures and a
+dword offset to each.
+A file holds several when the author gave several resolutions - 96 by
+96, 96 by 72, 120 by 120 - and a viewer takes the one for its screen.
+
+A PICTURE is a type byte - 5 a device-dependent bitmap, 6 a DIB, 8 a
+metafile - and a packing byte: 0 none, 1 RLE, 2 the topics' LZ77, 3
+LZ77 then RLE (none on hand). The RLE is a byte N: with 0x80 set, N &
+0x7F literal bytes follow; otherwise the next byte N times. Then, all
+UNSIGNED compressed (a word halved, or a dword halved):
+
+    bitmap   x dpi, y dpi (long), planes, bits (short), width, height,
+             colours used, colours important, data size, hotspot size
+             (long), then two dwords: the data's offset and the
+             hotspots' offset from the type byte. A DIB's colour table,
+             RGBQUADs - colours used, or 2^bits when that is nought and
+             bits are eight or fewer - follows; a DDB has none, and its
+             rows are padded to a word where a DIB's are padded to four
+             bytes and run bottom up.
+    metafile mapping mode (short), width and height as plain words in
+             that mode's units, the size unpacked, the data size, the
+             hotspot size (long), the two offsets. Unpacked it is a
+             metafile from its 9-word header on.
+
+HOTSPOTS in a picture are a byte 1, a word count, a dword of macro
+data, then a fifteen-byte entry each - the same command byte a text
+hotspot uses (0xE2/E3/E6/E7 jump and popup, 0xC8/CC macro), two bytes,
+x, y, width and height as words and a dword hash - then the macro data,
+then a NUL-terminated name and a NUL-terminated context string per
+hotspot, the context string being the macro for a macro hotspot.
 """
 import struct
 import sys
@@ -339,11 +388,143 @@ def paragraph(l1):
             o += 2 + n
         elif c in (0x86, 0x87, 0x88) and l1[o] == 0x22:
             size, o2 = comp_long(l1, o + 1)
-            cmds.append((c, l1[o2:o2 + size + 1]))
-            o = o2 + size + 1
+            _, o3 = comp_ushort(l1, o2)
+            cmds.append((c, l1[o2:o3 + size]))
+            o = o3 + size
         else:
             raise ValueError('command 0x%02x' % c)
     return flags, vals, cmds, o
+
+
+# ---- pictures ------------------------------------------------------- #
+
+def comp_ulong(b, o):
+    """Unsigned: a word halved, or a dword halved."""
+    if b[o] & 1:
+        return u32(b, o) >> 1, o + 4
+    return u16(b, o) >> 1, o + 2
+
+
+def rle(src):
+    out = bytearray()
+    i = 0
+    while i < len(src):
+        n = src[i]
+        i += 1
+        if n & 0x80:
+            out += src[i:i + (n & 0x7F)]
+            i += n & 0x7F
+        elif i < len(src):
+            out += bytes([src[i]]) * n
+            i += 1
+    return bytes(out)
+
+
+def unpack(raw, packing):
+    if packing == 1:
+        return rle(raw)
+    if packing == 2:
+        return lz77(raw)
+    if packing == 3:
+        return rle(lz77(raw))
+    return raw
+
+
+def picture(d, i):
+    """The i'th picture of a |bm file, as a dict; data is unpacked and
+    cut to the size the header says."""
+    of = u32(d, 4 + 4 * i)
+    p = {'type': d[of], 'packing': d[of + 1]}
+    o = of + 2
+    if p['type'] in (5, 6):
+        p['xdpi'], o = comp_ulong(d, o)
+        p['ydpi'], o = comp_ulong(d, o)
+        p['planes'], o = comp_ushort(d, o)
+        p['bits'], o = comp_ushort(d, o)
+        p['width'], o = comp_ulong(d, o)
+        p['height'], o = comp_ulong(d, o)
+        p['used'], o = comp_ulong(d, o)
+        p['important'], o = comp_ulong(d, o)
+        size, o = comp_ulong(d, o)
+        hsize, o = comp_ulong(d, o)
+        doff, hoff = u32(d, o), u32(d, o + 4)
+        o += 8
+        ncol = 0
+        if p['type'] == 6:
+            ncol = p['used'] or (1 << p['bits'] if p['bits'] <= 8 else 0)
+            row = (p['width'] * p['bits'] * p['planes'] + 31) // 32 * 4
+        else:
+            row = (p['width'] * p['bits'] + 15) // 16 * 2 * p['planes']
+        p['colours'] = d[o:o + 4 * ncol]
+        want = row * p['height']
+    elif p['type'] == 8:
+        p['mapmode'], o = comp_ushort(d, o)
+        p['width'], p['height'] = u16(d, o), u16(d, o + 2)
+        o += 4
+        want, o = comp_ulong(d, o)
+        size, o = comp_ulong(d, o)
+        hsize, o = comp_ulong(d, o)
+        doff, hoff = u32(d, o), u32(d, o + 4)
+    else:
+        raise ValueError('picture type %d' % p['type'])
+    data = unpack(d[of + doff:of + doff + size], p['packing'])
+    if len(data) < want:
+        raise ValueError('picture unpacks to %d of %d' % (len(data), want))
+    p['data'] = data[:want]
+    p['hotspots'] = hotspots(d[of + hoff:of + hoff + hsize]) if hsize else []
+    return p
+
+
+def hotspots(z):
+    n, msize = u16(z, 1), u32(z, 3)
+    o = 7 + 15 * n + msize
+    out = []
+    for i in range(n):
+        e = 7 + 15 * i
+        name, o = cstr(z, o)
+        ctx, o = cstr(z, o)
+        out.append({'cmd': z[e], 'x': u16(z, e + 3), 'y': u16(z, e + 5),
+                    'w': u16(z, e + 7), 'h': u16(z, e + 9),
+                    'hash': u32(z, e + 11), 'name': name, 'ctx': ctx})
+    return out
+
+
+def fnv(b):
+    h = 0x811C9DC5
+    for c in b:
+        h = ((h ^ c) * 0x01000193) & 0xFFFFFFFF
+    return h
+
+
+def pictures(path):
+    """Every picture, one line each, and its hotspots - the form
+    `hlptest --pictures` prints, so the two can be compared."""
+    h = Help(path)
+    names = sorted((n for n in h.files if n.startswith('|bm')),
+                   key=lambda n: int(n[3:]))
+    for n in names:
+        d = h.file(n)
+        if u16(d, 0) not in (0x506C, 0x706C):
+            print('%s not a picture file' % n)
+            continue
+        for i in range(u16(d, 2)):
+            p = picture(d, i)
+            if p['type'] == 8:
+                print('%s.%d metafile mode %d %dx%d %d bytes %08x %d hot'
+                      % (n, i, p['mapmode'], p['width'], p['height'],
+                         len(p['data']), fnv(p['data']),
+                         len(p['hotspots'])))
+            else:
+                print('%s.%d type %d %dx%d dpi %dx%d %d bits %d colours '
+                      '%08x %08x %d hot'
+                      % (n, i, p['type'], p['width'], p['height'],
+                         p['xdpi'], p['ydpi'], p['bits'],
+                         len(p['colours']) // 4, fnv(p['colours']),
+                         fnv(p['data']), len(p['hotspots'])))
+            for s in p['hotspots']:
+                print('  hot %02x %d,%d %dx%d %08x %s'
+                      % (s['cmd'], s['x'], s['y'], s['w'], s['h'],
+                         s['hash'], s['ctx']))
 
 
 # ---- the views ------------------------------------------------------ #
@@ -396,6 +577,10 @@ def main():
         return 1
     if args[0] == '--survey':
         return 0 if survey(args[1:]) else 1
+    if args[0] == '--pictures':
+        for p in args[1:]:
+            pictures(p)
+        return 0
     if args[0] == '--text':
         text(args[1])
         return 0

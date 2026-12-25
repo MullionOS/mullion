@@ -447,11 +447,17 @@ had been guessed in 9.4:
   line plus ten; a tab past the last stop goes to the next half inch;
   the History window's size and place and the black rule under a
   non-scrolling region; Always on Top is a tick with no topmost z order
-  behind it; pictures and tables are not drawn, and a secondary
-  window's topic is shown in the main one. And **an underline at cell +
-  ascent sits on our system font's bottom row of ink** - under the real
-  WINHELP on this kernel too, so it is the font's ascent rather than the
-  viewer's rule.
+  behind it; tables are not drawn, and a secondary window's topic is
+  shown in the main one. And **an underline at cell + ascent sits on our
+  system font's bottom row of ink** - the real WINHELP on this kernel now
+  draws its jumps through GDI's synthesized underline a row lower, whose
+  row is chosen too, so neither settles it. **Pictures, as of December
+  2026**: the margin picture's ten-pixel gap and a line ending at its
+  right indent are measured, the page pixel-identical to the real one's;
+  chosen are the resolution taken (96 by 96, else a metafile, else the
+  first stretched by its dots per inch), a metafile's extent read as
+  hundredths of a millimetre, a line a picture makes taller ignoring
+  exact spacing, and a second margin picture going below the first.
 - **TrueType text, as of October 2026.** Drawn bilevel at half coverage,
   and **HINTED as of December 2026**: the face's own fpgm, prep and
   glyph programs run in `ttfhint.c`, so stems land on whole pixels as
@@ -3654,14 +3660,18 @@ tools/mktermico.py    its icon: a screen and a handset, computed
 src/kernel/hlp.c      a 3.1 HELP FILE, read - 17.10. No window, no handle
                       and no file in it: the caller hands over the bytes,
                       which is what lets the host compile it and compare
-                      it with hlpscan.py, 42 files of 42
+                      it with hlpscan.py, 42 files of 42 - and its
+                      PICTURES since December 2026, |bmN unpacked into a
+                      packed DIB or a metafile, 314 files of 314
 src/kernel/winhelp.c  WINDOWS HELP, written here and NATIVE, because
                       WinExec does not return until its program exits
                       and help stays open beside its caller. A topic is
                       laid out once in half points and painted, hit
                       tested and scrolled from that one layout; its
                       classes and hand cursor are made at boot, outside
-                      any task
+                      any task. A picture is a run - in the line, at a
+                      margin with the text beside it, or a hotspot's
+                      area inside one
 src/kernel/dosprompt.c  THE MS-DOS PROMPT, 18.1: a console window over
                       the VFS and a command interpreter written here,
                       native for Help's reason. The writing commands are
@@ -3796,7 +3806,11 @@ tools/hlpscan.py      the instrument the format was measured with: every
                       structure, and how it was established, in its
                       docstring
 tools/mkhlp.py        writes a help file from src/help's markup, in the
-                      subset the media's text uses
+                      subset the media's text uses - and pictures,
+                      {bmc FILE}, {bml FILE}, {bmr FILE}
+tools/mkpictest.py    a help page with three computed pictures, in the
+                      line and at both margins, which both viewers on
+                      this kernel are shown
 tools/hlpcheck.sh     hlp.c on the host against hlpscan.py, file by
                       file, then every jump and keyword resolved
 src/win16/clipbrd.c   CLIPBOOK VIEWER, written here - 17.9. An MDI frame
@@ -4457,7 +4471,10 @@ sh tools/hlpcheck.sh DIR
                 # src/kernel/hlp.c built on the host and compared with
                 # hlpscan.py over every .HLP in DIR, then every jump and
                 # keyword asked to name a topic. build/help for ours;
-                # a builder's own copy of the media's for theirs
+                # a builder's own copy of the media's for theirs. And
+                # every picture both ways, a hash of its colours and its
+                # bits - python3 tools/mkpictest.py build/pictest makes
+                # a file with three to check on
 make cbico      # regenerate ClipBook Viewer's three icons and its
                 # toolbar strip from tools/mkcbico.py
 make notepadico # regenerate src/win16/notepad.ico from
@@ -6337,7 +6354,12 @@ by a native viewer over a reader of the 3.1 format, which was measured
 off the media's 41 files, and each of the thirteen applications with a
 Help menu, both shells and How to Use Help has a help file written
 here. `docs/screenshots/17-winhelp.png`; see "17.10: Help, and a format
-nobody published".
+nobody published". **And it draws pictures**, December 2026: bitmaps
+and metafiles, in the line and at either margin, with the hotspots in
+them - checked by the real WINHELP.EXE drawing the same page to the
+pixel. `docs/screenshots/17-winhelp-pictures.png` and
+`17-winhelp-mail.png`; see "17.10, continued: pictures in Help, and a
+margin the real viewer measured".
 
 **AND THE MS-DOS PROMPT OPENS**, as of 18.1, which is the item in Main
 that had had no module behind it since 9.5: a console over the VFS that
@@ -10295,6 +10317,12 @@ movable entries.
           destination's text and background colours - whose fix then
           found GDI slots reused uncleared. See "17.10: Help, and a
           format nobody published".
+
+          **And pictures, December 2026**, measured over 314 help
+          files: drawn in the line and at the margins, their hotspots
+          live, and the test page pixel-identical to the real
+          WINHELP.EXE's. See "17.10, continued: pictures in Help, and a
+          margin the real viewer measured".
 
     **The form each one takes is decided per application** - Win16
     binary, native C, or otherwise - because what is being required is
@@ -14543,6 +14571,26 @@ been consistent with nothing having changed.
   dots an inch, each value truncated on its own.
 - **`set -e` with `x=$(ls ...)` matching nothing exits silently**, and a
   checker that prints nothing reads as a pass.
+
+### Pictures in Help, paid for in December 2026
+
+- **A PICTURE'S HEADER NUMBERS ARE UNSIGNED**, a word or a dword halved,
+  where the text's compressed numbers are signed. Read signed, 96 dots
+  an inch is -16288.
+- **THE BYTE AFTER A PICTURE'S SIZE IS ITS HOTSPOTS PLUS ONE**, which is
+  why every reference is its size plus one byte long - checked against
+  the picture's own count in all 37,407.
+- **A RASTER FONT IS DRAWN AT ITS OWN SIZE WHATEVER THE MAPPING**: map
+  the point, then draw the glyph in device pixels. Through the mapping,
+  a metafile's "Helv" caption came out two pixels high.
+- **A LAYOUT THAT SHOWS A SCROLL BAR IS ENTERED AGAIN BY THE WM_SIZE IT
+  CAUSES**, and a topic taller than the window flipped the bar at every
+  level until GetDC ran out. Guard it; the outer call measures again.
+- **A RECORD MAY HOLD SEVERAL PARAGRAPHS**, each starting at the
+  first-line indent again.
+- **THE REAL VIEWER ON THIS KERNEL IS THE CHECK FOR A LAYOUT RULE**:
+  show both the same page and compare the topic area. Two numbers 17.10
+  had chosen came out of the first comparison.
 
 ### The MS-DOS Prompt, paid for in 18.1
 

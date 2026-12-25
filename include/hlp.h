@@ -149,7 +149,7 @@ enum {
     HI_TAB,
     HI_HOT,         /* a hotspot starts: kind and hash, or a macro */
     HI_HOTEND,
-    HI_PICTURE,     /* not drawn here; see winhelp.c */
+    HI_PICTURE,     /* n the |bmN, hot where: HP_INLINE, HP_LEFT, HP_RIGHT */
     HI_NBSP,        /* a space that does not break */
     HI_NBHYPHEN
 };
@@ -190,5 +190,53 @@ struct hlp_para {
  * here contains and only two on the media use.
  */
 int hlp_para(const struct hlp *h, int rec, struct hlp_para *p);
+
+/* ---- pictures ---------------------------------------------------- */
+
+/* Where a picture goes: in the line as a character, or at a margin. */
+#define HP_INLINE 0
+#define HP_LEFT   1
+#define HP_RIGHT  2
+
+/* A hotspot in a picture: the command byte a text hotspot would carry,
+   its rectangle in the picture's own units, and the context string -
+   the macro, for a macro hotspot. */
+struct hlp_pichot {
+    uint8_t  cmd;
+    int16_t  x, y, w, h;
+    uint32_t hash;
+    char     ctx[128];
+};
+
+/*
+ * One picture of |bmN. A bitmap comes back as a PACKED DIB in `dib` -
+ * a BITMAPINFOHEADER, the colour table and the bits, bottom up - which
+ * is what StretchDIBits takes with a null bits pointer, a DDB having
+ * been turned into one; a metafile as its words from the 9-word header
+ * on, with its mapping mode and extent. `dib`, `mf` and `hot` are the
+ * caller's to give back with hlp_picture_free.
+ */
+#define HLP_PIC_BITMAP   1
+#define HLP_PIC_METAFILE 2
+struct hlp_pic {
+    int      kind;
+    int      type;          /* the file's: 5 DDB, 6 DIB, 8 metafile */
+    int      xdpi, ydpi;    /* a bitmap's; nought for a metafile */
+    int      width, height; /* pixels, or the metafile's extent */
+    int      bits;
+    int      mapmode;
+    uint8_t *dib;
+    uint32_t dib_len;
+    uint16_t *mf;
+    uint32_t mf_words;
+    int      nhot;
+    struct hlp_pichot *hot;
+};
+
+/* How many pictures |bmN holds; 0 when there is no such file. */
+int  hlp_pictures(const struct hlp *h, int n);
+/* The i'th, into `pic`: 1, or 0 when it cannot be read. */
+int  hlp_picture(const struct hlp *h, int n, int i, struct hlp_pic *pic);
+void hlp_picture_free(struct hlp_pic *pic);
 
 #endif

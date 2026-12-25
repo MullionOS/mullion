@@ -30,6 +30,10 @@ THE SOURCE is a small markup of this project's own:
 
     [text](context)   a jump            {text}(context)  a popup
     **text**          bold
+    {bmc FILE.BMP}    a picture in the line, as a character; {bml ...}
+                      at the left margin and {bmr ...} at the right,
+                      with the text beside it - the help compiler's own
+                      spellings. FILE is a DIB, beside the source.
 
 WHAT IT WRITES is the subset of the format the help files on the media
 use for text: |SYSTEM, |TOPIC, |FONT, |CONTEXT, |TTLBTREE, |CTXOMAP and
@@ -37,8 +41,14 @@ the keyword trio. **The topics are not compressed and there is no
 |Phrases** - MSFAX.HLP is a file the real help engine reads that way.
 The paragraph values are the ones CALC.HLP's own paragraphs carry for a
 title, body text, a heading and a hanging list, so that a page laid out
-from them is laid out as 3.1's own were. There are no pictures.
+from them is laid out as 3.1's own were.
+
+A PICTURE is written as the media's are, in the shape hlpscan.py
+describes: |bmN, 'lP', one picture, a DIB at 96 by 96 dots an inch,
+unpacked - packing 0, which 179 of the files on hand use - and in the
+text a reference to N with no hotspots.
 """
+import os
 import re
 import struct
 import sys
@@ -56,6 +66,12 @@ def comp_ushort(v):
     if v < 0x80:
         return bytes([v << 1])
     return struct.pack('<H', (v << 1) | 1)
+
+
+def comp_ulong(v):
+    if v < 0x8000:
+        return struct.pack('<H', v << 1)
+    return struct.pack('<I', (v << 1) | 1)
 
 
 def comp_short(v):
@@ -150,7 +166,34 @@ class Para(object):
 
 
 INLINE = re.compile(r'\[([^\]]+)\]\(([^)]+)\)|\{([^}]+)\}\(([^)]+)\)'
-                    r'|\*\*(.+?)\*\*')
+                    r'|\*\*(.+?)\*\*|\{bm([clr]) ([^}]+)\}')
+
+# The pictures a source names, in the order it first names them: the
+# index is the N of |bmN. And the directory they are looked for in.
+PICS = []
+SRCDIR = ['.']
+
+
+def picture_file(path):
+    """|bmN for a DIB file: one picture, unpacked, no hotspots."""
+    d = open(os.path.join(SRCDIR[0], path), 'rb').read()
+    if d[:2] != b'BM':
+        raise SystemExit('%s: not a bitmap' % path)
+    off = struct.unpack_from('<I', d, 10)[0]
+    hsize, w, h, planes, bits, comp = struct.unpack_from('<IiiHHI', d, 14)
+    used = struct.unpack_from('<I', d, 46)[0]
+    if hsize != 40 or h <= 0 or planes != 1 or comp != 0 \
+            or bits not in (1, 4, 8, 24):
+        raise SystemExit('%s: not a plain bottom-up DIB' % path)
+    ncol = used or (1 << bits if bits <= 8 else 0)
+    colours = d[14 + 40:14 + 40 + 4 * ncol]
+    px = d[off:off + (w * bits + 31) // 32 * 4 * h]
+    hdr = (bytes([6, 0]) + comp_ulong(96) + comp_ulong(96)
+           + comp_ushort(1) + comp_ushort(bits) + comp_ulong(w)
+           + comp_ulong(h) + comp_ulong(ncol) + comp_ulong(0)
+           + comp_ulong(len(px)) + comp_ulong(0))
+    hdr += struct.pack('<II', len(hdr) + 8 + len(colours), 0)
+    return b'lP' + struct.pack('<HI', 1, 8) + hdr + colours + px
 
 
 def inline(p, text, base_font):
@@ -166,6 +209,16 @@ def inline(p, text, base_font):
             p.cmd(0xE2, struct.pack('<I', ctx_hash(m.group(4))))
             p.text(m.group(3))
             p.cmd(0x89)
+        elif m.group(6) is not None:
+            name = m.group(7).strip()
+            low = [q.lower() for q in PICS]
+            if name.lower() not in low:
+                PICS.append(name)
+                low.append(name.lower())
+            n = low.index(name.lower())
+            p.cmd({'c': 0x86, 'l': 0x87, 'r': 0x88}[m.group(6)],
+                  b'\x22' + comp_long(4) + comp_ushort(1)
+                  + struct.pack('<HH', 0, n))
         else:
             p.font(FONT_BOLD)
             p.text(m.group(5))
@@ -441,6 +494,8 @@ def container(files):
 
 
 def build(src):
+    del PICS[:]
+    SRCDIR[0] = os.path.dirname(os.path.abspath(src))
     title, topics = parse(src)
     if not topics:
         raise SystemExit('%s: no topics' % src)
@@ -482,6 +537,8 @@ def build(src):
 
     files = {'|SYSTEM': system, '|TOPIC': topic, '|FONT': font,
              '|CONTEXT': context, '|TTLBTREE': ttl, '|CTXOMAP': ctxomap}
+    for n, name in enumerate(PICS):
+        files['|bm%d' % n] = picture_file(name)
 
     kw = {}
     for i, t in enumerate(topics):

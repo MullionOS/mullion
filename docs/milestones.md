@@ -21953,3 +21953,120 @@ before their fix, in the run that found them. The self-test boot gives
 
 `docs/screenshots/36-andromeda-3d.png`, `36-gallery-effects.png` and
 `36-kpt-gradient.png`.
+
+## 17.10, continued: pictures in Help, and a margin the real viewer measured
+
+17.10 wrote a reader of 3.1 help files and a viewer, and left pictures
+out: no help file written here had one, and the format was unmeasured.
+36.5 then opened Gallery Effects' help from inside Photoshop and showed
+its topic empty - and nearly every 1993 help file has pictures in it:
+the media's own 41 have 2,509 references, Mail Help's contents page is
+eleven of them.
+
+**Measured first, over every help file on hand**: the media's 41, and
+Office 4.2's, Office 4.3's and the Photoshop disc's - 314 files. The
+instrument is `hlpscan.py`, as it was for the rest of the format, and its
+docstring now carries the picture half.
+
+- A picture command is 0x86 in the line, 0x87 at the left margin and
+  0x88 at the right, then 0x22, a compressed size, an unsigned count
+  that is **the picture's hotspots plus one** - checked over all 37,407
+  references against the count in the picture - and a word of nought
+  and the N of `|bmN`. No file on hand embeds a picture in its text.
+- `|bmN` is 'lP', or 'lp' in three of Office's, a count and an offset
+  to each picture: several are several resolutions, 96 by 96, 96 by 72
+  and 120 by 120, for the viewer to choose from.
+- A picture is a type - 5 a DDB, 6 a DIB, 8 a metafile - a packing - 0
+  none, 1 RLE, 2 the topics' LZ77, 3 both - and a header of UNSIGNED
+  compressed numbers, where the text's are signed. **Every one of
+  7,324 bitmaps and 143 metafiles unpacks to exactly the size its
+  header says.**
+- Hotspots in a picture are fifteen bytes each: the command byte a text
+  hotspot carries, a rectangle and a hash, with the context strings
+  after - the macro, for a macro hotspot. 1,154 of them.
+
+`hlp.c` reads the same, with `hlp_picture` handing back a packed DIB -
+a DDB turned into one - or a metafile, and `hlpcheck.sh` compares the
+two readers over a directory, a hash of every picture's colours and
+bits: **314 files of 314 identical**.
+
+**The viewer** draws a picture in the line as a character standing on
+the baseline, and one at a margin with the text beside it until its
+bottom. Of several resolutions it takes the one made for 96 by 96, else
+a metafile, else the first stretched by its dots per inch. A metafile's
+extent is read in hundredths of a millimetre, a metafile picture's
+convention. A picture's hotspots are areas that answer as a text
+hotspot does, Tab included.
+
+**And the check is the real WINHELP.EXE.** `mkhlp.py` writes pictures
+now - `{bmc FILE}`, `{bml FILE}` and `{bmr FILE}`, the help compiler's
+own spellings - and `tools/mkpictest.py` builds a page with a one-bit,
+a sixteen-colour and a 24-bit picture computed there, one in the line
+and one at each margin. Microsoft's viewer on this kernel reads the
+file and draws it, which says the format written is right; photographed
+beside ours, the page differed in two numbers, both measured then:
+
+- **ten pixels** between a left picture and its text, where eight had
+  been chosen;
+- and **a line ends at its paragraph's right indent with no margin of
+  its own**. A right picture ends twelve pixels from the edge - the 18
+  half points every paragraph on the media carries - and the text runs
+  as far. The eight-pixel right margin 17.10 had was symmetry rather
+  than a measurement. A popup is laid out eight narrower to keep the
+  break its five eighths were fitted to.
+
+After both, **the topic area is the real one's to the pixel**.
+
+Two more found by the same comparison, on the media's own pages:
+
+- **One record may hold several paragraphs.** CALC.HLP's contents list
+  is one record and thirteen ends of paragraph, and each starts again at
+  the first-line indent; ours put all but the first at the hanging one.
+- **The real one draws its jumps in black on this display**, which
+  win16gdi.c already records: on a 65K-colour display its own sum of
+  planes and bits takes the screen for monochrome. Not a fault.
+- **And its jump underline sits a row lower than ours**, because it
+  asks GDI for an underlined font and this kernel's synthesized
+  underline on the system font is at a row chosen in 17.10's time. Our
+  viewer draws its own at the ascent; neither is a measurement, so
+  neither moved.
+
+**What the pictures found underneath.**
+
+- **A raster font is drawn at its own size whatever the mapping.** Mail
+  Help's Expand and Collapse buttons are a metafile that asks for "Helv"
+  - the system font here - at 64 units in a 114-unit picture, and
+  TextOut put each pixel of each glyph through the mapping, so the
+  captions came out two pixels high. The point is mapped now and the
+  glyph is drawn in device pixels, which under MM_TEXT is the same
+  arithmetic it always was.
+- **The non-scrolling region answered nothing.** No help file written
+  here puts a hotspot there; Mail Help's two buttons are up there.
+- **Help laid itself out inside its own layout.** Showing or hiding the
+  scroll bar sends a WM_SIZE, which laid the topic out again, and a
+  topic taller than the window took the bar away and put it back at
+  every level, holding a DC each, until GetDC ran out and the kernel
+  stack after it. Mail Help's expanded contents is the first topic here
+  tall enough. The outer call measures again after each change, so the
+  inner one returns.
+
+**Wrong-direction runs**, on the host, each over the 314 files:
+
+       fault                                     files that differ
+    0  none                                      0
+    1  RLE literal runs read as repeats          18
+    2  a DDB's rows not turned over              9
+    3  a picture's hotspot strings emptied       19
+
+The viewer's rules are checked by the photograph, which is why the
+real one was shown the same page.
+
+Chosen, and recorded under "Fidelity: still unverified": the resolution
+taken, the stretching by dots per inch, a metafile extent read as
+hundredths of a millimetre, a line made taller by a picture in it even
+under exact spacing, and a second picture at a margin placed below the
+first. Not done: a picture embedded in the text, which no file on hand
+has; a hotspot in a picture that jumps to another file, likewise.
+
+`docs/screenshots/17-winhelp-pictures.png`, our Help showing the test
+page, and `17-winhelp-mail.png`, Mail Help's contents.

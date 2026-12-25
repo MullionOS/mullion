@@ -53,6 +53,8 @@
 #include "win16kernel.h"
 #include "serial.h"
 #include "hlp.h"
+#include "dib.h"
+#include "metafile.h"
 #include "winhelp.h"
 
 /* ---- the measured numbers ------------------------------------------- */
@@ -60,7 +62,8 @@
 #define BTN_W       64          /* a button on the bar               */
 #define BTN_H       21
 #define BAR_H       21          /* the bar, its rule the buttons' row 20 */
-#define MARGIN      8           /* the topic's left and right margin  */
+#define MARGIN      8           /* the topic's left margin            */
+#define FLOAT_GAP   10          /* a margin picture to its text       */
 #define POP_EDGE    3           /* a popup's text origin, from outside */
 #define POP_FRAME   2
 #define JUMP_COLOUR 0x00008000ul
@@ -264,8 +267,30 @@ struct run {
     int16_t  x, y, w, h;
     uint16_t font;
     int16_t  hot;           /* index into hots, -1 for none */
-    uint32_t text;
+    uint32_t text;          /* for an area, the picture run it is in */
     uint16_t len;
+    uint8_t  flag;          /* RF_ */
+    int16_t  pic;           /* index into the layout's pictures */
+};
+
+/* What a run is: text, a picture in the line, a picture at a margin,
+   or a hotspot's area inside a picture, which is not drawn. */
+#define RF_TEXT  0
+#define RF_PIC   1
+#define RF_FLOAT 2
+#define RF_AREA  3
+
+/*
+ * A picture, decoded once per layout: a packed DIB or a metafile, and
+ * the size it is drawn at on this screen.
+ */
+#define PIC_MAX 64
+struct pic {
+    int       w, h;         /* on the screen */
+    int       bw, bh;       /* the bitmap's own, or the metafile's extent */
+    int       mapmode;
+    uint8_t  *dib;
+    HMETAFILE mf;
 };
 
 struct hot {
@@ -282,11 +307,14 @@ struct lay {
     char       *arena;
     uint32_t    used;
     int         height, widest;
+    struct pic *pics;
+    int         npics;
 };
 
 static struct run g_runs[3][RUN_MAX];
 static struct hot g_hots[3][HOT_MAX];
 static char       g_arena[3][ARENA_MAX];
+static struct pic g_pics[3][PIC_MAX];
 static struct lay g_lay[3];     /* the topic, its NSR, and a popup */
 #define L_TOPIC 0
 #define L_NSR   1
@@ -294,36 +322,66 @@ static struct lay g_lay[3];     /* the topic, its NSR, and a popup */
 
 static int g_sel = -1;          /* the hotspot Tab has selected */
 
-/* The runs of the line being built, and what they need afterwards. */
-static int g_line_first;
+/* The runs of the line being built, and what they need afterwards:
+   the first of them, and how many are text or a picture in the line -
+   a picture at a margin or a hotspot's area is a run that is not. */
+static int g_line_first, g_line_items;
+
+/*
+ * The pictures at the margins: where each one's bottom is, and how much
+ * of the line it takes while a line's top is above that - its width and
+ * FLOAT_GAP, ten pixels, measured off the real WINHELP.EXE showing the
+ * same page on this kernel.
+ */
+static int g_fl_bot[2], g_fl_w[2];
+
+static int fl_left(int y)  { return y < g_fl_bot[0] ? g_fl_w[0] : 0; }
+static int fl_right(int y) { return y < g_fl_bot[1] ? g_fl_w[1] : 0; }
 
 static void line_finish(struct lay *L, int *y, const struct hlp_para *p,
                         int font, int *x, int left)
 {
-    int i, asc = 0, desc = 0, lh;
-
-    for (i = g_line_first; i < L->nruns; i++) {
-        int f = L->runs[i].font;
-        if (g_asc[f] > asc) asc = g_asc[f];
-        if (g_lh[f] - g_asc[f] > desc) desc = g_lh[f] - g_asc[f];
-    }
-    if (g_line_first == L->nruns) {     /* an empty line still has a height */
-        asc  = g_asc[font];
-        desc = g_lh[font] - g_asc[font];
-    }
-    lh = asc + desc;
-    if (p->lines < 0) lh = HP(-p->lines);       /* exact */
-    else if (p->lines > 0 && HP(p->lines) > lh) lh = HP(p->lines);
+    int i, asc = 0, desc = 0, lh, picasc = 0;
 
     for (i = g_line_first; i < L->nruns; i++) {
         struct run *r = &L->runs[i];
-        r->y = (int16_t)(*y + asc - g_asc[r->font]);
-        r->h = (int16_t)g_lh[r->font];
+        int f = r->font;
+        if (r->flag == RF_PIC) {
+            if (r->h > picasc) picasc = r->h;
+            continue;
+        }
+        if (r->flag != RF_TEXT) continue;
+        if (g_asc[f] > asc) asc = g_asc[f];
+        if (g_lh[f] - g_asc[f] > desc) desc = g_lh[f] - g_asc[f];
+    }
+    if (!asc && !desc) {                /* an empty line still has a height */
+        asc  = g_asc[font];
+        desc = g_lh[font] - g_asc[font];
+    }
+    /* A picture in the line stands on the baseline, as a character
+       does; a line it makes taller is as tall as it needs. */
+    if (picasc > asc) asc = picasc;
+    lh = asc + desc;
+    if (p->lines < 0) lh = HP(-p->lines);       /* exact */
+    else if (p->lines > 0 && HP(p->lines) > lh) lh = HP(p->lines);
+    if (picasc && lh < picasc + desc) lh = picasc + desc;
+
+    for (i = g_line_first; i < L->nruns; i++) {
+        struct run *r = &L->runs[i];
+        if (r->flag == RF_PIC) {
+            r->y = (int16_t)(*y + asc - r->h);
+        } else if (r->flag == RF_TEXT) {
+            r->y = (int16_t)(*y + asc - g_asc[r->font]);
+            r->h = (int16_t)g_lh[r->font];
+        } else {
+            continue;
+        }
         if (r->x + r->w > L->widest) L->widest = r->x + r->w;
     }
     *y += lh;
-    *x = left;
+    *x = left + fl_left(*y);
     g_line_first = L->nruns;
+    g_line_items = 0;
 }
 
 /* Append text to the current line as a run, merging with the last one
@@ -335,7 +393,8 @@ static void add_run(struct lay *L, int x, int w, int font, int hot,
     int i;
 
     if (L->used + (uint32_t)n > ARENA_MAX) return;
-    if (last && last->font == font && last->hot == hot
+    g_line_items++;
+    if (last && last->flag == RF_TEXT && last->font == font && last->hot == hot
         && last->x + last->w == x && last->text + last->len == L->used) {
         last->w = (int16_t)(last->w + w);
         last->len = (uint16_t)(last->len + n);
@@ -349,8 +408,162 @@ static void add_run(struct lay *L, int x, int w, int font, int hot,
         r->hot = (int16_t)hot;
         r->text = L->used;
         r->len = (uint16_t)n;
+        r->flag = RF_TEXT;
+        r->pic = -1;
     }
     for (i = 0; i < n; i++) L->arena[L->used++] = s[i];
+}
+
+/* ---- pictures ---------------------------------------------------------- */
+
+static void pics_free(struct lay *L)
+{
+    int i;
+    for (i = 0; i < L->npics; i++) {
+        if (L->pics[i].dib) kfree(L->pics[i].dib);
+        if (L->pics[i].mf) DeleteMetaFile(L->pics[i].mf);
+    }
+    L->npics = 0;
+}
+
+/* A length in a metafile's units, as pixels at 96 dots an inch. An
+   anisotropic or isotropic one is measured in hundredths of a
+   millimetre, which is what a metafile picture's extent always was. */
+static int mf_px(int mode, int v)
+{
+    switch (mode) {
+    case 1:  return v;                          /* MM_TEXT */
+    case 2:  return v * 96 / 254;               /* MM_LOMETRIC */
+    case 4:  return v * 96 / 100;               /* MM_LOENGLISH */
+    case 5:  return v * 96 / 1000;              /* MM_HIENGLISH */
+    case 6:  return v * 96 / 1440;              /* MM_TWIPS */
+    default: return (int)((long)v * 96 / 2540); /* MM_HIMETRIC and the rest */
+    }
+}
+
+/*
+ * |bmN, decoded into the layout, its hotspots into `areas`; the index,
+ * or -1. Of several resolutions the one made for 96 by 96 is taken,
+ * the deepest of those; failing that a metafile, which scales; failing
+ * that the first, stretched by its dots per inch to this screen's -
+ * which is the choice the author's several resolutions were for.
+ */
+static int pic_load(struct lay *L, int n, struct hlp_pic *out)
+{
+    int cnt = hlp_pictures(&g_h, n), i, best = -1, score = -1;
+    struct pic *pc;
+
+    out->nhot = 0;
+    out->hot = NULL;
+    if (cnt <= 0 || L->npics >= PIC_MAX) return -1;
+    for (i = 0; i < cnt; i++) {
+        struct hlp_pic t;
+        int sc;
+        if (!hlp_picture(&g_h, n, i, &t)) continue;
+        if (t.kind == HLP_PIC_BITMAP && t.xdpi == 96 && t.ydpi == 96)
+            sc = 100 + t.bits;
+        else if (t.kind == HLP_PIC_METAFILE)
+            sc = 50;
+        else
+            sc = 1;
+        hlp_picture_free(&t);
+        if (sc > score) { score = sc; best = i; }
+    }
+    if (best < 0 || !hlp_picture(&g_h, n, best, out)) return -1;
+
+    pc = &L->pics[L->npics];
+    pc->dib = NULL;
+    pc->mf = 0;
+    pc->bw = out->width;
+    pc->bh = out->height;
+    pc->mapmode = out->mapmode;
+    if (out->kind == HLP_PIC_BITMAP) {
+        pc->dib = out->dib;
+        out->dib = NULL;
+        pc->w = out->xdpi ? out->width * 96 / out->xdpi : out->width;
+        pc->h = out->ydpi ? out->height * 96 / out->ydpi : out->height;
+    } else {
+        pc->mf = meta_from_bits(out->mf, out->mf_words);
+        pc->w = mf_px(out->mapmode, out->width);
+        pc->h = mf_px(out->mapmode, out->height);
+        if (!pc->mf) { hlp_picture_free(out); return -1; }
+    }
+    if (pc->w < 1) pc->w = 1;
+    if (pc->h < 1) pc->h = 1;
+    return L->npics++;
+}
+
+static void draw_pic(HDC hdc, struct pic *pc, int x, int y)
+{
+    if (pc->dib) {
+        StretchDIBits(hdc, x, y, pc->w, pc->h, 0, 0, pc->bw, pc->bh,
+                      NULL, pc->dib, DIB_RGB_COLORS, SRCCOPY);
+    } else if (pc->mf) {
+        int lvl = SaveDC(hdc);
+        IntersectClipRect(hdc, x, y, x + pc->w, y + pc->h);
+        SetMapMode(hdc, MM_ANISOTROPIC);
+        SetWindowOrg(hdc, 0, 0);
+        SetWindowExt(hdc, pc->bw, pc->bh);
+        SetViewportOrg(hdc, x, y);
+        SetViewportExt(hdc, pc->w, pc->h);
+        PlayMetaFile(hdc, pc->mf);
+        RestoreDC(hdc, lvl);
+    }
+}
+
+/* A picture run, and a run for each of its hotspots: an area at its
+   place in the picture, scaled as the picture is, placed once the
+   picture's own place is known. */
+static void add_pic(struct lay *L, int x, int y, int flag, int pi,
+                    int hot, struct hlp_pic *hp)
+{
+    struct pic *pc = &L->pics[pi];
+    int owner, k;
+
+    if (L->nruns >= RUN_MAX) return;
+    owner = L->nruns++;
+    L->runs[owner].x = (int16_t)x;
+    L->runs[owner].y = (int16_t)y;
+    L->runs[owner].w = (int16_t)pc->w;
+    L->runs[owner].h = (int16_t)pc->h;
+    L->runs[owner].font = 0;
+    L->runs[owner].hot = (int16_t)hot;
+    L->runs[owner].text = L->used;
+    L->runs[owner].len = 0;
+    L->runs[owner].flag = (uint8_t)flag;
+    L->runs[owner].pic = (int16_t)pi;
+
+    for (k = 0; k < hp->nhot && L->nruns < RUN_MAX && L->nhots < HOT_MAX;
+         k++) {
+        struct hlp_pichot *s = &hp->hot[k];
+        struct hot *ht = &L->hots[L->nhots];
+        struct run *r;
+        int c = s->cmd;
+
+        if (c == 0xE2 || c == 0xE3 || c == 0xE6 || c == 0xE7) {
+            ht->kind = (c & 1) ? HK_JUMP : HK_POPUP;
+            ht->target[0] = 0;
+        } else if (c == 0xC8 || c == 0xCC) {
+            ht->kind = HK_MACRO;
+            scopy(ht->target, s->ctx, (int)sizeof(ht->target));
+        } else {
+            continue;                   /* none on hand is anything else */
+        }
+        ht->plain = 1;
+        ht->hash = s->hash;
+        r = &L->runs[L->nruns++];
+        r->x = (int16_t)(pc->bw ? s->x * pc->w / pc->bw : s->x);
+        r->y = (int16_t)(pc->bh ? s->y * pc->h / pc->bh : s->y);
+        r->w = (int16_t)(pc->bw ? s->w * pc->w / pc->bw : s->w);
+        r->h = (int16_t)(pc->bh ? s->h * pc->h / pc->bh : s->h);
+        r->font = 0;
+        r->hot = (int16_t)L->nhots++;
+        r->text = (uint32_t)owner;
+        r->len = 0;
+        r->flag = RF_AREA;
+        r->pic = -1;
+    }
+    hlp_picture_free(hp);
 }
 
 static int text_w(HDC hdc, int font, const char *s, int n)
@@ -372,6 +585,9 @@ static void layout(struct lay *L, HDC hdc, int first, int end, int width)
     L->nruns = L->nhots = 0;
     L->used = 0;
     L->widest = 0;
+    pics_free(L);
+    g_fl_bot[0] = g_fl_bot[1] = 0;
+    g_fl_w[0] = g_fl_w[1] = 0;
     if (!g_h.nfonts) { L->height = 0; return; }
 
     for (r = first; r < end; r++) {
@@ -381,11 +597,19 @@ static void layout(struct lay *L, HDC hdc, int first, int end, int width)
         if (!hlp_para(&g_h, r, &g_para)) continue;
 
         y += HP(p->above);
+        /*
+         * Text starts eight pixels in, and ends at the paragraph's own
+         * right indent with no margin of its own: measured off the real
+         * one showing the same page, where a picture at the right margin
+         * ends twelve pixels from the window's edge - CALC.HLP's 18 half
+         * points - and a line of text runs as far as that.
+         */
         left  = MARGIN + HP(p->left);
-        right = width - MARGIN - HP(p->right);
+        right = width - HP(p->right);
         if (right < left + 8) right = left + 8;
-        x = left + HP(p->first);
+        x = left + HP(p->first) + fl_left(y);
         g_line_first = L->nruns;
+        g_line_items = 0;
 
         for (i = 0; i < p->nitems; i++) {
             const struct hlp_item *it = &p->items[i];
@@ -407,7 +631,7 @@ static void layout(struct lay *L, HDC hdc, int first, int end, int width)
                     while (k < n && s[k] == ' ') k++;
                     w  = text_w(hdc, font, s + a, wend - a);
                     sw = text_w(hdc, font, s + wend, k - wend);
-                    if (x + w > right && L->nruns > g_line_first) {
+                    if (x + w > right - fl_right(y) && g_line_items) {
                         line_finish(L, &y, p, font, &x, left);
                         if (wend == a) continue;        /* only spaces */
                     }
@@ -450,9 +674,18 @@ static void layout(struct lay *L, HDC hdc, int first, int end, int width)
                 line_finish(L, &y, p, font, &x, left);
                 break;
 
+            /*
+             * One record may hold several paragraphs - CALC.HLP's
+             * contents list is one record and thirteen ends of paragraph
+             * - and each starts again at the first-line indent: the
+             * real one on this kernel puts every item of that list where
+             * it puts the first, and this put all but the first at the
+             * hanging indent.
+             */
             case HI_PARA:
                 line_finish(L, &y, p, font, &x, left);
                 y += HP(p->below);
+                x = left + HP(p->first) + fl_left(y);
                 break;
 
             case HI_HOT:
@@ -475,15 +708,55 @@ static void layout(struct lay *L, HDC hdc, int first, int end, int width)
                 hot = -1;
                 break;
 
-            /* Pictures are not drawn: no help file written here has one,
-               and the |bm format is unmeasured. See CLAUDE.md. */
+            /*
+             * A picture: in the line, where it is a character as wide
+             * as itself; or at a margin, below any picture already
+             * there, with the text beside it until its bottom.
+             */
+            case HI_PICTURE: {
+                struct hlp_pic hp;
+                int pi = pic_load(L, it->n, &hp), side, top, pw;
+                if (pi < 0) break;
+                pw = L->pics[pi].w;
+                if (it->hot == HP_INLINE) {
+                    if (x + pw > right - fl_right(y) && g_line_items)
+                        line_finish(L, &y, p, font, &x, left);
+                    add_pic(L, x, 0, RF_PIC, pi, hot, &hp);
+                    g_line_items++;
+                    x += pw;
+                    break;
+                }
+                side = it->hot == HP_RIGHT;
+                top = y > g_fl_bot[side] ? y : g_fl_bot[side];
+                add_pic(L, side ? right - pw : left, top, RF_FLOAT, pi,
+                        hot, &hp);
+                {
+                    int edge = side ? right : left + pw;
+                    if (edge > L->widest) L->widest = edge;
+                }
+                g_fl_bot[side] = top + L->pics[pi].h;
+                g_fl_w[side] = pw + FLOAT_GAP;
+                if (!g_line_items && !side) x = left + HP(p->first) + fl_left(y);
+                break;
+            }
+
             default:
                 break;
             }
         }
-        if (L->nruns > g_line_first) line_finish(L, &y, p, font, &x, left);
+        if (g_line_items) line_finish(L, &y, p, font, &x, left);
         hot = -1;
     }
+    if (g_fl_bot[0] > y) y = g_fl_bot[0];
+    if (g_fl_bot[1] > y) y = g_fl_bot[1];
+
+    /* A hotspot's area is placed now that its picture's place is. */
+    for (r = 0; r < L->nruns; r++)
+        if (L->runs[r].flag == RF_AREA) {
+            struct run *o = &L->runs[L->runs[r].text];
+            L->runs[r].x = (int16_t)(L->runs[r].x + o->x);
+            L->runs[r].y = (int16_t)(L->runs[r].y + o->y);
+        }
     L->height = y;
 }
 
@@ -500,6 +773,11 @@ static void draw_lay(struct lay *L, HDC hdc, int dx, int dy, int top,
         COLORREF c = jump ? JUMP_COLOUR : g_h.fonts[r->font].fg;
 
         if (y + r->h < top || y > bottom) continue;
+        if (r->flag == RF_AREA) continue;
+        if (r->flag == RF_PIC || r->flag == RF_FLOAT) {
+            draw_pic(hdc, &L->pics[r->pic], x, y);
+            continue;
+        }
         SelectObject(hdc, g_font[r->font]);
         SetTextColor(hdc, c);
         TextOut(hdc, x, y, L->arena + r->text, len);
@@ -1334,11 +1612,23 @@ static void set_scroll(void)
  */
 static void relayout(void)
 {
+    static int busy;
     RECT rc;
     HDC hdc;
     int first, end, nf, ne, has_nsr;
 
     if (!g_view || g_topic < 0) return;
+
+    /*
+     * **NOT AGAIN FROM INSIDE ITSELF.** Showing or hiding the scroll bar
+     * below sends the view a WM_SIZE, which lays it out again - and a
+     * topic too tall for the window takes the bar away and puts it back
+     * on every level, each holding a DC, until GetDC runs out and the
+     * kernel stack after it. The outer call measures the window again
+     * after each change, which is all the inner one would have done.
+     */
+    if (busy) return;
+    busy = 1;
     hlp_topic_recs(&g_h, g_topic, &first, &end);
     has_nsr = hlp_topic_nsr(&g_h, g_topic, &nf, &ne);
 
@@ -1368,6 +1658,7 @@ static void relayout(void)
         layout(&g_lay[L_TOPIC], hdc, first, end, rc.right);
     }
     ReleaseDC(g_view, hdc);
+    busy = 0;
 
     g_scroll = 0;
     set_scroll();
@@ -1534,6 +1825,33 @@ static LRESULT nsr_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         EndPaint(hwnd, &ps);
         return 0;
     }
+
+    /*
+     * Its hotspots answer as the topic's do. Nothing written here puts
+     * one in a non-scrolling region, so it had none to answer until a
+     * picture brought them: Mail Help's Expand and Collapse are a
+     * metafile up there, with a hotspot each.
+     */
+    if (msg == WM_SETCURSOR && LOWORD(lp) == HTCLIENT) {
+        POINT pt;
+        GetCursorPos(&pt);
+        ScreenToClient(hwnd, &pt);
+        cursor_set(hot_at(&g_lay[L_NSR], pt.x, pt.y) >= 0 && g_hand
+                   ? g_hand : cursor_arrow());
+        return TRUE;
+    }
+    if (msg == WM_LBUTTONDOWN) {
+        int x = (int)(int16_t)LOWORD(lp), y = (int)(int16_t)HIWORD(lp);
+        int h = hot_at(&g_lay[L_NSR], x, y);
+        if (h >= 0) {
+            POINT pt;
+            pt.x = x;
+            pt.y = y;
+            ClientToScreen(hwnd, &pt);
+            activate(&g_lay[L_NSR], h, pt);
+        }
+        return 0;
+    }
     return DefWindowProc(hwnd, msg, wp, lp);
 }
 
@@ -1544,7 +1862,9 @@ static LRESULT nsr_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
  * the real one shows: its first line runs to within ten pixels of its
  * frame, so the width came from the text. The width it wraps to is
  * five eighths of the screen - chosen, to land the one measured popup's
- * line break where the real one put it.
+ * line break where the real one put it. That was fitted while a line
+ * ended eight pixels short of its right indent, so the popup is laid out
+ * eight narrower now that it does not, and breaks where it did.
  */
 static struct hlp g_ph;          /* a popup from another file */
 static uint8_t   *g_pdata;
@@ -1645,7 +1965,7 @@ static void popup_hash(const char *file, uint32_t hash, POINT at, int below)
 
     hdc = GetDC(0);
     layout(&g_lay[L_POP], hdc, first, end,
-           wm_metric(SM_CXSCREEN) * 5 / 8 - 2 * POP_EDGE);
+           wm_metric(SM_CXSCREEN) * 5 / 8 - 2 * POP_EDGE - MARGIN);
     ReleaseDC(0, hdc);
 
     w  = g_lay[L_POP].widest + 10 + 2 * POP_EDGE;
@@ -1834,6 +2154,7 @@ void winhelp_init(void)
         g_lay[i].runs  = g_runs[i];
         g_lay[i].hots  = g_hots[i];
         g_lay[i].arena = g_arena[i];
+        g_lay[i].pics  = g_pics[i];
     }
     g_hand = build_hand();
     register_one("WHFrame", frame_proc, 0, white, IDI_HELP);

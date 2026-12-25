@@ -681,6 +681,15 @@ int SetTextJustification(HDC hdc, int extra, int count)
     return 1;
 }
 
+/* A device pixel, with the DC's clip and no raster operation: what the
+   system font is drawn with, its point having been mapped already. */
+static void dev_copy(struct dc *d, int dx, int dy, uint32_t c)
+{
+    if (dc_clipped(d, dx, dy)) return;
+    d->surf.bits[dy * d->surf.pitch + dx] = c;
+    if (!d->is_memory) fb_mark(dx, dy);
+}
+
 int TextOut(HDC hdc, int x, int y, const char *s, int n)
 {
     struct dc *d = dc_get(hdc);
@@ -736,6 +745,19 @@ int TextOut(HDC hdc, int x, int y, const char *s, int n)
     bg   = dev_from_colorref(d->bk_color);
 
     /*
+     * **A RASTER FONT IS DRAWN AT ITS OWN SIZE, WHATEVER THE MAPPING.**
+     * The point the string is drawn at goes through it; the glyphs'
+     * pixels do not, being a bitmap rather than an outline - so from
+     * here the pen is in device pixels. Under MM_TEXT that is the
+     * arithmetic it always was; under a scaled mode it is what stopped
+     * a help file's metafile buttons, which ask for "Helv" at 64 units
+     * in a 114-unit picture, from drawing their captions two pixels
+     * high.
+     */
+    x = dc_devx(d, x);
+    y = dc_devy(d, y);
+
+    /*
      * THE ALIGNMENT MOVES THE STRING, NOT THE PEN. A program that sets
      * TA_CENTER and then draws at the middle of its window expects the
      * text centred on that point - so the run has to be measured before
@@ -774,7 +796,7 @@ int TextOut(HDC hdc, int x, int y, const char *s, int n)
         if (d->bk_mode == OPAQUE) {
             for (row = 0; row < FONT_HEIGHT; row++)
                 for (col = 0; col < adv; col++)
-                    dc_plot_copy(d, pen + col, y + row, bg);
+                    dev_copy(d, pen + col, y + row, bg);
         }
 
         for (row = 0; row < FONT_HEIGHT; row++) {
@@ -786,7 +808,7 @@ int TextOut(HDC hdc, int x, int y, const char *s, int n)
 
             for (col = 0; col < 9; col++)
                 if (bits & (0x100u >> col))
-                    dc_plot_copy(d, pen + col, y + row, fg);
+                    dev_copy(d, pen + col, y + row, fg);
         }
 
         pen += adv;
@@ -805,10 +827,10 @@ int TextOut(HDC hdc, int x, int y, const char *s, int n)
 
         if (sys.underline)
             for (col = x; col < pen; col++)
-                dc_plot_copy(d, col, y + FONT_BASELINE + 1, fg);
+                dev_copy(d, col, y + FONT_BASELINE + 1, fg);
         if (sys.strike)
             for (col = x; col < pen; col++)
-                dc_plot_copy(d, col, y + FONT_BASELINE - 3, fg);
+                dev_copy(d, col, y + FONT_BASELINE - 3, fg);
     }
     return 1;
 }

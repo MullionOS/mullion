@@ -884,16 +884,28 @@ int hlp_para(const struct hlp *h, int rec, struct hlp_para *p)
             break;
         }
 
-        /* A picture: 0x22, a compressed length, and that many bytes and
-           one more - the shape all 2,509 on the media have. */
+        /*
+         * A picture: 0x22, a compressed size, the picture's hotspots
+         * plus one, and SIZE bytes - a word of nought and the N of
+         * |bmN, which is the shape of every one on hand. Anything else
+         * would be a picture embedded in the text, and is skipped.
+         */
         case 0x86: case 0x87: case 0x88: {
             int32_t sz;
+            uint32_t start;
             if (d1[o] != 0x22) return 1;
             o++;
             sz = comp_long(d1, &o);
             if (sz < 0) return 1;
-            item(p, HI_PICTURE, NULL, 0);
-            o += (uint32_t)sz + 1;
+            comp_ushort(d1, &o);
+            start = o;
+            o += (uint32_t)sz;
+            if (o > n1) return 1;
+            if (sz >= 4 && u16(d1 + start) == 0) {
+                item(p, HI_PICTURE, NULL, 0);
+                p->items[p->nitems - 1].n   = u16(d1 + start + 2);
+                p->items[p->nitems - 1].hot = (uint8_t)(c - 0x86);
+            }
             break;
         }
 
@@ -902,4 +914,295 @@ int hlp_para(const struct hlp *h, int rec, struct hlp_para *p)
         }
     }
     return 1;
+}
+
+/* ---- pictures ---------------------------------------------------------- */
+
+/*
+ * A picture is |bmN, which the paragraph names: 'lP' or 'lp', a count, and an
+ * offset to each, the author having given several resolutions. Each is
+ * a type and a packing byte, then a header of UNSIGNED compressed
+ * numbers - which the text's are not - and the data. Every structure is
+ * described in hlpscan.py, which measured it over 2,782 bitmaps and 122
+ * metafiles; `hlpcheck.sh` compares what this reads with what it reads.
+ */
+
+static uint32_t comp_ulong(const uint8_t *b, uint32_t *o)
+{
+    uint32_t v;
+    if (b[*o] & 1) {
+        v = u32(b + *o) >> 1;
+        *o += 4;
+    } else {
+        v = (uint32_t)u16(b + *o) >> 1;
+        *o += 2;
+    }
+    return v;
+}
+
+/* A byte N: with 0x80 set, N & 0x7F literal bytes; else the next byte
+   N times. */
+static uint32_t rle(const uint8_t *src, uint32_t n, uint8_t *out,
+                    uint32_t limit)
+{
+    uint32_t i = 0, o = 0;
+
+    while (i < n && o < limit) {
+        uint32_t c = src[i++];
+        if (c & 0x80) {
+            c &= 0x7F;
+            while (c-- && i < n && o < limit) out[o++] = src[i++];
+        } else {
+            if (i >= n) break;
+            while (c-- && o < limit) out[o++] = src[i];
+            i++;
+        }
+    }
+    return o;
+}
+
+/* Packing 0 none, 1 RLE, 2 LZ77, 3 LZ77 then RLE. */
+static uint32_t unpack(const uint8_t *src, uint32_t n, int packing,
+                       uint8_t *out, uint32_t want)
+{
+    uint32_t got = 0, i;
+
+    switch (packing) {
+    case 0:
+        for (i = 0; i < n && i < want; i++) out[i] = src[i];
+        return i;
+    case 1:
+        return rle(src, n, out, want);
+    case 2:
+        return lz77(src, n, out, want);
+    case 3: {
+        /* An RLE stream is at most a byte in 127 longer than what it
+           makes, and shorter wherever it repeats. */
+        uint32_t room = want + want / 64 + 16;
+        uint8_t *mid = hlp_alloc(room);
+        if (!mid) return 0;
+        got = rle(mid, lz77(src, n, mid, room), out, want);
+        hlp_free(mid);
+        return got;
+    }
+    default:
+        return 0;
+    }
+}
+
+static const uint8_t *bm_file(const struct hlp *h, int n, uint32_t *len)
+{
+    char name[12];
+    int k = 0, d = 1;
+
+    if (n < 0) return NULL;
+    name[k++] = '|';
+    name[k++] = 'b';
+    name[k++] = 'm';
+    while (d * 10 <= n) d *= 10;
+    for (; d; d /= 10) name[k++] = (char)('0' + n / d % 10);
+    name[k] = 0;
+    return hlp_file(h, name, len);
+}
+
+int hlp_pictures(const struct hlp *h, int n)
+{
+    uint32_t len;
+    const uint8_t *d = bm_file(h, n, &len);
+    uint32_t cnt;
+
+    if (!d || len < 4 || (u16(d) != 0x506C && u16(d) != 0x706C)) return 0;
+    cnt = u16(d + 2);
+    if (4 + 4 * cnt > len) cnt = (len - 4) / 4;
+    return (int)cnt;
+}
+
+static void put16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+static void put32(uint8_t *p, uint32_t v)
+{
+    put16(p, v & 0xFFFF);
+    put16(p + 2, v >> 16);
+}
+
+/* The hotspots: a byte 1, a count, the macro data's size, fifteen bytes
+   each, the macro data, then a name and a context string apiece. */
+static void pic_hotspots(const uint8_t *z, uint32_t n, struct hlp_pic *pic)
+{
+    uint32_t cnt, msize, o, i;
+
+    if (n < 7) return;
+    cnt = u16(z + 1);
+    msize = u32(z + 3);
+    if (!cnt || 7 + 15 * cnt > n) return;
+    pic->hot = hlp_alloc(cnt * (uint32_t)sizeof(struct hlp_pichot));
+    if (!pic->hot) return;
+    zero(pic->hot, cnt * (uint32_t)sizeof(struct hlp_pichot));
+    o = 7 + 15 * cnt + msize;
+    for (i = 0; i < cnt; i++) {
+        const uint8_t *e = z + 7 + 15 * i;
+        struct hlp_pichot *s = &pic->hot[i];
+        uint32_t k;
+
+        s->cmd  = e[0];
+        s->x    = (int16_t)u16(e + 3);
+        s->y    = (int16_t)u16(e + 5);
+        s->w    = (int16_t)u16(e + 7);
+        s->h    = (int16_t)u16(e + 9);
+        s->hash = u32(e + 11);
+        /* The name, which nothing shows, then the context string. */
+        while (o < n && z[o]) o++;
+        o++;
+        for (k = 0; o + k < n && z[o + k] && k < sizeof(s->ctx) - 1; k++)
+            s->ctx[k] = (char)z[o + k];
+        s->ctx[k] = 0;
+        while (o < n && z[o]) o++;
+        o++;
+    }
+    pic->nhot = (int)cnt;
+}
+
+int hlp_picture(const struct hlp *h, int n, int i, struct hlp_pic *pic)
+{
+    uint32_t len, of, o, size, hsize, doff, hoff;
+    const uint8_t *d = bm_file(h, n, &len);
+    uint8_t hd[64];
+    int type, packing, k;
+
+    zero(pic, (uint32_t)sizeof(*pic));
+    if (i < 0 || i >= hlp_pictures(h, n)) return 0;
+    of = u32(d + 4 + 4 * (uint32_t)i);
+    if (of + 2 > len) return 0;
+
+    /* The header, read out of a copy padded with nought so that a short
+       picture cannot take the reads past the file. */
+    for (k = 0; k < (int)sizeof(hd); k++)
+        hd[k] = of + (uint32_t)k < len ? d[of + k] : 0;
+    type = hd[0];
+    packing = hd[1];
+    o = 2;
+    pic->type = type;
+
+    if (type == 5 || type == 6) {
+        uint32_t planes, bits, w, ht, used, ncol, row, srcrow, want;
+        uint8_t *dib, *px;
+
+        pic->xdpi = (int)comp_ulong(hd, &o);
+        pic->ydpi = (int)comp_ulong(hd, &o);
+        planes = comp_ushort(hd, &o);
+        bits   = comp_ushort(hd, &o);
+        w      = comp_ulong(hd, &o);
+        ht     = comp_ulong(hd, &o);
+        used   = comp_ulong(hd, &o);
+        comp_ulong(hd, &o);                     /* colours important */
+        size   = comp_ulong(hd, &o);
+        hsize  = comp_ulong(hd, &o);
+        doff   = u32(hd + o);
+        hoff   = u32(hd + o + 4);
+        o += 8;
+
+        if (!w || !ht || w > 4096 || ht > 4096) return 0;
+        if (type == 6) {
+            if (planes != 1 || (bits != 1 && bits != 4 && bits != 8
+                                && bits != 24)) return 0;
+            ncol = used ? used : (bits <= 8 ? 1u << bits : 0);
+            if (ncol > 256) return 0;
+            if (of + o + 4 * ncol > len) return 0;
+        } else {
+            /* A device-dependent bitmap: all seven on hand are one bit
+               a pixel, and only that has a meaning off its device. */
+            if (planes != 1 || bits != 1) return 0;
+            ncol = 2;
+        }
+        row = (w * bits + 31) / 32 * 4;
+        srcrow = type == 6 ? row : (w + 15) / 16 * 2;
+        want = srcrow * ht;
+        if (of + doff + size > len || doff < o) return 0;
+
+        pic->dib_len = 40 + 4 * ncol + row * ht;
+        dib = hlp_alloc(pic->dib_len);
+        if (!dib) return 0;
+        zero(dib, 40 + 4 * ncol);
+        put32(dib, 40);
+        put32(dib + 4, w);
+        put32(dib + 8, ht);
+        put16(dib + 12, 1);
+        put16(dib + 14, bits);
+        put32(dib + 20, row * ht);
+        put32(dib + 24, (uint32_t)pic->xdpi * 10000 / 254);
+        put32(dib + 28, (uint32_t)pic->ydpi * 10000 / 254);
+        put32(dib + 32, ncol);
+        px = dib + 40 + 4 * ncol;
+
+        if (type == 6) {
+            for (k = 0; k < (int)(4 * ncol); k++) dib[40 + k] = d[of + o + k];
+            if (unpack(d + of + doff, size, packing, px, want) < want) {
+                hlp_free(dib);
+                return 0;
+            }
+        } else {
+            /* Black and white, and the rows turned over: a DDB runs top
+               down in words, a DIB bottom up in four bytes. */
+            uint8_t *tmp = hlp_alloc(want);
+            uint32_t y, x;
+            if (!tmp) { hlp_free(dib); return 0; }
+            put32(dib + 44, 0x00FFFFFF);
+            if (unpack(d + of + doff, size, packing, tmp, want) < want) {
+                hlp_free(tmp);
+                hlp_free(dib);
+                return 0;
+            }
+            for (y = 0; y < ht; y++)
+                for (x = 0; x < row; x++)
+                    px[(ht - 1 - y) * row + x] =
+                        x < srcrow ? tmp[y * srcrow + x] : 0;
+            hlp_free(tmp);
+        }
+        pic->kind   = HLP_PIC_BITMAP;
+        pic->dib    = dib;
+        pic->width  = (int)w;
+        pic->height = (int)ht;
+        pic->bits   = (int)bits;
+    } else if (type == 8) {
+        uint32_t unp;
+
+        pic->mapmode = (int)comp_ushort(hd, &o);
+        pic->width   = u16(hd + o);
+        pic->height  = u16(hd + o + 2);
+        o += 4;
+        unp   = comp_ulong(hd, &o);
+        size  = comp_ulong(hd, &o);
+        hsize = comp_ulong(hd, &o);
+        doff  = u32(hd + o);
+        hoff  = u32(hd + o + 4);
+        o += 8;
+        if (unp < 18 || unp > (4u << 20) || of + doff + size > len
+            || doff < o) return 0;
+        pic->mf = hlp_alloc((unp + 1) & ~1u);
+        if (!pic->mf) return 0;
+        if (unpack(d + of + doff, size, packing, (uint8_t *)pic->mf, unp)
+            < unp) {
+            hlp_free(pic->mf);
+            pic->mf = NULL;
+            return 0;
+        }
+        pic->mf_words = unp / 2;
+        pic->kind = HLP_PIC_METAFILE;
+    } else {
+        return 0;
+    }
+
+    if (hsize && of + hoff + hsize <= len)
+        pic_hotspots(d + of + hoff, hsize, pic);
+    return 1;
+}
+
+void hlp_picture_free(struct hlp_pic *pic)
+{
+    hlp_free(pic->dib);
+    hlp_free(pic->mf);
+    hlp_free(pic->hot);
+    pic->dib = NULL;
+    pic->mf = NULL;
+    pic->hot = NULL;
+    pic->nhot = 0;
 }

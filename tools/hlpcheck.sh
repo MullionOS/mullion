@@ -30,4 +30,20 @@ for f in $files; do
     fi
 done
 echo "text: $same identical, $diff different"
+# And every picture, both ways: its header, a hash of its colours and of
+# its unpacked bits, and its hotspots.
+same=0; diff=0
+for f in $files; do
+    PYTHONIOENCODING=latin-1 python3 tools/hlpscan.py --pictures "$f" \
+        > build/hlp_py.txt
+    build/hlptest --pictures "$f" > build/hlp_c.txt
+    if cmp -s build/hlp_py.txt build/hlp_c.txt; then
+        same=$((same + 1))
+    else
+        diff=$((diff + 1))
+        echo "PICTURES DIFFER: $f"
+        diff build/hlp_py.txt build/hlp_c.txt | head -6
+    fi
+done
+echo "pictures: $same identical, $diff different"
 build/hlptest --check $files
