@@ -1373,7 +1373,7 @@ void win32_boot_check(const uint8_t *file, uint32_t len, const char *name)
     else if (same_name(name, "w32seh.exe"))
         want = 0x3FF;
     else if (same_name(name, "w32plug.exe"))
-        want = 0x7FFFF;
+        want = 0xFFFFF;
     else if (same_name(name, "w32msv.exe"))
         want = (mod_image("msvcrt10.dll", 0) ? 3u : 0) | (mod_image("crtdll.dll", 0) ? 12u : 0);
     else {

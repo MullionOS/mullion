@@ -22070,3 +22070,51 @@ has; a hotspot in a picture that jumps to another file, likewise.
 
 `docs/screenshots/17-winhelp-pictures.png`, our Help showing the test
 page, and `17-winhelp-mail.png`, Mail Help's contents.
+
+## 36.5, continued: a separator a 32-bit menu did not have, and a plug-in for another Photoshop
+
+Two leftovers from the plug-in work, taken while no new Win32s program
+was on hand.
+
+**The blank row in Photoshop's Filter menu was a separator.** Photoshop
+3's menus are PE resources in PHOTOS01.DLL, read through `w32res.c`,
+and its Filter popup is "Last Filter" followed by one item with no text
+and an id of nought - which carries MF_END, being the popup's last.
+That is a separator, and **16.44 found the same rule for an NE**: a
+resource compiler emits `MENUITEM SEPARATOR` as an empty item with no
+flag at all. `neres.c` has known it since; the PE reader written in
+36.3 did not, so every separator in every Photoshop menu was a
+full-height blank row that could be clicked and sent command nought.
+The Filter menu's showed most plainly because the plug-in cascades are
+appended under it.
+
+`W32PLUG.EXE`'s bit 19 is a menu shaped like Photoshop's in miniature:
+a separator closing one popup and one in the middle of another, both
+asked back with `GetMenuState`, and the items beside them asked not to
+be. With the rule taken out it returns 0x7FFFF where 0xFFFFF is due,
+which is that bit alone. `docs/screenshots/36-photoshop-filter-menu.png`
+is retaken: a ruled separator, then Andromeda, Gallery Effects and
+Kai's Power Tools among Photoshop's own.
+
+**Alien Skin's Drop Shadow is not listed, and on the evidence the real
+Photoshop 3 would not list it either.** A probe on every 16-bit
+FindResource gave the whole sequence for it: "PiPL" #1 to #6, then
+"_8BFM" #1 to #6, by name, and nothing else - PSUT16 passes Photoshop's
+arguments straight through, so that is what Photoshop asks. Drop
+Shadow's own description is under the integer types 32513 and 32514,
+and by content those are the PIMI and _8BFM layouts Kai's Power Tools
+files by name ("Alien Skin" and "Drop shadow..." in them). No
+documented FindResource rule matches a name to an integer type - the
+only special spelling is "#nnn", which Photoshop does not use - so the
+plug-in was probably built for a Photoshop that asked by number, 2.5
+perhaps. Recorded rather than matched: making a name find a number
+would be a rule Windows did not have.
+
+**And a number found in a binary is not a finding until its call is
+read.** Photoshop pushes 7F02h exactly once; disassembled, it is
+`LoadCursor(0, IDC_WAIT)` - 32513 and 32514 are also the I-beam and the
+hourglass.
+
+**The 16-bit FindResource failure log is capped at 24 lines**, and Drop
+Shadow was where it ran out, which is why the first reading saw only
+"PiPL" #1 and #2. A probe keyed on the instance gave the rest.

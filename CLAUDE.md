@@ -10990,8 +10990,12 @@ movable entries.
           a held GetDC DC remade when windows change, and SetWindowText
           drawing only a caption. `apitest`'s pass 37 is the DPMI; see
           "36.5, continued: the 16-bit plug-ins, and an INT 31h that was
-          not a return". Still to do: Alien Skin's Drop Shadow, which
-          Photoshop does not list, and other Win32s programs.
+          not a return". **And its menus' separators**, which the PE
+          menu reader did not know were separators - and Alien Skin's
+          Drop Shadow, measured as built for another Photoshop: see "36.5,
+          continued: a separator a 32-bit menu did not have, and a
+          plug-in for another Photoshop". Still to do: other Win32s
+          programs.
 
 ## Gotchas already paid for
 
@@ -18677,6 +18681,14 @@ observation with a number attached, which is worth more than a theory.
   Photoshop's frame raised it over its own toolbox and palettes, which
   were painted and never seen. And it does not count against the owner
   being in front already, or every raise repaints the screen.
+- **A SEPARATOR IN A PE MENU IS AN EMPTY ITEM WITH ID NOUGHT TOO**,
+  16.44's rule for an NE, and the reader written in 36.3 did not know it:
+  every Photoshop separator was a blank row that sent command nought.
+  When a rule was learned for one format, ask whether the other reader
+  has it.
+- **A NUMBER FOUND IN A BINARY IS NOT A FINDING UNTIL ITS CALL IS READ.**
+  Photoshop pushes 7F02h, Drop Shadow's resource type, once - and it is
+  `LoadCursor(0, IDC_WAIT)`.
 - **A SUBCLASS PASSES ON WITH CallWindowProcA WHAT IT WAS HANDED**, so a
   message in flight goes on in its Win16 form, as with DefWindowProcA:
   translated again, Photoshop's WM_MDICREATE read a far pointer as flat.

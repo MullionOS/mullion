@@ -50,3 +50,21 @@ BEGIN
     DEFPUSHBUTTON "OK", IDOK, 110, 6, 40, 14
     PUSHBUTTON  "Cancel", IDCANCEL, 110, 24, 40, 14
 END
+
+/* Photoshop 3 Filter and Select menus in miniature: a separator
+   closing one popup, as the Filter menu there does, and one in the middle
+   of another. */
+400 MENU
+BEGIN
+    POPUP "&Filter"
+    BEGIN
+        MENUITEM "Last &Filter\tCtrl+F", 1019
+        MENUITEM SEPARATOR
+    END
+    POPUP "&Select"
+    BEGIN
+        MENUITEM "&All", 1017
+        MENUITEM SEPARATOR
+        MENUITEM "&Float", 1003
+    END
+END

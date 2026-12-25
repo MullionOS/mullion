@@ -285,6 +285,13 @@ static uint32_t menu_items(const uint8_t *p, uint32_t size, uint32_t k, HMENU in
             if (depth < 4) k = menu_items(p, size, k, sub, depth + 1);
             AppendMenu(into, (flags & ~MF_END_) | MF_POPUP_, (UINT)sub, text);
         } else {
+            /* A separator in a resource carries no flag, in a PE as in an
+             * NE: no text and an id of nought is the whole of it - which is
+             * 16.44's finding for neres.c. Without the rule every separator
+             * in Photoshop 3's menus was a blank row that could be clicked,
+             * and the one closing its Filter menu, which also carries
+             * MF_END, stood alone above the plug-in cascades. */
+            if (!text[0] && id == 0) flags |= 0x800;
             AppendMenu(into, flags & ~MF_END_, (UINT)id, (flags & 0x800) || !text[0] ? 0 : text);
         }
         if (flags & MF_END_) break;

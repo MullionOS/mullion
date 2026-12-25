@@ -46,6 +46,11 @@
  *           time needs
  *   bit 18  GlobalMemoryStatus agrees with itself: physical and swap add
  *           up to what is free, and none of it is more than the total
+ *   bit 19  LoadMenuA of a menu shaped like Photoshop 3's own: a separator
+ *           in the middle of one popup and one closing another, MF_END on
+ *           it, are both separators - an item with no text and an id of
+ *           nought is one, in a PE as in an NE - and the items beside
+ *           them are not
  */
 #include <windows.h>
 #include <commdlg.h>
@@ -307,6 +312,21 @@ void __cdecl start(void)
             && ms.dwAvailVirtual <= ms.dwTotalVirtual
             && ms.dwAvailPhys <= ms.dwTotalPhys && ms.dwMemoryLoad <= 100)
             r |= 1 << 18;
+    }
+
+    {
+        HMENU bar = LoadMenuA(me, MAKEINTRESOURCE(400));
+        HMENU f = bar ? GetSubMenu(bar, 0) : 0;
+        HMENU sel = bar ? GetSubMenu(bar, 1) : 0;
+
+        if (f && sel && GetMenuItemCount(f) == 2 && GetMenuItemCount(sel) == 3
+            && !(GetMenuState(f, 0, MF_BYPOSITION) & MF_SEPARATOR)
+            && (GetMenuState(f, 1, MF_BYPOSITION) & MF_SEPARATOR)
+            && !(GetMenuState(sel, 0, MF_BYPOSITION) & MF_SEPARATOR)
+            && (GetMenuState(sel, 1, MF_BYPOSITION) & MF_SEPARATOR)
+            && !(GetMenuState(sel, 2, MF_BYPOSITION) & MF_SEPARATOR))
+            r |= 1 << 19;
+        if (bar) DestroyMenu(bar);
     }
 
     ExitProcess(r);
