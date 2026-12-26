@@ -3198,9 +3198,11 @@ src/kernel/acpi.c     the things ACPI is asked for: S5, read out of
                       the MADT's list of processors
 src/kernel/smp.c      SMP STAGE 1, 37.1: every processor the MADT lists
                       started by INIT and two startup IPIs, through the
-                      local APIC in whichever mode the firmware left it,
-                      and left halted with interrupts off; `smp=off`
-                      starts none
+                      local APIC in whichever mode the firmware left it;
+                      `smp=off` starts none. Since 37.2 each has its own
+                      TSS - `cpu_index()` reads the task register - its
+                      own 64 KB stack, and its own local APIC timer at
+                      1000 Hz, set against its own TSC
 src/kernel/smpboot.S  where one starts: real mode at a page under 1 MB,
                       copied there by smp.c and addressing itself by
                       its distance from its first byte, up to long mode
@@ -11082,7 +11084,10 @@ movable entries.
           the first. Then a TSS, stack and timer per processor and a
           TLB shootdown. See "37.2, measured first: what a second
           running processor would break". And `phys_alloc` was a race
-          on one processor already, fixed.
+          on one processor already, fixed. **Step 1 done**: each
+          processor its own TSS, stack and timer, and `cpu_index()`
+          from the task register rather than GS - see "37.2, step 1:
+          each processor its own".
 
 38. ~~**A wired network: em(4).**~~ Done, December 2026: OpenBSD's em
     under `src/wifi/dev/pci`, byte-identical, with the glue holding two
@@ -14738,6 +14743,14 @@ been consistent with nothing having changed.
   in 64-bit mode.
 - **A SECOND PROCESSOR MUST NOT ltr THE FIRST ONE'S TSS**: its
   descriptor is marked busy by the first load, and the second faults.
+- **NEVER TIME ONE PROCESSOR BY ANOTHER'S CLOCK.** A local APIC timer
+  set against the first processor's `timer_ms` came out half again too
+  fast on one processor of three: under an emulator that processor's PIT
+  drops ticks while the others hold its thread off the host. Its own TSC
+  is local; the TSC's rate is measured once, before anyone else runs.
+- **WHICH PROCESSOR IS THE TASK REGISTER, NOT GS**, because every
+  program here loads GS and none can load TR. One TSS descriptor each,
+  from GDT slot 10.
 - **A HARNESS THAT PRINTS EVENTS AND NOT VERDICTS HIDES A WRONG ONE.**
   `make test-input` attaches no disks, and its APITEST had said WRONG
   since the video pass of milestone 32 could not open CHECK.AVI with

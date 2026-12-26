@@ -57,6 +57,11 @@
 #define SEL(i)      (uint16_t)(((i) << 3) | 0x07)
 #define SEL_INDEX(s) (((s) >> 3) & 0x1FFF)
 
+/* SMP 37.2: a TSS per further processor, and loading one. See gdt.c. */
+uint16_t gdt_ap_tss(int index, uint64_t rsp0);
+uint64_t gdt_tss_rsp0(int index);
+void     gdt_load_tr(uint16_t sel);
+
 /* Descriptor access bytes. P=1, S=1, DPL as named. */
 #define ACC_CODE32  0x9A        /* DPL 0 */
 #define ACC_DATA32  0x92        /* DPL 0 */

@@ -115,3 +115,42 @@ smp_tramp_stack:
 smp_tramp_entry:
     .quad   0
 smp_tramp_end:
+
+/*
+ * SMP 37.2: what another processor's local APIC timer and spurious
+ * vector run. Not isr_common, whose work - Win16, the extender, the 8259
+ * - is the first processor's; these interrupt only ring 0 code on the
+ * processor they arrive at, so the caller-saved registers are all there
+ * is to keep. The processor aligns RSP to sixteen before its five-quad
+ * frame, so nine pushes leave it aligned for the call. No XMM register
+ * is touched: the kernel is built -mno-sse.
+ */
+    .text
+    .globl smp_timer_stub
+    .globl smp_spurious_stub
+smp_timer_stub:
+    pushq   %rax
+    pushq   %rcx
+    pushq   %rdx
+    pushq   %rsi
+    pushq   %rdi
+    pushq   %r8
+    pushq   %r9
+    pushq   %r10
+    pushq   %r11
+    cld
+    call    smp_ap_tick
+    popq    %r11
+    popq    %r10
+    popq    %r9
+    popq    %r8
+    popq    %rdi
+    popq    %rsi
+    popq    %rdx
+    popq    %rcx
+    popq    %rax
+    iretq
+
+    /* A spurious interrupt is not acknowledged. */
+smp_spurious_stub:
+    iretq

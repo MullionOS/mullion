@@ -481,6 +481,18 @@ void idt_init(void)
             (uint32_t)g_idtp.base, cs);
 }
 
+/* A vector outside the 48 isr_common serves, with a stub of its own:
+   SMP 37.2's local APIC timer and spurious vector, which only another
+   processor takes. An interrupt gate at DPL 0, so INT n from ring 3 is a
+   general protection fault as every other vector here is. */
+void idt_set_handler(int vec, void (*handler)(void))
+{
+    uint16_t cs;
+
+    __asm__ volatile ("movw %%cs, %0" : "=r"(cs));
+    idt_set_gate(vec, (uint64_t)handler, cs, 0x8E);
+}
+
 /* Another processor, started by smp.c: the same table, so that a fault
    there is reported rather than a triple fault. */
 void idt_load_ap(void)

@@ -22385,6 +22385,62 @@ thread pinned to the first one; and a TLB shootdown by IPI for any
 mapping change another processor might hold, which with only user
 processes moving is their own address space's changes.
 
+## 37.2, step 1: each processor its own
+
+The measurement's first step, and the one every later step stands on:
+a started processor has nothing of its own yet - it borrows the first
+one's descriptor tables and halts with interrupts off - and a lock or a
+scheduler that runs on it needs to know which processor it is on and to
+take interrupts there.
+
+**Which processor is read from the task register, not GS.** The
+measurement said GS, which is what Linux uses, and it is the wrong fit
+here: a Win16 program, a DOS game and a 64-bit process all load GS, so
+every way into ring 0 would need a `swapgs` and every way out its
+undoing. Each processor's TSS has a descriptor of its own - the first
+one's at slot 3, the others' from slot 10, two slots each, 255 of them -
+so the selector `str` returns names the processor, and nothing at ring 3
+can load the task register or see a base through it. `cpu_index()` is
+that.
+
+**Each has a 64 KB stack of its own**, the size every stack here has
+had since 16.54, which its TSS names as RSP0; **and its own local APIC
+timer at 1000 Hz**, the first processor's rate, counted into a tick
+count of its own by a stub of its own at vector EFh - not isr_common,
+whose Win16, extender and 8259 work is the first processor's. Between
+ticks it halts. The spurious vector is FFh. Both gates are DPL 0, so an
+INT EFh from ring 3 is a general protection fault as every vector is.
+
+**The timer's rate took three tries, and two were wrong in a way only
+the boot check could see.** It is a rate only the machine knows, and the
+first version counted it against the first processor's `timer_ms` for
+ten milliseconds: one processor came out at 49 ticks in a hundred. The
+second divided by the time read next to the counter, for the case of
+this processor's host thread being paused inside the window - better,
+and one still counted 65. A probe of the counts said why: QEMU's timer
+runs at 62,500 a millisecond, two processors measured that and one
+96,375, so it was the FIRST processor's millisecond that ran long - its
+emulated PIT drops ticks while the other three keep its thread off the
+host's cores.
+
+So each processor now measures its timer against **its own TSC**, five
+milliseconds of it, at the TSC rate the first processor measured over
+fifty milliseconds before starting any other. Both clocks are local and
+both run on while a host thread is paused; every processor since has
+measured within 0.1 per cent of 62,500, and counted 99 to 101 ticks in
+a hundred milliseconds. The TSC's rate holds on every core because the
+floor machine's TSC is invariant.
+
+**The check** is `smp_selftest`, run once every timer is going: each
+processor counts 80 to 120 ticks of its own in a hundred milliseconds
+of the first one's clock, its task register named itself when it read
+it, its TSS's RSP0 is the stack it was given, and the first processor's
+`cpu_index()` is nought. Three faults, each caught for its own reason:
+
+    no ltr        each names itself -1, and counts nothing
+    no EOI        0 ticks in the window: the timer fired once, before it
+    wrong stack   processors 2 and 3 have processor 1's RSP0
+
 ## 38: a wired network, OpenBSD's em(4) on the Wi-Fi port's glue
 
 `e1000.c` drives two cards, the 82540EM QEMU emulates by default and

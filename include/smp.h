@@ -8,9 +8,9 @@
  *
  * They are found in the MADT and started, each to the point of loading
  * the kernel's descriptor tables and the first processor's control
- * state, and then they halt with interrupts off. Nothing is scheduled on
- * them yet: what this stage settles is that every core of a machine can
- * be brought into long mode on the kernel's own page tables.
+ * state. Since 37.2 each has its own TSS, stack and local APIC timer,
+ * and halts between that timer's ticks. Nothing is scheduled on them
+ * yet.
  */
 
 /* `smp=off` on the boot line: smp_init lists the processors and starts
@@ -26,7 +26,12 @@ void smp_init(void);
 int  smp_listed(void);
 int  smp_started(void);
 
-/* For a self-test boot: every listed processor started. */
+/* For a self-test boot: every listed processor started, and each one
+   its own - its timer, its task register, its stack. */
 void smp_selftest(void);
+
+/* Which processor is running this: nought for the first, then the order
+   the others started in. Read from the task register (gdt.c). */
+int  cpu_index(void);
 
 #endif

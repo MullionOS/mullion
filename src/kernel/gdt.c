@@ -21,10 +21,17 @@
  */
 
 #include "seg.h"
+#include "kalloc.h"
+#include "smp.h"
 #include "serial.h"
 
-/* Null, code, data, TSS (two), LDT (two), user data, user code. */
-#define GDT_ENTRIES 10
+/* Null, code, data, TSS (two), LDT (two), user data, user code - and
+   from slot 10, two slots for each further processor's TSS (SMP 37.2).
+   What processor a piece of code is on is read from its task register,
+   which a program at ring 3 can neither load nor see a base through. */
+#define GDT_AP_FIRST 10
+#define GDT_AP_MAX   255
+#define GDT_ENTRIES  (GDT_AP_FIRST + 2 * GDT_AP_MAX)
 
 struct gdt_ptr {
     uint16_t limit;
@@ -184,10 +191,9 @@ void gdt_init(void)
 
 /*
  * Another processor, started by smp.c: the same table, and CS and the
- * data selectors reloaded the way gdt_init does it. No task register -
- * the TSS's descriptor is marked busy by the first ltr, and a second
- * processor loading it faults; one comes with a TSS of its own, when it
- * has anything to run.
+ * data selectors reloaded the way gdt_init does it. Not the task
+ * register: the first processor's TSS descriptor is marked busy by its
+ * ltr, so this one loads its own, made by gdt_ap_tss, with gdt_load_tr.
  */
 void gdt_load_ap(void)
 {
@@ -206,6 +212,60 @@ void gdt_load_ap(void)
         "movw %%ax, %%fs\n\t"
         "movw %%ax, %%gs\n\t"
         :: "m"(g_gdtp) : "rax", "memory");
+}
+
+/*
+ * SMP 37.2: a TSS for processor `index` (1 for the first one started),
+ * its RSP0 the stack an interrupt from ring 3 lands on there. Answers the
+ * selector to load into its task register, nought if there is no slot.
+ * Its I/O map is past its limit, as the first processor's is, so ring 3
+ * reaches no port from any processor.
+ */
+static struct tss64 *g_ap_tss[GDT_AP_MAX + 1];
+
+uint16_t gdt_ap_tss(int index, uint64_t rsp0)
+{
+    struct tss64 *t;
+    int slot = GDT_AP_FIRST + 2 * (index - 1);
+    size_t i;
+
+    if (index < 1 || index > GDT_AP_MAX) return 0;
+    t = (struct tss64 *)kalloc(sizeof *t);
+    if (!t) return 0;
+    for (i = 0; i < sizeof *t; i++) ((uint8_t *)t)[i] = 0;
+    t->rsp[0] = rsp0;
+    t->iomap_base = (uint16_t)sizeof(struct tss64);
+    g_ap_tss[index] = t;
+    sys_descriptor(slot, (uint64_t)t, sizeof(struct tss64) - 1, ACC_TSS64);
+    return (uint16_t)(slot << 3);
+}
+
+/* What processor `index`'s TSS says its ring 0 stack is. */
+uint64_t gdt_tss_rsp0(int index)
+{
+    if (index == 0) return g_tss.rsp[0];
+    if (index < 1 || index > GDT_AP_MAX || !g_ap_tss[index]) return 0;
+    return g_ap_tss[index]->rsp[0];
+}
+
+void gdt_load_tr(uint16_t sel)
+{
+    __asm__ volatile ("ltr %%ax" :: "a"(sel));
+}
+
+/* Which processor this is: nought for the first, which loaded SEL_TSS,
+   else the slot its own TSS is in. -1 for a task register nothing here
+   loaded, which a started processor has until gdt_load_tr. */
+int cpu_index(void)
+{
+    uint16_t tr;
+    int slot;
+
+    __asm__ volatile ("str %0" : "=r"(tr));
+    if (tr == SEL_TSS) return 0;
+    slot = tr >> 3;
+    if (slot < GDT_AP_FIRST || (slot - GDT_AP_FIRST) & 1) return -1;
+    return (slot - GDT_AP_FIRST) / 2 + 1;
 }
 
 /* ldt_init needs to drop its descriptor into the GDT slots reserved above. */

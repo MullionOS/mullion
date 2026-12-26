@@ -41,6 +41,12 @@ typedef void (*irq_handler_t)(struct regs *r);
 #define VEC_WIN16_RETURN 0x31
 #define IDT_USED         0x32
 
+/* SMP 37.2: the local APIC timer and spurious vectors of the other
+   processors, outside the range isr_common serves. */
+#define VEC_AP_TIMER     0xEF
+#define VEC_AP_SPURIOUS  0xFF
+void idt_set_handler(int vec, void (*handler)(void));
+
 void idt_init(void);
 void idt_load_ap(void);          /* another processor: smp.c */
 void irq_install(int irq, irq_handler_t fn);
