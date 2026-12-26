@@ -22214,3 +22214,101 @@ The viewer's, against the real one's page, in its 33 lines of ink:
 
 `docs/screenshots/17-winhelp-tables.png`, the test page in ours, and
 `17-winhelp-rasphone.png`, RASPHONE.HLP's table.
+
+## 37: SMP, stage 1 - every processor started, and left halted
+
+The hardware backlog put SMP first, and "The hardware this has to run
+on" has said since September 2026 that there are several cores and
+that the scheduler should acquire no assumption that makes them
+impossible. This is the first stage, and it is deliberately only the
+part that depends on the MACHINE rather than on the kernel: the other
+processors are found, brought from reset into long mode on the
+kernel's own page tables, given the first processor's control state,
+and left halted with interrupts off. Nothing runs on them. The locks a
+second runnable processor needs - the VFS has none, the heap has none,
+and every Win16 table assumes one thread of control - a TSS per
+processor, the local APIC timer and a scheduler that hands work out
+are later stages, and each wants its own measurement first.
+
+**Why start them now if nothing runs on them.** Because every boot of
+every machine then says whether its cores start, long before anything
+depends on it. A core that will not start found at stage 4, with a
+scheduler waiting on it, is a hang; found at stage 1 it is a line in
+the log.
+
+### What went in
+
+- **The MADT, in `acpi.c`.** A local APIC entry (type 0) or an x2APIC
+  one (type 9) per logical processor, counted only when its enabled
+  flag is set - an "online capable" socket that may be filled later is
+  not, which is what the ACPI specification says an operating system
+  does at boot. Type 5 replaces the local APIC's address. A processor
+  listed both ways is kept once.
+- **A trampoline, `smpboot.S`**, copied to a page under 1 MB that the
+  memory map calls usable (`mem_low_page`, chosen before the first
+  megabyte is reserved). A startup IPI starts a processor in real mode
+  at CS = page >> 4, IP = 0, so the code is not run where it is
+  linked: it addresses itself by its distance from its first byte - in
+  real mode through DS = CS, in protected mode through EBX, which holds
+  the page's base worked out from CS, and in 64-bit mode RIP-relative.
+  The climb is boot.S's: a temporary GDT, protection, PAE and the
+  kernel's own CR3, EFER with LME **and NXE**, paging, and a far jump
+  to 64-bit code that jumps to `ap_main` on a stack of its own.
+- **`smp.c`**: INIT, ten milliseconds, a startup IPI, up to two
+  milliseconds for the processor to report, a second startup IPI if it
+  has not and two hundred milliseconds more - the MultiProcessor
+  Specification's sequence, one processor at a time. `ap_main` loads
+  the kernel's GDT (no task register: the TSS's descriptor is busy once
+  the first processor has loaded it) and IDT, takes the first
+  processor's CR0, CR4, EFER, PAT and XCR0 (`cpu_ap_capture` and
+  `cpu_init_ap` in cpu.c), reports its APIC id and halts.
+- **The local APIC in whichever mode the firmware left it.** In x2APIC
+  mode the registers are MSRs and the memory window answers nothing;
+  IA32_APIC_BASE says which. A processor's own id is asked of CPUID
+  (leaf 0Bh, else leaf 1), so a started processor touches nothing it
+  has not been told about.
+- **`smp=off`** on the boot line lists them and starts none, and the
+  boot menu has a last entry for it, "DEBUG, log on screen, one
+  processor": a processor that faults in the trampoline triple-faults,
+  and on real hardware a triple fault on any core can reset the whole
+  machine. That entry is what says whether a machine that restarts at
+  boot restarts there.
+- **Every self-test boot has four processors** (`QEMU_SELFTEST`,
+  `faultrun.sh`, `boottest.sh`), and `smp_selftest` says whether all
+  of them reported.
+
+### NXE before paging, and why it is not optional
+
+The kernel's page tables set bit 63 on every mapping made without
+`VM_EXEC`. A processor fresh from reset has EFER.NXE clear, and with
+NXE clear bit 63 is RESERVED - so the first page-table walk that meets
+one is a reserved-bit page fault, with no IDT to report it, which is a
+triple fault. The trampoline copies NXE from the first processor's
+EFER before it turns paging on.
+
+### Checked
+
+    one processor (QEMU's default)       "the MADT lists one", 1 of 1
+    -smp 4, a full self-test boot        4 of 4, APITEST OK, every check OK
+    -smp 8 under OVMF (UEFI)             8 of 8
+    make test-input, -smp 4              4 of 4, 26 input events as before
+    wrong startup page (fault)           1 of 4, selftest WRONG
+
+**Not checked: x2APIC.** Forcing it on was tried as a wrong-direction
+run and changed nothing - QEMU 8.2's emulated processor does not offer
+it, so the MSR path has run zero times. A machine with more than 255
+threads or with interrupt remapping on boots with it enabled, and that
+is where it will first run. **And not on silicon**, which is the point
+of having started them: the next boot of the EliteBook says.
+
+### And a verdict nobody was reading
+
+Running `make test-input` with four processors printed **APITEST
+WRONG** - not because of SMP. The Video for Windows pass of milestone
+32 answers 2 for a missing CHECK.AVI, the census for a machine with no
+test volume; but `make test-input` attaches no disks at all, so there
+is no WIN.INI either, and the open fails earlier, with no device named
+for `.AVI`, and the pass answered 0. Every `make test-input` since
+milestone 32 has said APITEST WRONG, and the harness prints the input
+events, which were right. The pass now answers 2 for that refusal too,
+accepted only when the MCI pass found no element either.

@@ -54,6 +54,7 @@ void     phys_free(uint64_t addr, uint32_t frames);
 
 uint64_t mem_total(void);       /* usable bytes the map reported */
 uint64_t mem_free(void);        /* bytes still unallocated       */
+uint64_t mem_low_page(void);    /* a usable page under 1 MB, or 0 */
 
 void     mem_selftest(void);
 

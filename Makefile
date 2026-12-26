@@ -259,7 +259,7 @@ OBJS += build/event.o build/cursor.o build/wm.o build/font.o build/font_data.o
 OBJS += build/cpu.o build/elf.o build/uproc.o build/vma.o build/ustack.o build/futex.o
 OBJS += build/syscall.o build/syscall_s.o
 OBJS += build/mem.o build/vm.o build/addrspace.o build/kalloc.o build/gdiobj.o build/dc.o
-OBJS += build/sched.o build/switch.o
+OBJS += build/sched.o build/switch.o build/smp.o build/smpboot.o
 OBJS += build/blt.o build/shape.o
 OBJS += build/window.o build/defwnd.o build/msgq.o
 OBJS += build/shell.o build/progman.o
@@ -1321,7 +1321,10 @@ QEMU_COM2 = -serial file:build/com2.log
 # rather than the boot menu, so that a harness letting the menu time out
 # still gets every check and every boot module - a normal boot runs none
 # of them. See fwcfg.c and g_selftest in main.c.
-QEMU_SELFTEST = -fw_cfg name=opt/mullion/selftest,string=1
+#
+# And FOUR PROCESSORS, since SMP stage 1: every self-test boot starts the
+# other three and smp_selftest says whether all of them reported in.
+QEMU_SELFTEST = -fw_cfg name=opt/mullion/selftest,string=1 -smp 4
 QEMU_DISKS = -drive file=build/disk.img,format=raw,if=ide,index=0              -drive file=build/gpt.img,format=raw,if=ide,index=1
 
 test-storage: iso $(DISKS)

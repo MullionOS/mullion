@@ -35,6 +35,8 @@
 #define CPU_HYPERVISOR 0x2000  /* running under one; see fwcfg.c */
 
 void     cpu_init(void);
+void     cpu_ap_capture(void);  /* SMP: the first processor's state... */
+void     cpu_init_ap(void);     /* ...given to another one */
 uint32_t cpu_features(void);
 int      cpu_has(uint32_t feature);
 

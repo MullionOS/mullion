@@ -94,6 +94,37 @@ static void write_xcr0(uint64_t v)
 
 /* ------------------------------------------------------------------ */
 
+/*
+ * Another processor, SMP stage 1: the state cpu_init gave the first one,
+ * copied rather than worked out again - CR0, CR4, EFER, the PAT and
+ * XCR0 - because a processor that disagrees with another about the PAT
+ * or about which XSAVE components exist is a bug that waits for the
+ * first time the two touch the same page. Captured on the first
+ * processor just before the others are started.
+ */
+static uint64_t g_ap_cr0, g_ap_cr4, g_ap_efer, g_ap_pat;
+
+void cpu_ap_capture(void)
+{
+    uint64_t v;
+
+    __asm__ volatile ("mov %%cr0, %0" : "=r"(v));
+    g_ap_cr0  = v;
+    g_ap_cr4  = read_cr4();
+    g_ap_efer = read_msr(EFER_MSR);
+    g_ap_pat  = (g_features & CPU_PAT) ? read_msr(PAT_MSR) : 0;
+}
+
+void cpu_init_ap(void)
+{
+    write_cr0(g_ap_cr0);
+    write_cr4(g_ap_cr4);
+    write_msr(EFER_MSR, g_ap_efer);
+    if (g_features & CPU_PAT) write_msr(PAT_MSR, g_ap_pat);
+    if (g_features & CPU_XSAVE) write_xcr0(g_xcr0);
+    __asm__ volatile ("fninit");
+}
+
 void cpu_init(void)
 {
     uint32_t a, b, c, d;

@@ -120,6 +120,7 @@ static inline uint64_t kimage_phys(const void *p)
 void    *seg_pointer(uint32_t linear);
 
 void gdt_init(void);
+void gdt_load_ap(void);          /* another processor: smp.c */
 
 /*
  * Where an interrupt taken at ring 3 lands. A segment base is 32 bits

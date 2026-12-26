@@ -480,3 +480,10 @@ void idt_init(void)
     kprintf("int: idt at 0x%08x, 16-byte gates, cs 0x%04x, pic remapped to 0x20/0x28\n",
             (uint32_t)g_idtp.base, cs);
 }
+
+/* Another processor, started by smp.c: the same table, so that a fault
+   there is reported rather than a triple fault. */
+void idt_load_ap(void)
+{
+    __asm__ volatile ("lidt %0" :: "m"(g_idtp));
+}

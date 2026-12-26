@@ -116,6 +116,7 @@
 #include "syscall.h"
 #include "elf.h"
 #include "acpi.h"
+#include "smp.h"
 #include "sysexit.h"
 #include "errrep.h"
 #include "pwl.h"
@@ -817,6 +818,11 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
                 if (m[0] == 'h' && m[1] == 'd' && m[2] == 'a' &&
                     m[3] == '=' && m[4] == 'o' && m[5] == 'f')
                     hda_disable();
+                /* `smp=off`: the other processors left as the firmware
+                   left them - see smp.c. */
+                if (m[0] == 's' && m[1] == 'm' && m[2] == 'p' &&
+                    m[3] == '=' && m[4] == 'o' && m[5] == 'f')
+                    smp_disable();
                 /* `trace=NAME`: the dispatch trace armed on one Win16
                    module, which says every call it makes and what it
                    was answered - the instrument for a program that will
@@ -1482,6 +1488,11 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
      * there is nothing to start - only a slot for it to be saved into
      * when it first gives the processor up.
      */
+    /* The other processors, SMP stage 1: started and halted. With
+       interrupts on, because the waits between the IPIs are timed. */
+    smp_init();
+    if (g_selftest) smp_selftest();
+
     sched_init();
     if (g_selftest) sched_selftest();
 

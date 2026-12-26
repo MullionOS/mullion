@@ -170,4 +170,9 @@ EOF
     # [Monitor] - into the boot log. Built to watch the ProBook from the
     # EliteBook; last, so the entries above keep their numbers.
     entry "DEBUG, Wi-Fi monitor (sniffer), 800 x 600" 800x600x32 "mode=800x600 wifimonitor"
+    # SMP stage 1, December 2026: the other processors are started at
+    # every boot, and one that faults while starting can reset the whole
+    # machine. This entry leaves them as the firmware left them, which
+    # says whether a machine that restarts at boot restarts there.
+    entry "DEBUG, log on screen, one processor" 800x600x32 "mode=800x600 log=screen smp=off"
 } > "$OUT"

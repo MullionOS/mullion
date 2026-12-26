@@ -3188,9 +3188,19 @@ src/kernel/bootlog.c  the whole log, written to BOOTnnnn.LOG on the boot
                       stick's MULLIONLOG partition - from a ring that holds
                       every character since the first line, flushed once
                       a second from PeekMessage and on a fault or a stall
-src/kernel/acpi.c     the two things ACPI is asked for: S5, read out of
+src/kernel/acpi.c     the things ACPI is asked for: S5, read out of
                       the FADT and the DSDT's `_S5_` with no AML
-                      interpreter, and the reset register
+                      interpreter, the reset register, and since 37.1
+                      the MADT's list of processors
+src/kernel/smp.c      SMP STAGE 1, 37.1: every processor the MADT lists
+                      started by INIT and two startup IPIs, through the
+                      local APIC in whichever mode the firmware left it,
+                      and left halted with interrupts off; `smp=off`
+                      starts none
+src/kernel/smpboot.S  where one starts: real mode at a page under 1 MB,
+                      copied there by smp.c and addressing itself by
+                      its distance from its first byte, up to long mode
+                      on the kernel's own page tables, NXE before paging
 src/kernel/sysexit.c  ending the session: ExitWindows, which asks every
                       top-level window and then switches off - there is
                       no DOS to go back to - and Ctrl+Alt+Del, drawn
@@ -6711,6 +6721,13 @@ General MIDI synthesiser on the YM3812 the DOS games already have, as
 MMSYSTEM's `midiOut`, and an MCI `sequencer` that plays .MID and .RMI.
 Media Player offers it. Instruments are this project's own.
 `docs/screenshots/29-mplayer-devices.png`.
+
+**AND THE OTHER PROCESSORS START**, as SMP stage 1, December 2026:
+every one the MADT lists is brought into long mode on the kernel's page
+tables and left halted, so each boot says whether a machine's cores
+start long before anything runs on them. Four of four under QEMU, eight
+of eight under UEFI firmware; `smp=off` on the boot line starts none.
+See "37: SMP, stage 1 - every processor started, and left halted".
 
 ### Still missing in USER
 
@@ -11019,6 +11036,23 @@ movable entries.
           plug-in for another Photoshop". Still to do: other Win32s
           programs.
 
+37. **SMP.** The first item on the hardware list, in stages, each ending
+    in something a boot checks.
+
+    37.1  ~~**Every processor started, and left halted.**~~ Done,
+          December 2026: the MADT read in `acpi.c`, the trampoline
+          `smpboot.S` copied under 1 MB, INIT and two startup IPIs
+          from `smp.c`, and each processor given the kernel's GDT
+          and IDT and the first one's CR0, CR4, EFER, PAT and XCR0.
+          Every self-test boot has four; `smp=off` starts none.
+          x2APIC mode has run zero times - QEMU 8.2 does not offer
+          it - and none of it has run on silicon. See "37: SMP,
+          stage 1 - every processor started, and left halted".
+    37.2  **What a second runnable processor needs**: a TSS and a
+          kernel stack each, the local APIC timer, and the locks the
+          heap, the VFS and the scheduler have never had. Measured
+          before it is written.
+
 ## Gotchas already paid for
 
 - **Fixup chains.** For a non-additive relocation the word at the patch site
@@ -14617,6 +14651,24 @@ been consistent with nothing having changed.
 - **THE REAL VIEWER ON THIS KERNEL IS THE CHECK FOR A LAYOUT RULE**:
   show both the same page and compare the topic area. Two numbers 17.10
   had chosen came out of the first comparison.
+
+### SMP, paid for in 37.1
+
+- **A PROCESSOR FROM RESET HAS NXE CLEAR, AND THEN BIT 63 IS
+  RESERVED.** The kernel sets it on every mapping made without
+  VM_EXEC, so the first walk that meets one is a reserved-bit page
+  fault with no IDT to take it - a triple fault, which under QEMU
+  resets the whole machine. The trampoline copies NXE before paging.
+- **CODE A STARTUP IPI RUNS IS NOT RUN WHERE IT IS LINKED.** It
+  addresses itself by its distance from its first byte: DS = CS in
+  real mode, a base worked out from CS in protected mode, RIP-relative
+  in 64-bit mode.
+- **A SECOND PROCESSOR MUST NOT ltr THE FIRST ONE'S TSS**: its
+  descriptor is marked busy by the first load, and the second faults.
+- **A HARNESS THAT PRINTS EVENTS AND NOT VERDICTS HIDES A WRONG ONE.**
+  `make test-input` attaches no disks, and its APITEST had said WRONG
+  since the video pass of milestone 32 could not open CHECK.AVI with
+  no WIN.INI; the 26 input events it prints were right throughout.
 
 ### Tables in Help, paid for in December 2026
 

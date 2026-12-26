@@ -182,6 +182,32 @@ void gdt_init(void)
             g_gdtp.base, (uint32_t)SEL_UCODE, (uint32_t)SEL_UDATA);
 }
 
+/*
+ * Another processor, started by smp.c: the same table, and CS and the
+ * data selectors reloaded the way gdt_init does it. No task register -
+ * the TSS's descriptor is marked busy by the first ltr, and a second
+ * processor loading it faults; one comes with a TSS of its own, when it
+ * has anything to run.
+ */
+void gdt_load_ap(void)
+{
+    __asm__ volatile (
+        "lgdt %0\n\t"
+        "pushq $0x08\n\t"
+        "leaq 1f(%%rip), %%rax\n\t"
+        "pushq %%rax\n\t"
+        "lretq\n"
+        "1:\n\t"
+        "movw $0x10, %%ax\n\t"
+        "movw %%ax, %%ds\n\t"
+        "movw %%ax, %%es\n\t"
+        "movw %%ax, %%ss\n\t"
+        "xorl %%eax, %%eax\n\t"
+        "movw %%ax, %%fs\n\t"
+        "movw %%ax, %%gs\n\t"
+        :: "m"(g_gdtp) : "rax", "memory");
+}
+
 /* ldt_init needs to drop its descriptor into the GDT slots reserved above. */
 /*
  * The base here is a full 64-bit address, not a 32-bit linear one. An

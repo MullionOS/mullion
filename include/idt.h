@@ -42,6 +42,7 @@ typedef void (*irq_handler_t)(struct regs *r);
 #define IDT_USED         0x32
 
 void idt_init(void);
+void idt_load_ap(void);          /* another processor: smp.c */
 void irq_install(int irq, irq_handler_t fn);
 void irq_mask(int irq);
 void irq_unmask(int irq);

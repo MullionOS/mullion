@@ -16,6 +16,11 @@ void acpi_set_rsdp(const void *rsdp, uint32_t len);
    found; quiet failure would leave Exit Windows doing nothing. */
 void acpi_init(void);
 
+/* The enabled processors' APIC ids out of the MADT, at most `max` of them
+   stored; returns how many there are, nought if there is no MADT. The
+   local APIC's physical address goes to *lapic. After acpi_init. */
+int acpi_cpus(uint32_t *ids, int max, uint64_t *lapic);
+
 /* Soft off. Returns only if the machine did not go off. */
 void acpi_poweroff(void);
 

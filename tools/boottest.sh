@@ -84,7 +84,7 @@ rm -f "$LOG"
 #
 } | qemu-system-x86_64 -cdrom "$ISO" \
         -audiodev none,id=snd0 -device AC97,audiodev=snd0 \
-        -fw_cfg name=opt/mullion/selftest,string=1 \
+        -fw_cfg name=opt/mullion/selftest,string=1 -smp 4 \
         -serial "file:$LOG" \
         -serial "file:build/com2.log" \
         -monitor stdio \

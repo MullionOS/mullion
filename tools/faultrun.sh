@@ -75,7 +75,7 @@ rm -f "$LOG" build/fault2.log
 
 qemu-system-x86_64 -cdrom mullion.iso \
     -audiodev none,id=snd0 -device AC97,audiodev=snd0 \
-    -fw_cfg name=opt/mullion/selftest,string=1 \
+    -fw_cfg name=opt/mullion/selftest,string=1 -smp 4 \
     -drive file=build/disk.img,format=raw,if=ide,index=0 \
     -drive file=build/gpt.img,format=raw,if=ide,index=1 \
     -boot d -serial file:"$LOG" -serial file:build/fault2.log \

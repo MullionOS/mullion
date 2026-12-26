@@ -31,6 +31,7 @@ static uint8_t *g_bitmap;
 static uint64_t g_frames;           /* how many the bitmap covers */
 static uint64_t g_total;            /* usable bytes reported      */
 static uint64_t g_used_frames;
+static uint64_t g_low_page;          /* see mem_low_page */
 
 /* ------------------------------------------------------------------ */
 
@@ -248,6 +249,15 @@ void mem_init(uint64_t mbi)
      * data area, the video memory window and the real-mode vectors, and
      * some of it is reported as available on machines where it is not.
      */
+    {
+        uint64_t f;
+        /* One page under a megabyte that the map calls usable, kept for
+           smp.c: a processor starts in real mode, at a page the SIPI
+           names, which has to be below 1 MB. From 0x8000 up, clear of
+           the vectors and the BIOS data area. */
+        for (f = 8; f < 0x9F && !g_low_page; f++)
+            if (!bit_test(f)) g_low_page = f * PAGE_SIZE;
+    }
     mark_range(0, 0x100000, 1);
     mark_range(0x100000, kernel_end - 0x100000, 1);
     mark_range(bitmap_at, bitmap_bytes, 1);
@@ -316,6 +326,7 @@ void phys_free(uint64_t addr, uint32_t frames)
 }
 
 uint64_t mem_total(void) { return g_total; }
+uint64_t mem_low_page(void) { return g_low_page; }
 
 uint64_t mem_free(void)
 {

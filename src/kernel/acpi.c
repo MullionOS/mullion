@@ -22,6 +22,9 @@
  *
  * There is no interpreter here and none is wanted: power-off is one
  * port write once those two numbers are known.
+ *
+ * And since SMP stage 1, December 2026, a third: the MADT's list of
+ * processors, which is a table rather than AML and needs nothing more.
  */
 
 #include "acpi.h"
@@ -106,7 +109,9 @@ static const uint8_t *rsdp_scan(void)
     return 0;
 }
 
-static const uint8_t *find_fadt(const uint8_t *rsdp)
+static const uint8_t *g_root_rsdp;
+
+static const uint8_t *find_table(const uint8_t *rsdp, const char *sig)
 {
     const uint8_t *root;
     uint32_t len, i, step;
@@ -119,9 +124,53 @@ static const uint8_t *find_fadt(const uint8_t *rsdp)
 
     for (i = 36; i + step <= len; i += step) {
         const uint8_t *t = table_at(xsdt ? rd64(root + i) : rd32(root + i));
-        if (t && sig_is(t, "FACP")) return t;
+        if (t && sig_is(t, sig)) return t;
     }
     return 0;
+}
+
+static const uint8_t *find_fadt(const uint8_t *rsdp)
+{
+    return find_table(rsdp, "FACP");
+}
+
+/*
+ * The processors, out of the MADT ("APIC"): a local APIC entry (type 0)
+ * or an x2APIC one (type 9) per logical processor, each with an enabled
+ * flag. A processor the firmware disabled, or one only "online capable"
+ * - a socket that may be filled later - is not counted, which is what
+ * the ACPI specification says an operating system does at boot. Type 5
+ * replaces the 32-bit address of the local APIC with a 64-bit one.
+ */
+int acpi_cpus(uint32_t *ids, int max, uint64_t *lapic)
+{
+    const uint8_t *m;
+    uint32_t len, o;
+    int n = 0, i;
+
+    if (!g_root_rsdp || !(m = find_table(g_root_rsdp, "APIC"))) return 0;
+    len = rd32(m + 4);
+    if (lapic) *lapic = rd32(m + 36);
+    for (o = 44; o + 2 <= len && m[o + 1] >= 2 && o + m[o + 1] <= len;
+         o += m[o + 1]) {
+        uint32_t id, flags;
+
+        if (m[o] == 0 && m[o + 1] >= 8) {
+            id = m[o + 3]; flags = rd32(m + o + 4);
+        } else if (m[o] == 9 && m[o + 1] >= 16) {
+            id = rd32(m + o + 4); flags = rd32(m + o + 8);
+        } else {
+            if (m[o] == 5 && m[o + 1] >= 12 && lapic) *lapic = rd64(m + o + 4);
+            continue;
+        }
+        if (!(flags & 1)) continue;
+        /* The same processor may be listed both ways: keep it once. */
+        for (i = 0; i < n; i++) if (ids[i] == id) break;
+        if (i < n) continue;
+        if (n < max) ids[n] = id;
+        n++;
+    }
+    return n;
 }
 
 /*
@@ -173,6 +222,7 @@ void acpi_init(void)
         kprintf("acpi: no RSDP, so Exit Mullion cannot switch the machine off\n");
         return;
     }
+    g_root_rsdp = rsdp;
 
     fadt = find_fadt(rsdp);
     if (!fadt) {
