@@ -851,11 +851,12 @@ int net_init(void)
     for (i = 0; i < ARP_CACHE; i++) g_arp[i].valid = 0;
 
     if (e1000_init(&g_dev) != 0 || !g_dev) {
-        /* Not the 82540 e1000.c drives: a card OpenBSD's em(4) does,
-           which attaches through the BSD glue and calls
-           net_attach_device itself - see wired.c. */
+        /* Not the 82540 e1000.c drives: a virtual machine's virtio-net,
+           or a card OpenBSD's em(4) does, which attaches through the
+           BSD glue and calls net_attach_device itself - see wired.c. */
         g_dev = NULL;
-        if (wired_attach() != 0 || !g_dev) {
+        if ((virtio_net_init(&g_dev) != 0 || !g_dev) &&
+            (g_dev = NULL, wired_attach() != 0 || !g_dev)) {
             kprintf("net: no network card found\n");
             g_dev = NULL;
             return -1;

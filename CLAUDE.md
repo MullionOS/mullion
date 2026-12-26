@@ -2878,6 +2878,10 @@ src/kernel/screenlog.c  the log ON THE SCREEN, for a machine with no
                       under the boot menu's DEBUG entries. Through fb.c
                       and the system font only, never GDI
 src/boot/boot.S       also: the low trampoline into the high mapping
+src/kernel/virtio_net.c  VIRTIO-NET, 39: the card a virtual machine is
+                      given, on the same transport - two queues of 32
+                      page buffers, VERSION_1 and MAC and nothing else,
+                      the ISR byte read on every interrupt
 src/kernel/virtio_gpu.c  virtio-gpu, 14.5: the first virtio device here,
                       a 2D scanout set once at boot, told each changed
                       rectangle through `fb_set_flush`
@@ -6743,6 +6747,11 @@ before it. e1000.c keeps the 82540 and 82545; em takes the rest, as the
 wired device DHCP asks for. QEMU's e1000e and 82544GC run it; no PCH
 part has yet. See "38: a wired network, OpenBSD's em(4) on the Wi-Fi
 port's glue".
+
+**AND A VIRTUAL MACHINE'S NETWORK**, as milestone 39: virtio-net, which
+QEMU, KVM, Proxmox and the clouds give a guest by default, on the
+transport virtio-gpu already spoke. Modern devices only; see "39:
+virtio-net, the card a virtual machine is given".
 
 ### Still missing in USER
 
@@ -11074,7 +11083,13 @@ movable entries.
     and OpenBSD's newer queue calls. e1000.c keeps the 82540 and 82545.
     The PCH parts a target machine has - 82579, I217, I218, I219 - have
     run zero times. See "38: a wired network, OpenBSD's em(4) on the
-    Wi-Fi port's glue".
+    Wi-Fi port's glue". **The 82576 does not work yet** under QEMU's
+    `igb`: frames go out and none come in - open, and the I210 and I211
+    are the same family.
+39. ~~**virtio-net.**~~ Done, December 2026: `virtio_net.c`, the modern
+    transport, tried after e1000.c and before em. Checked transitional,
+    modern-only and under OVMF; a legacy-only device is left alone. See
+    "39: virtio-net, the card a virtual machine is given".
 
 ## Gotchas already paid for
 
@@ -14674,6 +14689,13 @@ been consistent with nothing having changed.
 - **THE REAL VIEWER ON THIS KERNEL IS THE CHECK FOR A LAYOUT RULE**:
   show both the same page and compare the topic area. Two numbers 17.10
   had chosen came out of the first comparison.
+
+### virtio-net, paid for in 39
+
+- **READING THE ISR BYTE IS THE ACKNOWLEDGEMENT**, and it is read on
+  every interrupt whatever it says: a level-triggered device whose line
+  stays up on an edge-triggered PIC makes no new edge and never
+  interrupts again. Left out, the boot got no address at all.
 
 ### em(4), paid for in 38
 

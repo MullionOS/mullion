@@ -192,5 +192,7 @@ void net_dhcp_background(void);
 
 /* The drivers. */
 int  e1000_init(struct net_dev **out);
+/* virtio-net, the card a virtual machine is given: virtio_net.c. */
+int  virtio_net_init(struct net_dev **out);
 
 #endif

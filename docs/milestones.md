@@ -22389,3 +22389,46 @@ cards' do - starts from `wifi_start`, once there are threads.
 **Not checked: any PCH part.** The 82579, I217, I218 and I219 have run
 zero times - QEMU emulates none - and they are the reason for the port.
 The EliteBook 820 G3's I219-LM and the ProBook's 82579 will say.
+
+**And the 82576, which em claims and QEMU emulates as `igb`, does not
+work yet**: em attaches, the link comes up and frames go out, and
+nothing is ever received. em drives that family with legacy receive
+descriptors and QEMU's model was written against Linux's igb driver,
+which uses the advanced ones, so the fault may be on either side; no
+82576 is on hand to say which. It is a server card - but the I210 and
+I211 on many desktop boards from 2013 are the same family, so it is an
+open item rather than a curiosity.
+
+## 39: virtio-net, the card a virtual machine is given
+
+QEMU and KVM, Proxmox, libvirt and the clouds give a guest virtio-net
+unless somebody asks for an emulated Intel card, and "The GPU" records
+that most people who try this will do so in a virtual machine. Until
+now such a machine had no network at all. `virtio_net.c` is written
+against the OASIS virtio 1.0 specification on the transport
+`virtio_gpu.c` already speaks - capabilities, the status handshake,
+split virtqueues - with two queues of 32 page-sized buffers, the 12-byte
+version 1 header, and only two features taken: VERSION_1 and MAC. net.c
+tries it after e1000.c and before em.
+
+**Reading the ISR byte is the acknowledgement.** It is read on every
+interrupt whatever it says, because a device whose line was left raised
+on this kernel's edge-triggered PIC never interrupts again - which is
+exactly what leaving the read out did: no address at all.
+
+**Only the modern transport.** QEMU's default device is transitional and
+offers both; a legacy-only one, VirtualBox's, is named and left alone,
+and VirtualBox's default card is an 82540, which e1000.c drives.
+
+### Checked
+
+    virtio-net-pci (transitional), full self-test   DHCP, ping, DNS, TCP
+                                                    138 KB in 70 ms, TLS,
+                                                    github.com; 76 OK,
+                                                    APITEST OK
+    modern only (disable-legacy=on)                 the same
+    under OVMF (UEFI)                               the same
+    legacy only (disable-modern=on)                 left alone, said so
+    fault: buffers not offered again                32 frames, then deaf:
+                                                    the stream never ends
+    fault: the interrupt not acknowledged           no address at all
