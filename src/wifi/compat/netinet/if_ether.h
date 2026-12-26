@@ -51,6 +51,30 @@ struct arpcom {
     int          ac_multirangecnt;
 };
 
+/* The multicast list, which is empty here: net.c joins no group, so the
+   walk em(4) programs its filter from finds nothing. */
+struct ether_multi {
+    uint8_t enm_addrlo[ETHER_ADDR_LEN];
+    uint8_t enm_addrhi[ETHER_ADDR_LEN];
+};
+struct ether_multistep { struct ether_multi *e_enm; };
+#define ETHER_FIRST_MULTI(step, ac, enm) \
+    do { (step).e_enm = NULL; (enm) = NULL; (void)(ac); } while (0)
+#define ETHER_NEXT_MULTI(step, enm)  ((enm) = NULL)
+
+/* A frame's headers, found for checksum and segmentation offload. */
+struct ip; struct ip6_hdr; struct tcphdr; struct udphdr;
+struct ether_extracted {
+    struct ether_header *eh;
+    struct ip *ip4;
+    struct ip6_hdr *ip6;
+    struct tcphdr *tcp;
+    struct udphdr *udp;
+    unsigned iphlen, tcphlen, paylen;
+};
+void ether_extract_headers(struct mbuf *m, struct ether_extracted *ext);
+void ether_tso_cksum(struct ether_extracted *ext, int csum);
+
 extern uint8_t etherbroadcastaddr[ETHER_ADDR_LEN];
 extern uint8_t etheranyaddr[ETHER_ADDR_LEN];
 char *ether_sprintf(const uint8_t *ap);

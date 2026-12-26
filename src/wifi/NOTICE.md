@@ -16,6 +16,17 @@ the decision recorded on 2026-11-19 in `docs/notes/wifi.md`.
 | `kern/subr_tree.c` | `sys/kern` | ISC | no |
 | `compat/sys/queue.h`, `compat/sys/tree.h` | `sys/sys` | BSD and ISC | no |
 | `compat/net/if_media.h`, `compat/net/if_llc.h` | `sys/net` | BSD | an include and forward declarations added at the top |
+| `dev/pci/if_em*` | `sys/dev/pci` | BSD-3-Clause (Intel), and ISC for `if_em_soc.*` | no |
+| `dev/pci/gcu_reg.h`, `dev/pci/gcu_var.h` | `sys/dev/pci` | BSD-3-Clause (Intel) and ISC | no |
+
+The `if_em*` files are em(4), the wired Intel Ethernet driver, taken in
+December 2026 - the directory holds more than Wi-Fi since then, and its
+name is kept because moving it would change every path above. Its PCI
+ids come from OpenBSD's `sys/dev/pci/pcidevs` through
+`tools/mkemids.py` into `compat/dev/pci/pcidevs_em.h`, which is
+generated. The Realtek PHY registers em includes from `dev/mii/rgephyreg.h`
+are written here, in `compat/dev/mii/rgephyreg.h`, rather than taken:
+OpenBSD's file carries a four-clause licence this tree has not taken on.
 
 "No" means byte-identical to the revision named in the file's own
 `$OpenBSD$` line. So any change this project needs in those files is
@@ -35,6 +46,7 @@ made in the compat headers and in the glue, not in the files.
   iwm's calls to `ieee80211_inputm` through the sniffer's logger in
   `wifi.c` - `if_iwm.c` itself is still byte-identical
 - `net80211/ieee80211_nocrypto.c`
+- `wired.c`, which finds, attaches and runs an em(4) card as `wifi.c` does a Wi-Fi one
 - everything else under `compat/`, `sys/refcnt.h` among it
 
 ## Firmware

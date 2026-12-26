@@ -3696,7 +3696,8 @@ src/kernel/dosprompt.c  THE MS-DOS PROMPT, 18.1: a console window over
                       native for Help's reason. The writing commands are
                       on, behind the volume gate, since November 2026;
                       DOS_WRITES is the one line that reverses it
-src/wifi/             OpenBSD's net80211, iwn and iwm, BYTE-IDENTICAL to
+src/wifi/             OpenBSD's net80211, iwn and iwm, and since 38 em(4),
+                      BYTE-IDENTICAL to
                       the revisions NOTICE.md lists. Every change is in
                       compat/, in the glue, or in a header the Makefile
                       forces in front of a driver
@@ -3709,6 +3710,12 @@ src/wifi/wifi.c       autoconf and ifconfig: finds the card, joins what
                       WIFI.INI names, runs the stack's thread and takes
                       the snapshot Wireless Networks reads - and the
                       sniffer, `wifimonitor` on the boot line
+src/wifi/wired.c      a WIRED CARD, 38: em(4) found, attached and brought
+                      up from net_init when e1000.c took nothing, as
+                      net.c's wired device; its thread runs its timers
+tools/mkemids.py      the Intel ids em names, out of OpenBSD's pcidevs,
+                      into src/wifi/compat/dev/pci/pcidevs_em.h -
+                      GENERATED, `python3 tools/mkemids.py PCIDEVS`
 src/wifi/iwndiag.c    iwn's frames tallied by firmware status, and the
                       three ProBook workarounds still in force
 src/wifi/iwnhook.h    forced in front of if_iwn.c and if_iwm.c: how a
@@ -6728,6 +6735,14 @@ tables and left halted, so each boot says whether a machine's cores
 start long before anything runs on them. Four of four under QEMU, eight
 of eight under UEFI firmware; `smp=off` on the boot line starts none.
 See "37: SMP, stage 1 - every processor started, and left halted".
+
+**AND A WIRED NETWORK ON THE MACHINES THIS TARGETS**, as milestone 38:
+OpenBSD's em(4) on the Wi-Fi port's glue, for the Intel Ethernet inside
+a 2011-2016 chipset - 82579, I217, I218, I219 - and the 8254x and 8257x
+before it. e1000.c keeps the 82540 and 82545; em takes the rest, as the
+wired device DHCP asks for. QEMU's e1000e and 82544GC run it; no PCH
+part has yet. See "38: a wired network, OpenBSD's em(4) on the Wi-Fi
+port's glue".
 
 ### Still missing in USER
 
@@ -11053,6 +11068,14 @@ movable entries.
           heap, the VFS and the scheduler have never had. Measured
           before it is written.
 
+38. ~~**A wired network: em(4).**~~ Done, December 2026: OpenBSD's em
+    under `src/wifi/dev/pci`, byte-identical, with the glue holding two
+    interfaces, port I/O as a second bus tag, BARs mapped at their size
+    and OpenBSD's newer queue calls. e1000.c keeps the 82540 and 82545.
+    The PCH parts a target machine has - 82579, I217, I218, I219 - have
+    run zero times. See "38: a wired network, OpenBSD's em(4) on the
+    Wi-Fi port's glue".
+
 ## Gotchas already paid for
 
 - **Fixup chains.** For a non-additive relocation the word at the patch site
@@ -14651,6 +14674,21 @@ been consistent with nothing having changed.
 - **THE REAL VIEWER ON THIS KERNEL IS THE CHECK FOR A LAYOUT RULE**:
   show both the same page and compare the topic area. Two numbers 17.10
   had chosen came out of the first comparison.
+
+### em(4), paid for in 38
+
+- **A GLUE WRITTEN FOR ONE CARD HAS ONE OF EVERYTHING**: one ifnet, one
+  link-level address, one transmit hook, one interrupt handler, one
+  pending link change - and the next driver is a second card in the
+  same machine. Each is per interface now.
+- **A BAR'S SIZE IS ASKED, NOT ASSUMED.** The glue mapped 8 KB, which
+  fitted the Wi-Fi cards and is a sixteenth of an em card's registers.
+  Below 4 GB the direct map hid it; above, it would have faulted.
+- **A FILE FETCHED WITH A DRIVER IS NOT TAKEN BECAUSE IT CAME WITH IT.**
+  `rgephyreg.h` carries a four-clause licence; the twelve numbers em
+  needs from it are written here instead.
+- **Two threads now run the BSD timers**, so the flag that keeps one
+  callback at a time is taken with interrupts off.
 
 ### SMP, paid for in 37.1
 

@@ -42,6 +42,7 @@ struct pkthdr {
     void     *ph_cookie;
     uint16_t  ether_vtag;
     uint16_t  csum_flags;
+    uint16_t  ph_mss;       /* TSO, which nothing here asks a card for */
     uint16_t  ph_flowid;
     unsigned  ph_ifidx;
     unsigned  ph_rtableid;
@@ -134,4 +135,13 @@ unsigned     mq_purge(struct mbuf_queue *mq);
 #define mq_drops(mq)   ((mq)->mq_drops)
 void         mq_delist(struct mbuf_queue *mq, struct mbuf_list *ml);
 
+/* Checksum offload, both ways: net.c computes its own and sets none of
+   the OUT flags, and ignores the IN ones a card reports. */
+#define M_IPV4_CSUM_OUT    0x0001
+#define M_TCP_CSUM_OUT     0x0002
+#define M_UDP_CSUM_OUT     0x0004
+#define M_IPV4_CSUM_IN_OK  0x0008
+#define M_TCP_CSUM_IN_OK   0x0020
+#define M_UDP_CSUM_IN_OK   0x0080
+#define M_TCP_TSO          0x8000
 #endif

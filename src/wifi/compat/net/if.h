@@ -35,8 +35,18 @@
 #define IFF_LINK2       0x4000
 #define IFF_MULTICAST   0x8000
 
+#define IFCAP_CSUM_IPv4  0x1
+#define IFCAP_CSUM_TCPv4 0x2
+#define IFCAP_CSUM_UDPv4 0x4
 #define IFCAP_VLAN_MTU  0x10
 #define IFCAP_VLAN_HWTAGGING 0x20
+#define IFCAP_CSUM_TCPv6 0x80
+#define IFCAP_CSUM_UDPv6 0x100
+#define IFCAP_TSOv4      0x1000
+#define IFCAP_TSOv6      0x2000
+
+#define IFXF_MPSAFE      0x1
+#define IFXF_MBUF_64BIT  0x2000
 
 #define LINK_STATE_UNKNOWN      0
 #define LINK_STATE_INVALID      1
@@ -58,6 +68,12 @@ struct ifqueue {
     unsigned         ifq_maxlen;
     int              ifq_oactive;
     unsigned         ifq_qdrops;
+    struct ifnet    *ifq_if;      /* set by if_attach */
+};
+
+/* The receive side: em(4) hands what it took to ifiq_input. */
+struct ifiqueue {
+    struct ifnet    *ifiq_if;
 };
 
 struct ifnet;
@@ -77,12 +93,14 @@ struct ifnet {
     uint8_t        if_priority;
     uint32_t       if_capabilities;
     struct ifqueue if_snd;
+    struct ifiqueue if_rcv;
     void          *if_bpf;
     struct sockaddr_dl *if_sadl;
     uint64_t       if_ipackets, if_ierrors, if_opackets, if_oerrors;
     uint64_t       if_ibytes, if_obytes, if_imcasts, if_omcasts;
     uint64_t       if_collisions, if_iqdrops, if_noproto;
     void         (*if_start)(struct ifnet *);
+    void         (*if_qstart)(struct ifqueue *);  /* em(4) starts this way */
     int          (*if_ioctl)(struct ifnet *, u_long, caddr_t);
     void         (*if_watchdog)(struct ifnet *);
     int          (*if_output)(struct ifnet *, struct mbuf *,
@@ -126,6 +144,38 @@ void         ifq_purge(struct ifqueue *q);
 #define ifq_len(q)            ((q)->ifq_list.ml_len)
 #define ifq_restart(q)        do { } while (0)
 
+/*
+ * A receive ring's accounting, which em(4) fills its ring through: how
+ * many descriptors may hold a buffer at once. OpenBSD adjusts that number
+ * between a low and a high water mark by how busy the machine is; here
+ * it is the high mark throughout, which is the right answer for a
+ * machine with nothing else to give the memory to.
+ */
+struct if_rxring {
+    unsigned rxr_alive, rxr_lwm, rxr_hwm, rxr_cwm;
+};
+void     if_rxr_init(struct if_rxring *r, unsigned lwm, unsigned hwm);
+unsigned if_rxr_get(struct if_rxring *r, unsigned max);
+#define  if_rxr_put(r, n)      ((r)->rxr_alive -= (n))
+#define  if_rxr_inuse(r)       ((r)->rxr_alive)
+#define  if_rxr_cwm(r)         ((r)->rxr_cwm)
+#define  if_rxr_livelocked(r)  do { } while (0)
+#define  if_rxr_needrefill(r)  ((r)->rxr_alive < (r)->rxr_lwm)
+struct if_rxrinfo;
+int      if_rxr_ioctl(struct if_rxrinfo *, const char *, unsigned, struct if_rxring *);
+void     intr_barrier(void *cookie);
+int      ifiq_input(struct ifiqueue *q, struct mbuf_list *ml);
+#define  ifq_barrier(q)        do { } while (0)
+
+/* An SFP module's pages, asked by an ioctl nothing here sends. */
+#define IFSFF_ADDR_EEPROM 0xa0
+#define IFSFF_ADDR_DDM    0xa2
+struct if_sffpage {
+    char    sff_ifname[IFNAMSIZ];
+    uint8_t sff_addr, sff_page;
+    uint8_t sff_data[256];
+};
+
 /* The ioctl numbers net80211's own ioctl knows; the requests are made
    here by a direct call rather than through a socket. */
 struct ifreq {
@@ -161,5 +211,7 @@ struct ifmediareq {
 #define SIOCSIFMEDIA _IOWR('i', 55, struct ifreq)
 #define SIOCGIFMEDIA _IOWR('i', 56, struct ifreq)
 #define SIOCSIFMTU   _IOW('i', 127, struct ifreq)
+#define SIOCGIFRXR   _IOW('i', 170, struct ifreq)
+#define SIOCGIFSFFPAGE _IOWR('i', 57, struct if_sffpage)
 
 #endif

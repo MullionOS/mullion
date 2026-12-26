@@ -22,6 +22,8 @@ typedef uint16_t pci_product_id_t;
 #define PCI_MAPREG_TYPE_IO              0x00000001
 #define PCI_MAPREG_MEM_TYPE_32BIT       0x00000000
 #define PCI_MAPREG_MEM_TYPE_64BIT       0x00000004
+#define PCI_MAPREG_TYPE(mr)             ((mr) & 0x00000001)
+#define PCI_MAPREG_MEM_TYPE(mr)         ((mr) & 0x00000006)
 #define PCI_CAP_PWRMGMT    0x01
 #define PCI_CAP_MSI        0x05
 #define PCI_CAP_PCIEXPRESS 0x10
@@ -32,4 +34,6 @@ typedef uint16_t pci_product_id_t;
 #define PCI_PCIE_LCSR_ASPM_L1  0x00000002
 #define PCI_PCIE_DCSR2     0x28
 #define PCI_PCIE_DCSR2_LTREN 0x00000400
+#define PCI_MAPREG_END        0x28
+#define PCI_SUBSYS_ID_REG     0x2c
 #endif

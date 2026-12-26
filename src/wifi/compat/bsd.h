@@ -69,6 +69,12 @@ typedef uint64_t       uint64_bsd_t;
 #define __packed      __attribute__((__packed__))
 #define __aligned(x)  __attribute__((__aligned__(x)))
 #define __unused      __attribute__((__unused__))
+/* em(4) says bool, which the BSD kernel has from its types.h. */
+#ifndef __cplusplus
+typedef _Bool bool;
+#define true  1
+#define false 0
+#endif
 #define __predict_true(x)  __builtin_expect(!!(x), 1)
 #define __predict_false(x) __builtin_expect(!!(x), 0)
 #define __KERNEL_RCSID(a, b)
@@ -204,7 +210,6 @@ int  wifi_printf(const char *fmt, ...);
 #define LOG_DEBUG 7
 #define LOG_NOTICE 5
 void panic(const char *fmt, ...) __attribute__((__noreturn__));
-#define DEVNAME(_s) ((_s)->sc_dev.dv_xname)
 extern int cold;          /* 0: autoconf is long over by the time a card attaches */
 
 /* ---- byte order --------------------------------------------------- */
@@ -407,6 +412,10 @@ struct cfdriver { void *cd_devs; const char *cd_name; int cd_class; };
 #define DVACT_QUIESCE 4
 #define DVACT_DEACTIVATE 5
 void config_mountroot(struct device *dev, void (*fn)(struct device *));
+void config_defer(struct device *dev, void (*fn)(struct device *));
+/* Set by wired.c around a wired card's attach: the interface it makes is
+   the wired one, which net.c is told about as such. */
+extern int bsd_attaching_wired;
 int  loadfirmware(const char *name, u_char **buf, size_t *len);
 
 /* ---- bus space and DMA -------------------------------------------- */
@@ -415,18 +424,50 @@ typedef int  bus_space_tag_t;
 typedef volatile uint8_t *bus_space_handle_t;
 typedef int  bus_dma_tag_t;
 
+/*
+ * Two spaces: memory, tag 0, where the handle is the registers' address;
+ * and I/O ports, BUS_SPACE_IO, where it is the port number - which the
+ * 8254x cards em(4) drives use beside their memory BAR for a few writes.
+ * pci_mapreg_map says which a mapping is.
+ */
+#define BUS_SPACE_IO 1
+#define BUS_PORT(h, o) ((uint16_t)((uintptr_t)(h) + (o)))
 static inline uint32_t bus_space_read_4(bus_space_tag_t t, bus_space_handle_t h, bus_size_t o)
-{ (void)t; return *(volatile uint32_t *)(h + o); }
+{
+    uint32_t v;
+    if (t != BUS_SPACE_IO) return *(volatile uint32_t *)(h + o);
+    __asm__ volatile ("inl %1, %0" : "=a"(v) : "Nd"(BUS_PORT(h, o)));
+    return v;
+}
 static inline uint16_t bus_space_read_2(bus_space_tag_t t, bus_space_handle_t h, bus_size_t o)
-{ (void)t; return *(volatile uint16_t *)(h + o); }
+{
+    uint16_t v;
+    if (t != BUS_SPACE_IO) return *(volatile uint16_t *)(h + o);
+    __asm__ volatile ("inw %1, %0" : "=a"(v) : "Nd"(BUS_PORT(h, o)));
+    return v;
+}
 static inline uint8_t bus_space_read_1(bus_space_tag_t t, bus_space_handle_t h, bus_size_t o)
-{ (void)t; return *(volatile uint8_t *)(h + o); }
+{
+    uint8_t v;
+    if (t != BUS_SPACE_IO) return *(volatile uint8_t *)(h + o);
+    __asm__ volatile ("inb %1, %0" : "=a"(v) : "Nd"(BUS_PORT(h, o)));
+    return v;
+}
 static inline void bus_space_write_4(bus_space_tag_t t, bus_space_handle_t h, bus_size_t o, uint32_t v)
-{ (void)t; *(volatile uint32_t *)(h + o) = v; }
+{
+    if (t != BUS_SPACE_IO) { *(volatile uint32_t *)(h + o) = v; return; }
+    __asm__ volatile ("outl %0, %1" :: "a"(v), "Nd"(BUS_PORT(h, o)));
+}
 static inline void bus_space_write_2(bus_space_tag_t t, bus_space_handle_t h, bus_size_t o, uint16_t v)
-{ (void)t; *(volatile uint16_t *)(h + o) = v; }
+{
+    if (t != BUS_SPACE_IO) { *(volatile uint16_t *)(h + o) = v; return; }
+    __asm__ volatile ("outw %0, %1" :: "a"(v), "Nd"(BUS_PORT(h, o)));
+}
 static inline void bus_space_write_1(bus_space_tag_t t, bus_space_handle_t h, bus_size_t o, uint8_t v)
-{ (void)t; *(volatile uint8_t *)(h + o) = v; }
+{
+    if (t != BUS_SPACE_IO) { *(volatile uint8_t *)(h + o) = v; return; }
+    __asm__ volatile ("outb %0, %1" :: "a"(v), "Nd"(BUS_PORT(h, o)));
+}
 static inline void bus_space_write_region_4(bus_space_tag_t t, bus_space_handle_t h, bus_size_t o, const uint32_t *p, bus_size_t n)
 { bus_size_t i; for (i = 0; i < n; i++) bus_space_write_4(t, h, o + i * 4, p[i]); }
 static inline void bus_space_read_region_4(bus_space_tag_t t, bus_space_handle_t h, bus_size_t o, uint32_t *p, bus_size_t n)

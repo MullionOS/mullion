@@ -81,4 +81,6 @@
 #define PCI_PRODUCT_INTEL_WL_9560_1	0x9df0	/* AC 9560 */
 #define PCI_PRODUCT_INTEL_WL_22500_3	0xa0f0	/* Wi-Fi 6 AX201 */
 #define PCI_PRODUCT_INTEL_WL_9560_2	0xa370	/* AC 9560 */
+/* And the wired cards em(4) drives, generated - see tools/mkemids.py. */
+#include "pcidevs_em.h"
 #endif

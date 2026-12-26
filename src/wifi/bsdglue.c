@@ -228,7 +228,11 @@ int wifi_printf(const char *fmt, ...)
         if (g_line_at < sizeof g_line - 2) g_line[g_line_at++] = tmp[i];
         if (tmp[i] == '\n') {
             g_line[g_line_at] = 0;
-            wk_log("wifi: ");
+            /* A wired card's lines name it - em0 - and are not Wi-Fi;
+               the glue's own during its attach are said as its. */
+            if (!(g_line[0] == 'e' && g_line[1] == 'm' &&
+                  g_line[2] >= '0' && g_line[2] <= '9'))
+                wk_log(bsd_attaching_wired ? "em0: " : "wifi: ");
             wk_log(g_line);
             g_line_at = 0;
         }
@@ -525,8 +529,13 @@ void bsd_run_timers(void)
     struct task *t;
     uint64_t fl;
 
-    if (g_in_callback) return;
+    /* Two threads run this now - the Wi-Fi card's and the wired card's -
+       so taking the flag is done with interrupts off, which on a kernel
+       that runs one processor is what makes it a test-and-set. */
+    fl = wk_irq_save();
+    if (g_in_callback) { wk_irq_restore(fl); return; }
     g_in_callback = 1;
+    wk_irq_restore(fl);
     ticks = (int)wk_ms();
     time_uptime = wk_ms() / 1000;
 
@@ -569,6 +578,13 @@ void config_mountroot(struct device *dev, void (*fn)(struct device *))
             g_mountroot[i].fn = fn;
             return;
         }
+}
+
+/* em(4) defers the end of its attach when the hardware is not ready;
+   with no autoconf to wait for, it runs with the mountroot hooks. */
+void config_defer(struct device *dev, void (*fn)(struct device *))
+{
+    config_mountroot(dev, fn);
 }
 
 void bsd_run_mountroot(void)
@@ -1225,19 +1241,34 @@ void ifq_purge(struct ifqueue *q)
 
 /* ---- ifnet ---------------------------------------------------------- */
 
+/*
+ * Two interfaces at most: the Wi-Fi card's, and since December 2026 a
+ * wired card's, em(4). Which one an attach makes is said by wired.c
+ * around its call, because nothing in the driver says it.
+ */
 static struct ifnet *g_ifp;
+static struct ifnet *g_wired_ifp;
+int bsd_attaching_wired;
 
 void if_attach(struct ifnet *ifp)
 {
     if (!ifp->if_snd.ifq_maxlen) ifq_init_maxlen(&ifp->if_snd, IFQ_MAXLEN);
-    g_ifp = ifp;
+    ifp->if_snd.ifq_if = ifp;
+    ifp->if_rcv.ifiq_if = ifp;
+    if (bsd_attaching_wired) g_wired_ifp = ifp;
+    else g_ifp = ifp;
 }
 /* The interface the driver attached, which is how wifi.c finds a
    driver's ieee80211com without knowing the layout of its softc. */
 struct ifnet *bsd_attached_ifp(void) { return g_ifp; }
+struct ifnet *bsd_wired_ifp(void) { return g_wired_ifp; }
 
 void if_attachhead(struct ifnet *ifp) { if_attach(ifp); }
-void if_detach(struct ifnet *ifp) { g_ifp = NULL; }
+void if_detach(struct ifnet *ifp)
+{
+    if (ifp == g_ifp) g_ifp = NULL;
+    if (ifp == g_wired_ifp) g_wired_ifp = NULL;
+}
 void if_deactivate(struct ifnet *ifp) { }
 void if_addgroup(struct ifnet *ifp, const char *g) { }
 void if_counters_alloc(struct ifnet *ifp) { }
@@ -1246,7 +1277,8 @@ void if_start(struct ifnet *ifp)
 {
     int s = splnet();
 
-    if (ifp->if_start) ifp->if_start(ifp);
+    if (ifp->if_qstart) ifp->if_qstart(&ifp->if_snd);
+    else if (ifp->if_start) ifp->if_start(ifp);
     splx(s);
 }
 
@@ -1271,6 +1303,91 @@ void if_input(struct ifnet *ifp, struct mbuf_list *ml)
     }
 }
 
+/* em(4)'s receive path: the same, through the receive queue. Nought
+   says the frames were taken and the ring is not livelocked. */
+int ifiq_input(struct ifiqueue *q, struct mbuf_list *ml)
+{
+    if_input(q->ifiq_if, ml);
+    return 0;
+}
+
+/*
+ * A receive ring's accounting, if_rxr_get handing out up to the high
+ * water mark - see net/if.h, where the adjusting OpenBSD does is
+ * explained as left out.
+ */
+void if_rxr_init(struct if_rxring *r, unsigned lwm, unsigned hwm)
+{
+    r->rxr_alive = 0;
+    r->rxr_lwm = lwm;
+    r->rxr_hwm = hwm;
+    r->rxr_cwm = hwm;
+}
+
+unsigned if_rxr_get(struct if_rxring *r, unsigned max)
+{
+    unsigned room = r->rxr_cwm > r->rxr_alive ? r->rxr_cwm - r->rxr_alive : 0;
+
+    if (max > room) max = room;
+    r->rxr_alive += max;
+    return max;
+}
+
+int if_rxr_ioctl(struct if_rxrinfo *i, const char *n, unsigned size,
+                 struct if_rxring *r)
+{
+    return ENOTTY;
+}
+
+/* Waiting for a handler running on another processor: there is none. */
+void intr_barrier(void *cookie) { }
+
+/*
+ * The headers of an outgoing frame, for a card that offloads checksums
+ * or segmentation. net.c computes its own checksums and asks for
+ * neither, so em(4) reaches this only for a frame carrying an offload
+ * flag, which none does - but the answer is the honest one regardless:
+ * Ethernet, then IPv4 or IPv6, then TCP or UDP, in the first buffer.
+ */
+void ether_extract_headers(struct mbuf *m, struct ether_extracted *ext)
+{
+    uint8_t *p = (uint8_t *)m->m_data;
+    unsigned len = (unsigned)m->m_len, off = ETHER_HDR_LEN, proto = 0;
+
+    memset(ext, 0, sizeof *ext);
+    if (len < ETHER_HDR_LEN) return;
+    ext->eh = (struct ether_header *)p;
+    if (((p[12] << 8) | p[13]) == ETHERTYPE_IP && len >= off + 20) {
+        ext->ip4 = (struct ip *)(p + off);
+        ext->iphlen = (unsigned)(p[off] & 0x0f) * 4;
+        proto = p[off + 9];
+        ext->paylen = (unsigned)((p[off + 2] << 8) | p[off + 3]);
+        ext->paylen = ext->paylen > ext->iphlen ? ext->paylen - ext->iphlen : 0;
+    } else if (((p[12] << 8) | p[13]) == ETHERTYPE_IPV6 && len >= off + 40) {
+        ext->ip6 = (struct ip6_hdr *)(p + off);
+        ext->iphlen = 40;
+        proto = p[off + 6];
+        ext->paylen = (unsigned)((p[off + 4] << 8) | p[off + 5]);
+    } else
+        return;
+    off += ext->iphlen;
+    if (proto == 6 && len >= off + 20) {
+        ext->tcp = (struct tcphdr *)(p + off);
+        ext->tcphlen = (unsigned)(p[off + 12] >> 4) * 4;
+        ext->paylen = ext->paylen > ext->tcphlen ? ext->paylen - ext->tcphlen : 0;
+    } else if (proto == 17 && len >= off + 8)
+        ext->udp = (struct udphdr *)(p + off);
+}
+
+/* Segmentation offload's pseudo-header checksum, which em(4) writes
+   into a frame it is about to segment. Nothing here asks a card to
+   segment - ph_mss is always nought, which em tests first - so this is
+   never reached. */
+void ether_tso_cksum(struct ether_extracted *ext, int csum)
+{
+    (void)ext; (void)csum;
+}
+
 void ether_input(struct ifnet *ifp, struct mbuf *m)
 {
     struct mbuf_list ml = MBUF_LIST_INITIALIZER();
@@ -1287,17 +1404,20 @@ int ether_output(struct ifnet *ifp, struct mbuf *m, struct sockaddr *dst,
 }
 
 /* A frame net.c wants sent: an Ethernet frame, queued for the driver. */
-static int wifi_transmit(const uint8_t *frame, uint32_t len)
+static int ifp_transmit(struct ifnet *ifp, const uint8_t *frame,
+                        uint32_t len)
 {
     struct mbuf *m;
 
-    if (!g_ifp || len < ETHER_HDR_LEN || len > MCLBYTES - 64) return -1;
-    if (!(g_ifp->if_flags & IFF_RUNNING) ||
-        !LINK_STATE_IS_UP(g_ifp->if_link_state) ||
-        g_ifp->if_link_state == LINK_STATE_UNKNOWN) {
+    if (!ifp || len < ETHER_HDR_LEN || len > MCLBYTES - 64) return -1;
+    if (!(ifp->if_flags & IFF_RUNNING) ||
+        !LINK_STATE_IS_UP(ifp->if_link_state) ||
+        ifp->if_link_state == LINK_STATE_UNKNOWN) {
         static unsigned refused;
 
-        if (refused++ < 4) printf("out frame refused: the link is not up\n");
+        if (refused++ < 4)
+            printf("%s: out frame refused: the link is not up\n",
+                   ifp->if_xname);
         return -1;
     }
     m = m_clget(NULL, M_DONTWAIT, MCLBYTES);
@@ -1305,9 +1425,19 @@ static int wifi_transmit(const uint8_t *frame, uint32_t len)
     m->m_data += 64;          /* room for the 802.11 header in front */
     memcpy(m->m_data, frame, len);
     m->m_len = m->m_pkthdr.len = (int)len;
-    if (if_enqueue(g_ifp, m)) return -1;
-    g_ifp->if_opackets++;        /* iwn counts none; OpenBSD's queue does */
+    if (if_enqueue(ifp, m)) return -1;
+    ifp->if_opackets++;          /* neither iwn nor em counts these */
     return 0;
+}
+
+static int wifi_transmit(const uint8_t *frame, uint32_t len)
+{
+    return ifp_transmit(g_ifp, frame, len);
+}
+
+static int wired_transmit(const uint8_t *frame, uint32_t len)
+{
+    return ifp_transmit(g_wired_ifp, frame, len);
 }
 
 /*
@@ -1323,17 +1453,19 @@ static int wifi_transmit(const uint8_t *frame, uint32_t len)
  * to its real MAC and heard no acknowledgement sent to it. iwm never
  * reloads the address, which is why only the iwn card was affected.
  */
-static struct sockaddr_dl g_sadl;
+static struct sockaddr_dl g_sadl[2];
 
 static void sadl_set(struct ifnet *ifp, const uint8_t *lladdr)
 {
-    g_sadl.sdl_len = sizeof g_sadl;
-    g_sadl.sdl_family = 18;             /* AF_LINK */
-    g_sadl.sdl_type = 6;                /* IFT_ETHER */
-    g_sadl.sdl_nlen = 0;
-    g_sadl.sdl_alen = ETHER_ADDR_LEN;
-    memcpy(g_sadl.sdl_data, lladdr, ETHER_ADDR_LEN);
-    ifp->if_sadl = &g_sadl;
+    struct sockaddr_dl *s = &g_sadl[ifp == g_wired_ifp];
+
+    s->sdl_len = sizeof *s;
+    s->sdl_family = 18;                 /* AF_LINK */
+    s->sdl_type = 6;                    /* IFT_ETHER */
+    s->sdl_nlen = 0;
+    s->sdl_alen = ETHER_ADDR_LEN;
+    memcpy(s->sdl_data, lladdr, ETHER_ADDR_LEN);
+    ifp->if_sadl = s;
 }
 
 void ether_ifattach(struct ifnet *ifp)
@@ -1342,7 +1474,10 @@ void ether_ifattach(struct ifnet *ifp)
 
     if_attach(ifp);
     sadl_set(ifp, ac->ac_enaddr);
-    wk_net_attach(ifp->if_xname, ac->ac_enaddr, wifi_transmit);
+    if (ifp == g_wired_ifp)
+        wk_net_attach_wired(ifp->if_xname, ac->ac_enaddr, wired_transmit);
+    else
+        wk_net_attach(ifp->if_xname, ac->ac_enaddr, wifi_transmit);
 }
 
 /*
@@ -1368,12 +1503,27 @@ int  ether_ioctl(struct ifnet *ifp, struct arpcom *ac, u_long cmd, caddr_t d)
     return ENOTTY;
 }
 
-static int g_link_pending = -1;
+static int g_link_pending = -1, g_wired_link_pending = -1;
 
 void if_link_state_change(struct ifnet *ifp)
 {
-    g_link_pending = LINK_STATE_IS_UP(ifp->if_link_state) &&
-                     ifp->if_link_state != LINK_STATE_UNKNOWN;
+    int up = LINK_STATE_IS_UP(ifp->if_link_state) &&
+             ifp->if_link_state != LINK_STATE_UNKNOWN;
+
+    if (ifp == g_wired_ifp) g_wired_link_pending = up;
+    else g_link_pending = up;
+}
+
+/* The wired card's half, from its own thread. */
+void bsd_run_wired_link(void)
+{
+    int up;
+    uint64_t fl = wk_irq_save();
+
+    up = g_wired_link_pending;
+    g_wired_link_pending = -1;
+    wk_irq_restore(fl);
+    if (up >= 0) wk_net_link_wired(up);
 }
 
 /* The thread's half of a link change: DHCP may block. */
@@ -1451,6 +1601,28 @@ pcireg_t pci_mapreg_type(pci_chipset_tag_t pc, pcitag_t tag, int reg)
     return PCI_MAPREG_TYPE_MEM | (v & PCI_MAPREG_MEM_TYPE_64BIT);
 }
 
+/*
+ * How large a memory BAR is: all ones written, the low bits that stay
+ * nought are the size, and the old value put back - with memory decoding
+ * off meanwhile, so that nothing answers at the half-written address.
+ * The Wi-Fi cards' registers fitted the 8 KB this mapped before; an
+ * em(4) card's are 128 KB, with the flash of the newer ones at 0xe000.
+ */
+static bus_size_t bar_size(pcitag_t tag, int reg)
+{
+    uint32_t cmd = wk_pci_read32(tag, 0x04), old = wk_pci_read32(tag, reg);
+    uint32_t v;
+
+    wk_pci_write32(tag, 0x04, cmd & ~0x2u);
+    wk_pci_write32(tag, reg, 0xffffffffu);
+    v = wk_pci_read32(tag, reg) & ~0xfu;
+    wk_pci_write32(tag, reg, old);
+    wk_pci_write32(tag, 0x04, cmd);
+    if (!v) return 0x2000;
+    v = ~v + 1;
+    return v < 0x2000 ? 0x2000 : v;
+}
+
 int pci_mapreg_map(struct pci_attach_args *pa, int reg, pcireg_t type,
                    int flags, bus_space_tag_t *tagp,
                    bus_space_handle_t *handlep, bus_addr_t *basep,
@@ -1459,15 +1631,30 @@ int pci_mapreg_map(struct pci_attach_args *pa, int reg, pcireg_t type,
     int idx = (reg - PCI_MAPREG_START) / 4;
     uint64_t phys = wk_pci_bar(pa->pa_tag, idx);
     volatile uint8_t *va;
+    bus_size_t size;
 
-    if (wk_pci_bar_is_io(pa->pa_tag, idx) || !phys) return EINVAL;
+    if (!phys) {
+        printf("pci: BAR%d is empty\n", idx);
+        return EINVAL;
+    }
+    if (wk_pci_bar_is_io(pa->pa_tag, idx)) {
+        /* Ports: the handle is the first port, and nothing is mapped. */
+        wk_pci_enable(pa->pa_tag);
+        if (tagp) *tagp = BUS_SPACE_IO;
+        if (handlep) *handlep = (bus_space_handle_t)(uintptr_t)phys;
+        if (basep) *basep = phys;
+        if (sizep) *sizep = 0x20;
+        printf("pci: BAR%d at port 0x%llx\n", idx, (unsigned long long)phys);
+        return 0;
+    }
+    size = bar_size(pa->pa_tag, reg);
     wk_pci_enable(pa->pa_tag);
-    va = wk_mmio(phys, 0x2000);
+    va = wk_mmio(phys, size);
     if (!va) return EINVAL;
     if (tagp) *tagp = 0;
     if (handlep) *handlep = va;
     if (basep) *basep = phys;
-    if (sizep) *sizep = 0x2000;
+    if (sizep) *sizep = size;
     printf("pci: BAR%d at 0x%llx\n", idx, (unsigned long long)phys);
     return 0;
 }
@@ -1532,10 +1719,38 @@ void bsd_poll_intr(void)
     wk_irq_restore(fl);
 }
 
+/* The wired card's handler, kept and polled the same way. */
+static int (*g_wired_intr_fn)(void *);
+static void *g_wired_intr_arg;
+unsigned long g_wired_intr_real, g_wired_intr_polled;
+int g_wired_intr_irq = -1;
+
+static void wired_intr_trampoline(void)
+{
+    if (g_wired_intr_fn && g_wired_intr_fn(g_wired_intr_arg))
+        g_wired_intr_real++;
+}
+
+void bsd_poll_wired_intr(void)
+{
+    uint64_t fl = wk_irq_save();
+
+    if (g_wired_intr_fn && g_wired_intr_fn(g_wired_intr_arg))
+        g_wired_intr_polled++;
+    wk_irq_restore(fl);
+}
+
 void *pci_intr_establish(pci_chipset_tag_t pc, pci_intr_handle_t ih,
                          int level, int (*fn)(void *), void *arg,
                          const char *name)
 {
+    if (bsd_attaching_wired) {
+        g_wired_intr_fn = fn;
+        g_wired_intr_arg = arg;
+        g_wired_intr_irq = ih.ih_irq;
+        if (ih.ih_irq >= 0) wk_irq_install(ih.ih_irq, wired_intr_trampoline);
+        return (void *)2;
+    }
     g_intr_fn = fn;
     g_intr_arg = arg;
     g_intr_irq = ih.ih_irq;
@@ -1545,7 +1760,8 @@ void *pci_intr_establish(pci_chipset_tag_t pc, pci_intr_handle_t ih,
 
 void pci_intr_disestablish(pci_chipset_tag_t pc, void *cookie)
 {
-    g_intr_fn = NULL;
+    if (cookie == (void *)2) g_wired_intr_fn = NULL;
+    else g_intr_fn = NULL;
 }
 
 int pci_matchbyid(struct pci_attach_args *pa, const struct pci_matchid *ids,

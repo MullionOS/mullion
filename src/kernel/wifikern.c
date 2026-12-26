@@ -193,6 +193,27 @@ void wk_net_attach(const char *name, const uint8_t mac[6], wk_transmit_t tx)
     net_attach_device(&g_wifi_dev);
 }
 
+static struct net_dev g_wired_dev;
+
+void wk_net_attach_wired(const char *name, const uint8_t mac[6],
+                         wk_transmit_t tx)
+{
+    int i;
+
+    g_wired_dev.name = name;
+    for (i = 0; i < 6; i++) g_wired_dev.mac[i] = mac[i];
+    g_wired_dev.transmit = tx;
+    net_attach_device(&g_wired_dev);
+}
+
+/* DHCP has its own thread already, asking until it is answered; a link
+   that comes up is said, and the next ask is the one that works. */
+void wk_net_link_wired(int up)
+{
+    kprintf("net: %s link %s\n", g_wired_dev.name ? g_wired_dev.name : "wired",
+            up ? "up" : "down");
+}
+
 void wk_net_set_mac(const uint8_t mac[6])
 {
     int i;

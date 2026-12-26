@@ -22312,3 +22312,80 @@ for `.AVI`, and the pass answered 0. Every `make test-input` since
 milestone 32 has said APITEST WRONG, and the harness prints the input
 events, which were right. The pass now answers 2 for that refusal too,
 accepted only when the MCI pass found no element either.
+
+## 38: a wired network, OpenBSD's em(4) on the Wi-Fi port's glue
+
+`e1000.c` drives two cards, the 82540EM QEMU emulates by default and
+the 82545EM VMware and VirtualBox offer, because 19.x found that an
+Intel PCH LAN part driven as an 82540 survives at best and hangs the
+boot at worst. So a machine of the range this project targets - whose
+Ethernet is an 82579 (Sandy and Ivy Bridge), an I217 or I218 (Haswell
+and Broadwell) or an I219 (Skylake on) inside its chipset - had no wired
+network at all. The hardware backlog's third item names em(4); this is
+it, taken from OpenBSD on December 2026 with the person whose project
+this is approving the download.
+
+### Ported the way iwn and iwm were
+
+The five em files and the two SoC ones are in `src/wifi/dev/pci`
+byte-identical to the revisions their `$OpenBSD$` lines name (if_em.c
+1.390), with `gcu_reg.h` and `gcu_var.h`, which `if_em_soc.c` includes
+before its `NGCU` guard. **Every change is in the glue and the compat
+headers**, as NOTICE.md requires. What em asked for that iwn and iwm had
+not:
+
+- OpenBSD's newer queue: `if_qstart` with the send queue as its
+  argument, `ifiq_input` for what was received, and `struct if_rxring`,
+  the receive ring's accounting - here always the high water mark,
+  OpenBSD's adjusting for a busy machine left out;
+- a BAR mapped at its real size, which the glue had fixed at 8 KB - an
+  em card's registers are 128 KB, the newer ones' flash at 0xe000 -
+  sized by writing ones and reading back with decoding off;
+- **port I/O**, as a second bus tag, because the 8254x cards write a
+  few registers through an I/O BAR beside the memory one;
+- `config_defer`, `intr_barrier`, the checksum-offload flags and
+  `ether_extract_headers` - the last two never reached, since net.c
+  computes its own checksums and asks a card for no offload, but
+  answered honestly rather than stubbed;
+- **198 product ids**, out of OpenBSD's `sys/dev/pci/pcidevs` by
+  `tools/mkemids.py` into a generated header, rather than its whole
+  generated megabyte.
+
+**`rgephyreg.h` was fetched and then not taken.** em includes it for a
+Realtek PHY on some boards, and OpenBSD's file carries a four-clause
+licence with its advertising clause, which decision 8's amendment does
+not name. The twelve register numbers em uses are the PHY datasheet's,
+and are written here in a compat header of their own.
+
+### More than one interface
+
+The glue had one of everything - one ifnet, one link-level address, one
+transmit hook, one interrupt handler, one pending link change. A machine
+with a wired card and a Wi-Fi card has two, so each is now kept per
+interface, and `wired.c` says which an attach makes, because nothing in
+a driver does. **Two threads now run the BSD timers** - the Wi-Fi
+card's and the wired card's - so the one-callback-at-a-time flag is
+taken with interrupts off, which on a kernel running one processor is
+a test-and-set.
+
+### Where it attaches
+
+In `net_init`, before the scheduler, when `e1000.c` has found nothing:
+attached, brought up, and presented to net.c as its WIRED device, so a
+normal boot asks DHCP for it. Its thread - its link timer each second,
+and a poll of its handler for a line that loses edges, as the Wi-Fi
+cards' do - starts from `wifi_start`, once there are threads.
+
+### Checked
+
+    e1000e (82574L), full self-test boot   em0; DHCP, ping, DNS, TCP 138 KB
+                                           in 71 ms, TLS, github.com; 76
+                                           checks OK, APITEST OK
+    e1000-82544gc                          em0 with its I/O BAR
+    e1000-82545em, e1000 (82540)           e1000.c's, unchanged, 76 OK
+    fault: the queue start ignored         link up, nothing sent, no address
+    fault: no receive buffers              em0 refuses to come up, says so
+
+**Not checked: any PCH part.** The 82579, I217, I218 and I219 have run
+zero times - QEMU emulates none - and they are the reason for the port.
+The EliteBook 820 G3's I219-LM and the ProBook's 82579 will say.

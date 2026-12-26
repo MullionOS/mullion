@@ -81,6 +81,19 @@ void     wk_net_rx(const uint8_t *frame, uint32_t len);
 void     wk_net_set_mac(const uint8_t mac[6]);
 void     wk_net_link(int up);
 
+/*
+ * **A WIRED CARD**, December 2026: OpenBSD's em(4) on the same glue, for
+ * the Intel Ethernet a 2011-2016 machine has (82579, I217, I218, I219) and
+ * QEMU's e1000e. It presents itself as net.c's wired device, the one a
+ * normal boot asks DHCP for. wired_attach is net_init's, when e1000.c
+ * found nothing: 0 when a card attached and came up. Its thread, which
+ * runs its timers and polls its handler, starts in wifi_start.
+ */
+void     wk_net_attach_wired(const char *name, const uint8_t mac[6],
+                             wk_transmit_t tx);
+void     wk_net_link_wired(int up);
+int      wired_attach(void);
+
 /* The Windows directory's profile, for the network to join. */
 int      wk_profile_string(const char *file, const char *section,
                            const char *key, char *out, int max);

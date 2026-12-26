@@ -21,6 +21,7 @@ struct pci_attach_args {
     pcitag_t          pa_tag;
     pcireg_t          pa_id;
     pcireg_t          pa_class;
+    int               pa_flags;     /* no MSI here: see em(4) */
     bus_dma_tag_t     pa_dmat;
     bus_space_tag_t   pa_memt;
     int               pa_intrline;
@@ -49,4 +50,5 @@ void    *pci_intr_establish(pci_chipset_tag_t pc, pci_intr_handle_t ih,
 void     pci_intr_disestablish(pci_chipset_tag_t pc, void *cookie);
 int      pci_matchbyid(struct pci_attach_args *pa,
                        const struct pci_matchid *ids, int n);
+#define PCI_FLAGS_MSI_ENABLED 0x20
 #endif

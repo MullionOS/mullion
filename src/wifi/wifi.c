@@ -976,9 +976,15 @@ static void wifi_main(void *arg)
  * loadfirmware in bsdglue.c. A machine with no card this port drives
  * reads nothing and starts no thread.
  */
+void wired_start_thread(void);   /* wired.c */
+
 void wifi_start(void)
 {
-    void *dev = wifi_find();
+    void *dev;
+
+    /* A wired card's thread first, which needs none of what follows. */
+    wired_start_thread();
+    dev = wifi_find();
 
     if (!dev) return;
     if (!wk_profile_string(WIFI_INI, "Network", "SSID", g_ssid,
