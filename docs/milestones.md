@@ -22498,6 +22498,19 @@ Four faults, each caught where it should be:
     a first entry keeps it  683 entries find it held
     no depth at a switch    70 find it held, 3 first entries not at one
 
+**And a bug it did not make, which a run it asked for found.** The
+first full self-test boot under UEFI firmware - every earlier UEFI run
+had stopped at the processor check - faulted in `fat_read`, writing a
+present user page, at one processor as at eight. A file `mmap` mapped
+its pages at the caller's protection and then read the file in through
+the user address, and a library's code is read-only. That had always
+worked because boot.S never set CR0.WP: GRUB under a BIOS leaves it
+clear, so the kernel could write any read-only page, and UEFI leaves it
+set. `cpu_init` sets WP now, so every machine behaves alike, and the
+mapping is filled through the direct map a page at a time. The full
+self-test passes under both firmwares, hellodyn included - and only
+under a BIOS was it ever run to the end before.
+
 **What it does not check, because nothing yet can:** whether the idle
 thread really lets go. Nothing at boot wants the lock while the first
 processor idles; step 3 is what will, and its check is the place.

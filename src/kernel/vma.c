@@ -392,7 +392,32 @@ uint64_t vma_mmap(struct process *p, uint64_t addr, uint64_t len,
      * and reads its headers between them.
      */
     if (!(flags & MAP_ANONYMOUS)) {
-        int64_t got = fd_pread(p, fd, (void *)start, want, offset);
+        /*
+         * Into the frames, through the direct map, a page at a time -
+         * not through `start`, which populate has just mapped with the
+         * caller's protection: a library's code is read-only, and with
+         * CR0.WP set the kernel may not write it either. Under a BIOS
+         * the firmware left WP clear and the write went through; under
+         * UEFI it was a kernel page fault in fat_read.
+         */
+        int64_t got = 0;
+        uint64_t done = 0;
+
+        while (done < want) {
+            uint64_t va = start + done;
+            uint64_t chunk = PAGE_SIZE - (va & (PAGE_SIZE - 1));
+            uint64_t phys = vm_lookup_in(p->as, va);
+            int64_t n;
+
+            if (chunk > want - done) chunk = want - done;
+            if (!phys) { got = -14; break; }            /* EFAULT */
+            n = fd_pread(p, fd, phys_to_virt(phys), chunk,
+                         offset + (int64_t)done);
+            if (n < 0) { got = n; break; }
+            got += n;
+            done += (uint64_t)n;
+            if ((uint64_t)n < chunk) break;             /* the file ended */
+        }
 
         if (got < 0) {
             kprintf("vma: could not read the file behind 0x%016lx\n", start);

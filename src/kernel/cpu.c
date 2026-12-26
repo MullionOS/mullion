@@ -20,6 +20,7 @@
 #define CR0_MP      (1u << 1)
 #define CR0_EM      (1u << 2)
 #define CR0_NE      (1u << 5)
+#define CR0_WP      (1u << 16)
 #define CR4_OSFXSR  (1u << 9)
 #define CR4_OSXMMEX (1u << 10)
 #define CR4_SMEP    (1u << 20)
@@ -129,6 +130,18 @@ void cpu_init(void)
 {
     uint32_t a, b, c, d;
     uint64_t cr0, cr4;
+
+    /*
+     * CR0.WP: a read-only page is read-only to the kernel too. boot.S
+     * never set it, so it was whatever the firmware left - clear after
+     * GRUB under a BIOS, set under UEFI - and a kernel write into a
+     * process's read-only page worked on one and faulted on the other.
+     * The file mapping in vma.c did exactly that, and it was found by
+     * the first full self-test boot under UEFI firmware, in December
+     * 2026. Set here, so every machine behaves alike; the other
+     * processors copy this CR0 (cpu_ap_capture).
+     */
+    write_cr0(read_cr0() | CR0_WP);
 
     cpuid(1, 0, &a, &b, &c, &d);
     if (d & (1u << 25)) g_features |= CPU_SSE;

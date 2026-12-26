@@ -14759,6 +14759,12 @@ been consistent with nothing having changed.
 - **WHICH PROCESSOR IS THE TASK REGISTER, NOT GS**, because every
   program here loads GS and none can load TR. One TSS descriptor each,
   from GDT slot 10.
+- **CR0.WP WAS THE FIRMWARE'S, AND ONLY UEFI SET IT.** boot.S set PG
+  alone, so under a BIOS the kernel could write a process's read-only
+  pages and under UEFI it faulted - a file `mmap` filled read-only code
+  through the user address. `cpu_init` sets WP. And run the full
+  self-test under UEFI too: every UEFI run had stopped at the processor
+  check, so a fault later in the boot was never seen there.
 - **THE KERNEL LOCK IS NEVER TAKEN FOR A WIN16, DOS OR WIN32 ENTRY.**
   Those boundaries unwind frames rather than return through them, so a
   lock taken on the way in is never given back; their kernel thread
