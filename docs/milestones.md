@@ -22860,3 +22860,69 @@ too.
 
 Not yet: ACPI mode, the SCI, events, `_PRW` and wake, the power button,
 the lid, the battery, the EC, `_PRT` routing, and anything on silicon.
+
+## 40, step 2: ACPI mode, the SCI, and a worker for deferred work
+
+The second step hands the firmware's events to the operating system. On
+a self-test boot, after the namespace walk, `AcpiEnableSubsystem` writes
+the FADT's ACPI_ENABLE to SMI_CMD and installs the SCI handler,
+`AcpiInitializeObjects` runs every device's `_STA` and `_INI`,
+`AcpiUpdateAllGpes` arms the GPEs that have methods, and the power
+button is armed as a fixed event. A normal boot still does none of it.
+
+**Deferred work goes to a thread.** ACPICA finds a GPE or a Notify in the
+SCI, which is an interrupt, and hands the method to `AcpiOsExecute` -
+and AML may sleep, take mutexes and run for milliseconds. Step 1 ran it
+at once, which was right while nothing deferred anything. It is a ring
+of 64 calls now, filled from anywhere, interrupts included, and emptied
+by a kernel thread called `acpi`. The worker checks the ring and clears
+its wake flag in one critical section, then blocks with
+`thread_block_unless`, so a call queued between "empty" and "block" is
+not lost. `AcpiOsWaitEventsComplete` waits for the ring to empty, and
+**the wait is bounded at five seconds**: AML stuck in a loop, or a worker
+that was never woken, is reported and the caller goes on, rather than
+hanging whatever was waiting.
+
+**The SCI is level-triggered, and the firmware need not have said so.**
+QEMU's firmware leaves IRQ 9 edge-triggered in the PIC's ELCR, and the
+first run said so. On an edge line, two events that overlap keep the
+line high, no second edge comes, and no SCI ever arrives again. So the
+line is set to level unless the MADT has an interrupt source override
+saying edge, which is the specification's rule and what Linux does on a
+PIC. The power button still gives exactly one SCI per press, which is
+what says ACPICA clears the status bit and the line does not storm.
+
+**The power button is the end-to-end check.** It is a fixed event, and
+its handler runs in the SCI. The handler only counts the press and
+defers saying so to the worker, which is the same path a GPE's method
+takes. QEMU's monitor presses it with `system_powerdown`;
+`build/pbtest.sh` (a scratch harness, not in the tree) waits for the
+self-check, presses twice and reads the log. Nothing acts on a press
+yet: that is step 3.
+
+The self-check is seven bits: the worker started; ACPI mode entered; the
+objects initialised; SCI_EN set, or the machine hardware-reduced; the SCI
+handler installed on the FADT's line and level-triggered; the power
+button armed and enabled; and three deferred calls run, all three on the
+worker.
+
+### Checked
+
+    full self-test, i440FX         events 127 of 127; 79 OK, 0 WRONG,
+                                   APITEST OK - ACPI mode stays on for
+                                   the rest of the boot
+    i440FX, power button twice     1 SCI per press, both reported from
+                                   the worker
+    q35, power button twice        the same
+    under OVMF, power button twice the same
+    fault: deferred work at once   63 of 127, 0 of 3 on the worker
+    fault: ELCR left alone         111 of 127 - the level bit alone,
+                                   once the fault removed the write to
+                                   0x4D1, where IRQ 9 is; its first
+                                   version removed 0x4D0's and cost
+                                   nothing
+    fault: worker never woken      "still not done after 5 s, 3 queued",
+                                   63 of 127, and the boot goes on
+
+Not yet: anything done on a press, sleep and wake, the lid, the battery,
+the embedded controller, `_PRT`, and silicon.

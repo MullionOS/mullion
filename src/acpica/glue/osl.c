@@ -14,10 +14,10 @@
  * caller at a time they are only ever contended by ACPICA re-entering
  * itself, which its own code already orders.
  *
- * Work ACPICA defers (AcpiOsExecute) is run at once. That is right for
- * everything this milestone does - load the tables and walk the
- * namespace - and wrong for a GPE's method run from the SCI, which wants
- * a thread; that arrives with the SCI.
+ * Work ACPICA defers (AcpiOsExecute) - a GPE's method, a Notify - goes
+ * to a kernel thread of its own, because the SCI that finds it is an
+ * interrupt and AML may sleep; before there is a scheduler it runs at
+ * once.
  */
 
 #include "acpi.h"
@@ -332,11 +332,10 @@ ACPI_STATUS AcpiOsExecute(ACPI_EXECUTE_TYPE Type,
                           ACPI_OSD_EXEC_CALLBACK Function, void *Context)
 {
     (void)Type;
-    Function(Context);
-    return AE_OK;
+    return acb_defer(Function, Context) ? AE_NO_MEMORY : AE_OK;
 }
 
-void AcpiOsWaitEventsComplete(void) { }
+void AcpiOsWaitEventsComplete(void) { acb_defer_wait(); }
 
 void AcpiOsSleep(UINT64 Milliseconds)  { acb_sleep_ms(Milliseconds); }
 void AcpiOsStall(UINT32 Microseconds)  { acb_stall_us(Microseconds); }

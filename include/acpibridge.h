@@ -46,9 +46,30 @@ unsigned long long acb_thread_id(void);
 /* A line of text into the log. */
 void     acb_print(const char *s);
 
-/* One interrupt line, for the SCI: the handler is called with ctx. */
+/* One interrupt line, for the SCI: the handler is called with ctx. The
+   count is how many times the line has come. */
 int      acb_irq_install(unsigned int irq, unsigned int (*fn)(void *), void *ctx);
 void     acb_irq_remove(unsigned int irq);
+unsigned long long acb_sci_count(void);
+int      acb_sci_irq(void);          /* -1 while none is installed */
+
+/* How the SCI's line is to be triggered, said before it is installed:
+   level unless the MADT overrides it, as the specification has it.
+   acb_sci_level answers what the PIC's ELCR actually holds for it. */
+void     acb_sci_trigger(int level);
+int      acb_sci_level(void);
+
+/* Work ACPICA defers - a GPE's method, a Notify - run on a kernel thread
+   of its own rather than in the interrupt that found it. Start the
+   thread once there is a scheduler; acb_defer queues one call, from
+   anywhere, interrupts included, and answers -1 when the queue is full;
+   acb_defer_wait returns once the queue is empty and nothing is running.
+   acb_worker_id is the worker's thread id, so a check can tell where a
+   call ran. */
+int      acb_worker_start(void);
+int      acb_defer(void (*fn)(void *), void *ctx);
+void     acb_defer_wait(void);
+unsigned long long acb_worker_id(void);
 
 /* The ACPICA side's entry points, called by the kernel. */
 void     acpica_selftest(void);

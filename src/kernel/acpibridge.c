@@ -181,22 +181,146 @@ static unsigned int (*g_sci_fn)(void *);
 static void      *g_sci_ctx;
 static int        g_sci_irq = -1;
 
+static volatile uint64_t g_sci_count;
+static int g_sci_chained;
+static int g_sci_want_level = 1;
+
+void acb_sci_trigger(int level) { g_sci_want_level = level; }
+
+/* The SCI is level-triggered and may share its line with a PCI device,
+   so this is one handler in the line's chain - ACPICA's answers whether
+   the interrupt was its own, and clearing the status bits is what lowers
+   the line. */
 static void sci_entry(struct regs *r)
 {
     (void)r;
-    if (g_sci_fn) g_sci_fn(g_sci_ctx);
+    if (!g_sci_fn) return;
+    g_sci_count++;
+    g_sci_fn(g_sci_ctx);
 }
 
 int acb_irq_install(unsigned int irq, unsigned int (*fn)(void *), void *ctx)
 {
+    uint16_t elcr;
+
     if (irq > 15 || g_sci_fn) return -1;
+    if (g_sci_chained && (int)irq != g_sci_irq) return -1;
     g_sci_fn = fn;
     g_sci_ctx = ctx;
     g_sci_irq = (int)irq;
-    irq_install((int)irq, sci_entry);
+    if (!g_sci_chained) irq_install((int)irq, sci_entry);
+    g_sci_chained = 1;
+
+    /* The SCI is level-triggered and shareable, and firmware need not
+       have told the PIC so: QEMU's leaves irq 9 edge. On an edge line
+       two events that overlap keep it high, there is no second edge,
+       and no SCI ever comes again. The ELCR's two bytes are a bit per
+       line; 0, 1, 2, 8 and 13 are the board's own and stay edge. */
+    elcr = (uint16_t)(inb(0x4D0) | (inb(0x4D1) << 8));
+    if (irq != 0 && irq != 1 && irq != 2 && irq != 8 && irq != 13) {
+        if (g_sci_want_level) elcr |= (uint16_t)(1u << irq);
+        else                  elcr &= (uint16_t)~(1u << irq);
+        outb(0x4D0, (uint8_t)elcr);
+        outb(0x4D1, (uint8_t)(elcr >> 8));
+    }
     irq_unmask((int)irq);
+    kprintf("acpica: SCI on irq %u, %s-triggered\n", irq,
+            acb_sci_level() ? "level" : "edge");
     return 0;
 }
+
+int acb_sci_level(void)
+{
+    uint16_t elcr;
+
+    if (g_sci_irq < 0) return 0;
+    elcr = (uint16_t)(inb(0x4D0) | (inb(0x4D1) << 8));
+    return (elcr >> g_sci_irq) & 1;
+}
+
+unsigned long long acb_sci_count(void) { return g_sci_count; }
+int acb_sci_irq(void) { return g_sci_fn ? g_sci_irq : -1; }
+
+/* The worker: a ring of calls, filled from the SCI as well as from
+   threads, and one kernel thread emptying it. The wake flag is cleared
+   and the thread blocked in one critical section - thread_block_unless -
+   so a call queued between "the ring is empty" and "block" is not lost. */
+#define DEFER_MAX 64
+
+static struct { void (*fn)(void *); void *ctx; } g_defer[DEFER_MAX];
+static unsigned          g_defer_head, g_defer_tail;
+static volatile int      g_defer_wake, g_defer_busy;
+static struct thread    *g_worker;
+
+static void worker_main(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        void (*fn)(void *) = 0;
+        void *ctx = 0;
+        uint64_t fl = irq_save();
+
+        if (g_defer_head != g_defer_tail) {
+            fn  = g_defer[g_defer_tail % DEFER_MAX].fn;
+            ctx = g_defer[g_defer_tail % DEFER_MAX].ctx;
+            g_defer_tail++;
+            g_defer_busy = 1;
+        } else {
+            g_defer_busy = 0;
+            g_defer_wake = 0;
+        }
+        irq_restore(fl);
+        if (fn) fn(ctx);
+        else    thread_block_unless(&g_defer_wake);
+    }
+}
+
+int acb_worker_start(void)
+{
+    if (g_worker) return 0;
+    if (!sched_ready()) return -1;
+    g_worker = thread_create("acpi", worker_main, NULL, 65536);
+    return g_worker ? 0 : -1;
+}
+
+int acb_defer(void (*fn)(void *), void *ctx)
+{
+    uint64_t fl;
+
+    if (!g_worker) { fn(ctx); return 0; }      /* before the scheduler */
+    fl = irq_save();
+    if (g_defer_head - g_defer_tail >= DEFER_MAX) {
+        irq_restore(fl);
+        return -1;
+    }
+    g_defer[g_defer_head % DEFER_MAX].fn  = fn;
+    g_defer[g_defer_head % DEFER_MAX].ctx = ctx;
+    g_defer_head++;
+    g_defer_wake = 1;
+    irq_restore(fl);
+    thread_unblock(g_worker);
+    return 0;
+}
+
+/* Bounded: deferred work that never finishes - AML in a loop, a worker
+   that was never woken - says so and lets the caller go on, rather than
+   hanging whatever was waiting for it. */
+void acb_defer_wait(void)
+{
+    uint32_t t0 = timer_ms();
+
+    while (g_worker && (g_defer_head != g_defer_tail || g_defer_busy)) {
+        if (thread_current() == g_worker) return;   /* never wait on self */
+        if (timer_ms() - t0 > 5000) {
+            kprintf("acpica: deferred work WRONG, still not done after"
+                    " 5 s, %u queued\n", g_defer_head - g_defer_tail);
+            return;
+        }
+        thread_sleep(1);
+    }
+}
+
+unsigned long long acb_worker_id(void) { return (uint64_t)g_worker; }
 
 void acb_irq_remove(unsigned int irq)
 {

@@ -3208,7 +3208,9 @@ src/kernel/acpibridge.c  the OS layer's kernel half: ACPICA's headers
                       and the kernel's cannot share a file, so the two
                       meet in include/acpibridge.h, which uses plain C
                       types and includes nothing. A map over 16 MB is
-                      refused
+                      refused. And since step 2 the SCI, set level-
+                      triggered in the ELCR, and the `acpi` worker thread
+                      ACPICA's deferred work runs on
 tools/acpicacheck.sh  src/acpica against the release tarball, file by
                       file
 src/kernel/smp.c      SMP STAGE 1, 37.1: every processor the MADT lists
@@ -6798,8 +6800,12 @@ virtio-net, the card a virtual machine is given".
 **AND AN AML INTERPRETER**, as milestone 40: ACPICA, ported, loading the
 firmware's tables and walking its namespace on a self-test boot - 56
 devices under QEMU, the PCI root, keyboard, mouse and clock among them.
-Nothing is switched to ACPI mode yet and a normal boot does not run it.
-See "40: ACPICA, ported - the tables loaded and the namespace walked".
+And since step 2 it switches the machine into ACPI mode, takes the SCI
+level-triggered, runs deferred work on a thread of its own, and hears the
+power button - one SCI a press, under BIOS, q35 and UEFI. A normal boot
+still runs none of it. See "40: ACPICA, ported - the tables loaded and
+the namespace walked" and "40, step 2: ACPI mode, the SCI, and a worker
+for deferred work".
 
 ### Still missing in USER
 
@@ -11161,10 +11167,13 @@ movable entries.
 40. **ACPICA.** Begun December 2026, from the hardware list: release
     20261217 under `src/acpica`, byte-identical, with the OS layer in
     two halves. Step 1 done: the tables loaded and the namespace walked
-    on a self-test boot, checked on i440FX, q35 and UEFI. Next: ACPI
-    mode and the SCI, then the power button, the lid and the battery,
-    then I2C touchpads; on every boot once it has run on silicon. See
-    "40: ACPICA, ported - the tables loaded and the namespace walked".
+    on a self-test boot, checked on i440FX, q35 and UEFI. Step 2 done:
+    ACPI mode, the SCI level-triggered, a worker thread for deferred work,
+    and the power button heard, pressed through QEMU's monitor. Next: a
+    press doing something, then the lid and the battery, then I2C
+    touchpads; on every boot once it has run on silicon. See "40: ACPICA,
+    ported - the tables loaded and the namespace walked" and "40, step 2:
+    ACPI mode, the SCI, and a worker for deferred work".
 
 ## Gotchas already paid for
 
@@ -11182,6 +11191,14 @@ movable entries.
   a length of 0xFF000000 with no fault and no line. A map over 16 MB is
   refused, and the fault is WRONG, AE_NO_MEMORY. A fault that ends in
   silence is a fault to bound, not to accept as caught.
+- **THE SCI IS LEVEL-TRIGGERED AND THE FIRMWARE MAY NOT HAVE SAID SO.**
+  QEMU leaves IRQ 9 edge in the ELCR, where two overlapping events lose
+  every SCI after them. Set it level unless the MADT overrides it.
+- **AN ELCR BIT IS IN ONE OF TWO BYTES**, and IRQ 9 is in 0x4D1's: a
+  fault removing 0x4D0's write cost nothing, and read as a check that
+  could not fail until the fault was aimed at the right byte.
+- **AML MAY SLEEP, SO DEFERRED WORK IS A THREAD'S**, never the SCI's -
+  and the wait for it is bounded, or a stuck method hangs its caller.
 
 - **Fixup chains.** For a non-additive relocation the word at the patch site
   is not data: it is the offset of the next patch site needing the same
