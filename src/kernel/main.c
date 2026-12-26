@@ -118,6 +118,7 @@
 #include "acpi.h"
 #include "smp.h"
 #include "klock.h"
+#include "acpibridge.h"
 #include "sysexit.h"
 #include "errrep.h"
 #include "pwl.h"
@@ -1496,6 +1497,10 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     if (g_selftest) { smp_selftest(); klock_selftest(); }
 
     sched_init();
+
+    /* Milestone 40: ACPICA, loaded and its namespace walked - read only,
+       and on a self-test boot only until it has been seen on silicon. */
+    if (g_selftest) acpica_selftest();
     if (g_selftest) sched_selftest();
 
     /*

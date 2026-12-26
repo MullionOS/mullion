@@ -22,6 +22,10 @@ void acpi_init(void);
 int acpi_cpus(uint32_t *ids, int max, uint64_t *lapic);
 
 /* Soft off. Returns only if the machine did not go off. */
+/* Milestone 40: the RSDP's physical address for ACPICA, nought if
+   acpi_init found none. */
+uint64_t acpi_rsdp_phys(void);
+
 void acpi_poweroff(void);
 
 /* The FADT's reset register, then the keyboard controller, then the

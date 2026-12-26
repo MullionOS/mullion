@@ -293,7 +293,7 @@ OBJS += build/imagetest.o build/imagetest_gen.o
 OBJS += build/gfx.o build/gfxtest.o
 OBJS += build/sysname.o build/fd.o build/sock.o build/poll.o build/signal.o build/exec.o
 OBJS += build/win16name.o build/win16names_gen.o
-OBJS += build/blk.o build/ata.o build/ahci.o build/nvme.o build/virtio_gpu.o build/usb.o build/xhci.o build/ehci.o build/usbhid.o build/usbmsd.o build/bootlog.o build/acpi.o build/sysexit.o build/part.o build/vfs.o build/fat.o
+OBJS += build/blk.o build/ata.o build/ahci.o build/nvme.o build/virtio_gpu.o build/usb.o build/xhci.o build/ehci.o build/usbhid.o build/usbmsd.o build/bootlog.o build/acpi.o build/acpibridge.o build/sysexit.o build/part.o build/vfs.o build/fat.o
 OBJS += build/ntfs.o build/iso.o build/imgdev.o build/exfat.o build/ab.o
 OBJS += build/update.o
 OBJS += build/vfstest.o build/dosfs.o
@@ -332,6 +332,30 @@ WIFI_CFLAGS := $(filter-out -std=c99,$(CFLAGS)) -std=gnu99 \
                -Wno-address-of-packed-member -Wno-type-limits
 OBJS += $(WIFI_OBJS)
 vpath %.c src/wifi src/wifi/net80211 src/wifi/crypto src/wifi/dev/pci src/wifi/kern
+
+# ACPICA, Intel's ACPI reference implementation - milestone 40. Its files
+# are byte-identical with release 20261217 under its BSD-3-Clause choice
+# (src/acpica/NOTICE.md); everything Mullion adds is in src/acpica/compat
+# and src/acpica/glue. It is built as Haiku, the one platform it carries
+# that is written for a kernel - compat/KernelExport.h says why - so the
+# host compiler's __linux__ is taken away. Its own C library is used, its
+# names renamed so as not to meet the Wi-Fi port's memcpy. Its headers
+# come first and the kernel's last, because both have an acpi.h; only
+# include/acpibridge.h is meant to be found there.
+# rsdump.c is the resource dumper, the debugger's: Linux leaves it out too.
+ACPICA_SRCS := $(filter-out %/rsdump.c,$(wildcard src/acpica/components/*/*.c)) \
+               $(wildcard src/acpica/glue/*.c)
+ACPICA_OBJS := $(patsubst %.c,build/acpica/%.o,$(notdir $(ACPICA_SRCS)))
+ACPICA_CLIB := memcmp memcpy memmove memset snprintf sprintf strcat strchr \
+               strcmp strcpy strlen strncat strncmp strncpy strpbrk strstr \
+               strtok strtoul tolower toupper vsnprintf
+ACPICA_CFLAGS := $(filter-out -std=c99 -Iinclude,$(CFLAGS)) -std=gnu99 \
+               -U__linux__ -U__linux -Ulinux -D__HAIKU__ -DACPI_USE_BUILTIN_STDARG \
+               -Isrc/acpica/compat -Isrc/acpica/include -Isrc/acpica/include/platform \
+               -idirafter include $(foreach f,$(ACPICA_CLIB),-D$(f)=AcpiCl_$(f)) \
+               -Wno-maybe-uninitialized
+OBJS += $(ACPICA_OBJS)
+vpath %.c $(sort $(dir $(ACPICA_SRCS)))
 
 
 all: kernel.elf
@@ -379,6 +403,12 @@ build/wifi:
 
 build/wifi/%.o: %.c Makefile | build/wifi
 	$(CC) $(WIFI_CFLAGS) -c $< -o $@
+
+build/acpica:
+	@mkdir -p build/acpica
+
+build/acpica/%.o: %.c Makefile | build/acpica
+	$(CC) $(ACPICA_CFLAGS) -c $< -o $@
 
 # iwn with one header forced in front of it, so that whether CCMP is the
 # card's or net80211's is decided at run time - see src/wifi/iwnhook.h.

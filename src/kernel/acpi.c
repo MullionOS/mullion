@@ -31,6 +31,7 @@
 #include "io.h"
 #include "mem.h"
 #include "serial.h"
+#include "seg.h"
 
 static uint8_t  g_rsdp[36];
 static uint32_t g_rsdp_len;
@@ -110,6 +111,16 @@ static const uint8_t *rsdp_scan(void)
 }
 
 static const uint8_t *g_root_rsdp;
+
+/* Milestone 40: where the RSDP is PHYSICALLY, which ACPICA asks for -
+   the copy GRUB handed over, in the kernel image, or the firmware's own,
+   reached through the direct map. */
+uint64_t acpi_rsdp_phys(void)
+{
+    if (!g_root_rsdp) return 0;
+    if (g_root_rsdp == g_rsdp) return kimage_phys(g_rsdp);
+    return virt_to_phys(g_root_rsdp);
+}
 
 static const uint8_t *find_table(const uint8_t *rsdp, const char *sig)
 {
