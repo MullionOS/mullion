@@ -22390,14 +22390,24 @@ cards' do - starts from `wifi_start`, once there are threads.
 zero times - QEMU emulates none - and they are the reason for the port.
 The EliteBook 820 G3's I219-LM and the ProBook's 82579 will say.
 
-**And the 82576, which em claims and QEMU emulates as `igb`, does not
-work yet**: em attaches, the link comes up and frames go out, and
-nothing is ever received. em drives that family with legacy receive
-descriptors and QEMU's model was written against Linux's igb driver,
-which uses the advanced ones, so the fault may be on either side; no
-82576 is on hand to say which. It is a server card - but the I210 and
-I211 on many desktop boards from 2013 are the same family, so it is an
-open item rather than a curiosity.
+**And the 82576, which em claims and QEMU emulates as `igb`, cannot be
+checked there - and that is QEMU's gap rather than the port's.** em
+attaches, the link comes up and frames go out, and nothing is ever
+received. em drives that family with LEGACY receive descriptors, which
+the real chip writes when SRRCTL's descriptor type is nought, its
+default. QEMU's model always writes the ADVANCED form: in 8.2.2 and in
+its current source `igb_rx_use_legacy_descriptor` is a TODO that
+returns false. A probe on the ring showed it the first time: the
+descriptor em waits on held `73 02 00 00 52 02 00 00`, which is status
+0x273 - done, end of packet - and a length of 594, DHCP's offer, in the
+advanced layout; read in the legacy one, its status byte is 0x52 and
+the done bit is clear, so em waits for ever on a frame that has
+arrived. Its transmits get out only because QEMU reads a legacy
+transmit descriptor as an advanced data one, which happens to fit.
+
+So the I210 and I211 on many desktop boards from 2013 - the same family,
+driven the same way - are untested rather than suspect, like the PCH
+parts; OpenBSD runs them with this code.
 
 ## 39: virtio-net, the card a virtual machine is given
 

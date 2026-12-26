@@ -11083,9 +11083,10 @@ movable entries.
     and OpenBSD's newer queue calls. e1000.c keeps the 82540 and 82545.
     The PCH parts a target machine has - 82579, I217, I218, I219 - have
     run zero times. See "38: a wired network, OpenBSD's em(4) on the
-    Wi-Fi port's glue". **The 82576 does not work yet** under QEMU's
-    `igb`: frames go out and none come in - open, and the I210 and I211
-    are the same family.
+    Wi-Fi port's glue". **The 82576 cannot be tested under QEMU**:
+    its `igb` model writes only advanced receive descriptors, and em
+    reads legacy ones, which the real 82576, I210 and I211 write by
+    default - measured off the ring, and QEMU's own source says so.
 39. ~~**virtio-net.**~~ Done, December 2026: `virtio_net.c`, the modern
     transport, tried after e1000.c and before em. Checked transitional,
     modern-only and under OVMF; a legacy-only device is left alone. See
@@ -14711,6 +14712,11 @@ been consistent with nothing having changed.
   needs from it are written here instead.
 - **Two threads now run the BSD timers**, so the flag that keeps one
   callback at a time is taken with interrupts off.
+
+- **AN EMULATED CARD CAN LEAVE OUT THE MODE A DRIVER USES.** QEMU's
+  `igb` writes only advanced receive descriptors, whatever SRRCTL asks
+  for, and em reads legacy ones: the descriptor said done in one layout
+  and not done in the other. Dump the ring before suspecting the driver.
 
 ### SMP, paid for in 37.1
 
