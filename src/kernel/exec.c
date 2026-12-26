@@ -217,6 +217,22 @@ int64_t exec_execve(struct process *p, const char *upath,
      */
     proc_kill_others(p);
 
+    /*
+     * And wait for them to be gone (37.2 step 4): one running on another
+     * processor is only told, and the old address space must not be
+     * freed while it is still loaded there. Asleep, so the lock is let
+     * go for them to take; each goes within a timer tick.
+     */
+    {
+        int ms;
+
+        for (ms = 0; ms < 5000 && proc_others_alive(p); ms++)
+            thread_sleep(1);
+        if (proc_others_alive(p))
+            kprintf("exec: WRONG, \"%s\" has threads that did not end;"
+                    " its old address space is kept\n", p->name);
+    }
+
     old   = p->as;
     p->as = as;
     as_switch(as);

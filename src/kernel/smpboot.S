@@ -163,3 +163,32 @@ smp_timer_stub:
     /* A spurious interrupt is not acknowledged. */
 smp_spurious_stub:
     iretq
+
+    /*
+     * 37.2 step 4: a TLB shootdown, from whichever ring. Never the long
+     * way: the processor that sent it holds the kernel lock and is
+     * waiting for this one, so this must not want the lock.
+     */
+    .globl smp_tlb_stub
+smp_tlb_stub:
+    pushq   %rax
+    pushq   %rcx
+    pushq   %rdx
+    pushq   %rsi
+    pushq   %rdi
+    pushq   %r8
+    pushq   %r9
+    pushq   %r10
+    pushq   %r11
+    cld
+    call    smp_tlb_ipi
+    popq    %r11
+    popq    %r10
+    popq    %r9
+    popq    %r8
+    popq    %rdi
+    popq    %rsi
+    popq    %rdx
+    popq    %rcx
+    popq    %rax
+    iretq

@@ -29,6 +29,7 @@ struct process;
 #define SYS_MUNMAP      11
 #define SYS_BRK         12
 #define SYS_GETPID      39
+#define SYS_GETCPU      309
 #define SYS_EXIT        60
 #define SYS_ARCH_PRCTL  158
 #define SYS_CLONE       56

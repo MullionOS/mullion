@@ -3209,7 +3209,9 @@ src/kernel/smpboot.S  where one starts: real mode at a page under 1 MB,
                       on the kernel's own page tables, NXE before paging
 src/kernel/sched.c    THE SCHEDULER - and since 37.2 step 3 each
                       processor's current and idle thread, `may_run_on`
-                      (processes to the others, one processor each), and
+                      (processes to the others, and since step 4 one
+                      process on several, `kill_pending` for a thread
+                      ended while it runs elsewhere), and
                       `sched_ap_enter`, another processor joining
 src/kernel/klock.c    THE KERNEL LOCK, 37.2 step 2: one lock round the
                       kernel, held by a processor recursively, each
@@ -3453,6 +3455,10 @@ src/kernel/poll.c     waiting for one of several things; and the wait itself
 src/user/hellopoll.c  poll, select, epoll and eventfd from user mode
 src/kernel/signal.c   delivery, the frame it builds, and the way back
 src/user/hellosig.c   signals from user mode, faults included
+src/user/hellosmp.c   SMP 37.2 step 4 from user mode: two threads on two
+                      processors, a page unmapped or narrowed under the
+                      other, two thousand shootdowns, and an exit with a
+                      thread still running elsewhere
 src/user/hellodyn.c   a dynamically linked program, and how to tell
 src/kernel/exec.c     execve, fork, and waiting for a child
 src/user/helloexec.c  starting a program, from user mode
@@ -6756,8 +6762,10 @@ See "37: SMP, stage 1 - every processor started, and left halted".
 December 2026: each processor its own TSS, stack and timer; one kernel
 lock round the kernel; and a scheduler that hands a 64-bit process to
 another processor while the first keeps the desktop, Win16 and every
-kernel thread. A process runs on one processor at a time until the TLB
-shootdown. See "37.2, step 3: processes on the other processors".
+kernel thread. And since step 4 a process's threads run on several
+processors at once, a TLB shootdown telling the others when a mapping
+changes. See "37.2, step 4: the TLB shootdown, and one process on
+several processors".
 
 **AND A WIRED NETWORK ON THE MACHINES THIS TARGETS**, as milestone 38:
 OpenBSD's em(4) on the Wi-Fi port's glue, for the Intel Ethernet inside
@@ -11109,8 +11117,11 @@ movable entries.
           done**: 64-bit processes run on the other processors, one
           processor per process at a time, and the first keeps the
           desktop - see "37.2, step 3: processes on the other
-          processors". Next, the TLB shootdown, which is what lets a
-          process's threads run on several at once.
+          processors". **Step 4 done**: the TLB shootdown, and with it
+          a process's threads on several processors at once - see
+          "37.2, step 4: the TLB shootdown, and one process on several
+          processors". What remains of SMP is measurement: how long the
+          lock is held, and the 16-bit side, which stays on the first.
 
 38. ~~**A wired network: em(4).**~~ Done, December 2026: OpenBSD's em
     under `src/wifi/dev/pci`, byte-identical, with the glue holding two
@@ -14784,6 +14795,16 @@ been consistent with nothing having changed.
   user program was two million `thread_yield`s, and with the program on
   another processor that processor could never take the lock to run it.
   Sleep, which switches to the idle thread and lets the lock go.
+- **A THREAD RUNNING ON ANOTHER PROCESSOR CANNOT BE MARKED DEAD**: its
+  slot would be handed out under it. It is told, `kill_pending`, and
+  goes at its next entry to the kernel; whoever needs it gone waits.
+- **AND A STATUS RECORDED ONLY BY "THE LAST THREAD" IS NEVER RECORDED**
+  once the last thread is on another processor: exit_group records it
+  itself, after a failing hellosmp was called OK on the previous
+  program's 42.
+- **A RACE TWO EVENTS A RUN NEVER MEET NEEDS A WORKLOAD MADE FOR IT.**
+  The shootdown's answer from the lock's spin loop was unneeded in every
+  boot until hellosmp sent two thousand.
 - **THE KERNEL'S PROCESS HAS AN ADDRESS SPACE**, the kernel's - so a
   branch for "a thread with none" is dead code, and the fault that
   removes it changes nothing. A fault that passes is a question about

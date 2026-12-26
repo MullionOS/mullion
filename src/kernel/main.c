@@ -1755,7 +1755,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
         }
     }
 
-    if (g_selftest) klock_report();
+    if (g_selftest) { klock_report(); smp_tlb_report(); }
 
     message_loop();
 

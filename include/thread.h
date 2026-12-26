@@ -245,6 +245,12 @@ struct thread {
        whether it is a processor's idle thread, which is never picked. */
     int               on_cpu;
     int               is_idle;
+
+    /* Step 4: ended by another thread of its process while running on
+       another processor. It dies the next time it enters the kernel -
+       at ring 3 that is its processor's next timer tick. See
+       proc_kill_others. */
+    int               kill_pending;
 };
 
 /*
@@ -364,6 +370,8 @@ void            sched_preempt_if_needed(int from_ring0);
 int             sched_ap_enter(int cpu, uint64_t stack_top);
 int             sched_ap_has_work(int cpu);
 int             sched_ready(void);
+void            sched_kill_check(void);       /* step 4 */
+int             proc_others_alive(struct process *p);
 
 void            mutex_init(struct mutex *m);
 void            mutex_lock(struct mutex *m);

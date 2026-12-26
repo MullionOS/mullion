@@ -38,4 +38,20 @@ int  cpu_index(void);
    a process at ring 3 - from isr_dispatch (37.2 step 3). */
 void smp_ap_tick(void);
 
+/*
+ * SMP 37.2 step 4: the TLB shootdown. After a change that removes or
+ * narrows a mapping of `as`, every OTHER processor with `as` loaded
+ * flushes its TLB and says so before this returns. Called with the
+ * kernel lock held, which is what makes one shootdown at a time.
+ */
+struct addrspace;
+void tlb_shootdown(struct addrspace *as);
+
+/* What a processor waiting for the kernel lock calls as it spins: a
+   shootdown waits for every target, and a target spinning with its
+   interrupts off would otherwise never answer. */
+void tlb_service(void);
+
+void smp_tlb_report(void);
+
 #endif

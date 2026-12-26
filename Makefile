@@ -188,6 +188,7 @@ MODULES += build/hello64.elf
 MODULES += $(wildcard build/hellomusl.elf)
 MODULES += $(wildcard build/hellocpp.elf)
 MODULES += $(wildcard build/hellothread.elf)
+MODULES += $(wildcard build/hellosmp.elf)
 MODULES += $(wildcard build/hellofile.elf)
 MODULES += $(wildcard build/hellonet.elf)
 MODULES += $(wildcard build/hellopoll.elf)
@@ -496,6 +497,15 @@ build/hellocpp.elf: src/user/hellocpp.cc $(MUSL_OUT)/lib/libc.a | build
 build/hellothread.elf: src/user/hellothread.c $(MUSL_OUT)/lib/libc.a | build
 	$(CC) -static -nostdinc -nostdlib -isystem $(MUSL_OUT)/include 	    -O2 -Wall -Wextra -o $@ 	    $(MUSL_OUT)/lib/crt1.o $(MUSL_OUT)/lib/crti.o $< 	    $(MUSL_OUT)/lib/libc.a $(MUSL_OUT)/lib/crtn.o -lgcc
 	@echo "$@: `stat -c%s $@` bytes, pthreads over musl"
+
+# One process's threads on two processors at once, and a mapping changed
+# under the other one: SMP 37.2 step 4's TLB shootdown, from user mode.
+build/hellosmp.elf: src/user/hellosmp.c $(MUSL_OUT)/lib/libc.a | build
+	$(CC) -static -nostdinc -nostdlib -isystem $(MUSL_OUT)/include \
+	    -O2 -Wall -Wextra -o $@ \
+	    $(MUSL_OUT)/lib/crt1.o $(MUSL_OUT)/lib/crti.o $< \
+	    $(MUSL_OUT)/lib/libc.a $(MUSL_OUT)/lib/crtn.o -lgcc
+	@echo "$@: `stat -c%s $@` bytes, two processors at once"
 
 build/hellofile.elf: src/user/hellofile.c $(MUSL_OUT)/lib/libc.a | build
 	$(CC) -static -nostdinc -nostdlib -isystem $(MUSL_OUT)/include 	    -O2 -Wall -Wextra -o $@ 	    $(MUSL_OUT)/lib/crt1.o $(MUSL_OUT)/lib/crti.o $< 	    $(MUSL_OUT)/lib/libc.a $(MUSL_OUT)/lib/crtn.o -lgcc

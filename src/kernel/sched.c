@@ -252,6 +252,18 @@ void proc_kill_others(struct process *p)
         if (t->state == THREAD_UNUSED || t->state == THREAD_DEAD) continue;
 
         t->clear_tid = 0;       /* nobody is left to be told */
+
+        /*
+         * Step 4: a thread running on another processor cannot be
+         * marked dead here - it is executing, its slot would be handed
+         * out under it. It is told instead, and dies on its next entry
+         * to the kernel, which at ring 3 is that processor's next timer
+         * tick; whoever needs it gone waits for proc_others_alive.
+         */
+        if (t->on_cpu >= 0 && t->on_cpu != this_cpu()) {
+            t->kill_pending = 1;
+            continue;
+        }
         t->state = THREAD_DEAD;
         p->threads--;
     }
@@ -336,19 +348,15 @@ static int is_process_thread(const struct thread *t)
 
 static int may_run_on(const struct thread *t, int cpu)
 {
-    int i;
-
     if (t->is_idle) return 0;
     if (!is_process_thread(t)) return cpu == 0;
     if (cpu == 0 && g_ap_running) return 0;
+    if (t->kill_pending) return 0;
 
-    for (i = 0; i < THREAD_MAX; i++) {
-        const struct thread *o = &g_threads[i];
-
-        if (o != t && o->on_cpu >= 0 && o->on_cpu != cpu && o->proc &&
-            o->proc->as == t->proc->as)
-            return 0;
-    }
+    /* Step 3 ran a process on one processor at a time, so that none
+       held a translation of an address space another was changing.
+       Step 4's TLB shootdown is what makes that unnecessary: vm.c tells
+       every processor with it loaded, and waits. */
     return 1;
 }
 
@@ -791,6 +799,7 @@ struct thread *thread_create_in(struct process *p, const char *name,
     t->klock_depth      = 1;            /* it starts in kernel code */
     t->on_cpu           = -1;
     t->is_idle          = 0;
+    t->kill_pending     = 0;
     t->sig_stack.ss_sp    = 0;
     t->sig_stack.ss_size  = 0;
     t->sig_stack.ss_flags = 2;          /* SS_DISABLE */
@@ -1022,6 +1031,32 @@ int sched_ap_has_work(int cpu)
 }
 
 int sched_ready(void) { return g_started; }
+
+/* Step 4: on every way into the kernel from a process, once the lock is
+   held - a thread another one ended while it ran elsewhere goes now. */
+void sched_kill_check(void)
+{
+    struct thread *t = g_current;
+
+    if (t && t->kill_pending) {
+        t->kill_pending = 0;
+        thread_exit();
+    }
+}
+
+/* Whether a thread of `p` other than this one has not yet finished. */
+int proc_others_alive(struct process *p)
+{
+    int i;
+
+    for (i = 0; i < THREAD_MAX; i++) {
+        const struct thread *t = &g_threads[i];
+
+        if (t == g_current || t->proc != p) continue;
+        if (t->state != THREAD_UNUSED && t->state != THREAD_DEAD) return 1;
+    }
+    return 0;
+}
 
 void sched_preempt_if_needed(int from_ring0)
 {

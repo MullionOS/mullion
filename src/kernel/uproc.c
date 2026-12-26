@@ -305,6 +305,23 @@ int uproc_run(const char *name, const uint8_t *image, uint32_t size)
     for (spin = 0; spin < 120000 && t->state != THREAD_DEAD; spin++)
         thread_sleep(1);
 
+    /*
+     * And its other threads, which since 37.2 step 4 may still be
+     * running on another processor when the first one ends the process:
+     * each is told, and goes at its next timer tick. Five seconds is
+     * far more than that, and one still there is named rather than
+     * waited for, and the process is not destroyed under it.
+     */
+    if (t->state == THREAD_DEAD) {
+        for (spin = 0; spin < 5000 && p->threads > 0; spin++)
+            thread_sleep(1);
+        if (p->threads > 0) {
+            kprintf("uproc: WRONG, \"%s\" ended with %d threads still"
+                    " running\n", name, p->threads);
+            return -1;
+        }
+    }
+
     if (t->state != THREAD_DEAD) {
         kprintf("uproc: \"%s\" did not finish\n", name);
         return -1;

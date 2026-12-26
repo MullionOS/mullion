@@ -45,6 +45,7 @@ typedef void (*irq_handler_t)(struct regs *r);
    processors, outside the range isr_common serves. */
 #define VEC_AP_TIMER     0xEF
 #define VEC_AP_SPURIOUS  0xFF
+#define VEC_TLB          0xEE   /* 37.2 step 4: flush your TLB */
 void idt_set_handler(int vec, void (*handler)(void));
 
 void idt_init(void);

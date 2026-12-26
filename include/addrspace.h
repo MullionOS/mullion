@@ -55,6 +55,7 @@ struct addrspace {
 
 void              as_init(void);
 struct addrspace *as_kernel(void);
+struct addrspace *as_loaded_on(int cpu);   /* SMP 37.2 step 4 */
 struct addrspace *as_current(void);
 
 /* A new space sharing the kernel's, or null when there is no room. */

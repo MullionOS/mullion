@@ -45,6 +45,7 @@
  */
 
 #include "smp.h"
+#include "addrspace.h"
 #include "acpi.h"
 #include "cpu.h"
 #include "idt.h"
@@ -156,6 +157,8 @@ static void measure_tsc(void)
 }
 
 extern void smp_timer_stub(void);
+extern void smp_tlb_stub(void);
+void smp_tlb_ipi(void);
 extern void smp_spurious_stub(void);
 void smp_ap_tick(void);
 
@@ -329,6 +332,94 @@ void smp_ap_tick(void)
     lapic_write(LAPIC_EOI, 0);
 }
 
+/* ------------------------------------------------------------------ */
+
+/*
+ * SMP 37.2 step 4: the TLB shootdown. A request is a generation number;
+ * a processor answers one by flushing its TLB - CR3 written back, which
+ * drops every translation that is not global and the paging-structure
+ * caches with them - and recording the generation it has seen. The
+ * initiator holds the kernel lock, so there is one request at a time,
+ * and it waits for every processor it asked, by IPI, at vector EEh.
+ *
+ * Who is asked: every other processor with that address space loaded,
+ * read under the same lock every CR3 change is made under, so the set
+ * cannot change while it waits. A processor that has it loaded and is
+ * spinning for the lock with its interrupts off answers from the spin
+ * (tlb_service in klock.c); one halted or at ring 3 answers the IPI.
+ */
+static volatile uint32_t g_tlb_gen;
+static volatile uint32_t g_tlb_seen[SMP_MAX];
+static uint32_t          g_tlb_rounds, g_tlb_asked, g_tlb_late;
+
+void tlb_service(void)
+{
+    int me = cpu_index();
+    uint32_t gen = g_tlb_gen;
+    uint64_t cr3;
+
+    if (me < 0 || me >= SMP_MAX || g_tlb_seen[me] == gen) return;
+    __asm__ volatile ("mov %%cr3, %0; mov %0, %%cr3" : "=r"(cr3) :: "memory");
+    __asm__ volatile ("" ::: "memory");
+    g_tlb_seen[me] = gen;
+}
+
+/* From smp_tlb_stub. */
+void smp_tlb_ipi(void)
+{
+    tlb_service();
+    lapic_write(LAPIC_EOI, 0);
+}
+
+void tlb_shootdown(struct addrspace *as)
+{
+    int me = cpu_index(), k, asked = 0;
+    uint8_t want[SMP_MAX];
+    uint32_t gen;
+    uint64_t s0;
+
+    if (g_started <= 1 || !as || me < 0) return;
+
+    for (k = 0; k < g_started; k++) {
+        want[k] = k != me && as_loaded_on(k) == as;
+        asked += want[k];
+    }
+    if (!asked) return;
+
+    gen = ++g_tlb_gen;
+    __asm__ volatile ("mfence" ::: "memory");
+    for (k = 0; k < g_started; k++)
+        if (want[k]) icr_send(g_cpu[k].apic_id, 0x4000u | VEC_TLB);
+    g_tlb_rounds++;
+    g_tlb_asked += (uint32_t)asked;
+
+    /* A hundred milliseconds of this processor's TSC, rather than
+       timer_ms: the first processor's clock may be one of those
+       waiting. A processor that has not answered by then is named, and
+       the change goes on - a hang here would take the machine. */
+    s0 = rdtsc();
+    for (k = 0; k < g_started; k++) {
+        if (!want[k]) continue;
+        while (g_tlb_seen[k] != gen) {
+            if (g_tsc_per_ms && rdtsc() - s0 > 100 * g_tsc_per_ms) {
+                kprintf("tlb: WRONG, processor %d did not answer shootdown"
+                        " %u\n", k, gen);
+                g_tlb_late++;
+                break;
+            }
+            __asm__ volatile ("pause" ::: "memory");
+        }
+    }
+}
+
+void smp_tlb_report(void)
+{
+    if (g_started <= 1) return;
+    kprintf("tlb: %u shootdowns, %u processors asked, %u late%s\n",
+            g_tlb_rounds, g_tlb_asked, g_tlb_late,
+            g_tlb_late ? " - WRONG" : "");
+}
+
 void smp_init(void)
 {
     uint64_t lapic = 0, base, low, cr3;
@@ -382,6 +473,7 @@ void smp_init(void)
     measure_tsc();
     idt_set_handler(VEC_AP_TIMER, smp_timer_stub);
     idt_set_handler(VEC_AP_SPURIOUS, smp_spurious_stub);
+    idt_set_handler(VEC_TLB, smp_tlb_stub);
 
     page = (uint8_t *)phys_to_virt(low);
     for (i = 0; i < len; i++) page[i] = smp_tramp_start[i];
@@ -392,6 +484,7 @@ void smp_init(void)
     cpu_ap_capture();
 
     me = my_apic_id();
+    g_cpu[0].apic_id = me;
     kprintf("smp: %d processors in the MADT, local APIC %s, this one is %u,"
             " starting from 0x%lx; the TSC counts %lu a millisecond\n", n,
             g_x2 ? "in x2APIC mode" : "at its memory window", me, low,

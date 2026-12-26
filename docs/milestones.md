@@ -22581,6 +22581,82 @@ written for a case that does not exist. It is gone, and the fault that
 does break the property - skipping the switch for the kernel's own
 threads - is caught.
 
+## 37.2, step 4: the TLB shootdown, and one process on several processors
+
+Step 3 ran a process on one processor at a time, because a processor
+that has an address space loaded caches its translations and nothing
+told it when another processor changed them. **The shootdown is what
+tells it**, and with it the restriction is gone: a process's threads run
+on as many processors as are free.
+
+**A request is a generation number and an IPI.** After `vm_map_in` or
+`vm_unmap_in` changes an address space - unmapped, or rewritten, which
+is mprotect - every OTHER processor that has it loaded is sent vector
+EEh; it writes CR3 back, which drops every translation that is not
+global and the paging-structure caches with them, and records the
+generation it has seen. The sender holds the kernel lock, so there is
+one request at a time, and it waits for every processor it asked - a
+hundred milliseconds of its own TSC, after which the one that has not
+answered is named, WRONG, and the change goes on rather than the
+machine stopping. The set asked is read under the same lock every CR3
+change is made under, so it cannot change while the sender waits. A
+new mapping over nothing needs no one told, and a processor building a
+new address space finds no one with it loaded, which costs a comparison
+per processor.
+
+**And a processor spinning for the lock with its interrupts off answers
+from the spin.** That is the one way a shootdown could deadlock: the
+sender holds the lock and waits; the target's timer landed at ring 3
+and takes the lock with interrupts off, as an interrupt gate leaves
+them; neither moves. So the lock's spin loops call tlb_service. It took
+a workload made for it to show this was needed - two shootdowns a run
+never met the race, and two thousand did, hundreds of times.
+
+**A thread running elsewhere cannot be marked dead.** proc_kill_others
+did exactly that, which was safe only because nothing else could be
+running: once a process's threads run on several processors, the one it
+marked could be executing, and its slot handed out underneath it. It is
+told instead - `kill_pending` - and dies the next time it enters the
+kernel with the lock held, which for a thread at ring 3 is its
+processor's next timer tick, the long way step 3 gave it. execve, which
+frees the old address space, waits for them, asleep so the lock goes;
+the boot's wait for a program waits for every thread, not only the
+first. Both bound the wait at five seconds and name a thread still
+there, WRONG.
+
+**And exit_group's status was never recorded**, which is the finding
+the check itself made. sys_exit records a process's status only when the
+calling thread is the last; exit_group made it the last by marking the
+others dead, and now that a thread on another processor is only told,
+it still counts - so nothing was recorded, the boot read the PREVIOUS
+program's 42, and a failing run was called OK. exit_group records it
+itself now.
+
+**The check is hellosmp**, a new user program: two threads of one
+process, on two processors at once - main on one, a worker spinning at
+ring 3 on another, never entering the kernel, so nothing flushes its
+TLB of its own accord. A page is unmapped under the worker reading it,
+another made read-only under the worker writing it; both must fault at
+once. Then two thousand protection changes on a third page while the
+worker reads it, and the kernel's count of unanswered shootdowns. And
+last the process exits with the worker still spinning elsewhere. On a
+machine with one processor for processes it says there is nothing to
+check. 8 of 8, 2101 shootdowns, none late.
+
+Four faults, each caught by name:
+
+    no IPI, only the local flush    the worker reads the unmapped page
+                                    and writes the read-only one: two
+                                    FAILED
+    a thread marked dead under it   as: WRONG, its space still loaded,
+                                    then a kernel fault
+    told and never acting on it     uproc: WRONG, ended with 1 thread
+                                    still running
+    the spin answers nothing        tlb: WRONG, hundreds unanswered
+
+**Not checked**: execve while another thread of the process runs on a
+processor of its own - the wait is there and no boot program reaches it.
+
 ## 38: a wired network, OpenBSD's em(4) on the Wi-Fi port's glue
 
 `e1000.c` drives two cards, the 82540EM QEMU emulates by default and

@@ -1350,8 +1350,21 @@ static uint64_t dispatch_one(struct syscall_frame *f)
         return sys_exit(f->rdi);
 
     case SYS_EXIT_GROUP:
-        if (p) proc_kill_others(p);
-        return sys_exit(f->rdi);
+        /*
+         * The status is the process's here, whoever is left. Before
+         * 37.2 step 4 proc_kill_others left this thread the last one and
+         * sys_exit's own rule recorded it; a thread running on another
+         * processor is now only told to go, so it still counts, and that
+         * rule recorded nothing - the boot then read the PREVIOUS
+         * program's status and called a failing one OK.
+         */
+        if (p) {
+            proc_kill_others(p);
+            p->status = (int)(f->rdi & 0xFF) << 8;
+            syscall_note_exit(p, (int)(f->rdi & 0xFF));
+        }
+        thread_exit();
+        return 0;                   /* not reached */
 
     /* ---- processes ---- */
 
@@ -1551,6 +1564,17 @@ static uint64_t dispatch_one(struct syscall_frame *f)
     case SYS_GETPID: {
         struct thread *t = thread_current();
         return t && t->proc ? (uint64_t)t->proc->id : 0;
+    }
+    case SYS_GETCPU: {
+        /* Which processor this is, and NUMA node nought: musl's
+           sched_getcpu, which hellosmp asks (37.2 step 4). */
+        uint32_t c = (uint32_t)(cpu_index() < 0 ? 0 : cpu_index()), z = 0;
+
+        if (f->rdi && !user_range_ok(f->rdi, 4)) return (uint64_t)-14;
+        if (f->rsi && !user_range_ok(f->rsi, 4)) return (uint64_t)-14;
+        if (f->rdi) *(uint32_t *)f->rdi = c;
+        if (f->rsi) *(uint32_t *)f->rsi = z;
+        return 0;
     }
     default:
         /*

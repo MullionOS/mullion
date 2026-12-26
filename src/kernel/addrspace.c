@@ -98,6 +98,13 @@ void as_init(void)
 struct addrspace *as_kernel(void)  { return &g_kernel; }
 struct addrspace *as_current(void) { return g_current; }
 
+/* What another processor has loaded - read for a TLB shootdown, under
+   the kernel lock, which every CR3 change here is made under too. */
+struct addrspace *as_loaded_on(int cpu)
+{
+    return (cpu >= 0 && cpu < AS_CPUS) ? g_loaded[cpu] : 0;
+}
+
 struct addrspace *as_create(void)
 {
     struct addrspace *as = NULL;

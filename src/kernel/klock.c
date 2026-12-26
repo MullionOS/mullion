@@ -51,6 +51,7 @@
 #include "serial.h"
 #include "smp.h"
 #include "timer.h"
+#include "thread.h"
 
 #define KL_CPUS    256
 
@@ -91,6 +92,7 @@ static void take_as(int c)
         }
         irq_restore(fl);
         waited = 1;
+        tlb_service();
         __asm__ volatile ("pause" ::: "memory");
     }
     if (waited) g_contended++;
@@ -131,8 +133,10 @@ int klock_switch(int next_depth)
         return old;
     }
     if (g_owner != c) {
-        while (!__sync_bool_compare_and_swap(&g_owner, -1, c))
+        while (!__sync_bool_compare_and_swap(&g_owner, -1, c)) {
+            tlb_service();
             __asm__ volatile ("pause" ::: "memory");
+        }
     }
     g_depth[c] = next_depth;
     return old;
@@ -145,6 +149,7 @@ int klock_isr_enter(const struct regs *r)
         g_user_on[me()]++;
         if (g_owner == me()) g_bad_user++;
         take_as(me());
+        sched_kill_check();
         return 1;
     }
     if ((r->cs & 3) == 0) { take_as(me()); return 1; }
@@ -162,6 +167,7 @@ void klock_syscall_enter(void)
     g_user_on[me()]++;
     if (g_owner == me()) g_bad_user++;
     take_as(me());
+    sched_kill_check();
 }
 
 void klock_syscall_exit(void)

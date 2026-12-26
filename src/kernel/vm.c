@@ -19,6 +19,7 @@
 #include "vm.h"
 #include "addrspace.h"
 #include "cpu.h"
+#include "smp.h"
 #include "mem.h"
 #include "serial.h"
 
@@ -145,6 +146,12 @@ int vm_map_in(struct addrspace *as, uint64_t virt, uint64_t phys,
     int r = vm_map_nf(as, virt, phys, bytes, flags);
 
     flush_tlb();
+    /* A new mapping needs no other processor told - nothing caches a
+       translation that was not there - but this also rewrites present
+       ones, which is mprotect. The shootdown asks only processors that
+       have `as` loaded, so a new address space being built costs a
+       comparison per processor (37.2 step 4). */
+    if (as && as != as_kernel()) tlb_shootdown(as);
     return r;
 }
 
@@ -176,6 +183,7 @@ int vm_unmap_in(struct addrspace *as, uint64_t virt, uint64_t bytes)
     }
 
     flush_tlb();
+    if (as && as != as_kernel()) tlb_shootdown(as);
     return 0;
 }
 
