@@ -22786,3 +22786,77 @@ and VirtualBox's default card is an 82540, which e1000.c drives.
     fault: buffers not offered again                32 frames, then deaf:
                                                     the stream never ends
     fault: the interrupt not acknowledged           no address at all
+
+## 40: ACPICA, ported - the tables loaded and the namespace walked
+
+The second item on the hardware list after SMP. `acpi.c` has read the
+FADT, the MADT and the DSDT's `_S5_` by hand since the fifth real boot,
+which is enough to switch the machine off and to find its processors and
+nothing more: the power button, the lid, the battery, a laptop's I2C
+touchpad and every device a 2020s machine describes only in AML need an
+interpreter. Writing one is years of work; **ACPICA is the one every
+other system ports** - FreeBSD, Haiku, Linux in its own dress - and it is
+dual-licensed BSD-3-Clause, which decision 8's amendment lets this tree
+port as it ported the Wi-Fi stack.
+
+So release 20261217 is in `src/acpica`, 209 files byte-identical to the
+release, which `tools/acpicacheck.sh` proves against the tarball, and
+`NOTICE.md` records where each came from and that the BSD option is the
+one taken. The first step is the smallest that proves the port: on a
+self-test boot, load the tables, walk the namespace, and find four
+devices every PC firmware describes - the PCI root bridge, the keyboard,
+the mouse and the clock. Nothing is switched into ACPI mode yet, and a
+normal boot does not run it.
+
+**ACPICA is built as Haiku.** Its platform header is chosen by what the
+compiler defines, and the host's gcc defines `__linux__`, which picks
+`aclinux.h` and the Linux kernel's headers. Haiku's `achaiku.h` asks for
+almost nothing - one `KernelExport.h`, written here in `compat/` with
+the half-dozen types it wants - so the build undefines `__linux__` and
+defines `__HAIKU__`. A platform header of our own would have been a
+changed upstream file.
+
+**ACPICA's C library is used and renamed.** It carries its own `memcpy`,
+`snprintf` and the rest for exactly this situation, but the Wi-Fi glue
+already defines the memory functions, so every name is renamed on the
+command line - `-Dmemcpy=AcpiCl_memcpy` - and the two never meet.
+
+**The OS layer is two halves.** ACPICA's headers and the kernel's cannot
+share a file: both have an `acpi.h`, and the integer type names collide.
+`glue/osl.c` sees only ACPICA and `src/kernel/acpibridge.c` only the
+kernel, and `include/acpibridge.h` between them uses no type either side
+defines - plain C types and no include at all, because the kernel's
+`types.h` and the compiler's `stdint.h` spell `uint64_t` differently and
+cannot both be seen, which was the first build error. Locks are
+interrupts off, a semaphore is a count with a yield, the global lock is
+the specification's algorithm, deferred work runs at once, and a sleep
+is `thread_sleep` once there is a scheduler.
+
+**A table header read from the wrong place must not hang the boot.**
+The fault that mapped every table a page off gave ACPICA an RSDT whose
+length read 0xFF000000, and it set out to checksum four gigabytes: no
+fault, no line, the boot stopped until the harness's cap. `acb_map`
+refuses anything over 16 MB - no ACPI table is near it - and the same
+fault is now `refused to map 4278190080 bytes` and `selftest WRONG,
+AE_NO_MEMORY`, with the boot going on. Once ACPICA runs on every boot
+that is the difference between broken firmware and a machine that does
+not start.
+
+`rsdump.c`, the debugger's resource dumper, is copied and not built:
+it wants debugger tables nothing else carries, and Linux leaves it out
+too.
+
+### Checked
+
+    full self-test, i440FX       6 tables, 56 devices, 4 of 4; 78 OK,
+                                 0 WRONG, APITEST OK
+    q35                          7 tables with MCFG; the root is PNP0A08,
+                                 found through its compatible id
+    under OVMF (UEFI)            the version 2 RSDP, 7 tables with BGRT
+    fault: no root pointer       selftest WRONG, AE_NOT_FOUND
+    fault: tables a page off     hung the boot until bounded; now
+                                 refused, WRONG, AE_NO_MEMORY
+    acpicacheck                  209 files compared, 0 differ
+
+Not yet: ACPI mode, the SCI, events, `_PRW` and wake, the power button,
+the lid, the battery, the EC, `_PRT` routing, and anything on silicon.

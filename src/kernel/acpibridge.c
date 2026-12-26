@@ -31,8 +31,19 @@ void  acb_free(void *p)     { kfree(p); }
 /* Physical memory: the direct map covers what this kernel mapped of RAM
    and everything below 4 GB; a table or register above that is mapped
    uncached by vm_mmio, as a device's BAR is. */
+/* No ACPI table is near 16 MB - a DSDT is rarely a megabyte - so a
+   longer map is a header read from the wrong place, and refused: ACPICA
+   then fails with AE_NO_MEMORY, where checksumming four gigabytes of
+   whatever was there hung the boot. */
+#define ACB_MAP_MAX (16ull << 20)
+
 void *acb_map(unsigned long long phys, unsigned long long len)
 {
+    if (len > ACB_MAP_MAX || phys + len < phys) {
+        kprintf("acpica: refused to map %lu bytes at 0x%lx\n",
+                (unsigned long)len, (unsigned long)phys);
+        return 0;
+    }
     if (phys + len <= MEM_4GB) return phys_to_virt(phys);
     return vm_mmio(phys, len);
 }

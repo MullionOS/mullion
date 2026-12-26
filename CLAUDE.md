@@ -739,7 +739,10 @@ had been guessed in 9.4:
    OpenBSD's net80211, iwn and iwm under `src/wifi`, the ported files
    byte-identical with every change in compat headers or glue, and
    `src/wifi/NOTICE.md` listing each file, its upstream revision and its
-   licence. Wine, TWIN and HX-DOS stay where they were.
+   licence. **ACPICA is the second, as of milestone 40**: Intel's ACPI
+   interpreter under `src/acpica`, taken under the BSD-3-Clause half of
+   its dual licence, byte-identical by `tools/acpicacheck.sh`, its
+   `NOTICE.md` saying the same. Wine, TWIN and HX-DOS stay where they were.
 
    **AMENDED AGAIN 14 DECEMBER 2026, BY THE PERSON WHOSE PROJECT THIS
    IS**: a codec binary that is NOT Microsoft's may be DISASSEMBLED to
@@ -3196,6 +3199,18 @@ src/kernel/acpi.c     the things ACPI is asked for: S5, read out of
                       the FADT and the DSDT's `_S5_` with no AML
                       interpreter, the reset register, and since 37.1
                       the MADT's list of processors
+src/acpica/           ACPICA 20261217, 40: the AML interpreter, its
+                      tables and namespace, BYTE-IDENTICAL to the
+                      release; built as Haiku (compat/KernelExport.h),
+                      its C library renamed AcpiCl_. glue/osl.c is the
+                      AcpiOs layer, glue/mullion.c the self-check
+src/kernel/acpibridge.c  the OS layer's kernel half: ACPICA's headers
+                      and the kernel's cannot share a file, so the two
+                      meet in include/acpibridge.h, which uses plain C
+                      types and includes nothing. A map over 16 MB is
+                      refused
+tools/acpicacheck.sh  src/acpica against the release tarball, file by
+                      file
 src/kernel/smp.c      SMP STAGE 1, 37.1: every processor the MADT lists
                       started by INIT and two startup IPIs, through the
                       local APIC in whichever mode the firmware left it;
@@ -6779,6 +6794,12 @@ port's glue".
 QEMU, KVM, Proxmox and the clouds give a guest by default, on the
 transport virtio-gpu already spoke. Modern devices only; see "39:
 virtio-net, the card a virtual machine is given".
+
+**AND AN AML INTERPRETER**, as milestone 40: ACPICA, ported, loading the
+firmware's tables and walking its namespace on a self-test boot - 56
+devices under QEMU, the PCI root, keyboard, mouse and clock among them.
+Nothing is switched to ACPI mode yet and a normal boot does not run it.
+See "40: ACPICA, ported - the tables loaded and the namespace walked".
 
 ### Still missing in USER
 
@@ -11137,8 +11158,30 @@ movable entries.
     transport, tried after e1000.c and before em. Checked transitional,
     modern-only and under OVMF; a legacy-only device is left alone. See
     "39: virtio-net, the card a virtual machine is given".
+40. **ACPICA.** Begun December 2026, from the hardware list: release
+    20261217 under `src/acpica`, byte-identical, with the OS layer in
+    two halves. Step 1 done: the tables loaded and the namespace walked
+    on a self-test boot, checked on i440FX, q35 and UEFI. Next: ACPI
+    mode and the SCI, then the power button, the lid and the battery,
+    then I2C touchpads; on every boot once it has run on silicon. See
+    "40: ACPICA, ported - the tables loaded and the namespace walked".
 
 ## Gotchas already paid for
+
+### ACPICA, paid for in 40
+
+- **THE HOST COMPILER DEFINES `__linux__`**, and ACPICA picks its
+  platform header from what the compiler defines - so a freestanding
+  build still got `aclinux.h` and the Linux kernel's includes. Undefine
+  it and build as a platform that asks for little; Haiku's asks for one
+  header.
+- **TWO TREES WITH AN `acpi.h` CANNOT SHARE A FILE**, and two definitions
+  of `uint64_t` cannot either: the bridge header between them uses plain
+  C types and includes nothing.
+- **A TABLE HEADER READ FROM THE WRONG PLACE HUNG THE BOOT**, checksumming
+  a length of 0xFF000000 with no fault and no line. A map over 16 MB is
+  refused, and the fault is WRONG, AE_NO_MEMORY. A fault that ends in
+  silence is a fault to bound, not to accept as caught.
 
 - **Fixup chains.** For a non-additive relocation the word at the patch site
   is not data: it is the offset of the next patch site needing the same
