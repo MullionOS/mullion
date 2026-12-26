@@ -112,14 +112,18 @@ void *seg_pointer(uint32_t linear)
     return (void *)(uint64_t)linear;
 }
 
+/* The TSS of the processor this runs on (37.2): its RSP0 is where an
+   interrupt from ring 3 lands there. */
+static struct tss64 *my_tss(void);
+
 void tss_set_stack(uint64_t rsp0)
 {
-    g_tss.rsp[0] = rsp0;
+    my_tss()->rsp[0] = rsp0;
 }
 
 uint64_t tss_get_stack(void)
 {
-    return g_tss.rsp[0];
+    return my_tss()->rsp[0];
 }
 
 /*
@@ -222,6 +226,14 @@ void gdt_load_ap(void)
  * reaches no port from any processor.
  */
 static struct tss64 *g_ap_tss[GDT_AP_MAX + 1];
+
+static struct tss64 *my_tss(void)
+{
+    int c = cpu_index();
+
+    if (c > 0 && c <= GDT_AP_MAX && g_ap_tss[c]) return g_ap_tss[c];
+    return &g_tss;
+}
 
 uint16_t gdt_ap_tss(int index, uint64_t rsp0)
 {

@@ -22515,6 +22515,72 @@ under a BIOS was it ever run to the end before.
 thread really lets go. Nothing at boot wants the lock while the first
 processor idles; step 3 is what will, and its check is the place.
 
+## 37.2, step 3: processes on the other processors
+
+The scheduler hands work to the other processors now, and what it hands
+them is decided by the measurement: **a 64-bit process's threads, and
+nothing else.** Kernel threads, and every Win16, DOS and Win32 context,
+stay on the first processor - their boundary state is plain globals and
+their drivers keep themselves apart by turning interrupts off there.
+While any other processor has joined, the first one no longer picks a
+process at all: it carries the desktop and the kernel's own work, and
+processes run beside it. With one processor, or `smp=off`, it runs them
+as it always did.
+
+**A process runs on one processor at a time.** No thread of an address
+space starts on one processor while another of its threads runs on a
+different one, so no processor ever holds a translation of an address
+space another is changing - which is what lets the TLB shootdown wait
+for step 4. A multi-threaded process therefore runs its threads in turn
+on one processor; two processes run on two.
+
+**What became each processor's own**: the current thread and an idle
+thread, which for another processor is the loop smp.c already ran,
+adopted rather than created and never in the thread table; TSS.RSP0,
+written to the TSS of whichever processor runs the switch; the loaded
+address space, which as_destroy now checks on every processor and
+refuses to free under, saying WRONG; and the SYSCALL stack swap. That
+last cannot use the task register - at the SYSCALL instruction no
+register is free - so it is `swapgs`, the kernel GS base naming a record
+per processor, for exactly the three instructions that park the user's
+stack pointer and load the kernel's, and back.
+
+**Two waits had to change.** The boot's wait for a user program
+yielded up to two million times in a loop, and a yield keeps the kernel
+lock - so the processor running the program could never take it. It
+sleeps a millisecond at a time now. And another processor's timer stub
+does nothing but count; a process spinning at ring 3 on one would never
+be handed a signal, so when the timer lands in a process it goes the
+long way, through the interrupt dispatcher with the lock, and delivers.
+
+**The checks.** Where processes ran is counted per processor and
+reported after the user programs: in every boot every entry from user
+mode was on the other three and none on the first - 1:32419 2:2214
+3:2098 in the first, and under UEFI with eight processors across all
+seven others. Three runs in a row, one processor, and `make test-input`
+all pass. hellosig grew a check no earlier one could make, a
+program that spins at ring 3 until its alarm's signal arrives, bounded
+by the TSC because reading a clock is a system call: 69 of 69.
+
+Four faults, and one that was no fault:
+
+    the first runs processes     WRONG: 36495 entries on processor 0
+    no long way for the timer    hellosig: the spinning program's
+                                 signal never arrives
+    every processor one SYSCALL  a kernel page fault; the boot stops
+      stack
+    kernel threads keep the      as_destroy refuses, WRONG, each time
+      last process's space       a process ends on processor 1
+
+**The fourth's first version changed nothing, and that was a finding.**
+It removed an `else` that loaded the kernel's address space for a thread
+with none of its own - and the boot passed. A probe in as_destroy said
+why: the kernel's process HAS an address space, the kernel's, so the
+branch before it already did the work and the `else` was dead code
+written for a case that does not exist. It is gone, and the fault that
+does break the property - skipping the switch for the kernel's own
+threads - is caught.
+
 ## 38: a wired network, OpenBSD's em(4) on the Wi-Fi port's glue
 
 `e1000.c` drives two cards, the 82540EM QEMU emulates by default and

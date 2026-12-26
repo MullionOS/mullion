@@ -50,6 +50,8 @@
 #include "idt.h"
 #include "kalloc.h"
 #include "klock.h"
+#include "thread.h"
+#include "syscall.h"
 #include "mem.h"
 #include "seg.h"
 #include "serial.h"
@@ -116,6 +118,7 @@ struct cpu {
     uint32_t          timer_per_ms;   /* local APIC counts, divide by 16 */
     volatile uint64_t ticks;
     volatile int      timer_running;  /* set once it is programmed      */
+    int               joined;         /* in the scheduler (step 3)      */
 };
 
 static struct cpu g_cpu[SMP_MAX];
@@ -293,6 +296,26 @@ static void __attribute__((noreturn)) ap_main(void)
 
     for (;;) {
         klock_ap_work();
+
+        /*
+         * 37.2 step 3: once the scheduler is running this processor
+         * joins it, its own loop becoming its idle thread; after that,
+         * whenever there is a process it could run, it takes the kernel
+         * lock and yields to it. The lock is given back when the
+         * scheduler comes back here - and while a process runs at ring 3
+         * it is not held at all.
+         */
+        if (!c->joined && sched_ready()) {
+            syscall_init_ap();
+            klock_take();
+            c->joined = sched_ap_enter(me, c->stack_top);
+            klock_give();
+        }
+        if (c->joined && sched_ap_has_work(me)) {
+            klock_take();
+            thread_yield();
+            klock_give();
+        }
         __asm__ volatile ("sti; hlt" ::: "memory");
     }
 }

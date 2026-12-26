@@ -211,6 +211,7 @@ struct syscall_frame {
 };
 
 void     syscall_init(void);
+void     syscall_init_ap(void);   /* another processor's MSRs (37.2) */
 uint64_t syscall_dispatch(struct syscall_frame *f);
 
 /* Where SYSCALL should land its kernel stack. The scheduler keeps this

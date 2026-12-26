@@ -19,6 +19,7 @@
  */
 
 #include "addrspace.h"
+#include "smp.h"
 #include "seg.h"
 #include "vm.h"
 #include "mem.h"
@@ -51,7 +52,17 @@ extern uint64_t boot_pml4[];
 
 static struct addrspace g_spaces[AS_MAX];
 static struct addrspace g_kernel;
-static struct addrspace *g_current;
+/* What each processor has loaded in CR3 (37.2), by cpu_index(). */
+#define AS_CPUS 256
+static struct addrspace *g_loaded[AS_CPUS];
+
+static int as_cpu(void)
+{
+    int c = cpu_index();
+    return (c < 0 || c >= AS_CPUS) ? 0 : c;
+}
+
+#define g_current (g_loaded[as_cpu()])
 
 /* ------------------------------------------------------------------ */
 
@@ -183,6 +194,16 @@ void as_destroy(struct addrspace *as)
     if (!as || !as->in_use || as == &g_kernel) return;
 
     if (g_current == as) as_switch(&g_kernel);
+
+    /* Nothing else may have it loaded either: a processor running a
+       thread with no address space of its own loads the kernel's (37.2),
+       so one still holding this is a bug to name, not to free under. */
+    for (i = 0; i < AS_CPUS; i++)
+        if (g_loaded[i] == as) {
+            kprintf("as: WRONG, an address space still loaded on processor %d is"
+                    " not freed\n", i);
+            return;
+        }
 
     for (i = 0; i < KERNEL_FIRST_SLOT; i++) {
         if (!(as->pml4[i] & PTE_PRESENT)) continue;

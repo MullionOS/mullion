@@ -3207,6 +3207,10 @@ src/kernel/smpboot.S  where one starts: real mode at a page under 1 MB,
                       copied there by smp.c and addressing itself by
                       its distance from its first byte, up to long mode
                       on the kernel's own page tables, NXE before paging
+src/kernel/sched.c    THE SCHEDULER - and since 37.2 step 3 each
+                      processor's current and idle thread, `may_run_on`
+                      (processes to the others, one processor each), and
+                      `sched_ap_enter`, another processor joining
 src/kernel/klock.c    THE KERNEL LOCK, 37.2 step 2: one lock round the
                       kernel, held by a processor recursively, each
                       thread's depth carried across a switch. Taken by
@@ -6747,6 +6751,13 @@ tables and left halted, so each boot says whether a machine's cores
 start long before anything runs on them. Four of four under QEMU, eight
 of eight under UEFI firmware; `smp=off` on the boot line starts none.
 See "37: SMP, stage 1 - every processor started, and left halted".
+
+**AND PROCESSES RUN ON THE OTHER PROCESSORS**, as 37.2 in three steps,
+December 2026: each processor its own TSS, stack and timer; one kernel
+lock round the kernel; and a scheduler that hands a 64-bit process to
+another processor while the first keeps the desktop, Win16 and every
+kernel thread. A process runs on one processor at a time until the TLB
+shootdown. See "37.2, step 3: processes on the other processors".
 
 **AND A WIRED NETWORK ON THE MACHINES THIS TARGETS**, as milestone 38:
 OpenBSD's em(4) on the Wi-Fi port's glue, for the Intel Ethernet inside
@@ -11094,8 +11105,12 @@ movable entries.
           processor its own TSS, stack and timer, and `cpu_index()`
           from the task register rather than GS - see "37.2, step 1:
           each processor its own". **Step 2 done**: the kernel lock,
-          `klock.c` - see "37.2, step 2: the kernel lock". Next, a
-          scheduler that hands a process to an idle processor.
+          `klock.c` - see "37.2, step 2: the kernel lock". **Step 3
+          done**: 64-bit processes run on the other processors, one
+          processor per process at a time, and the first keeps the
+          desktop - see "37.2, step 3: processes on the other
+          processors". Next, the TLB shootdown, which is what lets a
+          process's threads run on several at once.
 
 38. ~~**A wired network: em(4).**~~ Done, December 2026: OpenBSD's em
     under `src/wifi/dev/pci`, byte-identical, with the glue holding two
@@ -14765,6 +14780,18 @@ been consistent with nothing having changed.
   through the user address. `cpu_init` sets WP. And run the full
   self-test under UEFI too: every UEFI run had stopped at the processor
   check, so a fault later in the boot was never seen there.
+- **A WAITER THAT YIELDS KEEPS THE KERNEL LOCK.** The boot's wait for a
+  user program was two million `thread_yield`s, and with the program on
+  another processor that processor could never take the lock to run it.
+  Sleep, which switches to the idle thread and lets the lock go.
+- **THE KERNEL'S PROCESS HAS AN ADDRESS SPACE**, the kernel's - so a
+  branch for "a thread with none" is dead code, and the fault that
+  removes it changes nothing. A fault that passes is a question about
+  the fault before it is a verdict on the code.
+- **A SIGNAL TO A PROGRAM THAT NEVER ENTERS THE KERNEL** needs a timer
+  that goes the long way when it lands at ring 3; every boot check
+  waited inside a system call, so none could see it until hellosig grew
+  one.
 - **THE KERNEL LOCK IS NEVER TAKEN FOR A WIN16, DOS OR WIN32 ENTRY.**
   Those boundaries unwind frames rather than return through them, so a
   lock taken on the way in is never given back; their kernel thread

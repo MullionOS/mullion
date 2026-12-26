@@ -129,6 +129,15 @@ smp_tramp_end:
     .globl smp_timer_stub
     .globl smp_spurious_stub
 smp_timer_stub:
+    /* From a process at ring 3 it goes the long way, through isr_dispatch
+       with the kernel lock, so a pending signal is delivered (37.2 step
+       3). CS is the second quad of the frame. */
+    testb   $3, 8(%rsp)
+    jz      1f
+    pushq   $0
+    pushq   $0xEF                   /* VEC_AP_TIMER */
+    jmp     isr_common
+1:
     pushq   %rax
     pushq   %rcx
     pushq   %rdx

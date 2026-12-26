@@ -23,6 +23,7 @@
 #include "seg.h"
 #include "errrep.h"
 #include "klock.h"
+#include "smp.h"
 
 #define IDT_ENTRIES  256
 #define IRQ_BASE     32
@@ -319,6 +320,30 @@ static void panic_dump(struct regs *r)
 static void dispatch(struct regs *r)
 {
     int irq;
+
+    /*
+     * SMP 37.2 step 3: another processor's timer that arrived in a
+     * process at ring 3 comes here rather than to its own stub, so that
+     * a signal posted to that process is delivered at the next tick, as
+     * the first processor's timer delivers one.
+     */
+    if (r->int_no == VEC_AP_TIMER) {
+        smp_ap_tick();
+        sig_check_regs(r);
+        return;
+    }
+
+    /*
+     * And a fault in a 64-bit process is the process's, wherever it ran:
+     * the Win16, DOS and Win32 routes below ask flags that are about the
+     * first processor's program, and a process on another one must not
+     * be handed to them.
+     */
+    if (r->cs == SEL_UCODE && r->int_no < IRQ_BASE) {
+        if (sig_from_exception(r)) return;
+        panic_dump(r);
+        return;
+    }
 
     /* Every entry from 16-bit code is asked where its frame landed. */
     if ((r->cs & 7) == 7) win16_check_entry(r);

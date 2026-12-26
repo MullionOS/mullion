@@ -144,6 +144,7 @@ ISR_NOERR 48
  * general register. They are pushed in the order struct regs declares them
  * last-first, which is to say gs is at the lowest address.
  */
+.global isr_common
 .type isr_common, @function
 isr_common:
     PUSH_REGS

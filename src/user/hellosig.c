@@ -328,6 +328,33 @@ static void interrupts(void)
     ok("the handler ran", g_hits == 1);
     ok("and it happened when the alarm said", dt >= 800 && dt < 4000);
 
+    /*
+     * ---- a program that never enters the kernel ----
+     *
+     * Every other wait here is a system call, and a signal is delivered
+     * on any way out of the kernel - so none of them can tell whether a
+     * program spinning at ring 3 is ever interrupted to take one. On
+     * another processor that took a path of its own (SMP 37.2 step 3):
+     * its timer goes the long way through the interrupt dispatcher when
+     * it lands in a process. Bounded by the TSC rather than a clock,
+     * because reading a clock is a system call.
+     */
+    {
+        unsigned long s0, s1;
+        unsigned lo, hi;
+
+        g_hits = 0;
+        alarm(1);
+        __asm__ volatile ("rdtsc" : "=a"(lo), "=d"(hi));
+        s0 = (unsigned long)hi << 32 | lo;
+        do {
+            __asm__ volatile ("rdtsc" : "=a"(lo), "=d"(hi));
+            s1 = (unsigned long)hi << 32 | lo;
+        } while (!g_hits && s1 - s0 < 40000000000ul);
+        ok("a signal reaches a program that never enters the kernel",
+           g_hits == 1);
+    }
+
     /* ---- with SA_RESTART: the call carries on ---- */
     ok("a handler with SA_RESTART",
        install(SIGALRM, note, SA_RESTART) == 0);

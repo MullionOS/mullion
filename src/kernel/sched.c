@@ -11,6 +11,7 @@
 
 #include "thread.h"
 #include "klock.h"
+#include "smp.h"
 #include "signal.h"
 #include "fd.h"
 #include "addrspace.h"
@@ -37,8 +38,29 @@ static struct thread  g_threads[THREAD_MAX];
  */
 static int            g_next_tid = 1;
 static struct process g_procs[PROC_MAX];
-static struct thread *g_current;
-static struct thread *g_idle;
+/*
+ * SMP 37.2 step 3: the current thread and the idle thread are each
+ * processor's own, indexed by cpu_index(). Written as the names they had
+ * so that every use reads the same; an assignment through them works,
+ * being an array element. Everything else here is shared, and is
+ * protected by the kernel lock that every caller of schedule holds.
+ */
+#define SCHED_CPUS 256
+static struct thread *g_cur_of[SCHED_CPUS];
+static struct thread *g_idle_of[SCHED_CPUS];
+
+static int this_cpu(void)
+{
+    int c = cpu_index();
+    return (c < 0 || c >= SCHED_CPUS) ? 0 : c;
+}
+
+#define g_current (g_cur_of[this_cpu()])
+#define g_idle    (g_idle_of[this_cpu()])
+
+/* Other processors that have taken an idle thread and so run processes
+   - while there are any, the first processor does not. */
+static volatile int   g_ap_running;
 static int            g_need_resched;
 static int            g_started;
 
@@ -295,23 +317,59 @@ void proc_destroy(struct process *p)
  * never in the rotation: picking it while anything else is ready would
  * halt a machine with work to do.
  */
+/*
+ * SMP 37.2 step 3: who may run where. A 64-bit process's threads go to
+ * the other processors while there are any, and to the first one
+ * otherwise; everything else - kernel threads, every Win16, DOS and
+ * Win32 context - is the first processor's, because its boundary state
+ * is plain globals and its drivers keep themselves apart by turning
+ * interrupts off there. And a process runs on one processor at a time:
+ * no thread of an address space starts on one processor while another
+ * of its threads runs on a different one, so no processor holds a
+ * translation of an address space another is changing, and the TLB
+ * needs no shootdown yet.
+ */
+static int is_process_thread(const struct thread *t)
+{
+    return t->proc && t->proc != &g_procs[0] && t->proc->as;
+}
+
+static int may_run_on(const struct thread *t, int cpu)
+{
+    int i;
+
+    if (t->is_idle) return 0;
+    if (!is_process_thread(t)) return cpu == 0;
+    if (cpu == 0 && g_ap_running) return 0;
+
+    for (i = 0; i < THREAD_MAX; i++) {
+        const struct thread *o = &g_threads[i];
+
+        if (o != t && o->on_cpu >= 0 && o->on_cpu != cpu && o->proc &&
+            o->proc->as == t->proc->as)
+            return 0;
+    }
+    return 1;
+}
+
 static struct thread *pick_next(void)
 {
-    int start = g_current ? g_current->id : 0;
+    int cpu = this_cpu();
+    int start = (g_current && !g_current->is_idle) ? g_current->id : 0;
     DWORD now = timer_ms();
     int i;
 
     for (i = 1; i <= THREAD_MAX; i++) {
         struct thread *t = &g_threads[(start + i) % THREAD_MAX];
 
-        if (t == g_idle) continue;
+        if (t->is_idle) continue;
 
         if ((t->state == THREAD_SLEEPING ||
              (t->state == THREAD_BLOCKED && t->block_timed)) &&
             (int32_t)(now - t->wake_at) >= 0)
             t->state = THREAD_READY;
 
-        if (t->state == THREAD_READY) return t;
+        if (t->state == THREAD_READY && may_run_on(t, cpu)) return t;
     }
     return g_idle;
 }
@@ -325,16 +383,22 @@ static struct thread *pick_next(void)
 static void schedule(void)
 {
     uint64_t flags = irq_save();
+    int cpu = this_cpu();
     struct thread *prev = g_current;
     struct thread *next = pick_next();
 
-    g_need_resched = 0;
+    if (cpu == 0) g_need_resched = 0;
 
     if (next == prev) { irq_restore(flags); return; }
 
     if (prev->state == THREAD_RUNNING) prev->state = THREAD_READY;
     next->state = THREAD_RUNNING;
     next->slices++;
+    /* Safe to say prev is off this processor before it is: another one
+       has to hold the kernel lock to pick it, and this one holds it
+       through the switch below. */
+    prev->on_cpu = -1;
+    next->on_cpu = cpu;
     g_current = next;
 
     /*
@@ -345,6 +409,11 @@ static void schedule(void)
      * the other side of the CR3 load - which is exactly why that sharing
      * is worth the isolation it costs.
      */
+    /* A kernel thread's process is the kernel's, whose address space is
+       the kernel's own - so a processor that goes from a process to its
+       idle thread loads it, and no processor keeps a finished process's
+       tables loaded while another frees them (37.2 step 3; as_destroy
+       refuses, and says WRONG, if one ever does). */
     if (next->proc && next->proc->as) as_switch(next->proc->as);
 
     /*
@@ -415,7 +484,7 @@ static void schedule(void)
      * somebody else's stack - which is a page fault in the next program
      * to enter ring 3, and nowhere near the scheduler.
      */
-    g_rsp0_slot = &next->rsp0;
+    if (cpu == 0) g_rsp0_slot = &next->rsp0;   /* Win16's: the first processor's */
 
     /* The kernel lock's depth is the thread's, not the processor's: a
        thread switched away inside an interrupt is resumed inside it.
@@ -720,6 +789,8 @@ struct thread *thread_create_in(struct process *p, const char *name,
     t->sig_orig_rax     = 0;
     t->restart_deadline = 0;
     t->klock_depth      = 1;            /* it starts in kernel code */
+    t->on_cpu           = -1;
+    t->is_idle          = 0;
     t->sig_stack.ss_sp    = 0;
     t->sig_stack.ss_size  = 0;
     t->sig_stack.ss_flags = 2;          /* SS_DISABLE */
@@ -839,6 +910,8 @@ void sched_init(void)
         tss_set_stack(g_current->rsp0);
     }
     g_current->slices = 1;
+    g_current->on_cpu = 0;
+    g_current->is_idle = 0;
     str_copy(g_current->name, "shell", THREAD_NAME_LEN);
 
     /*
@@ -865,6 +938,7 @@ void sched_init(void)
     }
 
     g_idle = thread_create("idle", idle_entry, NULL, 4096);
+    if (g_idle) g_idle->is_idle = 1;
     g_started = 1;
 
     kprintf("sch: scheduler ready, %d slots, preemptive for ring 0 only\n",
@@ -890,6 +964,64 @@ void sched_tick(DWORD now)
 
     g_need_resched = 1;
 }
+
+/*
+ * SMP 37.2 step 3: another processor joins the scheduler. What it is
+ * running already - ap_main's loop, on the stack smp.c gave it - becomes
+ * its idle thread, which is not in the thread table: it is never picked,
+ * only fallen back to. Under the kernel lock.
+ */
+int sched_ap_enter(int cpu, uint64_t stack_top)
+{
+    struct thread *t;
+    uint32_t i;
+
+    if (!g_started || cpu <= 0 || cpu >= SCHED_CPUS) return 0;
+    t = (struct thread *)kalloc(sizeof *t);
+    if (!t) return 0;
+    for (i = 0; i < sizeof *t; i++) ((uint8_t *)t)[i] = 0;
+
+    t->id      = -1;
+    t->state   = THREAD_RUNNING;
+    t->proc    = &g_procs[0];
+    t->rsp0    = stack_top & ~15ull;
+    t->is_idle = 1;
+    t->on_cpu  = cpu;
+    t->slices  = 1;
+    str_copy(t->name, "idle", THREAD_NAME_LEN);
+    t->fpu_raw = (uint8_t *)kalloc(cpu_fpu_size() + 64);
+    if (!t->fpu_raw) return 0;
+    t->fpu = (uint8_t *)(((uint64_t)t->fpu_raw + 63) & ~63ull);
+    cpu_fpu_init(t->fpu);
+
+    g_cur_of[cpu]  = t;
+    g_idle_of[cpu] = t;
+    g_ap_running++;
+    return 1;
+}
+
+/* Whether there is a thread this processor could run, read without the
+   lock: a hint for the idle loop, which takes the lock and asks again
+   before it acts. */
+int sched_ap_has_work(int cpu)
+{
+    DWORD now = timer_ms();
+    int i;
+
+    if (!g_started) return 0;
+    for (i = 0; i < THREAD_MAX; i++) {
+        const struct thread *t = &g_threads[i];
+        int ready = t->state == THREAD_READY ||
+                    ((t->state == THREAD_SLEEPING ||
+                      (t->state == THREAD_BLOCKED && t->block_timed)) &&
+                     (int32_t)(now - t->wake_at) >= 0);
+
+        if (ready && may_run_on(t, cpu)) return 1;
+    }
+    return 0;
+}
+
+int sched_ready(void) { return g_started; }
 
 void sched_preempt_if_needed(int from_ring0)
 {

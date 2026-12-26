@@ -296,8 +296,14 @@ int uproc_run(const char *name, const uint8_t *image, uint32_t size)
         return -1;
     }
 
-    for (spin = 0; spin < 2000000 && t->state != THREAD_DEAD; spin++)
-        thread_yield();
+    /*
+     * Asleep a millisecond at a time rather than yielding in a loop
+     * (37.2 step 3): a yield keeps the kernel lock, and the processor
+     * that runs the program needs it - the program may be on another
+     * one. Two minutes, which no check here comes near.
+     */
+    for (spin = 0; spin < 120000 && t->state != THREAD_DEAD; spin++)
+        thread_sleep(1);
 
     if (t->state != THREAD_DEAD) {
         kprintf("uproc: \"%s\" did not finish\n", name);

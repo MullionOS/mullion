@@ -240,6 +240,11 @@ struct thread {
        code, more inside interrupts, nought for a process at ring 3 or
        the idle thread halted. Carried across a switch. See klock.c. */
     int               klock_depth;
+
+    /* SMP 37.2 step 3: the processor it is running on, -1 for none, and
+       whether it is a processor's idle thread, which is never picked. */
+    int               on_cpu;
+    int               is_idle;
 };
 
 /*
@@ -353,6 +358,12 @@ void            sched_tick(DWORD now);
 /* Called at the end of interrupt dispatch, after the EOI. Does nothing
    unless the tick asked for it and the interrupt came from ring 0. */
 void            sched_preempt_if_needed(int from_ring0);
+
+/* SMP 37.2 step 3: another processor joining the scheduler, and its
+   idle loop's question. See sched.c. */
+int             sched_ap_enter(int cpu, uint64_t stack_top);
+int             sched_ap_has_work(int cpu);
+int             sched_ready(void);
 
 void            mutex_init(struct mutex *m);
 void            mutex_lock(struct mutex *m);

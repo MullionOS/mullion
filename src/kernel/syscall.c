@@ -8,6 +8,7 @@
  */
 
 #include "syscall.h"
+#include "smp.h"
 #include "fd.h"
 #include "vfs.h"
 #include "crypto.h"
@@ -46,7 +47,21 @@ struct timeval64  { int64_t sec; int64_t usec; };
 #define RFLAGS_TF   0x100u
 
 void syscall_entry(void);
-extern uint64_t syscall_kernel_rsp;
+/* Each processor's SYSCALL stack and a place to park the user's, at
+   the kernel GS base: syscall.S reads them as %gs:0 and %gs:8. */
+struct sysc_cpu {
+    uint64_t kernel_rsp;
+    uint64_t user_rsp;
+};
+#define SYSC_CPUS 256
+static struct sysc_cpu g_sysc[SYSC_CPUS];
+#define MSR_KERNEL_GS_BASE 0xC0000102u
+
+static int sysc_cpu(void)
+{
+    int c = cpu_index();
+    return (c < 0 || c >= SYSC_CPUS) ? 0 : c;
+}
 
 /* The exit status of the last process to call exit, kept so a boot
    self-check can say whether it was the expected one. */
@@ -72,7 +87,7 @@ void syscall_set_stack(uint64_t rsp)
 {
     /* Sixteen-byte aligned, because the entry stub's push count assumes
        it and a misaligned kernel stack fails in something unrelated. */
-    syscall_kernel_rsp = rsp & ~15ull;
+    g_sysc[sysc_cpu()].kernel_rsp = rsp & ~15ull;
 }
 
 void syscall_init(void)
@@ -105,8 +120,21 @@ void syscall_init(void)
      * user debugger single-stepping does not single-step the kernel.
      */
     write_msr(MSR_SFMASK, RFLAGS_IF | RFLAGS_DF | RFLAGS_TF);
+    write_msr(MSR_KERNEL_GS_BASE, (uint64_t)&g_sysc[sysc_cpu()]);
 
     kprintf("sys: SYSCALL ready, entry 0x%016lx\n", (uint64_t)syscall_entry);
+}
+
+/* Another processor's MSRs, which are its own (37.2): the same entry,
+   and its own record behind the kernel GS base. */
+void syscall_init_ap(void)
+{
+    write_msr(MSR_EFER, read_msr(MSR_EFER) | EFER_SCE);
+    write_msr(MSR_STAR, ((uint64_t)SYSRET_BASE << 48) |
+                        ((uint64_t)SEL_KCODE << 32));
+    write_msr(MSR_LSTAR, (uint64_t)syscall_entry);
+    write_msr(MSR_SFMASK, RFLAGS_IF | RFLAGS_DF | RFLAGS_TF);
+    write_msr(MSR_KERNEL_GS_BASE, (uint64_t)&g_sysc[sysc_cpu()]);
 }
 
 /* ------------------------------------------------------------------ */

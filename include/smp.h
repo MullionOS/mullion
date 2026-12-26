@@ -34,4 +34,8 @@ void smp_selftest(void);
    the others started in. Read from the task register (gdt.c). */
 int  cpu_index(void);
 
+/* Another processor's timer tick, from its stub or - when it arrived in
+   a process at ring 3 - from isr_dispatch (37.2 step 3). */
+void smp_ap_tick(void);
+
 #endif

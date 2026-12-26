@@ -23,8 +23,6 @@
 .global syscall_kernel_rsp
 /* The kernel stack to switch to, kept current by the scheduler. On a
    multiprocessor this becomes a per-CPU field reached through GS. */
-syscall_kernel_rsp: .quad 0
-syscall_user_rsp:   .quad 0
 
 .section .text
 
@@ -38,8 +36,16 @@ syscall_entry:
      * stack a moment later, before interrupts come back on. (The other
      * half of what a second processor would need GS for.)
      */
-    movq %rsp, syscall_user_rsp(%rip)
-    movq syscall_kernel_rsp(%rip), %rsp
+    /*
+     * SMP 37.2: the stack and the place to park the user's are each
+     * processor's, in syscall.c's g_sysc - found through the kernel GS
+     * base, which swapgs exchanges with the user's for exactly these
+     * instructions and back. Nothing else in the kernel uses GS, and
+     * the task register cannot be read here: no register is free.
+     */
+    swapgs
+    movq %rsp, %gs:8
+    movq %gs:0, %rsp
 
     /*
      * Sixteen pushes, which is 128 bytes and therefore keeps RSP
@@ -56,7 +62,8 @@ syscall_entry:
      *
      * The order is the struct in syscall.h read backwards.
      */
-    pushq syscall_user_rsp(%rip)
+    pushq %gs:8
+    swapgs
     pushq %r15
     pushq %r14
     pushq %r13

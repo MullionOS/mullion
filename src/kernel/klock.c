@@ -63,6 +63,7 @@ static volatile uint32_t g_bad_user;        /* held on entry from user  */
 static volatile uint32_t g_bad_give;        /* given when not held      */
 static volatile uint32_t g_bad_touser;      /* first entry not at one   */
 static volatile uint32_t g_contended;       /* takes that had to wait   */
+static volatile uint32_t g_user_on[KL_CPUS];/* user entries per processor */
 
 static int me(void)
 {
@@ -141,6 +142,7 @@ int klock_isr_enter(const struct regs *r)
 {
     if (r->cs == SEL_UCODE) {
         g_user_entries++;
+        g_user_on[me()]++;
         if (g_owner == me()) g_bad_user++;
         take_as(me());
         return 1;
@@ -157,6 +159,7 @@ void klock_isr_exit(int taken)
 void klock_syscall_enter(void)
 {
     g_user_entries++;
+    g_user_on[me()]++;
     if (g_owner == me()) g_bad_user++;
     take_as(me());
 }
@@ -263,6 +266,36 @@ void klock_selftest(void)
 void klock_report(void)
 {
     int ok = !g_bad_user && !g_bad_give && !g_bad_touser;
+    int n = smp_started(), k;
+    uint32_t others = 0;
+    char line[160];
+    int at = 0;
+
+    /*
+     * And since 37.2 step 3, where the processes ran: with other
+     * processors started, every entry from user mode should have been on
+     * one of them and none on the first.
+     */
+    for (k = 1; k < n && k < KL_CPUS; k++) others += g_user_on[k];
+    for (k = 0; k < n && k < KL_CPUS && at < (int)sizeof line - 16; k++) {
+        uint32_t v = g_user_on[k], d = 1000000000u;
+        int lead = 0;
+
+        if (k) line[at++] = ' ';
+        line[at++] = (char)('0' + k % 10);
+        line[at++] = ':';
+        while (d) {
+            int digit = (int)(v / d % 10);
+            if (digit || lead || d == 1) { line[at++] = (char)('0' + digit); lead = 1; }
+            d /= 10;
+        }
+    }
+    line[at] = 0;
+    if (n > 1) {
+        int sched_ok = others > 0 && g_user_on[0] == 0;
+        kprintf("klock: processes ran %s, user entries by processor %s\n",
+                sched_ok ? "on the others only, OK" : "WRONG", line);
+    }
 
     kprintf("klock: step check %s, %u entries from user mode; %u held on"
             " entry, %u given unheld, %u first entries not at one\n",
