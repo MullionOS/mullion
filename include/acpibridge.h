@@ -71,7 +71,17 @@ int      acb_defer(void (*fn)(void *), void *ctx);
 void     acb_defer_wait(void);
 unsigned long long acb_worker_id(void);
 
-/* The ACPICA side's entry points, called by the kernel. */
+/* A power button press, said by the ACPICA side from the SCI; the kernel
+   counts it until Program Manager asks (acpi_power_button_take). */
+void     acb_power_button(void);
+
+/* The ACPICA side's entry points, called by the kernel: started at every
+   boot unless acpica_disable came first (`acpi=off`); the self-check on a
+   self-test boot; and switching off through ACPICA's sleep states, which
+   returns only if that did not happen. */
+void     acpica_disable(void);
+void     acpica_init(void);
 void     acpica_selftest(void);
+void     acpica_poweroff(void);
 
 #endif

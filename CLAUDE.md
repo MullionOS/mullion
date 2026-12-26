@@ -3203,7 +3203,9 @@ src/acpica/           ACPICA 20261217, 40: the AML interpreter, its
                       tables and namespace, BYTE-IDENTICAL to the
                       release; built as Haiku (compat/KernelExport.h),
                       its C library renamed AcpiCl_. glue/osl.c is the
-                      AcpiOs layer, glue/mullion.c the self-check
+                      AcpiOs layer, glue/mullion.c starts it at every
+                      boot (`acpi=off` leaves it), arms the power button
+                      and switches off through it, and is the self-check
 src/kernel/acpibridge.c  the OS layer's kernel half: ACPICA's headers
                       and the kernel's cannot share a file, so the two
                       meet in include/acpibridge.h, which uses plain C
@@ -4857,6 +4859,10 @@ DRAG=598,438,760,560 sh tools/shot.sh 0 0 docs/screenshots/16-sized.png
                 # 17.9: Character Map's zoom exists only while the
                 # button is held, so the screendump is taken with it
                 # still pressed.
+                #
+                # `powerdown` presses the ACPI power button, since
+                # milestone 40: `mon=` cannot say system_powerdown, as it
+                # turns the underscore into a space.
                 #
                 # `rel=DX,DY` is a RELATIVE mouse movement and nothing
                 # else, since 18.7: a DOS game reads motion rather than
@@ -6802,10 +6808,13 @@ firmware's tables and walking its namespace on a self-test boot - 56
 devices under QEMU, the PCI root, keyboard, mouse and clock among them.
 And since step 2 it switches the machine into ACPI mode, takes the SCI
 level-triggered, runs deferred work on a thread of its own, and hears the
-power button - one SCI a press, under BIOS, q35 and UEFI. A normal boot
-still runs none of it. See "40: ACPICA, ported - the tables loaded and
-the namespace walked" and "40, step 2: ACPI mode, the SCI, and a worker
-for deferred work".
+power button - one SCI a press, under BIOS, q35 and UEFI. **And since
+step 3 at every boot**: a press puts up Program Manager's Shut Down, and
+switching off goes through ACPICA's sleep states. `acpi=off` and the boot
+menu's "no ACPI" entry leave the firmware in charge. See "40: ACPICA, ported - the tables loaded and
+the namespace walked", "40, step 2: ACPI mode, the SCI, and a worker
+for deferred work" and "40, step 3: the power button asks Shut Down, at
+every boot".
 
 ### Still missing in USER
 
@@ -11169,11 +11178,14 @@ movable entries.
     two halves. Step 1 done: the tables loaded and the namespace walked
     on a self-test boot, checked on i440FX, q35 and UEFI. Step 2 done:
     ACPI mode, the SCI level-triggered, a worker thread for deferred work,
-    and the power button heard, pressed through QEMU's monitor. Next: a
-    press doing something, then the lid and the battery, then I2C
-    touchpads; on every boot once it has run on silicon. See "40: ACPICA,
-    ported - the tables loaded and the namespace walked" and "40, step 2:
-    ACPI mode, the SCI, and a worker for deferred work".
+    and the power button heard, pressed through QEMU's monitor. Step 3
+    done: at every boot, a press asks Shut Down and OK switches off
+    through ACPICA, `acpi=off` the way out - before silicon, because a
+    power button only on self-test boots is none. Next: the lid and the
+    battery, then I2C touchpads. See "40: ACPICA, ported - the tables
+    loaded and the namespace walked", "40, step 2: ACPI mode, the SCI,
+    and a worker for deferred work" and "40, step 3: the power button
+    asks Shut Down, at every boot".
 
 ## Gotchas already paid for
 
@@ -11199,6 +11211,12 @@ movable entries.
   could not fail until the fault was aimed at the right byte.
 - **AML MAY SLEEP, SO DEFERRED WORK IS A THREAD'S**, never the SCI's -
   and the wait for it is bounded, or a stuck method hangs its caller.
+- **A DIALOG CANNOT GO UP FROM AN INTERRUPT**, so a power button press is
+  a count Program Manager's timer takes, as errrep.c and update.c hand it
+  their sentences.
+- **shot.sh's `mon=` TURNS `_` INTO SPACES**, so `system_powerdown` went
+  to QEMU as an unknown command and the picture showed no box - read as
+  the kernel's fault until the monitor log was. It has a `powerdown` key.
 
 - **Fixup chains.** For a non-additive relocation the word at the patch site
   is not data: it is the offset of the next patch site needing the same

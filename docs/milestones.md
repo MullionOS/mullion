@@ -22926,3 +22926,58 @@ worker.
 
 Not yet: anything done on a press, sleep and wake, the lid, the battery,
 the embedded controller, `_PRT`, and silicon.
+
+## 40, step 3: the power button asks Shut Down, at every boot
+
+A press heard by ACPICA now does what the File menu's Shut Down does:
+Program Manager asks "Shut down the computer?", and OK asks every
+program and switches the machine off. **And ACPICA runs at every boot
+from here on**, a step earlier than step 1 planned, which was "once it
+has been seen on silicon" - a power button that works only on a
+self-test boot is no power button. `acpi=off` on the boot line, and a new
+last entry in the boot menu, "DEBUG, log on screen, no ACPI", leave the
+firmware in charge, which is the same way out `smp=off` and `hda=off`
+give for their own subsystems.
+
+**The press is a count, not a call.** The handler runs in the SCI, and a
+dialog cannot go up from an interrupt, so it adds one to a count in
+`acpibridge.c`. Program Manager's half-second timer takes the count with
+`acpi_power_button_take` - the timer that already asks for the error
+report and the updater's sentence - and sends itself the menu's own
+IDM_SHUTDOWN. One box serves both: a press while Restart or Shut Down is
+already asking is the same question, so it is dropped rather than
+stacked.
+
+**Switching off goes through ACPICA while ACPI mode is on.**
+`acpi_poweroff` tries `acpica_poweroff` first. That calls
+`AcpiEnterSleepStatePrep`, which runs the firmware's `_PTS` and may sleep,
+and then `AcpiEnterSleepState` with interrupts off, which also covers a
+hardware-reduced machine's sleep register. If it returns, the machine is
+still on, and `acpi.c`'s own S5 write runs as it did before. Under QEMU
+both routes switch the machine off. On a real one `_PTS` is the
+difference some firmware needs.
+
+**The harness could not press the button at first.** `tools/shot.sh`'s
+`mon=` key turns underscores into spaces so a command can be one word in
+a list, and QEMU was sent `system powerdown`, an unknown command. The
+photograph then showed a desktop and no box, which read exactly like a
+press that went nowhere in the kernel. It has a `powerdown` key now.
+
+### Checked
+
+    normal boot, pressed, photographed  the Shut Down box -
+                                        docs/screenshots/40-powerbutton.png
+    normal boot, pressed, OK            "pm: Shut Down", "acpica: entering
+                                        S5", and QEMU switched itself off
+    full self-test                      79 OK, 0 WRONG, APITEST OK; events
+                                        127 of 127
+    acpi=off from the boot menu         "not started, the boot menu said
+                                        acpi=off"
+    fault: Program Manager never asks   the press is heard, no box, and
+                                        the machine is still on after OK
+    fault: no ACPICA power-off          acpi.c's own S5 still switches
+                                        the machine off - the fallback,
+                                        shown working
+
+Not run on silicon. A machine whose firmware misbehaves in ACPI mode now
+meets it at every boot, and the menu entry is the way past it.

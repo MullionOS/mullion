@@ -28,6 +28,7 @@
  */
 
 #include "acpi.h"
+#include "acpibridge.h"
 #include "io.h"
 #include "mem.h"
 #include "serial.h"
@@ -282,6 +283,11 @@ static void udelay(uint32_t us)
 void acpi_poweroff(void)
 {
     uint32_t i;
+
+    /* Through ACPICA first, when ACPI mode is on: the firmware's _PTS
+       runs, and a hardware-reduced machine's sleep register is used.
+       It returns only if the machine is still on. */
+    acpica_poweroff();
 
     if (!g_have_s5 || !g_pm1a_cnt) {
         kprintf("acpi: cannot power off, no S5 known\n");

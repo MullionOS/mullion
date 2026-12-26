@@ -825,6 +825,11 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
                 if (m[0] == 's' && m[1] == 'm' && m[2] == 'p' &&
                     m[3] == '=' && m[4] == 'o' && m[5] == 'f')
                     smp_disable();
+                /* `acpi=off`: ACPICA not started, so the firmware keeps
+                   the power button and the SCI - see glue/mullion.c. */
+                if (m[0] == 'a' && m[1] == 'c' && m[2] == 'p' &&
+                    m[3] == 'i' && m[4] == '=' && m[5] == 'o')
+                    acpica_disable();
                 /* `trace=NAME`: the dispatch trace armed on one Win16
                    module, which says every call it makes and what it
                    was answered - the instrument for a program that will
@@ -1498,8 +1503,10 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
 
     sched_init();
 
-    /* Milestone 40: ACPICA, loaded and its namespace walked - read only,
-       and on a self-test boot only until it has been seen on silicon. */
+    /* Milestone 40: ACPICA at every boot - the tables loaded, ACPI mode,
+       the SCI, the power button - after the scheduler, because deferred
+       work has a thread of its own. `acpi=off` leaves it all alone. */
+    acpica_init();
     if (g_selftest) acpica_selftest();
     if (g_selftest) sched_selftest();
 

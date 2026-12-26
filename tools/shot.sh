@@ -245,6 +245,9 @@ mkdir -p "$(dirname "$OUT")"
         # `mon=CMD` sends one monitor command, with `_` for its spaces -
         # `mon=info_registers` - and its answer lands in build/shot-mon.log.
         mon=*) echo "${K#mon=}" | tr _ ' '; sleep 1; continue ;;
+        # `powerdown` presses the ACPI power button, milestone 40 - its own
+        # name, because `mon=` turns the command's underscore into a space.
+        powerdown) echo system_powerdown; sleep 1; continue ;;
         # `shot=NAME` takes a picture part way through, to build/NAME.ppm,
         # so that one boot can walk an installer through several dialogs
         # and photograph each; tools/ppm2png.py turns them into PNGs.

@@ -1,20 +1,21 @@
 /*
- * mullion.c - ACPICA, started: milestone 40's first step.
+ * mullion.c - ACPICA, started: milestone 40.
  *
- * ACPICA is loaded and its namespace walked: the subsystem initialised,
- * the tables found from the RSDP and listed, the DSDT and every SSDT
- * parsed into the namespace - which runs the tables' module-level AML -
- * and every Device object named, with its hardware id. Nothing more:
- * ACPI mode is not switched on, so the firmware keeps the power button
- * and there is no SCI to take; no _INI runs; no driver is bound. Those
- * are the next steps, and they change what the machine does where this
- * one only reads.
+ * At every boot, unless the boot line says `acpi=off`: the subsystem
+ * initialised, the tables found from the RSDP, the DSDT and every SSDT
+ * loaded into the namespace, the firmware switched into ACPI mode - which
+ * hands the SCI to this kernel - every device's _STA and _INI run, the
+ * GPEs that have methods armed, and the power button armed as a fixed
+ * event. A press is counted for Program Manager, whose timer asks for it
+ * and puts up Shut Down, as the File menu does. And while ACPI mode is
+ * on, switching off goes through ACPICA's sleep-state calls, so the
+ * firmware's _PTS runs first and a hardware-reduced machine's sleep
+ * register is used.
  *
- * Run on a self-test boot. The check is that the devices every PC's
- * firmware describes are there to be found - the PCI root bridge, the
- * keyboard and mouse controller, the real-time clock - by hardware id or
- * by compatible id, because a q35 root is PNP0A08 compatible with
- * PNP0A03. Compiled against ACPICA's headers; the kernel calls it through
+ * On a self-test boot, more: the tables listed, the namespace walked and
+ * every Device named, four devices every PC's firmware describes looked
+ * for, and seven bits about the steps above, deferred work among them.
+ * Compiled against ACPICA's headers; the kernel calls it through
  * include/acpibridge.h.
  */
 
@@ -77,7 +78,15 @@ static ACPI_STATUS one_device(ACPI_HANDLE h, UINT32 level, void *ctx,
     return AE_OK;
 }
 
-/* ---- ACPI mode, the SCI and deferred work ------------------------- */
+/* ---- ACPI mode, the SCI, the power button ------------------------- */
+
+static int      g_disabled;     /* acpi=off */
+static int      g_loaded;       /* the tables are in the namespace */
+static int      g_mode;         /* ACPI mode is on: SCI and sleep states */
+static unsigned g_bits;         /* what acpica_init managed, for the check */
+static ACPI_STATUS g_load_status = AE_OK;
+
+void acpica_disable(void) { g_disabled = 1; }
 
 static volatile int g_ran, g_ran_on_worker;
 
@@ -90,8 +99,8 @@ static void tick(void *ctx)
 }
 
 /* The power button is a fixed event: its handler is called from the SCI,
-   in the interrupt, so it only counts and hands the saying of it to the
-   worker - which is the path a GPE's method takes as well. */
+   in the interrupt, so it only counts the press for Program Manager and
+   hands the saying of it to the worker - the path a GPE's method takes. */
 static volatile UINT32 g_presses;
 
 static void pb_report(void *ctx)
@@ -106,16 +115,11 @@ static UINT32 power_button(void *ctx)
 {
     (void)ctx;
     g_presses++;
+    acb_power_button();
     AcpiOsExecute(OSL_NOTIFY_HANDLER, pb_report, NULL);
     return ACPI_INTERRUPT_HANDLED;
 }
 
-/*
- * The second stage: switch the firmware into ACPI mode, which hands the
- * SCI to the operating system, run every device's _INI, arm the GPEs that
- * have methods, and arm the power button. Seven bits, each one thing a
- * later step stands on; a failure says which.
- */
 /* The SCI's trigger, from the MADT's interrupt source override for it if
    there is one; level otherwise, which is the specification's default. */
 static void sci_trigger(void)
@@ -145,23 +149,37 @@ static void sci_trigger(void)
     acb_sci_trigger(level);
 }
 
-static void events_selftest(void)
+void acpica_init(void)
 {
-    static const char *const what[] = {
-        "the worker thread", "ACPI mode", "the objects' _INI",
-        "SCI_EN", "the SCI handler, level-triggered", "the power button",
-        "three deferred calls on the worker",
-    };
     ACPI_EVENT_STATUS st = 0;
+    ACPI_STATUS s;
     UINT32 sci_en = 0;
-    unsigned bits = 0, i;
 
-    if (!acb_worker_start()) bits |= 1u << 0;
+    if (g_disabled) {
+        AcpiOsPrintf("not started, the boot menu said acpi=off\n");
+        return;
+    }
+    if (!acb_rsdp_phys()) {
+        AcpiOsPrintf("not started, no RSDP\n");
+        return;
+    }
+    s = AcpiInitializeSubsystem();
+    if (ACPI_SUCCESS(s)) s = AcpiInitializeTables(NULL, 16, FALSE);
+    if (ACPI_SUCCESS(s)) s = AcpiLoadTables();
+    g_load_status = s;
+    if (ACPI_FAILURE(s)) {
+        AcpiOsPrintf("the tables would not load, %s - the firmware keeps"
+                     " the power button\n", AcpiFormatException(s));
+        return;
+    }
+    g_loaded = 1;
+
+    if (!acb_worker_start()) g_bits |= 1u << 0;
     sci_trigger();
     if (ACPI_SUCCESS(AcpiEnableSubsystem(ACPI_FULL_INITIALIZATION)))
-        bits |= 1u << 1;
+        g_bits |= 1u << 1;
     if (ACPI_SUCCESS(AcpiInitializeObjects(ACPI_FULL_INITIALIZATION)))
-        bits |= 1u << 2;
+        g_bits |= 1u << 2;
     AcpiUpdateAllGpes();
 
     /* A hardware-reduced machine has no SCI_EN: it is always in ACPI
@@ -169,46 +187,76 @@ static void events_selftest(void)
     if (AcpiGbl_ReducedHardware ||
         (ACPI_SUCCESS(AcpiReadBitRegister(ACPI_BITREG_SCI_ENABLE, &sci_en))
          && sci_en))
-        bits |= 1u << 3;
+        g_bits |= 1u << 3;
     if (acb_sci_irq() == (int)AcpiGbl_FADT.SciInterrupt && acb_sci_level())
-        bits |= 1u << 4;
+        g_bits |= 1u << 4;
     if (AcpiGbl_ReducedHardware ||
         (ACPI_SUCCESS(AcpiInstallFixedEventHandler(ACPI_EVENT_POWER_BUTTON,
                                                    power_button, NULL)) &&
          ACPI_SUCCESS(AcpiGetEventStatus(ACPI_EVENT_POWER_BUTTON, &st)) &&
          (st & ACPI_EVENT_FLAG_ENABLED)))
-        bits |= 1u << 5;
+        g_bits |= 1u << 5;
+    g_mode = (g_bits & 0x0A) == 0x0A;
 
-    for (i = 0; i < 3; i++) AcpiOsExecute(OSL_GPE_HANDLER, tick, NULL);
-    AcpiOsWaitEventsComplete();
-    if (g_ran == 3 && g_ran_on_worker == 3) bits |= 1u << 6;
-
-    for (i = 0; i < 7; i++)
-        if (!(bits & (1u << i))) AcpiOsPrintf("events: %s WRONG\n", what[i]);
-    AcpiOsPrintf("events selftest %s, %u of 127, ACPI mode %s, SCI on irq %d,"
-                 " %d of 3 deferred calls on the worker\n",
-                 bits == 127 ? "OK" : "WRONG", bits,
-                 sci_en || AcpiGbl_ReducedHardware ? "on" : "off",
-                 acb_sci_irq(), g_ran_on_worker);
+    AcpiOsPrintf("ACPI mode %s, SCI on irq %d, %s-triggered, power button"
+                 " %s\n", g_mode ? "on" : "NOT on", acb_sci_irq(),
+                 acb_sci_level() ? "level" : "edge",
+                 (g_bits & (1u << 5)) ? "armed" : "NOT armed");
 }
 
+/*
+ * Switching off through ACPICA: _PTS and the rest of the preparation,
+ * which may run AML and sleep, then the sleep state itself with
+ * interrupts off. Returns only if it did not happen; acpi_poweroff then
+ * tries its own way.
+ */
+void acpica_poweroff(void)
+{
+    ACPI_STATUS s;
+
+    if (!g_mode) return;
+    s = AcpiEnterSleepStatePrep(ACPI_STATE_S5);
+    if (ACPI_FAILURE(s)) {
+        AcpiOsPrintf("S5 preparation failed, %s\n", AcpiFormatException(s));
+        return;
+    }
+    AcpiOsPrintf("entering S5\n");
+    acb_irq_save();
+    s = AcpiEnterSleepState(ACPI_STATE_S5);
+    AcpiOsPrintf("still running after S5, %s\n", AcpiFormatException(s));
+}
+
+/*
+ * The self-check: the tables listed, the namespace walked, the four
+ * devices looked for, and seven bits - the worker started; ACPI mode
+ * entered; the objects initialised; SCI_EN set; the SCI handler on the
+ * FADT's line and level-triggered; the power button armed; and three
+ * deferred calls run, all on the worker. A failure says which.
+ */
 void acpica_selftest(void)
 {
+    static const char *const what[] = {
+        "the worker thread", "ACPI mode", "the objects' _INI",
+        "SCI_EN", "the SCI handler, level-triggered", "the power button",
+        "three deferred calls on the worker",
+    };
     ACPI_TABLE_HEADER *t;
-    ACPI_STATUS s;
     char sigs[200];
     UINT32 i;
     int n = 0, k, found = 0;
+    unsigned bits;
 
+    if (g_disabled) {
+        AcpiOsPrintf("selftest not run, the boot menu said acpi=off\n");
+        return;
+    }
     if (!acb_rsdp_phys()) {
         AcpiOsPrintf("selftest not run, no RSDP\n");
         return;
     }
-    s = AcpiInitializeSubsystem();
-    if (ACPI_SUCCESS(s)) s = AcpiInitializeTables(NULL, 16, FALSE);
-    if (ACPI_SUCCESS(s)) s = AcpiLoadTables();
-    if (ACPI_FAILURE(s)) {
-        AcpiOsPrintf("selftest WRONG, %s\n", AcpiFormatException(s));
+    if (!g_loaded) {
+        AcpiOsPrintf("selftest WRONG, %s\n",
+                     AcpiFormatException(g_load_status));
         return;
     }
 
@@ -230,5 +278,16 @@ void acpica_selftest(void)
     AcpiOsPrintf("selftest %s, %d devices in the namespace, %d of %d"
                  " expected found\n", found == WANT ? "OK" : "WRONG",
                  g_devices, found, WANT);
-    events_selftest();
+
+    for (i = 0; i < 3; i++) AcpiOsExecute(OSL_GPE_HANDLER, tick, NULL);
+    AcpiOsWaitEventsComplete();
+    bits = g_bits;
+    if (g_ran == 3 && g_ran_on_worker == 3) bits |= 1u << 6;
+
+    for (i = 0; i < 7; i++)
+        if (!(bits & (1u << i))) AcpiOsPrintf("events: %s WRONG\n", what[i]);
+    AcpiOsPrintf("events selftest %s, %u of 127, ACPI mode %s, SCI on irq %d,"
+                 " %d of 3 deferred calls on the worker\n",
+                 bits == 127 ? "OK" : "WRONG", bits, g_mode ? "on" : "off",
+                 acb_sci_irq(), g_ran_on_worker);
 }

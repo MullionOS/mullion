@@ -241,6 +241,23 @@ int acb_sci_level(void)
 unsigned long long acb_sci_count(void) { return g_sci_count; }
 int acb_sci_irq(void) { return g_sci_fn ? g_sci_irq : -1; }
 
+/* Presses not yet asked for. Set from the SCI, taken by Program Manager's
+   timer - the way errrep.c and update.c hand it a sentence - because a
+   dialog cannot be put up from an interrupt. */
+static volatile int g_power_presses;
+
+void acb_power_button(void) { g_power_presses++; }
+
+int acpi_power_button_take(void)
+{
+    uint64_t fl = irq_save();
+    int n = g_power_presses;
+
+    g_power_presses = 0;
+    irq_restore(fl);
+    return n;
+}
+
 /* The worker: a ring of calls, filled from the SCI as well as from
    threads, and one kernel thread emptying it. The wake flag is cleared
    and the thread blocked in one critical section - thread_block_unless -

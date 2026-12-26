@@ -58,6 +58,7 @@
 #include "dosfs.h"
 #include "update.h"
 #include "errrep.h"
+#include "acpi.h"
 #include "wintimer.h"
 
 /*
@@ -352,6 +353,10 @@ static HWND g_progman;
  * lets Cascade and Tile leave the right window on top.
  */
 static int  g_current;
+
+/* Restart or Shut Down is asking: the power button and the menu item
+   share one box, and a press while it is up is the same question. */
+static int  g_shutdown_asking;
 
 /*
  * Options - Minimize on Use. Off to start with, which is what 3.x
@@ -2777,6 +2782,16 @@ static LRESULT progman_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
              * printed; once it is running, what the spooler says is its
              * to say.
              */
+            /* **THE POWER BUTTON ASKS WHAT THE FILE MENU ASKS**, decided
+               December 2026: a press heard by ACPICA puts up Shut Down,
+               and OK ends the session as the menu item does. Asked here
+               because a box cannot go up from the interrupt that heard
+               it; presses while the box is up are the one question. */
+            if (acpi_power_button_take()) {
+                if (!g_shutdown_asking)
+                    SendMessage(hwnd, WM_COMMAND, IDM_SHUTDOWN, 0);
+                return 0;
+            }
             /* a boot that stopped, asked about once (errrep.c) */
             if (errrep_poll(hwnd)) return 0;
             /* and the updater's one sentence (24.5), said the same way */
@@ -2964,16 +2979,22 @@ static LRESULT progman_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             exit_windows(hwnd);
             return 0;
         case IDM_RESTART:
-        case IDM_SHUTDOWN:
-            if (MessageBox(hwnd, wp == IDM_RESTART ? "Restart the computer?"
-                                                   : "Shut down the computer?",
-                           wp == IDM_RESTART ? "Restart" : "Shut Down",
-                           MB_OKCANCEL) != IDOK)
-                return 0;
+        case IDM_SHUTDOWN: {
+            int ok;
+
+            if (g_shutdown_asking) return 0;     /* the box is already up */
+            g_shutdown_asking = 1;
+            ok = MessageBox(hwnd, wp == IDM_RESTART ? "Restart the computer?"
+                                                    : "Shut down the computer?",
+                            wp == IDM_RESTART ? "Restart" : "Shut Down",
+                            MB_OKCANCEL) == IDOK;
+            g_shutdown_asking = 0;
+            if (!ok) return 0;
             kprintf("pm: %s\n", wp == IDM_RESTART ? "Restart" : "Shut Down");
             if (!ExitWindows(wp == IDM_RESTART ? EW_REBOOTSYSTEM : 0, 0))
                 kprintf("pm: a program would not let the session end\n");
             return 0;
+        }
 
         /* The three Help items, over 17.10's viewer and PROGMAN.HLP,
            which is written here as every application's help is. */

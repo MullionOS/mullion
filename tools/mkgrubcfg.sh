@@ -175,4 +175,8 @@ EOF
     # machine. This entry leaves them as the firmware left them, which
     # says whether a machine that restarts at boot restarts there.
     entry "DEBUG, log on screen, one processor" 800x600x32 "mode=800x600 log=screen smp=off"
+    # ACPICA, milestone 40: started at every boot since December 2026, and
+    # this entry leaves the firmware in charge of ACPI - which says whether
+    # a machine that hangs or restarts at boot does so there.
+    entry "DEBUG, log on screen, no ACPI" 800x600x32 "mode=800x600 log=screen acpi=off"
 } > "$OUT"

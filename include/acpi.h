@@ -28,6 +28,11 @@ uint64_t acpi_rsdp_phys(void);
 
 void acpi_poweroff(void);
 
+/* Power button presses since the last time this was asked, and none
+   now: ACPICA hears them from the SCI (milestone 40) and Program
+   Manager's timer asks. */
+int acpi_power_button_take(void);
+
 /* The FADT's reset register, then the keyboard controller, then the
    PCH's reset port, then a triple fault. Does not return. */
 void acpi_reset(void);
