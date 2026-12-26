@@ -737,6 +737,7 @@ extern WORD  __far __pascal SNDPLAYSOUND(const char __far *name, WORD flags);
 #define MCIERR_UNRECOGNIZED_COMMAND 261
 #define MCIERR_INVALID_DEVICE_NAME  263
 #define MCIERR_FILE_NOT_FOUND       275
+#define MCIERR_DEVICE_TYPE_REQUIRED 287
 #define MCIERR_NULL_PARAMETER_BLOCK 297
 #define MCIERR_DEVICE_NOT_INSTALLED 306
 
@@ -3803,7 +3804,11 @@ int __far __pascal ApiTestVideoProc(WORD hdlg, WORD msg, WORD wp, LONG lp)
         vid_cat("open ", vid_file);
         vid_cat(vid_cmd, " alias vid");
         err = vid_say(vid_cmd);
-        if (err == MCIERR_FILE_NOT_FOUND) { ENDDIALOG(hdlg, 2); return 1; }
+        /* No test volume: no file, or - with no WIN.INI either - no
+           device named for .AVI. Both are 2, which the chain accepts
+           only when the MCI pass found no element as well. */
+        if (err == MCIERR_FILE_NOT_FOUND ||
+            err == MCIERR_DEVICE_TYPE_REQUIRED) { ENDDIALOG(hdlg, 2); return 1; }
         if (err) { ENDDIALOG(hdlg, 0); return 1; }
         score |= 1;
 
