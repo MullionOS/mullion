@@ -11072,10 +11072,17 @@ movable entries.
           x2APIC mode has run zero times - QEMU 8.2 does not offer
           it - and none of it has run on silicon. See "37: SMP,
           stage 1 - every processor started, and left halted".
-    37.2  **What a second runnable processor needs**: a TSS and a
-          kernel stack each, the local APIC timer, and the locks the
-          heap, the VFS and the scheduler have never had. Measured
-          before it is written.
+    37.2  **What a second runnable processor needs.** Measured
+          December 2026: the kernel keeps itself apart by turning
+          interrupts off (105 sites, 13 mutex ones), interrupts reach
+          the first processor only, and the boundary, current-thread
+          and system-call state are single globals. So: ONE lock round
+          the kernel, given up at a switch, and only ring 3 in parallel
+          - user processes on the others, everything else pinned to
+          the first. Then a TSS, stack and timer per processor and a
+          TLB shootdown. See "37.2, measured first: what a second
+          running processor would break". And `phys_alloc` was a race
+          on one processor already, fixed.
 
 38. ~~**A wired network: em(4).**~~ Done, December 2026: OpenBSD's em
     under `src/wifi/dev/pci`, byte-identical, with the glue holding two

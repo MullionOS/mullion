@@ -22313,6 +22313,78 @@ milestone 32 has said APITEST WRONG, and the harness prints the input
 events, which were right. The pass now answers 2 for that refusal too,
 accepted only when the MCI pass found no element either.
 
+## 37.2, measured first: what a second running processor would break
+
+Asked before a line of stage 2 was written, on the rule every milestone
+since 16.13 has followed. Three questions: what runs, what keeps it
+apart today, and what state there is one of.
+
+**What runs.** Three kinds of code, and they divide cleanly.
+
+- **Code that is the first processor's by nature.** Every hardware
+  interrupt: there is no IOAPIC driver, so the 8259 delivers all of them
+  to the processor that booted. Every Win16 task, the DOS extender, the
+  interpreter and Win32s, whose boundary state is plain globals in
+  `isr.S` - `g_call16_sp`, `g_rsp0_slot`, `g_dpmi_sel`, the `g_enter_`
+  registers. And the message loop, which is a Win16 context.
+- **Kernel threads**, seven kinds besides the Win16 contexts: `tcp`,
+  `dhcp`, `ipp`, `update`, the Wi-Fi stack's, `wifiaddr` and `em0`.
+  Nearly all of them are the network, whose receive side runs in
+  interrupt context on the first processor.
+- **User processes**, 64-bit code at ring 3 and its system calls.
+
+**What keeps it apart.** Interrupts off, almost entirely: 105
+`irq_save` sites across twenty files, against 13 sleeping-mutex sites in
+two. On one processor that is exclusion from everything, because the
+only way anything else runs is an interrupt or a preemption the timer
+makes from inside one. On two it is exclusion from nothing - **and since
+interrupts arrive only on the first processor, a thread on another one
+that turns its own off does not keep the device's handler out either.**
+That is the shape of every site that guards a queue an interrupt fills,
+which is most of `tcp.c`, `snd.c`, `event.c` and `bsdglue.c`.
+
+**And the timer preempts ring 0 only**, `sched_preempt_if_needed`: a
+kernel thread can be switched away from anywhere interrupts are on,
+while Win16 and user code at ring 3 run until they trap. So kernel code
+has always had to survive interleaving with other kernel code, and
+mostly does.
+
+**Where it does not, one processor was already enough.** `phys_alloc`
+scanned the frame bitmap and then marked the run with nothing around
+either, and its callers include the print spooler and a process's
+`mmap`, both preemptible - so a switch between the two steps gave the
+same frames to two callers. The scan and the mark are one step now. The
+VFS has no lock either and is kept apart by DISCIPLINE: only the
+message loop's contexts and user processes call it, and 24.4 kept the
+updater's thread off it on purpose.
+
+**What there is one of.** The current thread (`g_current`), the
+reschedule flag, the TSS and so its RSP0, the system call's stack swap
+(`syscall_user_rsp`, `syscall_kernel_rsp`), the scheduler's queue, and
+the TLB: `vm.c` flushes the processor it runs on and no other.
+
+**The answer is one lock round the kernel, and it is the cheap one.**
+A lock taken on every way into ring 0 - a system call, an interrupt, a
+fault, a kernel thread's own running - held across preemption the way
+the kernel's own state is held today, given up at a switch and taken
+again at the resume, recursive on the processor that holds it because
+the first processor's interrupts land on top of its own kernel code.
+With it, kernel code on any processor interleaves exactly as it does on
+one, so the 105 sites keep meaning what they mean, and what runs in
+parallel is ring 3: user processes on the other processors while the
+first carries the desktop. Per-subsystem locks are for later and only
+where the lock is measured to be held too long, which is how FreeBSD's
+Giant and Linux's big kernel lock were retired.
+
+What it needs besides the lock, each a stage with a boot check: a TSS,
+a kernel stack and the per-thread fields above per processor, found
+through GS; the local APIC timer on each, since the PIT is the first
+processor's; a scheduler that may hand a thread to whichever processor
+is idle, with every Win16, DOS and Win32 context and every kernel
+thread pinned to the first one; and a TLB shootdown by IPI for any
+mapping change another processor might hold, which with only user
+processes moving is their own address space's changes.
+
 ## 38: a wired network, OpenBSD's em(4) on the Wi-Fi port's glue
 
 `e1000.c` drives two cards, the 82540EM QEMU emulates by default and

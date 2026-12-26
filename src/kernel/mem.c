@@ -14,6 +14,7 @@
  */
 
 #include "mem.h"
+#include "io.h"
 #include "serial.h"
 
 /* Multiboot2 tags this needs. */
@@ -296,9 +297,16 @@ uint64_t phys_alloc(uint32_t frames, uint64_t below)
     uint64_t limit = below ? below / PAGE_SIZE : g_frames;
     uint64_t f, run = 0, start = 0;
 
+    uint64_t fl;
+
     if (!frames || !g_bitmap) return 0;
     if (limit > g_frames) limit = g_frames;
 
+    /* The scan and the marking are one step. Kernel threads are
+       preempted at ring 0, and the print spooler and a process's mmap
+       both allocate: a switch between finding a run and marking it gave
+       the same frames to two callers. */
+    fl = irq_save();
     for (f = 0; f < limit; f++) {
         if (bit_test(f)) { run = 0; continue; }
 
@@ -306,9 +314,11 @@ uint64_t phys_alloc(uint32_t frames, uint64_t below)
         if (++run == frames) {
             uint64_t i;
             for (i = 0; i < frames; i++) { bit_set(start + i); g_used_frames++; }
+            irq_restore(fl);
             return start * PAGE_SIZE;
         }
     }
+    irq_restore(fl);
 
     kprintf("mem: no run of %u frames%s\n", frames,
             below ? " below the limit" : "");
@@ -319,10 +329,12 @@ void phys_free(uint64_t addr, uint32_t frames)
 {
     uint64_t f = addr / PAGE_SIZE;
     uint32_t i;
+    uint64_t fl = irq_save();
 
     for (i = 0; i < frames; i++) {
         if (bit_test(f + i)) { bit_clear(f + i); g_used_frames--; }
     }
+    irq_restore(fl);
 }
 
 uint64_t mem_total(void) { return g_total; }
