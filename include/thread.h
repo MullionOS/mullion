@@ -235,6 +235,11 @@ struct thread {
     /* The parent's register state at the clone, for a new thread that
        has to return from a system call it never made. */
     struct syscall_frame start;
+
+    /* How deep in the kernel lock it is: one for a thread in kernel
+       code, more inside interrupts, nought for a process at ring 3 or
+       the idle thread halted. Carried across a switch. See klock.c. */
+    int               klock_depth;
 };
 
 /*

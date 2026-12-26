@@ -82,17 +82,25 @@ syscall_entry:
      */
     sti
 
+    /* The kernel lock, which a process at ring 3 does not hold - see
+       klock.c. Taken with interrupts on, so the first processor goes on
+       taking its devices' interrupts while it waits for it. */
+    call klock_syscall_enter
+
     /* One argument: the frame. Shuffling six registers from the syscall
        ABI into the C one by hand is a rotation with no safe order, and
        this sidesteps it the way isr.S already does. */
     movq %rsp, %rdi
     call syscall_dispatch
 
-    cli
-
     /* The return value goes back in RAX, so it overwrites the saved one
-       rather than being lost to the pop. */
+       rather than being lost to the pop - before the lock is given back,
+       whose call is free to change RAX. */
     movq %rax, (%rsp)
+
+    call klock_syscall_exit
+
+    cli
 
     popq %rax
     popq %rdi

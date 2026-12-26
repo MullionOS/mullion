@@ -22441,6 +22441,67 @@ it, its TSS's RSP0 is the stack it was given, and the first processor's
     no EOI        0 ticks in the window: the timer fired once, before it
     wrong stack   processors 2 and 3 have processor 1's RSP0
 
+## 37.2, step 2: the kernel lock
+
+The measurement's answer, built: ONE lock round the kernel, `klock.c`.
+Whatever runs kernel code holds it, on whichever processor, so kernel
+code on any processor interleaves exactly as it does on one and the 105
+places that turn interrupts off keep meaning what they mean.
+
+**It is held by a processor, recursively, and each thread carries its
+own depth.** A thread is created at depth one, because it starts in
+kernel code; the scheduler hands the processor's depth to the incoming
+thread at every switch and keeps the outgoing one's in its thread, so a
+thread switched away inside an interrupt resumes inside it at the depth
+it had. The idle thread gives its one back before it halts, so an idle
+processor holds nothing, and an interrupt that wakes it takes the lock
+on the way in.
+
+**Who takes it on the way in was the design, and it is three rules.**
+An interrupt or fault from ring 0 takes it recursively - on the first
+processor, kernel code interrupted while already holding it. An entry
+from a 64-bit process - a system call, or an interrupt or fault at
+SEL_UCODE - takes it from nothing, and every way back out gives it back
+to nothing: the system call's return, the interrupt's, and the two FIRST
+entries, `user_enter` and `user_resume`, which are not returns at all.
+And an entry from Win16, DOS or Win32 code does NOT, because the kernel
+thread that entered that code holds the lock all the while the code
+runs - and because those boundaries unwind frames rather than return
+through them (isr49, a fault ending a task, the extender's leave), so a
+lock taken on their way in would never be given back.
+
+So the first processor's desktop serialises with a process's system
+calls, and a Win16 program computing holds the lock while it does. That
+is what it costs not to touch the 16-bit boundary, which is the riskiest
+code in this kernel, and it is where to look first if the lock is
+measured to be held too long.
+
+**Waiting spins with interrupts as they were**, so the first processor
+goes on taking its devices' interrupts while it waits - each of which
+takes the lock itself, behind the same holder.
+
+**The check is two halves.** `klock_selftest`, early: the first
+processor lets go of the lock it has held since boot, and all four
+processors increment one counter two thousand times each with the lock
+and another without, a read and its write forty pauses apart. With it,
+8000 of 8000; without it, about 5000 - the control that says the window
+mattered - and some 7400 takes had to wait for another processor, so
+the exclusion was contended rather than lucky. And `klock_report`,
+after the user programs have run: some 37,000 entries from user mode,
+none finding the lock already held, no give of a lock not held, and
+every first entry at depth one.
+
+Four faults, each caught where it should be:
+
+    no exclusion          2924 of 8000 with the lock; 5856 given unheld
+    a system call keeps it  37559 of 37593 entries find it held
+    a first entry keeps it  683 entries find it held
+    no depth at a switch    70 find it held, 3 first entries not at one
+
+**What it does not check, because nothing yet can:** whether the idle
+thread really lets go. Nothing at boot wants the lock while the first
+processor idles; step 3 is what will, and its check is the place.
+
 ## 38: a wired network, OpenBSD's em(4) on the Wi-Fi port's glue
 
 `e1000.c` drives two cards, the 82540EM QEMU emulates by default and

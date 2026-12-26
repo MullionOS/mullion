@@ -22,6 +22,7 @@
 #include "mem.h"
 #include "seg.h"
 #include "errrep.h"
+#include "klock.h"
 
 #define IDT_ENTRIES  256
 #define IRQ_BASE     32
@@ -315,7 +316,7 @@ static void panic_dump(struct regs *r)
 }
 
 /* Called from isr_common with interrupts already disabled by the gate. */
-void isr_dispatch(struct regs *r)
+static void dispatch(struct regs *r)
 {
     int irq;
 
@@ -440,6 +441,21 @@ void isr_dispatch(struct regs *r)
        on its way back to ring 3, which is where it can take them. */
     if (g_dpmi_active && (r->cs & 3) == 3) dpmi_irq_tail(r);
     else if (g_dpmi_active) dpmi_irq_ring0();
+}
+
+/*
+ * Every interrupt and fault, with the kernel lock round it: taken for
+ * an entry from ring 0 or from a 64-bit process, and not for one from
+ * Win16, DOS or Win32 code, whose thread holds it all the while - see
+ * klock.c. The lock's half is out here so that none of dispatch's many
+ * early returns can skip it.
+ */
+void isr_dispatch(struct regs *r)
+{
+    int taken = klock_isr_enter(r);
+
+    dispatch(r);
+    klock_isr_exit(taken);
 }
 
 void idt_init(void)

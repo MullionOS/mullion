@@ -49,6 +49,7 @@
 #include "cpu.h"
 #include "idt.h"
 #include "kalloc.h"
+#include "klock.h"
 #include "mem.h"
 #include "seg.h"
 #include "serial.h"
@@ -290,7 +291,10 @@ static void __attribute__((noreturn)) ap_main(void)
         lapic_write(LAPIC_TMR_INIT, 0);
     }
 
-    for (;;) __asm__ volatile ("sti; hlt" ::: "memory");
+    for (;;) {
+        klock_ap_work();
+        __asm__ volatile ("sti; hlt" ::: "memory");
+    }
 }
 
 /* Another processor's timer, from smp_timer_stub. */

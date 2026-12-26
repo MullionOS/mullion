@@ -17,6 +17,7 @@
 #include "syscall.h"
 #include "addrspace.h"
 #include "thread.h"
+#include "klock.h"
 #include "vm.h"
 #include "mem.h"
 #include "seg.h"
@@ -106,6 +107,8 @@ static void user_thread(void *arg)
     tss_set_stack(kstack);
     syscall_set_stack(kstack);
 
+    /* A process at ring 3 holds no kernel lock. */
+    klock_to_user();
     user_enter(si->entry, si->rsp);
     /* user_enter does not return. */
 }

@@ -117,6 +117,7 @@
 #include "elf.h"
 #include "acpi.h"
 #include "smp.h"
+#include "klock.h"
 #include "sysexit.h"
 #include "errrep.h"
 #include "pwl.h"
@@ -1114,6 +1115,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     mark(26);
 
     gdt_init();
+    klock_init();
     ldt_init();
     if (g_selftest) {
         ldt_selftest();
@@ -1491,7 +1493,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     /* The other processors, SMP stage 1: started and halted. With
        interrupts on, because the waits between the IPIs are timed. */
     smp_init();
-    if (g_selftest) smp_selftest();
+    if (g_selftest) { smp_selftest(); klock_selftest(); }
 
     sched_init();
     if (g_selftest) sched_selftest();
@@ -1752,6 +1754,8 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
             syscall_report(g_modules[i].name);
         }
     }
+
+    if (g_selftest) klock_report();
 
     message_loop();
 

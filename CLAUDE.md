@@ -3207,6 +3207,12 @@ src/kernel/smpboot.S  where one starts: real mode at a page under 1 MB,
                       copied there by smp.c and addressing itself by
                       its distance from its first byte, up to long mode
                       on the kernel's own page tables, NXE before paging
+src/kernel/klock.c    THE KERNEL LOCK, 37.2 step 2: one lock round the
+                      kernel, held by a processor recursively, each
+                      thread's depth carried across a switch. Taken by
+                      an entry from ring 0 or a 64-bit process, never by
+                      one from Win16, DOS or Win32 code, whose thread
+                      holds it throughout
 src/kernel/sysexit.c  ending the session: ExitWindows, which asks every
                       top-level window and then switches off - there is
                       no DOS to go back to - and Ctrl+Alt+Del, drawn
@@ -11087,7 +11093,9 @@ movable entries.
           on one processor already, fixed. **Step 1 done**: each
           processor its own TSS, stack and timer, and `cpu_index()`
           from the task register rather than GS - see "37.2, step 1:
-          each processor its own".
+          each processor its own". **Step 2 done**: the kernel lock,
+          `klock.c` - see "37.2, step 2: the kernel lock". Next, a
+          scheduler that hands a process to an idle processor.
 
 38. ~~**A wired network: em(4).**~~ Done, December 2026: OpenBSD's em
     under `src/wifi/dev/pci`, byte-identical, with the glue holding two
@@ -14751,6 +14759,11 @@ been consistent with nothing having changed.
 - **WHICH PROCESSOR IS THE TASK REGISTER, NOT GS**, because every
   program here loads GS and none can load TR. One TSS descriptor each,
   from GDT slot 10.
+- **THE KERNEL LOCK IS NEVER TAKEN FOR A WIN16, DOS OR WIN32 ENTRY.**
+  Those boundaries unwind frames rather than return through them, so a
+  lock taken on the way in is never given back; their kernel thread
+  holds it throughout instead. And a thread's FIRST entry to user mode
+  is not a return - `user_enter` and `user_resume` give it by hand.
 - **A HARNESS THAT PRINTS EVENTS AND NOT VERDICTS HIDES A WRONG ONE.**
   `make test-input` attaches no disks, and its APITEST had said WRONG
   since the video pass of milestone 32 could not open CHECK.AVI with

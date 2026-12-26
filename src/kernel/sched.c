@@ -10,6 +10,7 @@
  */
 
 #include "thread.h"
+#include "klock.h"
 #include "signal.h"
 #include "fd.h"
 #include "addrspace.h"
@@ -139,6 +140,7 @@ static void clone_trampoline(void *arg)
     /* The thread pointer goes to user_resume rather than being set
        here: it has to be written AFTER the FS selector, and that write
        is the last thing before the return to ring 3. */
+    klock_to_user();
     user_resume(&t->start, t->fs_base);
     /* does not return */
 }
@@ -414,6 +416,11 @@ static void schedule(void)
      * to enter ring 3, and nowhere near the scheduler.
      */
     g_rsp0_slot = &next->rsp0;
+
+    /* The kernel lock's depth is the thread's, not the processor's: a
+       thread switched away inside an interrupt is resumed inside it.
+       See klock.c. */
+    prev->klock_depth = klock_switch(next->klock_depth);
 
     context_switch(&prev->rsp, next->rsp);
 
@@ -712,6 +719,7 @@ struct thread *thread_create_in(struct process *p, const char *name,
     t->sig_restore_mask = 0;
     t->sig_orig_rax     = 0;
     t->restart_deadline = 0;
+    t->klock_depth      = 1;            /* it starts in kernel code */
     t->sig_stack.ss_sp    = 0;
     t->sig_stack.ss_size  = 0;
     t->sig_stack.ss_flags = 2;          /* SS_DISABLE */
@@ -751,6 +759,10 @@ struct thread *thread_create_in(struct process *p, const char *name,
 static void idle_entry(void *arg)
 {
     (void)arg;
+
+    /* An idle processor holds no kernel lock: an interrupt that wakes it
+       takes it on the way in. */
+    klock_give();
 
     /*
      * STI does not take effect until after the following instruction,
