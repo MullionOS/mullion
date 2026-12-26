@@ -46,6 +46,15 @@ if [ -z "$VERSION" ]; then
     [ "$BRANCH" = "$WANT" ] || {
         echo "mktestbuild: a $CHANNEL build is made from $WANT, and this is $BRANCH" >&2
         exit 1; }
+    # A release is tagged on main's merge commit, which dev does not
+    # contain until main is merged back - and until then dev counts from
+    # the release BEFORE, so its builds sort below the release and every
+    # machine ignores them (2026.12.6.19 after 2026.12.7, December 2026).
+    NEWEST=$(git tag --list 'v20*' --sort=-v:refname | head -1)
+    if [ -n "$NEWEST" ] && ! git merge-base --is-ancestor "$NEWEST" HEAD; then
+        echo "mktestbuild: $NEWEST is not in this branch's history - merge main into it first" >&2
+        exit 1
+    fi
     VERSION=$(sh "$(dirname "$0")/buildver.sh")
     [ "$(echo "$VERSION" | tr -cd . | wc -c)" -eq 3 ] || {
         echo "mktestbuild: $VERSION is a release or unnumbered, not a $CHANNEL build" >&2
