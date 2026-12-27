@@ -23301,7 +23301,8 @@ The shape is WfW 3.11's, from WFWNET.DRV's own templates:
 File Manager's Disk menu carries the two network items above the disk
 image ones, which 21 had put in WfW's network slots, and its toolbar
 carries WfW's two network buttons first. The MS-DOS Prompt has NET USE:
-a list, `X: \\PC\SHARE [password] [/USER:name]`, and `X: /DELETE`.
+a list, `X: \\PC\SHARE [password] [/USER:name]`, and `X: /DELETE`; and
+NET VIEW lists the computers Browse would find.
 
 **A saved password is the NT hash**, the MD4 of the password, kept in
 milestone 27's password list under "smb:\\SERVER\SHARE". That is what

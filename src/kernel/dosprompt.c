@@ -46,6 +46,7 @@
 #include "imgdev.h"
 #include "smbfs.h"
 #include "netuse.h"
+#include "netbrowse.h"
 
 #define COLS      80
 #define ROWS      25
@@ -857,6 +858,7 @@ static void cmd_help(struct con *c, char *a)
         "MD, RD       Make and remove a directory.\n"
         "NET USE      Connects a network drive: NET USE X: \\\\PC\\SHARE,\n"
         "             NET USE X: /DELETE to take it away, alone to list them.\n"
+        "NET VIEW     Lists the computers on the network.\n"
         "PATH         Shows or sets where programs are looked for.\n"
         "PROMPT       Changes the prompt, $P$G being the usual one.\n"
         "REN          Renames a file.\n"
@@ -1340,9 +1342,27 @@ static void cmd_net(struct con *c, char *a)
     while (*a == ' ') a++;
     for (i = 0; a[i] && a[i] != ' ' && i < 15; i++) word[i] = (char)up((unsigned char)a[i]);
     word[i] = 0;
+    /* NET VIEW: the computers that answer, as Browse in Connect Network
+       Drive finds them. */
+    if (word[0] == 'V' && word[1] == 'I' && word[2] == 'E' && word[3] == 'W'
+        && !word[4]) {
+        static struct net_computer pcs[16];
+        int n;
+
+        puts_(c, "Looking for computers on the network...\n");
+        n = netbrowse(pcs, 16, 2500);
+        for (k = 0; k < n; k++) {
+            puts_(c, "\\\\");
+            puts_(c, pcs[k].name);
+            puts_(c, "\n");
+        }
+        if (!n) puts_(c, "No computer on the network answered.\n");
+        return;
+    }
     if (word[0] != 'U' || word[1] != 'S' || word[2] != 'E' || word[3]) {
         puts_(c, "NET USE [X: [\\\\COMPUTER\\SHARE [PASSWORD]] [/USER:NAME]]\n"
-                 "NET USE X: /DELETE\n");
+                 "NET USE X: /DELETE\n"
+                 "NET VIEW\n");
         return;
     }
     a += i;
