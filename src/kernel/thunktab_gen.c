@@ -38,6 +38,7 @@
 #include "ver.h"
 #include "wlan.h"
 #include "update.h"
+#include "acpi.h"
 #include "pwl.h"
 #include "winsock16.h"
 #include "ddeml16.h"
@@ -617,6 +618,7 @@ extern WORD W16PwlCount(void);
 extern WORD W16PwlChange(DWORD, DWORD);
 extern WORD W16PwlCreate(DWORD);
 extern BOOL W16PwlDelete(void);
+extern DWORD W16PowerStatus(void);
 extern void Win16SelfLoad0C(struct regs *r);
 extern void Win16SelfLoad10(struct regs *r);
 extern void Win16SelfLoad14(struct regs *r);
@@ -6066,6 +6068,13 @@ static DWORD fwd_PWLIST_5(struct regs *r, const uint8_t *a)
     (void)a;
     (void)r;
     return (DWORD)W16PwlDelete();
+}
+
+static DWORD fwd_PWRSTAT_1(struct regs *r, const uint8_t *a)
+{
+    (void)a;
+    (void)r;
+    return (DWORD)W16PowerStatus();
 }
 
 static DWORD fwd_SELFLOAD_1(struct regs *r, const uint8_t *a)
@@ -12444,6 +12453,7 @@ extern char thunk_PWLIST_2[];
 extern char thunk_PWLIST_3[];
 extern char thunk_PWLIST_4[];
 extern char thunk_PWLIST_5[];
+extern char thunk_PWRSTAT_1[];
 extern char thunk_SELFLOAD_1[];
 extern char thunk_SELFLOAD_2[];
 extern char thunk_SELFLOAD_3[];
@@ -13689,6 +13699,7 @@ const struct win16_entry g_win16_entries[] = {
     { "PWLIST", 3, "PWLCHANGE", 8, 1, fwd_PWLIST_3, thunk_PWLIST_3 },
     { "PWLIST", 4, "PWLCREATE", 4, 1, fwd_PWLIST_4, thunk_PWLIST_4 },
     { "PWLIST", 5, "PWLDELETE", 0, 1, fwd_PWLIST_5, thunk_PWLIST_5 },
+    { "PWRSTAT", 1, "POWERSTATUS", 0, 2, fwd_PWRSTAT_1, thunk_PWRSTAT_1 },
     { "SELFLOAD", 1, "SLOT0C", 0, 3, fwd_SELFLOAD_1, thunk_SELFLOAD_1 },
     { "SELFLOAD", 2, "SLOT10", 0, 3, fwd_SELFLOAD_2, thunk_SELFLOAD_2 },
     { "SELFLOAD", 3, "SLOT14", 0, 3, fwd_SELFLOAD_3, thunk_SELFLOAD_3 },
@@ -14372,4 +14383,4 @@ const struct win16_entry g_win16_entries[] = {
     { "WLAN", 8, "WLANFORGETKEY", 4, 0, fwd_WLAN_8, thunk_WLAN_8 },
 };
 
-const int g_win16_count = 1243;
+const int g_win16_count = 1244;

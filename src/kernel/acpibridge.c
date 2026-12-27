@@ -17,6 +17,7 @@
 #include "kalloc.h"
 #include "mem.h"
 #include "pci.h"
+#include "power.h"
 #include "seg.h"
 #include "serial.h"
 #include "thread.h"
@@ -248,6 +249,76 @@ static volatile int g_power_presses;
 
 void acb_power_button(void) { g_power_presses++; }
 
+/* The battery, the AC adapter and the lid, as the ACPICA side last read
+   them. The warning is an edge: down to critical on battery raises it,
+   and only AC or a better level arms it again. */
+static struct power_status g_power = { 0, -1, 0, -1, 0, POWER_HIGH, -1, 0, 0 };
+static volatile int        g_power_warn;
+static int                 g_power_armed = 1;
+
+void power_get(struct power_status *st)
+{
+    uint64_t fl = irq_save();
+
+    *st = g_power;
+    irq_restore(fl);
+}
+
+void power_report(const struct power_status *st)
+{
+    uint64_t fl = irq_save();
+    unsigned le = g_power.lid_events;      /* counted here, below */
+
+    g_power = *st;
+    g_power.lid_events = le;
+    if (st->ac == 1 || st->level != POWER_CRITICAL) {
+        g_power_armed = 1;
+    } else if (st->batteries && g_power_armed) {
+        g_power_armed = 0;
+        g_power_warn = 1;
+        kprintf("power: battery critical at %d per cent, on battery\n",
+                st->percent);
+    }
+    irq_restore(fl);
+}
+
+void power_lid_event(int open)
+{
+    uint64_t fl = irq_save();
+
+    g_power.lid = open;
+    g_power.lid_events++;
+    irq_restore(fl);
+    kprintf("power: the lid %s\n", open ? "opened" : "closed");
+}
+
+DWORD W16PowerStatus(void)
+{
+    struct power_status st;
+    DWORD hi = 0;
+
+    power_get(&st);
+    if (st.acpi)          hi |= 1u << 0;
+    if (st.ac >= 0)       hi |= 1u << 1;
+    if (st.ac == 1)       hi |= 1u << 2;
+    if (st.batteries)     hi |= 1u << 3;
+    if (st.charging)      hi |= 1u << 4;
+    hi |= (DWORD)(st.level & 3) << 5;
+    if (st.lid >= 0)      hi |= 1u << 7;
+    if (st.lid == 1)      hi |= 1u << 8;
+    return (hi << 16) | (st.percent < 0 ? 0xFFFFu : (DWORD)st.percent);
+}
+
+int power_take_warning(void)
+{
+    uint64_t fl = irq_save();
+    int w = g_power_warn;
+
+    g_power_warn = 0;
+    irq_restore(fl);
+    return w;
+}
+
 int acpi_power_button_take(void)
 {
     uint64_t fl = irq_save();
@@ -268,11 +339,26 @@ static struct { void (*fn)(void *); void *ctx; } g_defer[DEFER_MAX];
 static unsigned          g_defer_head, g_defer_tail;
 static volatile int      g_defer_wake, g_defer_busy;
 static struct thread    *g_worker;
+static void            (*g_every_fn)(void *);
+static uint32_t          g_every_ms, g_every_next;
+
+void acb_worker_every(void (*fn)(void *), unsigned int ms)
+{
+    g_every_ms = ms;
+    g_every_next = timer_ms() + ms;
+    g_every_fn = fn;
+}
 
 static void worker_main(void *arg)
 {
     (void)arg;
     for (;;) {
+        if (g_every_fn && (int32_t)(timer_ms() - g_every_next) >= 0) {
+            g_every_next = timer_ms() + g_every_ms;
+            g_defer_busy = 1;
+            g_every_fn(0);
+            g_defer_busy = 0;
+        }
         void (*fn)(void *) = 0;
         void *ctx = 0;
         uint64_t fl = irq_save();
@@ -288,6 +374,7 @@ static void worker_main(void *arg)
         }
         irq_restore(fl);
         if (fn) fn(ctx);
+        else if (g_every_fn) thread_block_until(&g_defer_wake, g_every_next);
         else    thread_block_unless(&g_defer_wake);
     }
 }

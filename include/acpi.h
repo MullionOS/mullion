@@ -33,6 +33,13 @@ void acpi_poweroff(void);
    Manager's timer asks. */
 int acpi_power_button_take(void);
 
+/* PWRSTAT.1, the Power applet's one question (spec/pwrstat.spec): the
+   charge in the low word, 0xFFFF when it is not known, and in the high
+   word bit 0 ACPI up, bit 1 the AC state known, bit 2 on AC, bit 3 a
+   battery present, bit 4 charging, bits 5 and 6 the level (power.h),
+   bit 7 a lid, bit 8 the lid open. */
+DWORD W16PowerStatus(void);
+
 /* The FADT's reset register, then the keyboard controller, then the
    PCH's reset port, then a triple fault. Does not return. */
 void acpi_reset(void);

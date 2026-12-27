@@ -26,7 +26,8 @@ from here.
     python3 tools/mkcpico.py src/win16 --show
 
 Writes control.ico, cpintl.ico, cptime.ico, cpmouse.ico, cpupdate.ico
-and, since milestone 27, cppasswd.ico.
+and, since milestone 27, cppasswd.ico; since 40 cppower.ico, pwrac.ico and
+pwrbat.ico.
 """
 import os
 import sys
@@ -292,6 +293,62 @@ def passwd():
     return rows(g)
 
 
+def battery_at(g, x0, y0, x1, y1, level):
+    """A battery lying on its side: a black outline, white inside, the
+    terminal nub at the right, and green filled from the left to
+    `level` of its length."""
+    box(g, x0, y0, x1, y1, '0', 'f')
+    my = (y0 + y1) // 2
+    box(g, x1, my - 3, x1 + 3, my + 3, '0', '7')
+    if level > 0:
+        fill(g, x0 + 2, y0 + 2, x0 + 2 + int((x1 - x0 - 4) * level),
+             y1 - 2, '2')
+
+
+def power():
+    """Power, milestone 40: the applet - a battery two thirds full with a
+    yellow lightning bolt across it, outlined in black, for power that
+    comes and goes."""
+    g = blank()
+    battery_at(g, 1, 9, 26, 24, 0.66)
+    bolt = [(14, 2), (19, 2), (16, 13), (21, 13), (11, 30), (13, 18),
+            (9, 18)]
+    for y in range(32):
+        xs = []
+        for i in range(len(bolt)):
+            (ax, ay), (bx, by) = bolt[i], bolt[(i + 1) % len(bolt)]
+            if (ay <= y < by) or (by <= y < ay):
+                xs.append(ax + (y - ay) * (bx - ax) / (by - ay))
+        xs.sort()
+        for j in range(0, len(xs) - 1, 2):
+            a, b = int(round(xs[j])), int(round(xs[j + 1]))
+            for x in range(a, b + 1):
+                put(g, x, y, '0' if x in (a, b) else 'e')
+    return rows(g)
+
+
+def plug():
+    """An AC plug, for the Power applet's "on AC power": a grey body with
+    two black prongs above it and its black cord running down."""
+    g = blank()
+    fill(g, 11, 2, 12, 10, '0')
+    fill(g, 19, 2, 20, 10, '0')
+    box(g, 7, 10, 24, 21, '0', '7')
+    hline(g, 8, 23, 11, 'f')
+    vline(g, 8, 11, 20, 'f')
+    hline(g, 8, 23, 20, '8')
+    box(g, 13, 21, 18, 24, '0', '8')
+    fill(g, 15, 24, 16, 31, '0')
+    return rows(g)
+
+
+def battery():
+    """A battery, for the Power applet's "on battery"."""
+    g = blank()
+    battery_at(g, 2, 10, 26, 22, 0.5)
+    return rows(g)
+
+
 # ---------------------------------------------------------------------
 
 ICONS = (
@@ -301,6 +358,9 @@ ICONS = (
     ('cpmouse.ico', mouse),
     ('cpupdate.ico', update),
     ('cppasswd.ico', passwd),
+    ('cppower.ico', power),
+    ('pwrac.ico', plug),
+    ('pwrbat.ico', battery),
 )
 
 

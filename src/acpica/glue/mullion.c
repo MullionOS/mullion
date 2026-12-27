@@ -22,6 +22,7 @@
 #include "acpi.h"
 #include "acclib.h"
 #include "acpibridge.h"
+#include "glue.h"
 
 static const struct {
     const char *id;
@@ -178,9 +179,11 @@ void acpica_init(void)
     sci_trigger();
     if (ACPI_SUCCESS(AcpiEnableSubsystem(ACPI_FULL_INITIALIZATION)))
         g_bits |= 1u << 1;
+    ec_init();          /* before _INI, which may read the EC */
     if (ACPI_SUCCESS(AcpiInitializeObjects(ACPI_FULL_INITIALIZATION)))
         g_bits |= 1u << 2;
     AcpiUpdateAllGpes();
+    power_scan();
 
     /* A hardware-reduced machine has no SCI_EN: it is always in ACPI
        mode, and has no fixed power button either. */
@@ -290,4 +293,5 @@ void acpica_selftest(void)
                  " %d of 3 deferred calls on the worker\n",
                  bits == 127 ? "OK" : "WRONG", bits, g_mode ? "on" : "off",
                  acb_sci_irq(), g_ran_on_worker);
+    acpica_power_selftest();
 }

@@ -420,6 +420,13 @@ had been guessed in 9.4:
   the voice stealing are arithmetic `midi_selftest` asserts; the
   timbres are a reading, and a recording of 3.1's AdLib driver playing
   CANYON.MID would show how far off they are.
+- **The Power applet's insides**, as of milestone 40, its two templates,
+  labels and Low Battery title being POWER.DRV's own. Chosen: what the
+  Power Management combo's three settings mean (Off silences the
+  warning, the other two do not); the gauge filled navy, linearly, with
+  no ticks; the status sentences, ours and shorter; the source and
+  applet icons, drawn here and not measured; and the applet offered
+  wherever ACPICA is up.
 - **Wireless Networks, all of it**, as of November 2026: 3.1 had no
   such program, so nothing measures it. Its shape is Character Map's and
   its controls are 3.1's own; the layout, the four signal bars and their
@@ -3215,6 +3222,18 @@ src/kernel/acpibridge.c  the OS layer's kernel half: ACPICA's headers
                       ACPICA's deferred work runs on
 tools/acpicacheck.sh  src/acpica against the release tarball, file by
                       file
+src/acpica/glue/power.c  the battery, the AC adapter and the lid, 40:
+                      _BIX/_BIF, _BST, _PSR, _LID, notify handlers and a
+                      thirty-second poll on the worker, into include/
+                      power.h - and the self-check on the test table
+src/acpica/glue/ec.c  the embedded controller, from the specification:
+                      its address space handler and query GPE. Has run
+                      zero times - QEMU has no EC
+tools/mkacpitest.py   the SSDT a self-test boot loads - a battery, an
+                      adapter and a lid - assembled by hand, there being
+                      no ASL compiler here, into glue/pwrtest_gen.c
+spec/pwrstat.spec     PWRSTAT, the kernel's module for the Power applet:
+                      one DWORD of state
 src/kernel/smp.c      SMP STAGE 1, 37.1: every processor the MADT lists
                       started by INIT and two startup IPIs, through the
                       local APIC in whichever mode the firmware left it;
@@ -6811,10 +6830,14 @@ level-triggered, runs deferred work on a thread of its own, and hears the
 power button - one SCI a press, under BIOS, q35 and UEFI. **And since
 step 3 at every boot**: a press puts up Program Manager's Shut Down, and
 switching off goes through ACPICA's sleep states. `acpi=off` and the boot
-menu's "no ACPI" entry leave the firmware in charge. See "40: ACPICA, ported - the tables loaded and
+menu's "no ACPI" entry leave the firmware in charge. **And since step 4
+the battery, the AC adapter and the lid**, an embedded controller driver
+under them, POWER.DRV's own Power applet in Control Panel and its Low
+Battery box. See "40: ACPICA, ported - the tables loaded and
 the namespace walked", "40, step 2: ACPI mode, the SCI, and a worker
-for deferred work" and "40, step 3: the power button asks Shut Down, at
-every boot".
+for deferred work", "40, step 3: the power button asks Shut Down, at
+every boot" and "40, step 4: the battery, the AC adapter, the lid, and
+POWER.DRV's applet".
 
 ### Still missing in USER
 
@@ -11181,11 +11204,14 @@ movable entries.
     and the power button heard, pressed through QEMU's monitor. Step 3
     done: at every boot, a press asks Shut Down and OK switches off
     through ACPICA, `acpi=off` the way out - before silicon, because a
-    power button only on self-test boots is none. Next: the lid and the
-    battery, then I2C touchpads. See "40: ACPICA, ported - the tables
+    power button only on self-test boots is none. Step 4 done: the
+    battery, the AC adapter and the lid read and followed, an EC driver
+    under them, POWER.DRV's Power applet and Low Battery box. Next: I2C
+    touchpads, and suspend for the lid to go to. See "40: ACPICA, ported - the tables
     loaded and the namespace walked", "40, step 2: ACPI mode, the SCI,
-    and a worker for deferred work" and "40, step 3: the power button
-    asks Shut Down, at every boot".
+    and a worker for deferred work", "40, step 3: the power button
+    asks Shut Down, at every boot" and "40, step 4: the battery, the AC
+    adapter, the lid, and POWER.DRV's applet".
 
 ## Gotchas already paid for
 
@@ -11211,6 +11237,14 @@ movable entries.
   could not fail until the fault was aimed at the right byte.
 - **AML MAY SLEEP, SO DEFERRED WORK IS A THREAD'S**, never the SCI's -
   and the wait for it is bounded, or a stuck method hangs its caller.
+- **A FAULT THAT LEAVES AN UNUSED FUNCTION DOES NOT BUILD**, and
+  faultrun then boots the PREVIOUS ISO: twice in step 4 a fault scored
+  either full marks or the fault before it's score. Write faults that
+  still compile, and read faultrun's build line.
+- **A FRAME STATIC IS AN OUTLINE**, its inside the parent's: filled, it
+  painted over POWER.DRV's gauge.
+- **A ONE-LINE TEXT LABEL IS WIDENED TO ITS TEXT**, as 33's marks are:
+  our dialog units clipped "Battery Level" to "Battery".
 - **A DIALOG CANNOT GO UP FROM AN INTERRUPT**, so a power button press is
   a count Program Manager's timer takes, as errrep.c and update.c hand it
   their sentences.

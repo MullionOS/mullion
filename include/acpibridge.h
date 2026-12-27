@@ -68,6 +68,10 @@ int      acb_sci_level(void);
    call ran. */
 int      acb_worker_start(void);
 int      acb_defer(void (*fn)(void *), void *ctx);
+
+/* One call the worker makes every `ms` milliseconds besides its queue -
+   the battery, which many machines change without saying so. */
+void     acb_worker_every(void (*fn)(void *), unsigned int ms);
 void     acb_defer_wait(void);
 unsigned long long acb_worker_id(void);
 
@@ -83,5 +87,6 @@ void     acpica_disable(void);
 void     acpica_init(void);
 void     acpica_selftest(void);
 void     acpica_poweroff(void);
+void     acpica_power_selftest(void);
 
 #endif

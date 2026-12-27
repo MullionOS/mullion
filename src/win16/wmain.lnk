@@ -39,6 +39,9 @@ import UPDATERELOAD     UPDATE.2
 import UPDATECHECKNOW   UPDATE.3
 import UPDATEPROGRESS   UPDATE.4
 
+# PWRSTAT, the kernel's own module for the Power applet (40).
+import POWERSTATUS      PWRSTAT.1
+
 # PWLIST, the kernel's own module for the Passwords applet (27).
 import PWLGETSTATE      PWLIST.1
 import PWLCOUNT         PWLIST.2

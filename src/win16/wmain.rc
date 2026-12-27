@@ -96,11 +96,39 @@
 #define ID_P_CHANGE     824
 #define ID_P_DELETE     825
 
+/* Power, milestone 40: POWER.DRV's own applet, 3.1's for an APM laptop,
+   at its ids - its two templates POWERDLG1 and POWERDLG2 measured, the
+   second for a machine with no battery. */
+#define ICO_POWER       15
+#define ICO_PWR_AC      16
+#define ICO_PWR_BAT     17
+#define STR_PWR_NAME    110
+#define STR_PWR_INFO    111
+#define DLG_POWER       205
+#define DLG_POWER2      206
+#define ID_W_HELP       101
+#define ID_W_GROUP      102
+#define ID_W_MODE       103
+#define ID_W_OPTGROUP   104
+#define ID_W_OPTICON    106
+#define ID_W_OPTIONS    107
+#define ID_W_BATGROUP   108
+#define ID_W_SRCICON    109
+#define ID_W_STATUS     110
+#define ID_W_LEVEL      111
+#define ID_W_GAUGE      112
+#define ID_W_CRIT       113
+#define ID_W_LOW        114
+#define ID_W_HIGH       115
+
 ICO_INTL  ICON cpintl.ico
 ICO_TIME  ICON cptime.ico
 ICO_MOUSE ICON cpmouse.ico
 ICO_UPDATE ICON cpupdate.ico
 ICO_PASSWD ICON cppasswd.ico
+ICO_POWER  ICON cppower.ico
+ICO_PWR_AC ICON pwrac.ico
+ICO_PWR_BAT ICON pwrbat.ico
 
 /*
  * The names carry their ampersands because the shell puts them on its
@@ -119,6 +147,8 @@ BEGIN
     STR_UPD_INFO,   "Checks for new releases of Mullion and installs them."
     STR_PW_NAME,    "&Passwords"
     STR_PW_INFO,    "Changes the password that protects saved passwords."
+    STR_PWR_NAME,   "Po&wer"
+    STR_PWR_INFO,   "Shows the battery and the power the computer runs on."
 END
 
 /* ------------------------------------------------------------------ */
@@ -351,4 +381,46 @@ BEGIN
     PUSHBUTTON    "C&hange",              ID_P_CHANGE, 170,  24,  56,  14
     PUSHBUTTON    "&Delete List...",      ID_P_DELETE, 170,  48,  56,  14
     PUSHBUTTON    "&Help",                IDHELP,      170,  66,  56,  14
+END
+
+/* ------------------------------------------------------------------ */
+/* Power, 40 - POWER.DRV's POWERDLG1 and POWERDLG2, every control at
+   its measured place, id and style; OK is a plain push button there
+   and is here. What is hidden in the real one - an Options group, its
+   icon and button, for a vendor's APM extras - is hidden here too. */
+
+DLG_POWER DIALOG 96, 22, 156, 148
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+CAPTION "Power"
+BEGIN
+    CONTROL "OK", IDOK, "BUTTON", 0x50010000, 113, 7, 40, 14
+    CONTROL "Cancel", IDCANCEL, "BUTTON", 0x50010000, 113, 30, 40, 14
+    CONTROL "&Help", ID_W_HELP, "BUTTON", 0x50010000, 113, 52, 40, 14
+    CONTROL "&Power Management", ID_W_GROUP, "BUTTON", 0x50000007, 3, 3, 101, 37
+    CONTROL "", ID_W_MODE, "COMBOBOX", 0x50210003, 8, 17, 90, 43
+    CONTROL "", ID_W_OPTGROUP, "BUTTON", 0x40000007 | NOT WS_VISIBLE, 3, 39, 101, 36
+    CONTROL "", ID_W_OPTICON, "STATIC", 0x40000003 | NOT WS_VISIBLE, 6, 44, 31, 29
+    CONTROL "&Options...", ID_W_OPTIONS, "BUTTON", 0x40010000 | NOT WS_VISIBLE, 59, 52, 40, 14
+    CONTROL "", ID_W_BATGROUP, "BUTTON", 0x50000007, 3, 73, 150, 71
+    CONTROL "", ID_W_SRCICON, "STATIC", 0x50000003, 6, 80, 29, 25
+    CONTROL "", ID_W_STATUS, "STATIC", 0x50020000, 39, 86, 112, 8
+    CONTROL "Battery Level", ID_W_LEVEL, "STATIC", 0x50020000, 5, 104, 46, 8
+    CONTROL "", ID_W_GAUGE, "STATIC", 0x50000007, 5, 114, 145, 13
+    CONTROL "Critical", ID_W_CRIT, "STATIC", 0x50020000, 6, 133, 25, 7
+    CONTROL "Low", ID_W_LOW, "STATIC", 0x50020000, 40, 133, 20, 7
+    CONTROL "High", ID_W_HIGH, "STATIC", 0x50020000, 113, 133, 16, 9
+END
+
+DLG_POWER2 DIALOG 96, 22, 155, 77
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+CAPTION "Power"
+BEGIN
+    CONTROL "OK", IDOK, "BUTTON", 0x50010000, 113, 7, 40, 14
+    CONTROL "Cancel", IDCANCEL, "BUTTON", 0x50010000, 113, 29, 40, 14
+    CONTROL "&Power Management", ID_W_GROUP, "BUTTON", 0x50000007, 3, 3, 101, 37
+    CONTROL "", ID_W_MODE, "COMBOBOX", 0x50210003, 8, 17, 90, 43
+    CONTROL "", ID_W_OPTGROUP, "BUTTON", 0x40000007 | NOT WS_VISIBLE, 3, 39, 101, 36
+    CONTROL "", ID_W_OPTICON, "STATIC", 0x40000003 | NOT WS_VISIBLE, 7, 44, 31, 29
+    CONTROL "&Options...", ID_W_OPTIONS, "BUTTON", 0x40010000 | NOT WS_VISIBLE, 59, 52, 40, 14
+    CONTROL "&Help", ID_W_HELP, "BUTTON", 0x50010000, 113, 52, 40, 14
 END

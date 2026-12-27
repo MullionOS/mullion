@@ -797,7 +797,7 @@ static void fit_marks(HWND dlg)
  */
 void dlg_marks_selftest(void)
 {
-    HWND p, r1, r2, c1, d1, s1, w1;
+    HWND p, r1, r2, c1, d1, s1, w1, l1, l2;
     RECT q;
     int score = 0, need, label;
 
@@ -816,6 +816,12 @@ void dlg_marks_selftest(void)
     d1 = MK("BUTTON", "OK", BS_DEFPUSHBUTTON, 200, 40);
     s1 = MK("STATIC", "1900", SS_LEFT, 250, 40);
     w1 = MK("BUTTON", "2000", BS_RADIOBUTTON, 150, 80);
+    /* labels on rows of their own, below the marks: one a line high,
+       one two lines high */
+    l1 = CreateWindow("STATIC", "Battery Level", WS_CHILD | SS_LEFT, 10, 40,
+                      30, 16, p, 0, 0, 0);
+    l2 = CreateWindow("STATIC", "Battery Level", WS_CHILD | SS_LEFT, 10, 60,
+                      30, 2 * font_height(), p, 0, 0, 0);
 #undef MK
     label = font_text_width("1900", -1);
     need  = 17 + label;
@@ -848,9 +854,17 @@ void dlg_marks_selftest(void)
     GetWindowRect(w1, &q);
     if (q.right - q.left == 80) score |= 512;
 
+    /* 11. a one-line text label too narrow grows to exactly its text, and
+           12. one two lines high, which wraps on purpose, is left alone */
+    GetWindowRect(l1, &q);
+    if (q.right - q.left == font_text_width("Battery Level", -1) + 1)
+        score |= 1024;
+    GetWindowRect(l2, &q);
+    if (q.right - q.left == 30) score |= 2048;
+
     DestroyWindow(p);
-    kprintf("dlg: marks selftest %s, %d of 1023\n",
-            score == 1023 ? "OK" : "WRONG", score);
+    kprintf("dlg: marks selftest %s, %d of 4095\n",
+            score == 4095 ? "OK" : "WRONG", score);
 }
 
 static HWND dlg_build(WORD inst, WORD id, const char *name, HWND owner,

@@ -164,6 +164,31 @@ typedef struct {
 #define ID_P_CHANGE     824
 #define ID_P_DELETE     825
 
+/* Power, milestone 40: POWER.DRV's own applet, 3.1's for an APM laptop,
+   at its ids - its two templates POWERDLG1 and POWERDLG2 measured, the
+   second for a machine with no battery. */
+#define ICO_POWER       15
+#define ICO_PWR_AC      16
+#define ICO_PWR_BAT     17
+#define STR_PWR_NAME    110
+#define STR_PWR_INFO    111
+#define DLG_POWER       205
+#define DLG_POWER2      206
+#define ID_W_HELP       101
+#define ID_W_GROUP      102
+#define ID_W_MODE       103
+#define ID_W_OPTGROUP   104
+#define ID_W_OPTICON    106
+#define ID_W_OPTIONS    107
+#define ID_W_BATGROUP   108
+#define ID_W_SRCICON    109
+#define ID_W_STATUS     110
+#define ID_W_LEVEL      111
+#define ID_W_GAUGE      112
+#define ID_W_CRIT       113
+#define ID_W_LOW        114
+#define ID_W_HIGH       115
+
 /* UPDATE, the kernel's own module for this applet (spec/update.spec). */
 WORD FAR PASCAL UpdateGetInfo(LPSTR buf, WORD which, WORD max);
 void FAR PASCAL UpdateReload(void);
@@ -1193,6 +1218,151 @@ BOOL FAR PASCAL _export passwd_proc(HWND dlg, WORD msg, WORD wp, LONG lp)
  * The library
  * ------------------------------------------------------------------ */
 
+/* ---- Power, milestone 40 ---------------------------------------- */
+
+/*
+ * POWER.DRV's own applet, which 3.1 showed on an APM laptop: its two
+ * dialogs measured control for control, the second for a machine with
+ * no battery. What it shows comes from PWRSTAT, the kernel's module over
+ * ACPICA (spec/pwrstat.spec), every two seconds while it is open.
+ *
+ * The status line's sentences are this project's own, as "Visual
+ * fidelity" asks of a status line; the labels are the real one's. What
+ * the combo's three settings mean here is chosen: 3.1's Advanced and
+ * Standard differed in whether Windows itself asked the APM BIOS to
+ * idle the processor, which this system always does when idle, so both
+ * keep the low-battery warning on and Off turns it off. The setting is
+ * [Power] Mode= in WIN.INI.
+ */
+#define PWR_TIMER 2
+
+DWORD FAR PASCAL PowerStatus(void);
+
+static DWORD g_pwr;
+
+static void pwr_rect(HWND dlg, int id, RECT FAR *r)
+{
+    HWND h = GetDlgItem(dlg, id);
+
+    GetWindowRect(h, r);
+    ScreenToClient(dlg, (POINT FAR *)&r->left);
+    ScreenToClient(dlg, (POINT FAR *)&r->right);
+}
+
+/* The source's icon over the static that holds its place, and the
+   gauge filled in navy to the charge, inside the frame the template
+   draws - the fill's colour and its being linear are chosen. */
+static void pwr_paint(HWND dlg)
+{
+    static RECT r;
+    HDC dc;
+    WORD pc = LOWORD(g_pwr), hi = HIWORD(g_pwr);
+    HBRUSH navy;
+
+    if (!GetDlgItem(dlg, ID_W_GAUGE)) return;
+    dc = GetDC(dlg);
+    pwr_rect(dlg, ID_W_SRCICON, &r);
+    FillRect(dc, &r, GetStockObject(WHITE_BRUSH));
+    if (hi & 0x02)
+        DrawIcon(dc, r.left, r.top,
+                 LoadIcon(g_inst, MAKEINTRESOURCE((hi & 0x04) ? ICO_PWR_AC
+                                                              : ICO_PWR_BAT)));
+    pwr_rect(dlg, ID_W_GAUGE, &r);
+    InflateRect(&r, -1, -1);
+    FillRect(dc, &r, GetStockObject(WHITE_BRUSH));
+    if (pc != 0xFFFF && (hi & 0x08)) {
+        navy = CreateSolidBrush(RGB(0, 0, 128));
+        r.right = r.left + (int)((long)(r.right - r.left) * pc / 100);
+        FillRect(dc, &r, navy);
+        DeleteObject(navy);
+    }
+    ReleaseDC(dlg, dc);
+}
+
+static void pwr_refresh(HWND dlg, BOOL force)
+{
+    static char line[80];
+    DWORD now = PowerStatus();
+    WORD hi = HIWORD(now), pc = LOWORD(now);
+
+    if (now == g_pwr && !force) return;
+    g_pwr = now;
+    if (!(hi & 0x02))
+        lstrcpy(line, "Power source not known.");
+    else if ((hi & 0x04) && (hi & 0x10))
+        lstrcpy(line, "Charging.");
+    else if (hi & 0x04)
+        lstrcpy(line, "On AC power.");
+    else
+        lstrcpy(line, "On battery power.");
+    if (pc != 0xFFFF && (hi & 0x08)) {
+        char *e = line + lstrlen(line) - 1;     /* the full stop */
+
+        wsprintf(e, ", %u%%.", pc);
+    }
+    SetDlgItemText(dlg, ID_W_STATUS, line);
+    pwr_paint(dlg);
+}
+
+static const char *const PWR_MODES[] = { "Advanced", "Standard", "Off" };
+
+BOOL FAR PASCAL _export power_proc(HWND dlg, WORD msg, WORD wp, LONG lp)
+{
+    static char mode[16];
+    int i;
+
+    (void)lp;
+    switch (msg) {
+    case WM_INITDIALOG:
+        for (i = 0; i < 3; i++)
+            SendDlgItemMessage(dlg, ID_W_MODE, CB_ADDSTRING, 0,
+                               (LONG)(LPSTR)PWR_MODES[i]);
+        GetProfileString("Power", "Mode", "Advanced", mode, sizeof mode);
+        i = (mode[0] == 'o' || mode[0] == 'O') ? 2
+          : (mode[0] == 's' || mode[0] == 'S') ? 1 : 0;
+        SendDlgItemMessage(dlg, ID_W_MODE, CB_SETCURSEL, i, 0L);
+        g_pwr = 0xFFFFFFFFUL;
+        pwr_refresh(dlg, TRUE);
+        SetTimer(dlg, PWR_TIMER, 2000, NULL);
+        return TRUE;
+
+    case WM_PAINT: {
+        static PAINTSTRUCT ps;  /* static: a library's SS is not its DS */
+
+        BeginPaint(dlg, &ps);
+        EndPaint(dlg, &ps);
+        pwr_paint(dlg);
+        return FALSE;
+    }
+
+    case WM_TIMER:
+        pwr_refresh(dlg, FALSE);
+        return TRUE;
+
+    case WM_COMMAND:
+        switch (wp) {
+        case IDOK:
+            i = (int)SendDlgItemMessage(dlg, ID_W_MODE, CB_GETCURSEL, 0, 0L);
+            if (i >= 0 && i < 3)
+                WriteProfileString("Power", "Mode", (LPSTR)PWR_MODES[i]);
+            KillTimer(dlg, PWR_TIMER);
+            EndDialog(dlg, 1);
+            return TRUE;
+        case IDCANCEL:
+            KillTimer(dlg, PWR_TIMER);
+            EndDialog(dlg, 0);
+            return TRUE;
+        case ID_W_HELP:
+            WinHelp(dlg, "CONTROL.HLP", HELP_INDEX, 0L);
+            return TRUE;
+        }
+        return FALSE;
+
+    default:
+        return FALSE;
+    }
+}
+
 /*
  * One table, so that the count, the inquiry and the double click cannot
  * disagree about what is in this library - which is `lb_cell`'s shape
@@ -1207,9 +1377,16 @@ static const struct applet {
     { ICO_MOUSE, STR_MOUSE_NAME, STR_MOUSE_INFO, DLG_MOUSE, mouse_proc },
     { ICO_UPDATE, STR_UPD_NAME,  STR_UPD_INFO,   DLG_UPDATE, update_proc },
     { ICO_PASSWD, STR_PW_NAME,   STR_PW_INFO,    DLG_PASSWD, passwd_proc },
+    /* last, so that hiding it on a machine without ACPI is a count */
+    { ICO_POWER,  STR_PWR_NAME,  STR_PWR_INFO,   DLG_POWER,  power_proc  },
 };
 
-#define NAPPLETS ((int)(sizeof(APPLETS) / sizeof(APPLETS[0])))
+/* Power is offered only where ACPICA reads the machine's power - 3.1
+   showed it only where POWER.DRV was installed - so the count is one
+   less without it. */
+#define NAPPLETS (PowerStatus() & 0x10000UL \
+                  ? (int)(sizeof(APPLETS) / sizeof(APPLETS[0])) \
+                  : (int)(sizeof(APPLETS) / sizeof(APPLETS[0])) - 1)
 
 int FAR PASCAL LibMain(HINSTANCE h, WORD ds, WORD heap, LPSTR cmd)
 {
@@ -1263,8 +1440,11 @@ LONG FAR PASCAL _export CPlApplet(HWND hwnd, WORD msg, LPARAM l1, LPARAM l2)
     case CPL_SELECT:
         if (msg == CPL_SELECT) return 0;
         if (i < 0 || i >= NAPPLETS) return 0;
-        DialogBox(g_inst, MAKEINTRESOURCE(APPLETS[i].dlg), hwnd,
-                  APPLETS[i].proc);
+        /* a machine with no battery gets POWER.DRV's second form */
+        DialogBox(g_inst, MAKEINTRESOURCE(APPLETS[i].dlg == DLG_POWER &&
+                                          !(PowerStatus() & 0x80000UL)
+                                          ? DLG_POWER2 : APPLETS[i].dlg),
+                  hwnd, APPLETS[i].proc);
         return 0;
 
     case CPL_STOP:

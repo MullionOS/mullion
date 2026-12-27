@@ -22981,3 +22981,92 @@ press that went nowhere in the kernel. It has a `powerdown` key now.
 
 Not run on silicon. A machine whose firmware misbehaves in ACPI mode now
 meets it at every boot, and the menu entry is the way past it.
+
+## 40, step 4: the battery, the AC adapter, the lid, and POWER.DRV's applet
+
+Found by their ids - PNP0C0A for a battery, ACPI0003 for an AC adapter,
+PNP0C0D for a lid - and read through their methods: `_STA`, `_BIX` or
+the older `_BIF` for the full charge and the firmware's warning and low
+levels, `_BST` for the charge now and whether it is charging, `_PSR`,
+and `_LID`. Each device has a notify handler, which ACPICA runs on the
+worker, and the worker also reads everything every thirty seconds,
+because many machines let the charge fall without saying so.
+`src/acpica/glue/power.c` reports what it read to the kernel through
+`power.h`, which is plain C so that both sides can include it.
+
+**On a laptop all of that is behind the embedded controller**: the
+battery's AML reads fields in the EmbeddedControl space, and ACPICA
+leaves that space to the operating system. `glue/ec.c` is written from
+the specification's EC chapter. The two ports come from PNP0C09's `_CRS`;
+read (80h), write (81h) and query (84h) each wait on the status port's
+two buffer bits; the handler is installed before `_INI` runs; and the
+EC's GPE defers the query and its `_Qxx` method to the worker. **QEMU has
+no EC, so all of ec.c past the search has run zero times.** Silicon is
+its check.
+
+**QEMU has no battery either, so a self-test boot loads one.** There is
+no ASL compiler here, so `tools/mkacpitest.py` assembles an SSDT by hand
+from the specification's encoding: a battery, an adapter and a lid made
+of Names, and two methods that change them and send the Notify an EC
+would. ACPICA loaded it first time, which is the check on the assembly.
+The self-check is 8 bits:
+
+- the table loaded;
+- the three devices found;
+- the first reading: 12 per cent, discharging, on battery, lid open;
+- a Notify reaching the reading: 75 per cent, charging, on AC;
+- the status events counted;
+- the critical warning raised once and not twice;
+- the lid closing heard;
+- the lid opening heard.
+
+**The applet is POWER.DRV's own.** 3.1 shipped it inside the APM driver,
+and the media's copy carries both templates. POWERDLG1 has the battery
+section and POWERDLG2 is for a machine with none; every control is copied
+at its id, place and style, down to OK being a plain push button and the
+vendor Options group being hidden. The labels are the real ones'. The
+status sentences are this project's own, shorter than the real ones'
+because our font is wider. The source icon and the gauge are drawn by
+the applet. The applet is offered only where ACPICA is up, as 3.1
+offered it only where POWER.DRV was installed. **What the Power
+Management combo means is chosen.** In 3.1, Advanced and Standard
+differed in whether Windows asked the APM BIOS to idle the processor,
+which this system always does when idle. So both keep the low-battery
+warning on, and Off turns it off.
+
+**The warning is POWER.DRV's "Low Battery" box**, put up by Program
+Manager's timer as the power button's question is. It comes once on the
+fall to critical while on battery, and again only after AC or a higher
+level.
+
+**Two controls were wrong, and the applet is what showed it:**
+- **A frame static filled its inside white.** 3.1's `SS_BLACKFRAME`,
+  `SS_GRAYFRAME` and `SS_WHITEFRAME` are outlines with nothing inside,
+  and POWER.DRV draws its gauge inside one, which the frame then painted
+  over. They are outlines now.
+- **33's rule for a mark too narrow for its label did not cover a plain
+  text label.** "Battery Level" lost "Level" to a second line its
+  one-line height cannot show, and "Critical" lost its last two letters.
+  A one-line `SS_LEFT`, `SS_SIMPLE` or `SS_LEFTNOWORDWRAP` label is now
+  widened to its text, on the same terms as a mark: rightwards, never
+  past the next control in its row, the dialog's edge or a group box
+  round it. A label two lines high wraps on purpose and is left alone.
+  `dlg_marks_selftest` gained the two bits.
+
+### Checked
+
+    full self-test            power 255 of 255, marks 4095 of 4095;
+                              80 OK, 0 WRONG, APITEST OK
+    the applet, photographed  docs/screenshots/40-power.png - the test
+                              battery at 12 per cent, on battery
+    fault: no notify handlers 7 of 255
+    fault: warning re-armed   223 of 255 - the critical warning alone
+    fault: _BIF read as _BIX  211 of 255
+    fault harness, twice      the first versions of two faults left an
+                              unused function or variable, the -Werror
+                              build failed, and faultrun booted the
+                              PREVIOUS ISO: one read as full marks and
+                              one as the fault before it
+
+Not yet: the EC on any machine, a second battery, a lid that does
+anything - there is no suspend - and silicon.

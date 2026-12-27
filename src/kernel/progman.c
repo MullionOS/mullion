@@ -59,6 +59,7 @@
 #include "update.h"
 #include "errrep.h"
 #include "acpi.h"
+#include "power.h"
 #include "wintimer.h"
 
 /*
@@ -2790,6 +2791,22 @@ static LRESULT progman_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             if (acpi_power_button_take()) {
                 if (!g_shutdown_asking)
                     SendMessage(hwnd, WM_COMMAND, IDM_SHUTDOWN, 0);
+                return 0;
+            }
+            /* **AND THE BATTERY, WHEN IT RUNS LOW**, which 3.1's
+               POWER.DRV said in a box of its own titled Low Battery:
+               once, on the fall to critical on battery (power.c), and
+               not at all with the Power applet's Power Management set
+               to Off. The sentence is this project's own. */
+            if (power_take_warning()) {
+                char mode[16];
+
+                profile_get(w16_win_ini(), "Power", "Mode", "Advanced",
+                            mode, sizeof mode);
+                if (mode[0] != 'O' && mode[0] != 'o')
+                    MessageBox(hwnd, "The battery is nearly empty. Plug the "
+                               "computer in, or save your work and shut "
+                               "it down.", "Low Battery", MB_OK);
                 return 0;
             }
             /* a boot that stopped, asked about once (errrep.c) */

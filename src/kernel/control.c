@@ -142,13 +142,14 @@ static LRESULT static_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
          * not care. The rectangles and frames are fixed colours and ask
          * nobody.
          */
-        if (type == SS_BLACKRECT || type == SS_BLACKFRAME ||
-            type == SS_GRAYRECT  || type == SS_GRAYFRAME  ||
-            type == SS_WHITERECT || type == SS_WHITEFRAME) {
+        if (type == SS_BLACKFRAME || type == SS_GRAYFRAME ||
+            type == SS_WHITEFRAME) {
+            ;   /* an outline only - below */
+        } else if (type == SS_BLACKRECT || type == SS_GRAYRECT ||
+                   type == SS_WHITERECT) {
             fill(hdc, 0, 0, r.right, r.bottom,
-                 type == SS_BLACKRECT || type == SS_BLACKFRAME ? CR_FRAME :
-                 type == SS_GRAYRECT  || type == SS_GRAYFRAME  ? CR_FACE :
-                 CR_WINDOW);
+                 type == SS_BLACKRECT ? CR_FRAME :
+                 type == SS_GRAYRECT  ? CR_FACE : CR_WINDOW);
         } else {
             HWND parent = GetParent(hwnd);
             HBRUSH b = parent ? (HBRUSH)SendMessage(parent, WM_CTLCOLOR,
@@ -163,13 +164,16 @@ static LRESULT static_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             }
         }
 
-        /* The three frame kinds are an outline rather than a fill. */
+        /* **THE THREE FRAME KINDS ARE AN OUTLINE AND NOTHING INSIDE**,
+           milestone 40: 3.1's frame left its inside to whatever the
+           parent drew there, and POWER.DRV draws its battery gauge
+           inside one - filled white here, the gauge was painted over
+           the moment the frame painted after it. */
         if (type == SS_BLACKFRAME || type == SS_GRAYFRAME
             || type == SS_WHITEFRAME) {
             COLORREF e = type == SS_BLACKFRAME ? CR_FRAME
                        : type == SS_GRAYFRAME  ? CR_FACE : CR_WINDOW;
 
-            fill(hdc, 0, 0, r.right, r.bottom, CR_WINDOW);
             fill(hdc, 0, 0, r.right, 1, e);
             fill(hdc, 0, r.bottom - 1, r.right, 1, e);
             fill(hdc, 0, 0, 1, r.bottom, e);
@@ -530,7 +534,34 @@ int btn_fit_width(HWND hwnd)
     int n = 0;
     DWORD type;
 
-    if (!w || w->proc16 || w->proc != button_proc) return 0;
+    if (!w || w->proc16) return 0;
+
+    /*
+     * **AND SO IS A ONE-LINE TEXT LABEL**, since milestone 40: POWER.DRV's
+     * "Battery Level" and "Critical" lost their last letters to our
+     * smaller dialog units exactly as 33's years did, a word-wrapping
+     * label sending its overflow to a second line its one-line height
+     * cannot show. A label two lines high or more wraps on purpose and is
+     * left alone; centred and right-aligned ones keep their place.
+     */
+    if (w->proc == static_proc) {
+        type = w->style & SS_TYPEMASK;
+        if (type != SS_LEFT && type != SS_SIMPLE && type != SS_LEFTNOWORDWRAP)
+            return 0;
+        if (w->rect.bottom - w->rect.top >= 2 * font_height()) return 0;
+        for (s = w->text ? w->text : ""; *s && n < (int)sizeof(text) - 1;
+             s++) {
+            if (!(w->style & SS_NOPREFIX)) {
+                if (*s == '&' && s[1] != '&') continue;
+                if (*s == '&') s++;
+            }
+            text[n++] = *s;
+        }
+        text[n] = 0;
+        return n ? font_text_width(text, -1) + 1 : 0;
+    }
+
+    if (w->proc != button_proc) return 0;
     type = w->style & BS_TYPEMASK;
     if (type != BS_CHECKBOX && type != BS_AUTOCHECKBOX
         && type != BS_RADIOBUTTON && type != BS_AUTORADIOBUTTON

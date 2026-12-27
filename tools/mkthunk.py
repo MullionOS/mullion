@@ -260,6 +260,7 @@ def emit_table(path, entries):
     out.append('#include "ver.h"')
     out.append('#include "wlan.h"')
     out.append('#include "update.h"')
+    out.append('#include "acpi.h"')
     out.append('#include "pwl.h"')
     out.append('#include "winsock16.h"')
     out.append('#include "ddeml16.h"')
