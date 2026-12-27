@@ -283,6 +283,7 @@ OBJS += build/opl.o build/opl_tab.o build/adlib.o build/sb.o build/dosmouse.o
 OBJS += build/pci.o build/snd.o build/ac97.o build/hda.o build/net.o build/e1000.o build/virtio_net.o
 OBJS += build/dhcp.o build/dns.o build/tcp.o
 OBJS += build/sha256.o build/sha512.o build/aes.o build/x25519.o build/ed25519.o build/rand.o
+OBJS += build/md5.o build/cmac.o build/ntlm.o build/smb2.o build/smbfs.o
 OBJS += build/cryptotest.o
 OBJS += build/rsa.o build/x509.o build/roots_gen.o build/tls.o
 OBJS += build/certtest.o build/certtest_gen.o

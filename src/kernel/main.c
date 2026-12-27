@@ -99,6 +99,8 @@
 #include "voice.h"
 #include "dib.h"
 #include "net.h"
+#include "ntlm.h"
+#include "smbfs.h"
 #include "wifi_kern.h"
 #include "blk.h"
 #include "part.h"
@@ -723,6 +725,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     cpu_selftest();
     mark(4);
     crypto_selftest();
+    ntlm_selftest();
     mark(5);
     x509_selftest();
     mark(6);
@@ -1700,7 +1703,11 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     /* The network check sleeps waiting for replies, so it too waits for
        the scheduler. It is also the first check that depends on
        something outside this machine agreeing with it. */
-    if (g_selftest) { tcp_orphan_selftest(); net_selftest(); }
+    if (g_selftest) {
+        tcp_orphan_selftest();
+        net_selftest();
+        smb_selftest();
+    }
     else net_dhcp_background();
     write_resolv_conf();
 

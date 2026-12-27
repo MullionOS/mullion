@@ -1552,7 +1552,7 @@ static int exf_setattr(struct vfs_mount *m, const char *path, uint8_t attr)
 const struct vfs_ops g_exfat_ops = {
     exf_mount, exf_lookup, exf_readdir, exf_read,
     exf_write, exf_create, exf_unlink, exf_flush, exf_rename,
-    exf_space, exf_truncate, exf_setattr, exf_unmount
+    exf_space, exf_truncate, exf_setattr, exf_unmount, NULL, NULL
 };
 
 /* ------------------------------------------------------------------ */

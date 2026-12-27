@@ -100,6 +100,11 @@ struct vfs_file {
 
     /* The write time the entry had when it was opened, zero unknown. */
     int64_t           mtime;
+
+    /* The driver's own state for an open file, where `first` cannot
+       name it: a network share's file handle, milestone 42. Set by the
+       driver's open and given back by its release. */
+    void             *drv;
 };
 
 struct vfs_ops {
@@ -171,6 +176,17 @@ struct vfs_ops {
     /* Give back what mount took, when a volume goes - a disk image taken
        out. Null is a driver with nothing to give back. */
     void (*unmount)(struct vfs_mount *m);
+
+    /*
+     * Milestone 42: a file that has to be OPENED on its volume rather
+     * than read by where it is - a network share, whose server hands out
+     * a handle and wants it back. `open` runs once a handle is built,
+     * the path being what lookup or create was given, and non-zero
+     * refuses; `release` runs at every close, dirty or not. Null for a
+     * disk, which needs neither.
+     */
+    int  (*open)(struct vfs_file *f, const char *path);
+    void (*release)(struct vfs_file *f);
 };
 
 /*
@@ -182,6 +198,7 @@ struct vfs_ops {
 #define VFS_KIND_FIXED   0
 #define VFS_KIND_FLOPPY  1
 #define VFS_KIND_CDROM   2
+#define VFS_KIND_NET     3      /* a network share, milestone 42 */
 
 struct vfs_mount {
     int                   in_use;
@@ -260,6 +277,18 @@ struct vfs_mount *vfs_by_letter(char letter);
 int vfs_mount_dev(struct blk_dev *dev, char letter, int kind,
                   const struct vfs_ops *const *ops, int nops);
 int vfs_unmount(char letter);
+
+/*
+ * A volume with no block device under it - a network share, milestone
+ * 42: OPS with PRIV as its state, at LETTER, labelled LABEL. Writable
+ * when the driver can write and WRITABLE says the share lets us; and
+ * never one of ours, so the system keeps its own files off it.
+ */
+int vfs_mount_net(char letter, const struct vfs_ops *ops, void *priv,
+                  const char *label, int writable);
+
+/* The first letter from D: on that nothing holds, or 0. */
+char vfs_free_letter(void);
 
 /* The free space on a drive, through its driver's `space`: non-zero
    when there is no such drive or the driver cannot say. */

@@ -151,6 +151,32 @@ int ed25519_verify(const uint8_t sig[64], const uint8_t *msg, uint32_t len,
 
 /* ------------------------------------------------------------------ */
 
+/*
+ * What SMB's authentication and signing are built on, milestone 42 -
+ * md5.c and cmac.c. MD4, MD5 and RC4 are broken and used for nothing
+ * new: NTLMv2 is defined in terms of them. HMAC-MD5 takes two messages
+ * so that a challenge and a blob need not be copied together, and
+ * refuses (an all-zero answer) past a kilobyte between them.
+ */
+void md4_hash(const void *data, uint32_t len, uint8_t out[16]);
+void md5_hash(const void *data, uint32_t len, uint8_t out[16]);
+void hmac_md5(const uint8_t *key, uint32_t keylen, const void *msg,
+              uint32_t len, uint8_t out[16]);
+void hmac_md5_2(const uint8_t *key, uint32_t keylen,
+                const void *m1, uint32_t l1, const void *m2, uint32_t l2,
+                uint8_t out[16]);
+void rc4(const uint8_t *key, uint32_t keylen, const uint8_t *in,
+         uint8_t *out, uint32_t len);
+
+/* AES-128-CMAC, RFC 4493, and SMB 3's SP 800-108 key derivation: the
+   label is passed with its own terminating zero counted in llen. */
+void aes_cmac(const uint8_t key[16], const void *msg, uint32_t len,
+              uint8_t out[16]);
+void smb_kdf(const uint8_t key[16], const void *label, uint32_t llen,
+             const void *ctx, uint32_t clen, uint8_t out[16]);
+
+/* ------------------------------------------------------------------ */
+
 /* Bytes nobody can predict. See rand.c for what this is and is not -
    and crypto_random_is_hardware, for the difference that matters. */
 void crypto_random(void *out, uint32_t len);

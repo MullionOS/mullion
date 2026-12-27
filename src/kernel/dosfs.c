@@ -902,6 +902,7 @@ WORD Win16GetDriveType(WORD drive)
     if (!m) return 0;
     if (m->kind == VFS_KIND_FLOPPY) return 2;   /* DRIVE_REMOVABLE */
     if (m->kind == VFS_KIND_CDROM) return 4;    /* DRIVE_REMOTE, as MSCDEX */
+    if (m->kind == VFS_KIND_NET) return 4;      /* DRIVE_REMOTE: a share */
     return 3;                                   /* DRIVE_FIXED */
 }
 

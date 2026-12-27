@@ -403,6 +403,44 @@ int vfs_mount_dev(struct blk_dev *dev, char letter, int kind,
     return -1;
 }
 
+int vfs_mount_net(char letter, const struct vfs_ops *ops, void *priv,
+                  const char *label, int writable)
+{
+    struct vfs_mount *m = NULL;
+    int slot, i;
+
+    if (vfs_by_letter(letter)) return -1;
+    for (slot = 0; slot < VFS_MAX_MOUNTS; slot++)
+        if (!g_mounts[slot].in_use) { m = &g_mounts[slot]; break; }
+    if (!m) {
+        kprintf("vfs: mount table full\n");
+        return -1;
+    }
+    m->in_use    = 1;
+    m->letter    = letter;
+    m->dev       = NULL;
+    m->ops       = ops;
+    m->priv      = priv;
+    for (i = 0; label[i] && i < (int)sizeof m->label - 1; i++)
+        m->label[i] = label[i];
+    m->label[i]  = 0;
+    m->read_only = !writable || !ops->write;
+    m->foreign   = 1;
+    m->kind      = VFS_KIND_NET;
+    kprintf("vfs: %c: is the network share %s, %s\n", m->letter, m->label,
+            m->read_only ? "read-only" : "read-write for you, not the system");
+    return 0;
+}
+
+char vfs_free_letter(void)
+{
+    char c;
+
+    for (c = 'D'; c <= 'Z'; c++)
+        if (!vfs_by_letter(c)) return c;
+    return 0;
+}
+
 int vfs_unmount(char letter)
 {
     struct vfs_mount *m = vfs_by_letter(letter);
@@ -488,6 +526,7 @@ static int file_alloc(struct vfs_mount *m, const struct vfs_dirent *e,
         g_files[i].dirty     = 0;
         g_files[i].meta_lba  = e->meta_lba;
         g_files[i].meta_slot = e->meta_slot;
+        g_files[i].drv       = NULL;
         *out = &g_files[i];
         return 0;
     }
@@ -518,7 +557,12 @@ static int open_ex(const char *path, int writable, struct vfs_file **out)
        readdir is how you look inside one. */
     if (e.attr & VFS_ATTR_DIRECTORY) return -1;
 
-    return file_alloc(m, &e, writable, out);
+    if (file_alloc(m, &e, writable, out) != 0) return -1;
+    if (m->ops->open && m->ops->open(*out, rest) != 0) {
+        (*out)->in_use = 0;
+        return -1;
+    }
+    return 0;
 }
 
 int vfs_open(const char *path, struct vfs_file **out)
@@ -552,7 +596,9 @@ const char *vfs_why_read_only(const char *path)
     if (!m->read_only && m->ops->write && !(m->foreign && sys_dir_name(rest)))
         return NULL;
 
-    if (m->foreign)
+    if (m->kind == VFS_KIND_NET && m->read_only)
+        what = " is a network share that lets you only read it.";
+    else if (m->foreign)
         what = " is not one of Mullion's disks, so the system keeps its own "
                "files off it.";
     else if (!blk_can_write(m->dev))
@@ -598,7 +644,12 @@ int vfs_create_attr(const char *path, uint8_t attr, struct vfs_file **out)
     if (m->ops->create(m, rest, (uint8_t)(VFS_ATTR_ARCHIVE | attr), &e) != 0)
         return -1;
 
-    return file_alloc(m, &e, 1, out);
+    if (file_alloc(m, &e, 1, out) != 0) return -1;
+    if (m->ops->open && m->ops->open(*out, rest) != 0) {
+        (*out)->in_use = 0;
+        return -1;
+    }
+    return 0;
 }
 
 int vfs_create(const char *path, struct vfs_file **out)
@@ -783,6 +834,8 @@ void vfs_close(struct vfs_file *f)
 
     if (f->dirty && f->mount->ops->flush)
         f->mount->ops->flush(f);
+    if (f->mount->ops->release)
+        f->mount->ops->release(f);
 
     f->in_use = 0;
 }

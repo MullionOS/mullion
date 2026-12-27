@@ -894,5 +894,5 @@ static int ntfs_read(struct vfs_file *f, void *buf, uint32_t len)
  */
 const struct vfs_ops g_ntfs_ops = {
     ntfs_mount, ntfs_lookup, ntfs_readdir, ntfs_read,
-    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };

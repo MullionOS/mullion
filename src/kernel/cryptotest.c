@@ -551,6 +551,106 @@ static void test_random(void)
     check_true("crypto_random does not repeat itself", !same);
 }
 
+/* ------------------------------------------------------------------ */
+
+/*
+ * SMB's primitives, milestone 42. MD4 and MD5 are RFC 1320 and 1321's own
+ * cases, the eighty-digit one crossing a block; HMAC-MD5 is RFC 2202, the
+ * third case a key longer than a block; RC4 is RFC 6229's keystream for a
+ * forty-bit and a 128-bit key; AES-CMAC is RFC 4493 at all four lengths.
+ * Every one was computed by OpenSSL on the host before it was written
+ * here. The NTLMv2 case is MS-NLMP 4.2.4's: the NT hash of "Password",
+ * the response key, the proof and the session key, which says MD4, the
+ * UTF-16 and HMAC-MD5 agree with each other as NTLM uses them. The KDF
+ * value was printed by Python's hmac, which says only that the bytes are
+ * put together as written - what says they are SMB's is a server
+ * accepting what is signed with them.
+ */
+static void test_smbcrypto(void)
+{
+    static const char *d80 = "1234567890123456789012345678901234567890"
+                             "1234567890123456789012345678901234567890";
+    static uint8_t buf[128];
+    uint8_t out[32], k[80], nt[16], rk[16], ui[32];
+    uint32_t n, i;
+
+    md4_hash("", 0, out);
+    check("md4 empty", out, "31d6cfe0d16ae931b73c59d7e0c089c0", 16);
+    md4_hash("abc", 3, out);
+    check("md4 abc", out, "a448017aaf21d8525fc10ae87aa6729d", 16);
+    md4_hash(d80, 80, out);
+    check("md4 80", out, "e33b4ddc9c38f2199c3e7b164fcc0536", 16);
+    md5_hash("", 0, out);
+    check("md5 empty", out, "d41d8cd98f00b204e9800998ecf8427e", 16);
+    md5_hash("abc", 3, out);
+    check("md5 abc", out, "900150983cd24fb0d6963f7d28e17f72", 16);
+    md5_hash(d80, 80, out);
+    check("md5 80", out, "57edf4a22be3c955ac49da2e2107b67a", 16);
+
+    n = fill(k, 16, 0x0b);
+    hmac_md5(k, n, "Hi There", 8, out);
+    check("hmac-md5 rfc2202 1", out, "9294727a3638bb1c13f48ef8158bfc9d", 16);
+    n = copy_str(k, "Jefe");
+    hmac_md5(k, n, "what do ya want for nothing?", 28, out);
+    check("hmac-md5 rfc2202 2", out, "750c783e6ab0b503eaa86e310a5db738", 16);
+    n = fill(k, 80, 0xaa);
+    hmac_md5(k, n, "Test Using Larger Than Block-Size Key - Hash Key First",
+             54, out);
+    check("hmac-md5 rfc2202 6", out, "6b1ab7fe4bd7bf8f0b62e6ce61b9d0cd", 16);
+
+    for (i = 0; i < 5; i++) k[i] = (uint8_t)(i + 1);
+    fill(buf, 32, 0);
+    rc4(k, 5, buf, out, 32);
+    check("rc4 40-bit", out, "b2396305f03dc027ccc3524a0a1118a8"
+                             "6982944f18fc82d589c403a47a0d0919", 32);
+    for (i = 0; i < 16; i++) k[i] = (uint8_t)(i + 1);
+    rc4(k, 16, buf, out, 16);
+    check("rc4 128-bit", out, "9ac7cc9a609d1ef7b2932899cde41b97", 16);
+
+    unhex("2b7e151628aed2a6abf7158809cf4f3c", k, 16);
+    unhex("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"
+          "30c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710",
+          buf, 64);
+    aes_cmac(k, buf, 0, out);
+    check("cmac 0", out, "bb1d6929e95937287fa37d129b756746", 16);
+    aes_cmac(k, buf, 16, out);
+    check("cmac 16", out, "070a16b46b4d4144f79bdd9dd04a287c", 16);
+    aes_cmac(k, buf, 40, out);
+    check("cmac 40", out, "dfa66747de9ae63030ca32611497c827", 16);
+    aes_cmac(k, buf, 64, out);
+    check("cmac 64", out, "51f0bebf7e3b9d92fc49741779363cfe", 16);
+
+    /* MS-NLMP 4.2.4: user "User", domain "Domain", password "Password". */
+    for (i = 0; i < 8; i++) {
+        ui[2 * i] = (uint8_t)"Password"[i];
+        ui[2 * i + 1] = 0;
+    }
+    md4_hash(ui, 16, nt);
+    check("nt hash", nt, "a4f49c406510bdcab6824ee7c30fd852", 16);
+    n = 0;
+    for (i = 0; "USERDomain"[i]; i++) {
+        ui[n++] = (uint8_t)"USERDomain"[i];
+        ui[n++] = 0;
+    }
+    hmac_md5(nt, 16, ui, n, rk);
+    check("ntowfv2", rk, "0c868a403bfd7a93a3001ef22ef02e3f", 16);
+    n = unhex("0123456789abcdef"
+              "0101000000000000" "0000000000000000" "aaaaaaaaaaaaaaaa"
+              "00000000"
+              "02000c0044006f006d00610069006e00"
+              "01000c005300650072007600650072000000000000000000", buf, 128);
+    hmac_md5_2(rk, 16, buf, 8, buf + 8, n - 8, out);
+    check("ntlmv2 proof", out, "68cd0ab851e51c96aabc927bebef6a1c", 16);
+    hmac_md5(rk, 16, out, 16, out + 16);
+    check("ntlmv2 session key", out + 16, "8de40ccadbc14a82f15cb0ad0de95ca3",
+          16);
+
+    for (i = 0; i < 16; i++) k[i] = (uint8_t)i;
+    for (i = 0; i < 64; i++) buf[i] = (uint8_t)i;
+    smb_kdf(k, "SMBSigningKey", 14, buf, 64, out);
+    check("smb kdf", out, "f7e5401ecc6e79ef9eab401b05004e4f", 16);
+}
+
 void crypto_selftest(void)
 {
     g_pass = 0;
@@ -564,6 +664,7 @@ void crypto_selftest(void)
     test_gcm();
     test_x25519();
     test_ed25519();
+    test_smbcrypto();
     test_random();
 
     if (crypto_random_is_hardware())

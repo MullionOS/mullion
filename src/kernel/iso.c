@@ -383,5 +383,5 @@ static int iso_space(struct vfs_mount *m, uint32_t *cluster_bytes,
 
 const struct vfs_ops g_iso_ops = {
     iso_mount, iso_lookup, iso_readdir, iso_read,
-    NULL, NULL, NULL, NULL, NULL, iso_space, NULL, NULL, iso_unmount
+    NULL, NULL, NULL, NULL, NULL, iso_space, NULL, NULL, iso_unmount, NULL, NULL
 };

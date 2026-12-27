@@ -1946,5 +1946,5 @@ static void fat_unmount(struct vfs_mount *m)
 const struct vfs_ops g_fat_ops = {
     fat_mount, fat_lookup, fat_readdir, fat_read,
     fat_write_wb, fat_create_wb, fat_unlink_wb, fat_flush_wb, fat_rename_wb,
-    fat_space, fat_truncate, fat_setattr, fat_unmount
+    fat_space, fat_truncate, fat_setattr, fat_unmount, NULL, NULL
 };
