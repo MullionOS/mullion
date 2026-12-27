@@ -1081,8 +1081,8 @@ const char *smb_status_text(uint32_t st)
                                         "use the share.";
     case NT_BAD_NETWORK_NAME:    return "The server has no share by that name.";
     case NT_MULLION_ENCRYPTED:   return "The share wants its traffic "
-                                        "encrypted, which Mullion cannot do "
-                                        "yet.";
+                                        "encrypted the older way, SMB 3.0's, "
+                                        "which Mullion does not do.";
     case NT_MULLION_BAD_REPLY:   return "The server answered in a way Mullion "
                                         "did not understand.";
     case NT_MULLION_NO_SERVER:   return "No file server answered at that "
@@ -1138,7 +1138,9 @@ void smb_selftest(void)
     if (ok & 1) {
         struct share *sh = by_letter('N');
 
-        if (smb2_signing(sh->c)) ok |= 2;
+        /* Signed, or encrypted when the harness made Samba ask for it. */
+        if (same_ci(what, "encrypted") ? smb2_encrypted(sh->c)
+                                       : smb2_signing(sh->c)) ok |= 2;
         kprintf("smb: check dialect %x\n", smb2_dialect(sh->c));
     }
 

@@ -46,6 +46,15 @@ MAXPROTO=${MAXPROTO:-SMB3_11}
 # listing is what the run is for.
 LIST=
 [ "${SERVER:-samba}" = impacket ] && LIST=list
+# ENCRYPT=global makes Samba require encryption for the session, and
+# ENCRYPT=share for the share alone - the two flags MS-SMB2 has for it -
+# and the check then asks that the connection is encrypted.
+GENC=
+SENC=
+case "${ENCRYPT:-}" in
+    global) GENC="    server smb encrypt = required"; LIST=encrypted ;;
+    share)  SENC="    server smb encrypt = required"; LIST=encrypted ;;
+esac
 CAP=${CAP:-400}
 
 if [ -z "${SERVE:-}" ] && pgrep -f qemu-system-x86_64 >/dev/null 2>&1; then
@@ -87,11 +96,13 @@ cat > "$T/smb.conf" <<EOF
     printing = bsd
     printcap name = /dev/null
     disable spoolss = yes
+$GENC
 [TEST]
     path = $T/share
     read only = no
     valid users = root
     force user = root
+$SENC
 EOF
 
 if [ "${SERVER:-samba}" = impacket ]; then

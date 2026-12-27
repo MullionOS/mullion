@@ -44,8 +44,9 @@
 #define FLAG_SIGNED          0x8u
 
 #define HDR                  64
+#define XFORM                52     /* the transform header */
 #define IO_MAX               65536u
-#define BUF_MAX              (4 + HDR + 64 + IO_MAX + 1024)
+#define BUF_MAX              (4 + XFORM + HDR + 64 + IO_MAX + 1024)
 
 #define WAIT_MS              30000
 
@@ -63,6 +64,21 @@ struct smb2_conn {
     uint8_t  session_key[16];
     uint8_t  sign_key[16];
     uint8_t  preauth[64];
+
+    /*
+     * **ENCRYPTION, 3.1.1 WITH AES-128-GCM.** `gcm` is what the server
+     * chose in its negotiate context, and `encrypt_all` and the tree's
+     * flag say a message must go in a transform header - the session's
+     * ENCRYPT_DATA, or the share's. The two keys are the KDF's with the
+     * preauth hash, one a direction; a nonce is a counter and four bytes
+     * of this connection's, never repeated under one key.
+     */
+    int      gcm;
+    int      encrypt_all, encrypt_tree;
+    struct aes_gcm c2s, s2c;
+    uint8_t  nonce_salt[4];
+    uint64_t nonce_count;
+    uint8_t  *etx;
     uint8_t  *tx, *rx;
     uint32_t rxlen;             /* the last message, without its 4 bytes */
 };
@@ -149,18 +165,42 @@ static uint32_t transact(struct smb2_conn *c, uint32_t blen)
     c->tx[1] = (uint8_t)(len >> 16);
     c->tx[2] = (uint8_t)(len >> 8);
     c->tx[3] = (uint8_t)len;
-    if (c->signing) {
-        uint8_t mac[16];
+    if (c->encrypt_all || (c->encrypt_tree && get16(h + 12) > CMD_TREE_CONNECT)) {
+        /* In a transform header, which takes the signature's place. */
+        uint8_t *e = c->etx, *t = c->etx + 4;
+        uint32_t el = XFORM + len;
 
-        put32(h + 16, get32(h + 16) | FLAG_SIGNED);
-        sign(c, h, len, mac);
-        copy(h + 48, mac, 16);
+        e[0] = 0;
+        e[1] = (uint8_t)(el >> 16);
+        e[2] = (uint8_t)(el >> 8);
+        e[3] = (uint8_t)el;
+        zero(t, XFORM);
+        t[0] = 0xFD; t[1] = 'S'; t[2] = 'M'; t[3] = 'B';
+        put64(t + 20, ++c->nonce_count);
+        copy(t + 28, c->nonce_salt, 4);
+        put32(t + 36, len);
+        put16(t + 42, 1);                       /* encrypted */
+        put64(t + 44, c->session);
+        aes_gcm_seal(&c->c2s, t + 20, t + 20, 32, h, len, t + XFORM, t + 4);
+        c->msgid++;
+        if (tcp_send(c->sock, e, el + 4, WAIT_MS) != (int)(el + 4))
+            goto gone;
+    } else {
+        if (c->signing) {
+            uint8_t mac[16];
+
+            put32(h + 16, get32(h + 16) | FLAG_SIGNED);
+            sign(c, h, len, mac);
+            copy(h + 48, mac, 16);
+        }
+        c->msgid++;
+        if (tcp_send(c->sock, c->tx, len + 4, WAIT_MS) != (int)(len + 4))
+            goto gone;
     }
-    c->msgid++;
-    if (tcp_send(c->sock, c->tx, len + 4, WAIT_MS) != (int)(len + 4))
-        goto gone;
 
     for (;;) {
+        int sealed = 0;
+
         /* The transport header: a zero, then a 24-bit length. */
         for (got = 0; got < 4; got += n) {
             int r = tcp_recv(c->sock, hb + got, 4 - got, WAIT_MS);
@@ -179,9 +219,27 @@ static uint32_t transact(struct smb2_conn *c, uint32_t blen)
         c->rxlen = want;
 
         if (c->rx[0] == 0xFD && c->rx[1] == 'S') {
-            kprintf("smb: an encrypted answer, which this does not read\n");
-            c->dead = 1;
-            return c->status = NT_MULLION_ENCRYPTED;
+            /* An answer in a transform header: opened only if its tag
+               verifies under the server's key and it is our session. */
+            uint32_t ol;
+
+            if (!c->gcm || !c->session || want < XFORM + HDR
+                || get64(c->rx + 44) != c->session
+                || (ol = get32(c->rx + 36)) != want - XFORM) {
+                kprintf("smb: an encrypted answer this connection cannot "
+                        "read, connection closed\n");
+                goto bad;
+            }
+            if (aes_gcm_open(&c->s2c, c->rx + 20, c->rx + 20, 32,
+                             c->rx + XFORM, ol, c->etx, c->rx + 4) != 0) {
+                kprintf("smb: an encrypted answer whose tag is wrong, "
+                        "connection closed\n");
+                goto bad;
+            }
+            copy(c->rx, c->etx, ol);
+            want = ol;
+            c->rxlen = ol;
+            sealed = 1;
         }
         if (c->rx[0] != 0xFE || c->rx[1] != 'S' || c->rx[2] != 'M'
             || c->rx[3] != 'B' || get64(c->rx + 24) != id)
@@ -192,7 +250,18 @@ static uint32_t transact(struct smb2_conn *c, uint32_t blen)
         if ((get32(c->rx + 16) & FLAG_ASYNC) && c->status == NT_PENDING)
             continue;
 
-        if (get32(c->rx + 16) & FLAG_SIGNED && c->signing) {
+        if (sealed) {
+            /* The tag has said what a signature would. */
+        } else if (c->encrypt_all || (c->encrypt_tree && get16(c->rx + 12)
+                                      > CMD_TREE_CONNECT)) {
+            /* What must be encrypted may not come back in the clear -
+               except an error, for the reason an unsigned one may. */
+            if ((c->status & 0xC0000000u) != 0xC0000000u) {
+                kprintf("smb: an answer in the clear on an encrypted "
+                        "session, connection closed\n");
+                goto bad;
+            }
+        } else if (get32(c->rx + 16) & FLAG_SIGNED && c->signing) {
             uint8_t mac[16];
             int i;
 
@@ -255,10 +324,12 @@ static int negotiate(struct smb2_conn *c)
     put16(b, 36);
     put16(b + 2, 5);
     put16(b + 4, 1);                    /* signing enabled */
-    put32(b + 8, 0);                    /* capabilities */
+    /* GLOBAL_CAP_ENCRYPTION as well as the cipher context, which is
+       what Windows' client sends and what Samba decides by. */
+    put32(b + 8, 0x40);                 /* capabilities */
     crypto_random(b + 12, 16);          /* client guid */
     put32(b + 28, HDR + 48);            /* contexts at 112 */
-    put16(b + 32, 1);
+    put16(b + 32, 2);
     for (i = 0; i < 5; i++) put16(b + 36 + 2 * i, dialects[i]);
     zero(b + 46, 2);                    /* pad to eight */
 
@@ -272,14 +343,23 @@ static int negotiate(struct smb2_conn *c)
     put16(x + 12, 1);
     crypto_random(x + 14, 32);
 
+    /* ENCRYPTION_CAPABILITIES, at the next eight: AES-128-GCM alone. */
+    zero(b + 48 + 46, 2);
+    x = b + 48 + 48;
+    put16(x, 2);
+    put16(x + 2, 4);
+    put32(x + 4, 0);
+    put16(x + 8, 1);
+    put16(x + 10, 2);
+
     /* The negotiate costs nothing, and is the first link of 3.1.1's
        chain whatever the server goes on to choose. */
     put16(c->tx + 4 + 6, 0);
     c->dialect = 0x0311;
     zero(c->preauth, 64);
-    preauth(c, c->tx + 4, HDR + 48 + 46);
+    preauth(c, c->tx + 4, HDR + 48 + 48 + 12);
     c->dialect = 0;
-    if (transact(c, 48 + 46) != NT_SUCCESS) return -1;
+    if (transact(c, 48 + 48 + 12) != NT_SUCCESS) return -1;
     a = answer(c, 64);
     if (!a) return -1;
     c->dialect = (uint16_t)get16(a + 4);
@@ -290,6 +370,21 @@ static int negotiate(struct smb2_conn *c)
         return -1;
     }
     preauth(c, c->rx, c->rxlen);
+
+    /* Which cipher the server chose, out of its own contexts. */
+    if (c->dialect == 0x0311) {
+        uint32_t off = get32(a + 60), cnt = get16(a + 6), k;
+
+        for (k = 0; k < cnt && off + 8 <= c->rxlen; k++) {
+            uint32_t ty = get16(c->rx + off), dl = get16(c->rx + off + 2);
+
+            if (off + 8 + dl > c->rxlen) break;
+            if (ty == 2 && dl >= 4 && get16(c->rx + off + 8) == 1
+                && get16(c->rx + off + 10) == 2)
+                c->gcm = 1;
+            off = (off + 8 + dl + 7) & ~7u;
+        }
+    }
     c->max_read = get32(a + 32);
     c->max_write = get32(a + 36);
     if (c->max_read > IO_MAX) c->max_read = IO_MAX;
@@ -336,20 +431,30 @@ static int session_setup(struct smb2_conn *c, struct ntlm *auth)
 
         c->session = get64(c->rx + 40);
         flags = get16(a + 2);
-        if (flags & 0x0004) {               /* ENCRYPT_DATA */
+        if ((flags & 0x0004) && !c->gcm) {  /* ENCRYPT_DATA, not ours */
             c->status = NT_MULLION_ENCRYPTED;
             return -1;
         }
         if (flags & 0x0003) return 0;        /* a guest or nobody: no key */
 
         copy(c->session_key, auth->session_key, 16);
-        if (c->dialect == 0x0311)
+        if (c->dialect == 0x0311) {
+            uint8_t k[16];
+
             smb_kdf(c->session_key, "SMBSigningKey", 14, c->preauth, 64,
                     c->sign_key);
+            smb_kdf(c->session_key, "SMBC2SCipherKey", 16, c->preauth, 64, k);
+            aes_gcm_init(&c->c2s, k, 16);
+            smb_kdf(c->session_key, "SMBS2CCipherKey", 16, c->preauth, 64, k);
+            aes_gcm_init(&c->s2c, k, 16);
+            zero(k, 16);
+            crypto_random(c->nonce_salt, 4);
+        }
         else if (c->dialect >= 0x0300)
             smb_kdf(c->session_key, "SMB2AESCMAC", 12, "SmbSign", 8,
                     c->sign_key);
         c->signing = 1;
+        if (flags & 0x0004) c->encrypt_all = 1;
 
         /* The last answer is signed with the key just made, which is
            what says the server knew the password too. */
@@ -400,8 +505,11 @@ static int tree_connect(struct smb2_conn *c, const char *server,
     if (transact(c, 8 + n) != NT_SUCCESS || !(a = answer(c, 16))) return -1;
     c->tree = get32(c->rx + 36);
     if (get32(a + 4) & 0x8000) {        /* SMB2_SHAREFLAG_ENCRYPT_DATA */
-        c->status = NT_MULLION_ENCRYPTED;
-        return -1;
+        if (!c->gcm || !c->signing) {
+            c->status = NT_MULLION_ENCRYPTED;
+            return -1;
+        }
+        c->encrypt_tree = 1;
     }
     access = get32(a + 12);
     c->can_write = (access & (SMB_WRITE_DATA | 0x40000000u | 0x10000000u))
@@ -420,8 +528,9 @@ struct smb2_conn *smb2_connect(uint32_t ip, uint16_t port,
     for (i = 0; i < sizeof *c; i++) ((uint8_t *)c)[i] = 0;
     c->tx = kalloc(BUF_MAX);
     c->rx = kalloc(BUF_MAX);
+    c->etx = kalloc(BUF_MAX);
     c->sock = -1;
-    if (!c->tx || !c->rx) goto fail;
+    if (!c->tx || !c->rx || !c->etx) goto fail;
 
     c->sock = tcp_connect(ip, port, 10000);
     if (c->sock < 0) {
@@ -440,7 +549,8 @@ struct smb2_conn *smb2_connect(uint32_t ip, uint16_t port,
     if (tree_connect(c, server, share) < 0) goto fail;
     kprintf("smb: \\\\%s\\%s, dialect %x.%x%x, %s, %s\n", server, share,
             c->dialect >> 8, (c->dialect >> 4) & 15, c->dialect & 15,
-            c->signing ? "signed" : "UNSIGNED - a guest logon",
+            c->encrypt_all || c->encrypt_tree ? "encrypted"
+            : c->signing ? "signed" : "UNSIGNED - a guest logon",
             c->can_write ? "read-write" : "read-only");
     *status = NT_SUCCESS;
     return c;
@@ -473,6 +583,7 @@ void smb2_disconnect(struct smb2_conn *c)
     zero(c->sign_key, 16);
     if (c->tx) kfree(c->tx);
     if (c->rx) kfree(c->rx);
+    if (c->etx) kfree(c->etx);
     kfree(c);
 }
 
@@ -480,6 +591,10 @@ uint32_t smb2_status(struct smb2_conn *c) { return c ? c->status : 0; }
 int      smb2_dead(struct smb2_conn *c) { return !c || c->dead; }
 uint16_t smb2_dialect(struct smb2_conn *c) { return c ? c->dialect : 0; }
 int      smb2_signing(struct smb2_conn *c) { return c && c->signing; }
+int      smb2_encrypted(struct smb2_conn *c)
+{
+    return c && (c->encrypt_all || c->encrypt_tree);
+}
 int      smb2_can_write(struct smb2_conn *c) { return c && c->can_write; }
 
 uint32_t smb2_max_io(struct smb2_conn *c)

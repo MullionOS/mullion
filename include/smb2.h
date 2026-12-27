@@ -94,6 +94,7 @@ uint32_t smb2_status(struct smb2_conn *c);
 int      smb2_dead(struct smb2_conn *c);
 uint16_t smb2_dialect(struct smb2_conn *c);
 int      smb2_signing(struct smb2_conn *c);
+int      smb2_encrypted(struct smb2_conn *c);
 int      smb2_can_write(struct smb2_conn *c);
 
 /* The operations; zero, a count, or negative with the status kept. */

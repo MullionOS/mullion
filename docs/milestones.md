@@ -23504,3 +23504,49 @@ asks that the Task List's source reads it so.
 
 Not yet: fans, which ACPI 4's `_FST` would give where a machine has one,
 and a reading from a real processor's sensor.
+
+## 42, continued: SMB 3.1.1 encryption
+
+Milestone 42 refused a share that wanted its traffic encrypted. 3.1.1's
+encryption with AES-128-GCM is done now. Windows 10 and 11 and current
+Samba choose that cipher, and `aes.c` has had GCM since TLS in 12.12.
+3.0's AES-CCM is still refused by name, which leaves out only a server
+that stops at 3.0 or 3.0.2 and requires encryption.
+
+What MS-SMB2 asks, and what was done:
+- **the negotiate** carries an ENCRYPTION_CAPABILITIES context offering
+  AES-128-GCM, and the server's own context says whether it chose it;
+- **two keys**, one a direction, from the same SP800-108 KDF and preauth
+  hash as the signing key: SMBC2SCipherKey and SMBS2CCipherKey;
+- **when**: a session whose logon answer says ENCRYPT_DATA encrypts
+  everything from then on, and a share whose tree connect says it does
+  encrypts everything on that tree;
+- **how**: the message goes after a 52-byte transform header, its
+  last 32 bytes being the additional data, the tag standing where a
+  signature would. An encrypted message is not signed as well;
+- **the nonce** is a counter and four random bytes of the connection,
+  never repeated under one key;
+- an answer is opened only if its tag verifies, its session is ours and
+  its length agrees. On a session that must be encrypted, a success in
+  the clear closes the connection, the rule signing already had.
+
+**Samba refused the first version at tree connect**, saying the client
+did not support encryption. It decides that from the negotiate's
+SMB2_GLOBAL_CAP_ENCRYPTION bit as well as the cipher context, and
+MS-SMB2 makes the bit optional for 3.1.1. Windows' own client sets
+both, and so does this one now.
+
+### Checked
+
+    ENCRYPT=global, Samba requiring   32767 of 32767, "encrypted"
+      it for the session
+    ENCRYPT=share, for the share      32767 of 32767, "encrypted"
+    plain, signing required           32767 of 32767, unchanged
+    impacket's share listing          OK, unchanged
+    MAXPROTO=SMB3_00 ENCRYPT=global   refused by name, the older way
+    fault: the two keys swapped       the server cannot read what is
+                                      sent; the check fails
+
+`tools/smbtest.sh` takes ENCRYPT=global or ENCRYPT=share, and the check's
+second bit then asks that the connection is encrypted rather than only
+signed.

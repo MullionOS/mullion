@@ -3379,7 +3379,9 @@ src/kernel/smb2.c     SMB 2 AND 3, 42: a client over TCP 445, one request
                       at a time - dialects 2.0.2 to 3.1.1, the preauth
                       hash, every request signed (HMAC-SHA256, or
                       AES-CMAC through SP800-108) and every signed answer
-                      checked. Encryption is refused by name
+                      checked, and since December 2026 3.1.1's AES-128-GCM
+                      encryption where a share asks for it; 3.0's CCM
+                      is refused by name
 src/kernel/ntlm.c     NTLMv2 inside SPNEGO, built back to front, with
                       KEY_EXCH; the password list keeps the NT hash and
                       never the password
@@ -11321,7 +11323,10 @@ movable entries.
     with NTLMv2 and signing, a share as a drive letter, WfW's Connect and
     Disconnect Network Drive with Browse, NET USE, and the WNet calls -
     checked against Samba with signing required and against impacket.
-    Encryption, Kerberos and sharing our own folders are not done. See
+    **And 3.1.1's encryption since**, AES-128-GCM, checked against Samba
+    requiring it for a session and for a share. 3.0's CCM, Kerberos and
+    sharing our own folders are not done. See "42, continued: SMB 3.1.1
+    encryption". See
     "42: network shares, an SMB client from the published documents".
 
 ## Gotchas already paid for
@@ -11347,6 +11352,10 @@ movable entries.
 - **SAMBA'S RPC HELPER CANNOT MAKE ITS SOCKETS UNDER THIS WSL** -
   "Interrupted system call" binding every pipe, and Samba's own smbclient
   lists no shares either. impacket's server answers the listing.
+- **SAMBA DECIDES A CLIENT CAN ENCRYPT BY THE CAPABILITY BIT**, the
+  negotiate's SMB2_GLOBAL_CAP_ENCRYPTION, which MS-SMB2 makes optional in
+  3.1.1 beside the cipher context. Without it, ACCESS_DENIED at tree
+  connect and nothing about encryption in what the client is told.
 - **PORT 5357 IS WINDOWS' OWN UNDER WSL's MIRRORED NETWORKING**, as 445
   is; a fixture binds another port and QEMU forwards to it.
 - **NATIVE SetWindowText REACHES NO COMBO'S FIELD**, a 64-bit pointer not
