@@ -7,6 +7,7 @@
  * the SDK says, a real binary will not run against them either.
  */
 
+#include "taskman.h"
 #include "winsetup.h"
 #include "install.h"
 #include "dbwin.h"
@@ -1512,6 +1513,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     /* The I2C touchpads, which ACPI names (milestone 40). */
     touchpad_init();
     if (g_selftest) touchpad_selftest();
+    if (g_selftest) taskman_selftest();     /* the Task List, 41 */
     if (g_selftest) sched_selftest();
 
     /*

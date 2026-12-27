@@ -14,6 +14,7 @@
  * could invalidate freely in a tight loop without drowning.
  */
 
+#include "taskman.h"
 #include "winsock16.h"
 #include "task.h"
 #include "profile.h"
@@ -592,7 +593,24 @@ static int route(MSG *m, int look)
         if (!target) target = WindowFromPoint(m->pt);
 
         m->hwnd = target;
-        if (!target) return 1;          /* the desktop gets it, unhandled */
+        if (!target) {
+            /* the desktop gets it, unhandled - except that a double
+               click on it is the Task List, as in 3.1 (41) */
+            if (!look && m->message == WM_LBUTTONDOWN) {
+                static DWORD t0;
+                static POINT p0;
+
+                if (m->time - t0 <= g_dblclk_ms && near_enough(m->pt.x, p0.x)
+                    && near_enough(m->pt.y, p0.y)) {
+                    t0 = 0;
+                    taskman_request();
+                } else {
+                    t0 = m->time;
+                    p0 = m->pt;
+                }
+            }
+            return 1;
+        }
 
         w = win_get(target);
         if (!w) return 1;

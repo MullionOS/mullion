@@ -2539,6 +2539,34 @@ static void icon_place(struct window *w, RECT *r)
     }
 }
 
+/*
+ * The Task List's Arrange Icons, milestone 41: every minimised top-level
+ * window put in a row along the bottom of the screen, left to right in
+ * window order, in the cells icon_place uses - which also forgets where
+ * each had been dragged, as 3.1's ArrangeIconicWindows did.
+ */
+int win_arrange_desktop_icons(void)
+{
+    int i, slot = 0, y = (int)fb_height() - icon_item_height();
+
+    for (i = 0; i < MAX_WINDOWS; i++) {
+        struct window *w = &g_windows[i];
+        HWND h;
+
+        if (!w->in_use || w->parent || (w->style & WS_CHILD) ||
+            !(w->style & WS_MINIMIZE) || !(w->style & WS_VISIBLE))
+            continue;
+        h = w->handle;
+        w->icon_x = (int16_t)(slot * ICON_CELL_CX);
+        w->icon_y = (int16_t)y;
+        w->icon_set = 1;
+        MoveWindow(h, w->icon_x, w->icon_y, w->rect.right - w->rect.left,
+                   w->rect.bottom - w->rect.top, TRUE);
+        slot++;
+    }
+    return slot;
+}
+
 static void set_iconic(struct window *w, int iconic)
 {
     RECT r;

@@ -7,6 +7,7 @@
  * tick never competes with painting.
  */
 
+#include "smp.h"
 #include "mmsys.h"
 #include "midi.h"
 #include "seq.h"
@@ -48,8 +49,8 @@ static volatile uint32_t g_ticks;
 
 static void timer_irq(struct regs *r)
 {
-    (void)r;
     g_ticks++;
+    cpuload_tick(0, &r->rip);       /* the Task List's measure, 41 */
     if (g_ticks % WORK_EVERY) return;
 
     /* The scheduler's heartbeat. It only marks that a switch is wanted;

@@ -328,7 +328,7 @@ static void dispatch(struct regs *r)
      * the first processor's timer delivers one.
      */
     if (r->int_no == VEC_AP_TIMER) {
-        smp_ap_tick();
+        smp_ap_tick(&r->rip);
         sig_check_regs(r);
         return;
     }

@@ -23150,3 +23150,86 @@ evaluates it itself, and a device with none counts as present.
 dwiic itself has run zero times, and so has every line of i2c.c that
 needs a touchpad in the namespace. No machine on hand is known to have an
 I2C touchpad.
+
+## 41: the Task List, grown underneath by decision
+
+3.1's Task List was TASKMAN.EXE: a 3,744-byte program, one dialog of
+160 by 107 dialog units. It had the running programs in a list,
+Switch To, End Task and Cancel under it, a rule, then Cascade, Tile and
+Arrange Icons. It came up on Ctrl+Esc, on a double click on the desktop
+and from Switch To on every system menu. Its template was measured, and
+the top half of `src/kernel/taskman.c` is that dialog at its places, ids
+and styles: an unsorted, notifying list, Switch To as the default
+button, and the rule an `SS_BLACKRECT`. End Task asks the program's
+window to close, as 3.1's did.
+
+**The person whose project this is chose to grow it underneath** rather
+than keep it as 3.1 had it or put a monitor of our own beside it, knowing
+that it changes a measured dialog. Below a second rule there are:
+- a graph of each processor's load over the last minute, a line per
+  processor in the sixteen colours with a grey line at half;
+- the load now, in a sentence;
+- the Windows programs and the 64-bit processes, with End Process for a
+  process, which posts SIGKILL after a Yes/No question;
+- free memory.
+
+WfW 3.11's WinMeter, the nearest thing 1993 had, is not on the media to
+measure, so the lower half's layout, colours and words are ours.
+
+**How busy a processor is had to be measured fresh.** Counting ticks
+spent in the idle thread is wrong on the first processor, whose message
+loop waits with `sti; hlt` in its own thread rather than in the idle
+one, so that processor would always read busy. So every timer tick on
+every processor is counted, and counted idle when the byte before the
+interrupted RIP is F4, a `hlt`, at ring 0. That works whichever thread
+halted:
+- the first processor's handler has the frame already;
+- the other processors' stub hands its frame over with one `leaq`;
+- a ring-3 tick is busy, and the program's memory is never read.
+
+**Switch To was on every system menu, greyed since 16.43** with a comment
+saying there was no Task List. It is enabled now:
+- Ctrl+Esc posts `SC_TASKLIST` to the active window, as 3.1's USER did;
+- DefWindowProc hands that to Program Manager, which opens the Task List
+  in the shell's own context;
+- a double click on the bare desktop does the same, caught in the router
+  on the real removal only.
+
+Cascade and Tile act on the visible, unowned, sizeable top-level
+windows. Tile leaves the bottom row for icons. Arrange Icons is
+`win_arrange_desktop_icons`, which puts every minimised top-level window
+in a row along the bottom.
+
+The kernel has no `snprintf`, so taskman.c carries a formatter of four
+conversions. `taskman_selftest` checks it with the tick counting, which
+is the part a boot can ask without a person. Six bits:
+- a frame after a HLT counts idle;
+- one after any other byte counts busy;
+- a ring-3 frame counts busy unread;
+- a processor that is not running is refused;
+- a line comes out exactly;
+- a short buffer is terminated, not overrun.
+
+### Checked
+
+    Ctrl+Esc on a normal boot        the Task List, photographed with the
+                                     Clock running and four processors -
+                                     docs/screenshots/41-tasklist.png
+    a double click on the desktop    opens it
+    Switch To, End Task              the Clock activated; the Clock asked
+                                     to close, its task ended, exit 0
+    Tile                             Program Manager and the Clock side by
+                                     side, the icon row left free
+    full self-test                   tasklist 63 of 63; 82 OK, 0 WRONG,
+                                     APITEST OK
+    fault: idle read the wrong way   60 of 63
+    fault: a stopped processor read  55 of 63
+    fault: no terminator             47 of 63
+
+**shot.sh's `click=` key is not a double click**: each one pauses about
+0.7 seconds, past the 500 ms double-click time, so two in a row never
+read as one. A double click has to come from `CLICKS` with its `d`.
+
+Not yet: End Process run against a live 64-bit process (a normal boot
+runs none), and End Task forcing a program that will not close, which
+3.1 could not do either.

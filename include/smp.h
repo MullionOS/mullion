@@ -36,7 +36,19 @@ int  cpu_index(void);
 
 /* Another processor's timer tick, from its stub or - when it arrived in
    a process at ring 3 - from isr_dispatch (37.2 step 3). */
-void smp_ap_tick(void);
+void smp_ap_tick(const uint64_t *frame);
+
+/*
+ * HOW BUSY EACH PROCESSOR IS, milestone 41, for the Task List. Every
+ * timer tick on every processor is counted, and counted idle when it
+ * interrupted a HLT - the byte before the interrupted RIP is F4 - which
+ * is right whatever thread halted: the first processor's message loop
+ * waits with sti; hlt in its own thread rather than in the idle one.
+ * `frame` is the interrupt frame from its RIP. The counts only grow; a
+ * reader takes the difference between two readings.
+ */
+void cpuload_tick(int cpu, const uint64_t *frame);
+int  cpuload_read(int cpu, uint32_t *total, uint32_t *idle);
 
 /*
  * SMP 37.2 step 4: the TLB shootdown. After a change that removes or

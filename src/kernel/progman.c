@@ -24,6 +24,7 @@
  * than a shortcut. See winexec.c.
  */
 
+#include "taskman.h"
 #include "winsetup.h"
 #include "install.h"
 #include "dbwin.h"
@@ -105,6 +106,7 @@
 #define IDM_HELPUSE    162
 #define IDM_TUTOR      163
 #define IDM_ABOUT      164
+#define IDM_TASKLIST   165      /* not on a menu: taskman_request's */
 
 /*
  * **THE FIELDS ARE BUFFERS RATHER THAN POINTERS, AND THAT IS WHAT 16.51
@@ -347,6 +349,14 @@ static int g_group_count = 3;
 #define GROUP_COUNT g_group_count
 
 static HWND g_progman;
+
+/* The Task List is opened here, in the shell's own context, whoever
+   asked for it - see taskman.h. */
+void taskman_request(void)
+{
+    if (g_progman && !taskman_is_open())
+        PostMessage(g_progman, WM_COMMAND, IDM_TASKLIST, 0);
+}
 
 /*
  * The group the frame considers current. An MDI frame tracks its own
@@ -2994,6 +3004,9 @@ static LRESULT progman_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
         case IDM_EXIT:
             exit_windows(hwnd);
+            return 0;
+        case IDM_TASKLIST:
+            taskman_open();
             return 0;
         case IDM_RESTART:
         case IDM_SHUTDOWN: {

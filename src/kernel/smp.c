@@ -160,7 +160,7 @@ extern void smp_timer_stub(void);
 extern void smp_tlb_stub(void);
 void smp_tlb_ipi(void);
 extern void smp_spurious_stub(void);
-void smp_ap_tick(void);
+void smp_ap_tick(const uint64_t *frame);
 
 static uint64_t rdmsr(uint32_t msr)
 {
@@ -323,13 +323,40 @@ static void __attribute__((noreturn)) ap_main(void)
     }
 }
 
-/* Another processor's timer, from smp_timer_stub. */
-void smp_ap_tick(void)
+/* Another processor's timer, from smp_timer_stub, which hands over the
+   interrupt frame from its RIP. */
+void smp_ap_tick(const uint64_t *frame)
 {
     int me = cpu_index();
 
-    if (me > 0 && me < SMP_MAX) g_cpu[me].ticks++;
+    if (me > 0 && me < SMP_MAX) {
+        g_cpu[me].ticks++;
+        cpuload_tick(me, frame);
+    }
     lapic_write(LAPIC_EOI, 0);
+}
+
+static volatile uint32_t g_load_total[SMP_MAX], g_load_idle[SMP_MAX];
+
+void cpuload_tick(int cpu, const uint64_t *frame)
+{
+    int idle = 0;
+
+    if (cpu < 0 || cpu >= SMP_MAX) return;
+    /* only at ring 0, where the code is the kernel's and readable */
+    if (frame && !(frame[1] & 3) && frame[0] >= KERNEL_VMA)
+        idle = *(const volatile uint8_t *)(frame[0] - 1) == 0xF4;
+    g_load_total[cpu]++;
+    if (idle) g_load_idle[cpu]++;
+}
+
+int cpuload_read(int cpu, uint32_t *total, uint32_t *idle)
+{
+    if (cpu < 0 || cpu >= SMP_MAX || cpu >= (g_started ? g_started : 1))
+        return 0;
+    *total = g_load_total[cpu];
+    *idle = g_load_idle[cpu];
+    return 1;
 }
 
 /* ------------------------------------------------------------------ */

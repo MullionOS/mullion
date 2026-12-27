@@ -16,6 +16,8 @@
  * FAXVIEW.EXE, which nothing here runs.
  */
 
+#include "keyboard.h"
+#include "taskman.h"
 #include "task.h"
 #include "user.h"
 #include "vk.h"
@@ -409,13 +411,11 @@ void menu_sys_update(HWND hwnd)
                    ? MF_GRAYED : MF_ENABLED, MF_GRAYED | MF_DISABLED);
 
     /*
-     * **AND SWITCH TO IS GREYED BECAUSE THERE IS NO TASK LIST**, which is
-     * the true answer rather than a convenient one: the item belongs on
-     * the menu because 3.x put it there, and greying is how a menu says
-     * a thing exists and cannot be done now. Removing it would be a
-     * different claim - that this system never had one.
+     * **AND SWITCH TO OPENS THE TASK LIST**, since milestone 41: it was
+     * greyed until then, because there was none, which was the true
+     * answer rather than a convenient one.
      */
-    menu_set_state(h, SC_TASKLIST, MF_GRAYED, MF_GRAYED | MF_DISABLED);
+    menu_set_state(h, SC_TASKLIST, MF_ENABLED, MF_GRAYED | MF_DISABLED);
 }
 
 static HMENU sys_build(struct window *w, int child);
@@ -1895,6 +1895,17 @@ static int menu_key_body(UINT msg, WORD vk)
 
     /* ---- not in a menu: the keys that ask for one ---- */
     if (!g_tracking) {
+        /* **Ctrl+Esc IS THE TASK LIST**, since milestone 41 - 3.1's
+           keystroke for it, which its USER turned into SC_TASKLIST to
+           the active window, as Switch To on the system menu sends. */
+        if (msg == WM_KEYDOWN && vk == VK_ESCAPE &&
+            GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0) {
+            hwnd = GetActiveWindow();
+            if (hwnd) PostMessage(hwnd, WM_SYSCOMMAND, SC_TASKLIST, 0);
+            else taskman_request();
+            return 1;
+        }
+
         if (msg == WM_SYSKEYDOWN && vk == VK_MENU) {
             g_alt_armed = 1;
             return 0;
@@ -1959,9 +1970,9 @@ static int menu_key_body(UINT msg, WORD vk)
              * **AND Alt+F4 IS HERE BECAUSE THE MENU NOW SAYS SO.** The
              * accelerator column draws "Alt+F4" against Close on every
              * system menu in the system, and a promise drawn and not
-             * kept is the thing this milestone is about. Ctrl+Esc is
-             * not, because Switch To is greyed: the menu already says
-             * the Task List is not here.
+             * kept is the thing this milestone is about. Ctrl+Esc,
+             * which Switch To names, came with the Task List in 41 and
+             * is above, being no Alt key.
              */
             if (vk == VK_F4) {
                 kprintf("menu: Alt+F4 closes window %u\n", (uint32_t)hwnd);

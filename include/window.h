@@ -320,6 +320,10 @@ void win_invalidate_covering(HWND h);
  */
 int  win_children(HWND parent, HWND *out, int max);
 
+/* Every minimised top-level window in a row along the bottom of the
+   screen - the Task List's Arrange Icons (41). The count arranged. */
+int  win_arrange_desktop_icons(void);
+
 /* The part of a window actually on screen: its rectangle clipped by every
    ancestor's client area. A child cannot draw outside its parent. */
 void win_visible_rect(HWND h, RECT *out);

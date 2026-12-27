@@ -420,6 +420,13 @@ had been guessed in 9.4:
   the voice stealing are arithmetic `midi_selftest` asserts; the
   timbres are a reading, and a recording of 3.1's AdLib driver playing
   CANYON.MID would show how far off they are.
+- **The Task List's lower half**, as of milestone 41, by the owner's
+  decision to grow 3.1's dialog rather than leave it: the graph, its
+  colours and its minute, the load sentence, the programs and processes
+  list and End Process, and the memory line are all ours; WinMeter, the
+  nearest 1993 thing, is not on the media. The upper half is TASKMAN.EXE's,
+  sized in our dialog units. Cascade's two-thirds size and step are
+  chosen.
 - **The Power applet's insides**, as of milestone 40, its two templates,
   labels and Low Battery title being POWER.DRV's own. Chosen: what the
   Power Management combo's three settings mean (Off silences the
@@ -3338,6 +3345,13 @@ src/kernel/wm.c       desktop and non-client painting, hit testing -
                       style and a rectangle, which is what lets it be
                       checked against arithmetic with no window at all
 src/kernel/shell.c    what runs at boot; names the shell, and starts it
+src/kernel/taskman.c  THE TASK LIST, 41: TASKMAN.EXE's dialog, measured,
+                      grown underneath by the owner's decision with each
+                      processor's load, the programs and 64-bit
+                      processes, and memory. Ctrl+Esc, Switch To and a
+                      double click on the desktop open it, through
+                      Program Manager. The load is ticks that interrupted
+                      a HLT, counted in smp.c's cpuload_tick
 src/kernel/progman.c  Program Manager: groups, program items, the frame
                       - and its MENU, read out of PROGMAN.EXE's own
                       resource rather than remembered, accelerator
@@ -6848,6 +6862,12 @@ for deferred work", "40, step 3: the power button asks Shut Down, at
 every boot", "40, step 4: the battery, the AC adapter, the lid, and
 POWER.DRV's applet" and "40, step 5: the I2C touchpad, OpenBSD's dwiic,
 ihidev and ims".
+
+**AND A TASK LIST**, as milestone 41: 3.1's TASKMAN.EXE dialog on
+Ctrl+Esc, Switch To and a double click on the desktop, grown underneath -
+by decision - with each processor's load over the last minute, the
+programs and 64-bit processes, and free memory. See "41: the Task List,
+grown underneath by decision".
 
 ### Still missing in USER
 
@@ -11226,7 +11246,22 @@ movable entries.
     adapter, the lid, and POWER.DRV's applet" and "40, step 5: the I2C
     touchpad, OpenBSD's dwiic, ihidev and ims".
 
+41. ~~**The Task List.**~~ Done, December 2026: TASKMAN.EXE's dialog at
+    its measured places, grown underneath with per-processor load, the
+    programs and processes and memory - the shape chosen by the person
+    whose project this is. See "41: the Task List, grown underneath by
+    decision".
+
 ## Gotchas already paid for
+
+### The Task List, paid for in 41
+
+- **A PROCESSOR IS IDLE WHEN ITS TICK INTERRUPTED A HLT**, not when it
+  runs the idle thread: the first processor's message loop halts in its
+  own thread and would read busy for ever.
+- **shot.sh's `click=` IS NEVER A DOUBLE CLICK**: 0.7 s apiece. Use
+  `CLICKS` with `d`.
+- **The kernel has no snprintf**: each native file carries its own.
 
 ### ACPICA, paid for in 40
 

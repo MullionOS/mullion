@@ -7,6 +7,7 @@
  * it cares about and passes the rest here, which is the whole contract.
  */
 
+#include "taskman.h"
 #include "icon.h"
 #include "seg.h"
 #include "user.h"
@@ -580,6 +581,11 @@ LRESULT DefWindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
         case SC_MAXIMIZE:
             ShowWindow(hwnd, SW_MAXIMIZE);
+            return 0;
+
+        case SC_TASKLIST:
+            /* the Task List, which Program Manager opens (41) */
+            taskman_request();
             return 0;
 
         case SC_RESTORE:

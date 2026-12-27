@@ -148,6 +148,7 @@ smp_timer_stub:
     pushq   %r10
     pushq   %r11
     cld
+    leaq    72(%rsp), %rdi          /* the interrupt frame, past 9 pushes */
     call    smp_ap_tick
     popq    %r11
     popq    %r10
