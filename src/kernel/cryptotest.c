@@ -649,6 +649,48 @@ static void test_smbcrypto(void)
     for (i = 0; i < 64; i++) buf[i] = (uint8_t)i;
     smb_kdf(k, "SMBSigningKey", 14, buf, 64, out);
     check("smb kdf", out, "f7e5401ecc6e79ef9eab401b05004e4f", 16);
+
+    /*
+     * AES-CCM as SMB 3.0 uses it, an eleven-byte nonce and a sixteen-byte
+     * tag, against Python's cryptography package, which is OpenSSL: key
+     * 00..0f, nonce 20..2a, 32 bytes of associated data 40..5f, and
+     * messages of 0, 5, 16 and 37 bytes of (7i + 3). Each sealed, its
+     * tag compared, opened again, and opened with one bit of the tag
+     * wrong - which must be refused.
+     */
+    {
+        static const char *const ct[4] = {
+            "", "dbf93ef817", "dbf93ef81720f1b23cf4688c574eded5",
+            "dbf93ef81720f1b23cf4688c574eded5c6bca7356d68fe220954b92200"
+            "ebcc01d66a6564dd" };
+        static const char *const tg[4] = {
+            "bb23f7ef1fd8cb3bc770a85a179285c3",
+            "7f54dbaba7a13e3e0891f41dc8c614ca",
+            "2c155b4df41736510e45c2e2ff8d5c5d",
+            "50b3bc619bef2dfb7c756fd26389fd4e" };
+        static const uint32_t ln[4] = { 0, 5, 16, 37 };
+        static uint8_t pt[48], c2[48], back[48], aad[32], nonce[11];
+        struct aes a;
+        uint8_t tag[16];
+        int v, good;
+
+        for (i = 0; i < 16; i++) k[i] = (uint8_t)i;
+        for (i = 0; i < 11; i++) nonce[i] = (uint8_t)(0x20 + i);
+        for (i = 0; i < 32; i++) aad[i] = (uint8_t)(0x40 + i);
+        aes_init(&a, k, 16);
+        for (v = 0; v < 4; v++) {
+            for (i = 0; i < ln[v]; i++) pt[i] = (uint8_t)(i * 7 + 3);
+            aes_ccm_seal(&a, nonce, aad, 32, pt, ln[v], c2, tag);
+            if (ln[v]) check("ccm ciphertext", c2, ct[v], ln[v]);
+            check("ccm tag", tag, tg[v], 16);
+            good = aes_ccm_open(&a, nonce, aad, 32, c2, ln[v], back, tag) == 0;
+            for (i = 0; i < ln[v]; i++) if (back[i] != pt[i]) good = 0;
+            tag[5] ^= 0x10;
+            check_true("ccm opens its own and refuses a wrong tag", good
+                       && aes_ccm_open(&a, nonce, aad, 32, c2, ln[v], back,
+                                       tag) != 0);
+        }
+    }
 }
 
 void crypto_selftest(void)

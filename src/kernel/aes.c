@@ -333,3 +333,113 @@ int aes_gcm_open(struct aes_gcm *g, const uint8_t nonce[12],
     gcm_crypt(g, j0, in, len, out);
     return 0;
 }
+
+/*
+ * **AES-CCM, SP 800-38C**, for SMB 3.0's encryption: a CBC-MAC over the
+ * length, the associated data and the message, and counter mode for the
+ * message and the tag. Fixed at what MS-SMB2 uses - an eleven-byte nonce,
+ * so a four-byte length field, and a sixteen-byte tag - and associated
+ * data under 65280 bytes, its length then two bytes.
+ */
+static void ccm_block(const struct aes *a, uint8_t flags, const uint8_t n[11],
+                      uint32_t q, uint8_t out[16])
+{
+    int i;
+
+    out[0] = flags;
+    for (i = 0; i < 11; i++) out[1 + i] = n[i];
+    out[12] = (uint8_t)(q >> 24);
+    out[13] = (uint8_t)(q >> 16);
+    out[14] = (uint8_t)(q >> 8);
+    out[15] = (uint8_t)q;
+    (void)a;
+}
+
+static void ccm_mac(const struct aes *a, const uint8_t n[11],
+                    const uint8_t *aad, uint32_t aadlen,
+                    const uint8_t *msg, uint32_t len, uint8_t t[16])
+{
+    uint8_t b[16];
+    uint32_t i, k;
+
+    /* B0: associated data present, M = 16, L = 4. */
+    ccm_block(a, (uint8_t)((aadlen ? 0x40 : 0) | (((16 - 2) / 2) << 3) | 3),
+              n, len, b);
+    aes_encrypt_block(a, b, t);
+    if (aadlen) {
+        uint32_t used = 2;
+
+        for (k = 0; k < 16; k++) b[k] = 0;
+        b[0] = (uint8_t)(aadlen >> 8);
+        b[1] = (uint8_t)aadlen;
+        for (i = 0; i < aadlen; i++) {
+            b[used++] = aad[i];
+            if (used == 16) {
+                for (k = 0; k < 16; k++) t[k] ^= b[k];
+                aes_encrypt_block(a, t, t);
+                for (k = 0; k < 16; k++) b[k] = 0;
+                used = 0;
+            }
+        }
+        if (used) {
+            for (k = 0; k < 16; k++) t[k] ^= b[k];
+            aes_encrypt_block(a, t, t);
+        }
+    }
+    for (i = 0; i < len; i += 16) {
+        uint32_t m = len - i < 16 ? len - i : 16;
+
+        for (k = 0; k < m; k++) t[k] ^= msg[i + k];
+        aes_encrypt_block(a, t, t);
+    }
+}
+
+/* Counter mode from counter 1; counter 0 is the tag's. */
+static void ccm_ctr(const struct aes *a, const uint8_t n[11],
+                    const uint8_t *in, uint32_t len, uint8_t *out)
+{
+    uint8_t ctr[16], ks[16];
+    uint32_t i, k, q = 1;
+
+    for (i = 0; i < len; i += 16, q++) {
+        uint32_t m = len - i < 16 ? len - i : 16;
+
+        ccm_block(a, 3, n, q, ctr);
+        aes_encrypt_block(a, ctr, ks);
+        for (k = 0; k < m; k++) out[i + k] = in[i + k] ^ ks[k];
+    }
+}
+
+void aes_ccm_seal(const struct aes *a, const uint8_t nonce[11],
+                  const uint8_t *aad, uint32_t aadlen,
+                  const uint8_t *in, uint32_t len,
+                  uint8_t *out, uint8_t tag[16])
+{
+    uint8_t t[16], a0[16], s0[16];
+    int i;
+
+    ccm_mac(a, nonce, aad, aadlen, in, len, t);
+    ccm_block(a, 3, nonce, 0, a0);
+    aes_encrypt_block(a, a0, s0);
+    for (i = 0; i < 16; i++) tag[i] = t[i] ^ s0[i];
+    ccm_ctr(a, nonce, in, len, out);
+}
+
+/* Zero if the tag verified; OUT then holds the message. OUT must not
+   overlap IN, and is written before the tag is known - the caller drops
+   it on failure, as smb2.c does with its scratch buffer. */
+int aes_ccm_open(const struct aes *a, const uint8_t nonce[11],
+                 const uint8_t *aad, uint32_t aadlen,
+                 const uint8_t *in, uint32_t len,
+                 uint8_t *out, const uint8_t tag[16])
+{
+    uint8_t t[16], a0[16], s0[16], diff = 0;
+    int i;
+
+    ccm_ctr(a, nonce, in, len, out);
+    ccm_mac(a, nonce, aad, aadlen, out, len, t);
+    ccm_block(a, 3, nonce, 0, a0);
+    aes_encrypt_block(a, a0, s0);
+    for (i = 0; i < 16; i++) diff |= (uint8_t)(t[i] ^ s0[i] ^ tag[i]);
+    return diff ? -1 : 0;
+}

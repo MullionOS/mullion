@@ -48,11 +48,13 @@ LIST=
 [ "${SERVER:-samba}" = impacket ] && LIST=list
 # ENCRYPT=global makes Samba require encryption for the session, and
 # ENCRYPT=share for the share alone - the two flags MS-SMB2 has for it -
-# and the check then asks that the connection is encrypted.
+# and the check then asks that the connection is encrypted. CIPHER=
+# aes-128-ccm (with global) makes Samba use CCM even in 3.1.1.
 GENC=
 SENC=
 case "${ENCRYPT:-}" in
-    global) GENC="    server smb encrypt = required"; LIST=encrypted ;;
+    global) GENC="    server smb encrypt = required${CIPHER:+
+    server smb3 encryption algorithms = $CIPHER}"; LIST=encrypted ;;
     share)  SENC="    server smb encrypt = required"; LIST=encrypted ;;
 esac
 CAP=${CAP:-400}

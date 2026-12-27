@@ -124,6 +124,17 @@ int  aes_gcm_open(struct aes_gcm *g, const uint8_t nonce[12],
                   const uint8_t *in, uint32_t len,
                   uint8_t *out, const uint8_t tag[16]);
 
+/* AES-CCM with an 11-byte nonce and a 16-byte tag, SMB 3.0's. Open is
+   zero if the tag verified; its OUT is written either way. */
+void aes_ccm_seal(const struct aes *a, const uint8_t nonce[11],
+                  const uint8_t *aad, uint32_t aadlen,
+                  const uint8_t *in, uint32_t len,
+                  uint8_t *out, uint8_t tag[16]);
+int  aes_ccm_open(const struct aes *a, const uint8_t nonce[11],
+                  const uint8_t *aad, uint32_t aadlen,
+                  const uint8_t *in, uint32_t len,
+                  uint8_t *out, const uint8_t tag[16]);
+
 /* ------------------------------------------------------------------ */
 
 /*

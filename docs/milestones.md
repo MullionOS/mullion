@@ -23550,3 +23550,42 @@ both, and so does this one now.
 `tools/smbtest.sh` takes ENCRYPT=global or ENCRYPT=share, and the check's
 second bit then asks that the connection is encrypted rather than only
 signed.
+
+## 42, continued: SMB 3.0's AES-CCM
+
+The rest of SMB 3's encryption: AES-128-CCM, which is 3.0's and 3.0.2's
+cipher and the second one 3.1.1 can choose. A server of the Windows 8
+and 2012 generation that requires encryption connects now, and nothing
+encrypted is refused any more.
+- **CCM** is SP 800-38C at the sizes MS-SMB2 uses: an eleven-byte nonce,
+  so a four-byte length field, and a sixteen-byte tag (`aes.c`, beside
+  GCM). Four vectors in the crypto self-test - messages of 0, 5, 16 and
+  37 bytes under 32 bytes of associated data - come from Python's
+  cryptography package, which is OpenSSL. Each is opened again and
+  refused with one bit of its tag wrong.
+- **3.0** encrypts with CCM when the server's negotiate answer carries
+  the encryption capability. Its keys are the KDF's with SMB2AESCCM and
+  "ServerIn " or "ServerOut", and its nonce is the field's first eleven
+  bytes, the rest zero.
+- **3.1.1** offers GCM and then CCM in its context, and takes whichever
+  the server chose.
+
+**The first run broke plain 3.0 signing, and it was the order of an
+if-else chain.** The CCM keys went into the same chain as 3.0's
+signing key, and ahead of it. So once a server offered encryption -
+which every server does once the client says it can - 3.0 had no
+signing key, and the logon answer's signature was reported wrong. A
+signed 3.0 connection was one of the cases run, which is what found it.
+
+### Checked
+
+    MAXPROTO=SMB3_00 ENCRYPT=global   32767 of 32767, CCM
+    MAXPROTO=SMB3_02 ENCRYPT=share    32767 of 32767, CCM
+    ENCRYPT=global CIPHER=aes-128-ccm 32767 of 32767, 3.1.1 with CCM
+    MAXPROTO=SMB3_00, plain           32767 of 32767, signed
+    plain 3.1.1                       32767 of 32767, signed
+    crypto self-test                  73 of 73, eleven of them CCM's
+    fault: CCM's counter from 0       70 of 73, the three ciphertexts -
+                                      the tags and the round trips stay
+                                      right, which is why both are asked
+    full self-test                    86 OK, APITEST OK

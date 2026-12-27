@@ -3379,9 +3379,9 @@ src/kernel/smb2.c     SMB 2 AND 3, 42: a client over TCP 445, one request
                       at a time - dialects 2.0.2 to 3.1.1, the preauth
                       hash, every request signed (HMAC-SHA256, or
                       AES-CMAC through SP800-108) and every signed answer
-                      checked, and since December 2026 3.1.1's AES-128-GCM
-                      encryption where a share asks for it; 3.0's CCM
-                      is refused by name
+                      checked, and since December 2026 encrypted where a
+                      session or share asks: AES-128-GCM, or the CCM of
+                      3.0 and 3.0.2, beside GCM in aes.c
 src/kernel/ntlm.c     NTLMv2 inside SPNEGO, built back to front, with
                       KEY_EXCH; the password list keeps the NT hash and
                       never the password
@@ -11324,9 +11324,9 @@ movable entries.
     Disconnect Network Drive with Browse, NET USE, and the WNet calls -
     checked against Samba with signing required and against impacket.
     **And 3.1.1's encryption since**, AES-128-GCM, checked against Samba
-    requiring it for a session and for a share. 3.0's CCM, Kerberos and
-    sharing our own folders are not done. See "42, continued: SMB 3.1.1
-    encryption". See
+    requiring it for a session and for a share; and 3.0's AES-CCM. Kerberos
+    and sharing our own folders are not done. See "42, continued: SMB
+    3.1.1 encryption" and "42, continued: SMB 3.0's AES-CCM". See
     "42: network shares, an SMB client from the published documents".
 
 ## Gotchas already paid for

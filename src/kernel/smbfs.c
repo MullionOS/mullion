@@ -1081,8 +1081,8 @@ const char *smb_status_text(uint32_t st)
                                         "use the share.";
     case NT_BAD_NETWORK_NAME:    return "The server has no share by that name.";
     case NT_MULLION_ENCRYPTED:   return "The share wants its traffic "
-                                        "encrypted the older way, SMB 3.0's, "
-                                        "which Mullion does not do.";
+                                        "encrypted with a cipher Mullion "
+                                        "does not offer.";
     case NT_MULLION_BAD_REPLY:   return "The server answered in a way Mullion "
                                         "did not understand.";
     case NT_MULLION_NO_SERVER:   return "No file server answered at that "
