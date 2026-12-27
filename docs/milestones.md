@@ -23409,3 +23409,39 @@ Not yet:
 - a real Windows machine or a real Samba box on a real network - the
   fixtures are what the documents say, and only a real machine settles
   what one does.
+
+## 41, continued: a Task List item, and a new item reaching saved groups
+
+The person whose project this is asked for the Task List in Main beside
+File Manager and Control Panel. It is an item with no command, started by
+name as the MS-DOS Prompt is, with an icon drawn here: the Task List's own
+window in miniature, a list with the active program highlighted and the
+load graph under it. `docs/screenshots/41-tasklist-item.png`.
+
+**What made it more than a line in a table** is that saved groups replace
+the built-in table, so an item added in a release never reached a machine
+that had saved its settings. It is offered once now, the way 3.1's Setup
+added new programs to an older install's groups:
+- each built-in item records the layout it arrived in, `since`, and the
+  Task List is layout 1;
+- PROGMAN.INI's [Mullion] Layout= says which layout the saved groups
+  have been offered;
+- an item newer than that is appended to the saved group of the same
+  name, unless the group holds one of the same name or command or is
+  full. A group the person deleted is not made again.
+
+Layout= is written with the next save. **A first version saved at once,
+inside the load**, and wrote every item's icon as nought, the group
+icon, because the icons are resolved after the load. Saving there would
+also have made permanent what `pm_drop_absent` hides next. So the item
+is offered in memory at each boot until a save records it. Deleting it
+is a save, so it stays deleted.
+
+`pm: offer selftest`, five bits on fabricated groups:
+- offered to an install saved before layout 1, at the end;
+- not offered at layout 1;
+- not offered when the group already has it;
+- no group made again;
+- a full group skipped.
+A boot with a PROGMAN.INI written before it gained the item once, its own
+items untouched; the full self-test is 86 OK and APITEST OK.

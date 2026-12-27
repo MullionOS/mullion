@@ -725,6 +725,7 @@ void icon_init(void)
     HICON hlp = icon_from_art(g_icon_bits[2]);
     HICON dos = icon_from_art(g_icon_bits[3]);
     HICON prn = icon_from_art(g_icon_bits[4]);
+    HICON tsk = icon_from_art(g_icon_bits[5]);
 
     /*
      * `icon.h` gives these two FIXED handles so that Program Manager's
@@ -734,7 +735,7 @@ void icon_init(void)
      * and every program item would draw the wrong picture.
      */
     if (grp != IDI_GROUP || app != IDI_APP || hlp != IDI_HELP || dos != IDI_DOS
-        || prn != IDI_PRINTER)
+        || prn != IDI_PRINTER || tsk != IDI_TASKLIST)
         kprintf("ico: the drawn icons are not the first two objects\n");
 
     kprintf("ico: %u drawn icons, %ux%u, %u colours plus transparent; "

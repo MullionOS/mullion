@@ -149,6 +149,13 @@ struct progitem {
     int         minimised;
 
     /*
+     * Which layout of the built-in groups this item arrived in, nought
+     * for those there from the start - see `pm_offer`. Never written to
+     * PROGMAN.INI: it is a fact about this table, not about the item.
+     */
+    int         since;
+
+    /*
      * **WHERE THE ICON CAME FROM, WHICH IS NOT THE SAME AS THE ICON**,
      * milestone 16.53. An HICON is an entry in a table this kernel
      * rebuilds every boot, so it is not a thing that can be written to
@@ -180,7 +187,7 @@ struct proggroup {
  * carries one.
  */
 static struct proggroup g_groups[MAX_GROUPS] = {
-    { .name = "Main", .count = 10, .items = {
+    { .name = "Main", .count = 11, .items = {
         { .name = "File Manager", .icon = IDI_APP },
         /*
          * **WRITTEN HERE SINCE 17.6**, so the item names ours rather
@@ -197,6 +204,13 @@ static struct proggroup g_groups[MAX_GROUPS] = {
          * running here - see printman.c.
          */
         { .name = "Print Manager", .icon = IDI_PRINTER },
+        /*
+         * **NOT A 3.11 ITEM**: 3.1 opened its Task List only from the
+         * keyboard, the desktop and Switch To. Asked for in December
+         * 2026 beside the system's other tools; layout 1, so an install
+         * that saved its groups before it is offered it once.
+         */
+        { .name = "Task List", .icon = IDI_TASKLIST, .since = 1 },
         /*
          * ClipBook Viewer rather than the Clipboard this had: the name
          * is SETUP.INF's own, in the [group3] that installs Main, and
@@ -389,6 +403,13 @@ static int  g_minuse;
 #define PM_INI       "PROGMAN.INI"
 #define PM_SECTION   "Settings"      /* measured */
 #define PM_OWN       "Mullion"       /* ours, and visibly so */
+
+/*
+ * The layout of the built-in groups: one more each time a release adds
+ * an item to them. PROGMAN.INI's [Mullion] Layout= says which the saved
+ * groups have been offered, and `pm_offer` adds what is newer once.
+ */
+#define PM_LAYOUT    1
 #define PM_OLD_OWN   "win311"        /* what it was before milestone 22 */
 
 /* Which of those two the group sections are read under: the old one
@@ -617,6 +638,13 @@ static void launch(const struct progitem *item)
     if (name_is(item->name, "MS-DOS Prompt") && !item->file[0]) {
         kprintf("pm: start \"%s\"\n", item->name);
         dosprompt_open();
+        return;
+    }
+
+    /* And the Task List, milestone 41 - see taskman.c. */
+    if (name_is(item->name, "Task List") && !item->file[0]) {
+        kprintf("pm: start \"%s\"\n", item->name);
+        taskman_open();
         return;
     }
 
@@ -862,6 +890,7 @@ static void  pm_rebuild_menu(void);
  * of the format near the bottom.
  */
 static void  pm_save(void);
+static void  pm_offer_selftest(void);
 static void  pm_save_current(void);
 static void  pm_ini_path(char *out, int cap);
 static void  pm_write_int(const char *path, const char *sec,
@@ -3375,6 +3404,7 @@ static void pm_save(void)
     pm_write_int(path, PM_SECTION, "SaveSettings", 1);
 
     pm_write_int(path, PM_OWN, "Groups", GROUP_COUNT);
+    pm_write_int(path, PM_OWN, "Layout", PM_LAYOUT);
     pm_write_int(path, PM_OWN, "Current", g_current);
 
     for (i = 0; i < GROUP_COUNT; i++) {
@@ -3480,6 +3510,7 @@ static void pm_own_icons(void)
             if (!it->iconfile[0] && !it->file[0] && it->icon == IDI_APP) {
                 if (name_is(it->name, "Print Manager")) it->icon = IDI_PRINTER;
                 else if (name_is(it->name, "MS-DOS Prompt")) it->icon = IDI_DOS;
+                else if (name_is(it->name, "Task List")) it->icon = IDI_TASKLIST;
             }
             if (!it->iconfile[0]
                 && ((unsigned)it->icon & 0xFF00u) == H_ICON_TAG)
@@ -3528,6 +3559,68 @@ static void pm_drop_absent(void)
     }
 }
 
+/*
+ * **A NEW BUILT-IN ITEM IS OFFERED ONCE**, the way 3.1's Setup added new
+ * programs to the groups an older install already had. Saved groups
+ * replace the built-in table, so without this an item added in a release
+ * would never reach a machine that had saved its settings. Each item of
+ * a layout newer than LAYOUT is appended to the saved group of the same
+ * name, unless that group holds one of the same name or command already
+ * or is full; a group the person deleted is not made again for it. Then
+ * Layout= moves on at the next save, so an item they delete stays
+ * deleted.
+ * Nothing is reordered, renamed or moved. How many were added.
+ */
+static int pm_same(const char *a, const char *b)
+{
+    for (; *a && *b; a++, b++) {
+        char x = *a, y = *b;
+
+        if (x >= 'a' && x <= 'z') x = (char)(x - 32);
+        if (y >= 'a' && y <= 'z') y = (char)(y - 32);
+        if (x != y) return 0;
+    }
+    return *a == *b;
+}
+
+static int pm_offer(const struct proggroup *builtin, int nb,
+                    struct proggroup *loaded, int n, int layout)
+{
+    int gi, ii, k, j, added = 0;
+
+    for (gi = 0; gi < nb; gi++) {
+        const struct proggroup *b = &builtin[gi];
+
+        for (ii = 0; ii < b->count; ii++) {
+            const struct progitem *it = &b->items[ii];
+            struct proggroup *g = NULL;
+            int have = 0;
+
+            if (it->since <= layout) continue;
+            for (k = 0; k < n; k++)
+                if (pm_same(loaded[k].name, b->name)) { g = &loaded[k]; break; }
+            if (!g || g->count >= MAX_ITEMS) continue;
+            for (j = 0; j < g->count; j++)
+                if (pm_same(g->items[j].name, it->name)
+                    || (it->file[0] && pm_same(g->items[j].file, it->file)))
+                    have = 1;
+            if (have) continue;
+            {
+                uint8_t *d = (uint8_t *)&g->items[g->count];
+                const uint8_t *f = (const uint8_t *)it;
+                unsigned z;
+
+                for (z = 0; z < sizeof(*it); z++) d[z] = f[z];
+            }
+            g->count++;
+            added++;
+            kprintf("pm: \"%s\" offered to \"%s\", new in layout %d\n",
+                    it->name, g->name, it->since);
+        }
+    }
+    return added;
+}
+
 static void pm_load(void)
 {
     char path[64], sec[32], line[PM_LINE_MAX], key[16];
@@ -3549,7 +3642,7 @@ static void pm_load(void)
      * why static costs nothing here.
      */
     static struct proggroup loaded[MAX_GROUPS];
-    int  n, i, j, items, cur;
+    int  n, i, j, items, cur, offered;
 
     pm_ini_path(path, (int)sizeof(path));
 
@@ -3618,6 +3711,10 @@ static void pm_load(void)
         }
     }
 
+    j = profile_get_int(path, g_own, "Layout", 0);
+    offered = j < PM_LAYOUT ? pm_offer(g_groups, GROUP_COUNT, loaded, n, j)
+                            : 0;
+
     /* By hand, for the reason dde_delete_item copies by hand: a group is
        large enough now that an assignment is a call to memcpy. */
     for (i = 0; i < n; i++) {
@@ -3638,6 +3735,12 @@ static void pm_load(void)
     g_own = PM_OWN;
     g_current = (cur >= 0 && cur < n) ? cur : 0;
     g_saved_current = cur;
+    /* Not saved here: the icons are not resolved yet, and pm_drop_absent
+       hides missing programs next, which a save would make permanent. The
+       next save writes the item and Layout= together, and until then it
+       is offered again at each boot - so one deleted is a save, and
+       stays deleted. */
+    (void)offered;
 
     kprintf("pm: %d groups read from %s\n", n, path);
 }
@@ -3755,6 +3858,64 @@ void pm_format_selftest(void)
 
     kprintf("pm: item format selftest %s, %d of 2047\n",
             bits == 2047 ? "OK" : "WRONG", bits);
+
+    pm_offer_selftest();
+}
+
+/*
+ * The one-time offer, on fabricated groups: a built-in "Main" holding an
+ * old item and a layout-1 one, offered to saved groups in five states.
+ */
+static void pm_offer_selftest(void)
+{
+    static struct proggroup bi[1], ld[2];
+    int bits = 0, k;
+
+    for (k = 0; k < (int)sizeof bi; k++) ((uint8_t *)bi)[k] = 0;
+    str_copy(bi[0].name, (int)sizeof bi[0].name, "Main");
+    str_copy(bi[0].items[0].name, 64, "Old Tool");
+    str_copy(bi[0].items[1].name, 64, "New Tool");
+    bi[0].items[1].since = 1;
+    bi[0].count = 2;
+
+#define PM_RESET(cnt) do { \
+        for (k = 0; k < (int)sizeof ld; k++) ((uint8_t *)ld)[k] = 0; \
+        str_copy(ld[0].name, (int)sizeof ld[0].name, "MAIN"); \
+        str_copy(ld[1].name, (int)sizeof ld[1].name, "Games"); \
+        ld[0].count = (cnt); \
+    } while (0)
+
+    /* 1. An install saved before layout 1 is given the new item, at the
+          end of its group, and the old one it deleted stays deleted. */
+    PM_RESET(1);
+    str_copy(ld[0].items[0].name, 64, "Mine");
+    if (pm_offer(bi, 1, ld, 2, 0) == 1 && ld[0].count == 2
+        && str_eq(ld[0].items[0].name, "Mine")
+        && str_eq(ld[0].items[1].name, "New Tool")) bits |= 1;
+
+    /* 2. One saved at layout 1 is offered nothing. */
+    PM_RESET(1);
+    if (pm_offer(bi, 1, ld, 2, 1) == 0 && ld[0].count == 1) bits |= 2;
+
+    /* 3. A group that has it already, by name, is left alone. */
+    PM_RESET(1);
+    str_copy(ld[0].items[0].name, 64, "new tool");
+    if (pm_offer(bi, 1, ld, 2, 0) == 0 && ld[0].count == 1) bits |= 4;
+
+    /* 4. A group the person deleted is not made again for it. */
+    PM_RESET(1);
+    str_copy(ld[0].name, (int)sizeof ld[0].name, "Mine");
+    if (pm_offer(bi, 1, ld, 2, 0) == 0 && ld[0].count == 1
+        && ld[1].count == 0) bits |= 8;
+
+    /* 5. A full group is skipped rather than overrun. */
+    PM_RESET(MAX_ITEMS);
+    if (pm_offer(bi, 1, ld, 2, 0) == 0 && ld[0].count == MAX_ITEMS)
+        bits |= 16;
+#undef PM_RESET
+
+    kprintf("pm: offer selftest %s, %d of 31\n", bits == 31 ? "OK" : "WRONG",
+            bits);
 }
 
 /*

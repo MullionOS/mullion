@@ -238,8 +238,46 @@ PRINTER = [
     "................................",
 ]
 
+# The Task List: its own window in miniature - a caption, the list with
+# the active program highlighted, and the load graph under it, which is
+# what milestone 41 grew the dialog to show.
+TASKLIST = [
+    "................................",
+    "................................",
+    "................................",
+    "..KKKKKKKKKKKKKKKKKKKKKKKKKKK...",
+    "..KbbbbbbbbbbbbbbbbbbbbbbbbbK...",
+    "..KbbbbbbbbbbbbbbbbbbbbbbbbbKDD.",
+    "..KbbbbbbbbbbbbbbbbbbbbbbbbbKDD.",
+    "..KbbbbbbbbbbbbbbbbbbbbbbbbbKDD.",
+    "..KKKKKKKKKKKKKKKKKKKKKKKKKKKDD.",
+    "..KWWWWWWWWWWWWWWWWWWWWWWWWWKDD.",
+    "..KWWKKKKKKKKKKKKKKKKKKKKKWWKDD.",
+    "..KWWKbbWWWWWWWWWWWbbbbbbKWWKDD.",
+    "..KWWKbbbbbbbbbbbbbbbbbbbKWWKDD.",
+    "..KWWKWWWWWWWWWWWWWWWWWWWKWWKDD.",
+    "..KWWKWWDDDDDDDDDDWWWWWWWKWWKDD.",
+    "..KWWKWWWWWWWWWWWWWWWWWWWKWWKDD.",
+    "..KWWKWWDDDDDDDDDDDDDWWWWKWWKDD.",
+    "..KWWKKKKKKKKKKKKKKKKKKKKKWWKDD.",
+    "..KWWWWWWWWWWWWWWWWWWWWWWWWWKDD.",
+    "..KWWKKKKKKKKKKKKKKKKKKKKKWWKDD.",
+    "..KWWKWWWWWWWWgWWWWWWWWWWKWWKDD.",
+    "..KWWKWWWWgWWgWgWWgWWggWWKWWKDD.",
+    "..KWWKLWgWLggWLWggLWgWLgLKWWKDD.",
+    "..KWWKggWgWWWWWWWWWgWWWWgKWWKDD.",
+    "..KWWKWWWWWWWWWWWWWWWWWWWKWWKDD.",
+    "..KWWKKKKKKKKKKKKKKKKKKKKKWWKDD.",
+    "..KWWWWWWWWWWWWWWWWWWWWWWWWWKDD.",
+    "..KKKKKKKKKKKKKKKKKKKKKKKKKKKDD.",
+    "....DDDDDDDDDDDDDDDDDDDDDDDDDDD.",
+    "....DDDDDDDDDDDDDDDDDDDDDDDDDDD.",
+    "................................",
+    "................................",
+]
+
 ICONS = [('GROUP', GROUP), ('APP', APP), ('HELP', HELP), ('DOS', DOS),
-         ('PRINTER', PRINTER)]
+         ('PRINTER', PRINTER), ('TASKLIST', TASKLIST)]
 
 
 def build(name, art):
