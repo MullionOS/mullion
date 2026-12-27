@@ -20,7 +20,11 @@ Do not add these without an explicit decision to change scope:
   ratio collapses and nothing needs it. This is not a ban on networking
   as such - see "Applications" below, where a browser requires a modern
   TCP/IP stack of our own. The 1993 stack is the non-goal; sockets are
-  not.
+  not. **Nor is connecting to another computer's shared folders**, which
+  milestone 42 did in December 2026 with SMB 2 and 3 over TCP from
+  Microsoft's published protocol documents - the folders a machine of
+  this decade shares, not WfW's redirector. Sharing our own folders out
+  is still not done.
 - **Virtual 8086 mode**, which long mode does not have at all.
   **Printing left this list in November 2026**, decided by the person
   whose project this is, together with Wi-Fi: a PDF through Print To
@@ -434,6 +438,14 @@ had been guessed in 9.4:
   no ticks; the status sentences, ours and shorter; the source and
   applet icons, drawn here and not measured; and the applet offered
   wherever ACPICA is up.
+- **Network drives, as of milestone 42.** Connect Network Drive is
+  WFWNET.DRV's template at its places, its lists plain where WfW's were
+  owner-drawn with a picture beside each computer and share, and its
+  run-time button at 622 left out. Enter Network Password gained a Logon
+  Name field, which WfW took from its own logon, and its sentence is
+  ours. The network drive picture and the two toolbar pictures are ours
+  at the measured sizes. A size past a gigabyte is three figures, which
+  fits the real one's 105KB, 27.5MB and 1.99GB.
 - **Wireless Networks, all of it**, as of November 2026: 3.1 had no
   such program, so nothing measures it. Its shape is Character Map's and
   its controls are 3.1's own; the layout, the four signal bars and their
@@ -3352,6 +3364,32 @@ src/kernel/taskman.c  THE TASK LIST, 41: TASKMAN.EXE's dialog, measured,
                       double click on the desktop open it, through
                       Program Manager. The load is ticks that interrupted
                       a HLT, counted in smp.c's cpuload_tick
+src/kernel/smb2.c     SMB 2 AND 3, 42: a client over TCP 445, one request
+                      at a time - dialects 2.0.2 to 3.1.1, the preauth
+                      hash, every request signed (HMAC-SHA256, or
+                      AES-CMAC through SP800-108) and every signed answer
+                      checked. Encryption is refused by name
+src/kernel/ntlm.c     NTLMv2 inside SPNEGO, built back to front, with
+                      KEY_EXCH; the password list keeps the NT hash and
+                      never the password
+src/kernel/md5.c      MD4, MD5, HMAC-MD5 and RC4, which NTLM is made of;
+src/kernel/cmac.c     AES-CMAC and SMB 3's key derivation - each checked
+                      against published vectors in cryptotest.c
+src/kernel/smbfs.c    a SHARE AS A DRIVE LETTER: a VFS driver over smb2.c,
+                      directories cached three seconds, 8.3 names the
+                      server's, the name's own or exFAT's hash alias
+src/kernel/srvsvc.c   the shares a computer has: NetrShareEnum through
+                      DCE/RPC on IPC$'s \srvsvc pipe
+src/kernel/netbrowse.c  the computers on the network: WS-Discovery's
+                      Probe and Get, mDNS _smb._tcp, and a name resolved
+                      dotted, .local, DNS, browsed or by LLMNR
+src/kernel/netuse.c   WfW's Connect and Disconnect Network Drive and its
+                      password box, the six WNet calls, NETUSE.INI, and
+                      reconnecting at startup from Program Manager's timer
+tools/smbtest.sh      Samba in /tmp with signing required, QEMU forwarding
+                      10.0.2.100:445 to it, and a self-test boot told the
+                      share; SERVER=impacket for the share listing
+tools/wsdtest.py      a computer that answers WS-Discovery, for netbrowse.c
 src/kernel/progman.c  Program Manager: groups, program items, the frame
                       - and its MENU, read out of PROGMAN.EXE's own
                       resource rather than remembered, accelerator
@@ -6029,8 +6067,10 @@ because a Win16 task is never preempted.
 **Thirteen of the twenty-four now resolve every entry point they
 import.** `WNetGetCaps` answers too, because it was the single
 most-wanted entry point this kernel did not have and the true answer to
-"which network services does this machine have" is none; the other
-twenty-eight WNet calls are measured and deliberately left.
+"which network services does this machine have" was none; the other
+twenty-eight WNet calls were measured and deliberately left. **Since
+milestone 42 the answer is connections and their two dialogs**, and the
+six WNet calls for them are real.
 
 **AND AN ICON COMES OUT OF THE PROGRAM'S OWN RESOURCES.** `icon.c` is an
 object table rather than the index into two drawn pictures it had been
@@ -6868,6 +6908,16 @@ Ctrl+Esc, Switch To and a double click on the desktop, grown underneath -
 by decision - with each processor's load over the last minute, the
 programs and 64-bit processes, and free memory. See "41: the Task List,
 grown underneath by decision".
+
+**AND ANOTHER COMPUTER'S SHARED FOLDERS**, as milestone 42: File
+Manager's Disk menu and toolbar connect `\\COMPUTER\SHARE` as a drive
+letter over SMB 2 or 3, signed, through WfW's own Connect Network Drive,
+whose Browse lists the computers that answer WS-Discovery or mDNS and the
+folders each shares. A saved password is the NT hash in the password
+list; Reconnect at Startup is NETUSE.INI. NET USE at the MS-DOS Prompt
+and the six WNet calls do the same, so Microsoft's WINFILE connects
+through our dialogs. `docs/screenshots/42-browse.png`; see "42: network
+shares, an SMB client from the published documents".
 
 ### Still missing in USER
 
@@ -11252,7 +11302,44 @@ movable entries.
     whose project this is. See "41: the Task List, grown underneath by
     decision".
 
+42. ~~**Network shares.**~~ Done, December 2026: an SMB 2 and 3 client
+    with NTLMv2 and signing, a share as a drive letter, WfW's Connect and
+    Disconnect Network Drive with Browse, NET USE, and the WNet calls -
+    checked against Samba with signing required and against impacket.
+    Encryption, Kerberos and sharing our own folders are not done. See
+    "42: network shares, an SMB client from the published documents".
+
 ## Gotchas already paid for
+
+### Network shares, paid for in 42
+
+- **A HOOK'S BOOL IS AX ALONE**, the third time after 17.9's DefDlgProc
+  and the common dialogs' hook: WINFILE's WH_MSGFILTER answers a BOOL
+  with junk in DX, read as DX:AX it said "handled" for every message,
+  and every dialog under it froze with a caret and nothing else.
+- **A MAC COMPUTED AND THEN COPIED OVER WITH THE SAVED ZEROS IS NO
+  SIGNATURE**: `sign()` wrote into the header's field and restored the
+  field afterwards. The server's ACCESS_DENIED at tree connect said only
+  that something was wrong; a signature compared byte for byte said
+  which.
+- **3.1.1's PREAUTH HASH IS TAKEN OVER THE MESSAGE AS SENT**, so a field
+  set after hashing - the credit charge - makes every key after it
+  wrong. And a test of 3.0 alone cannot see it.
+- **DELETE-ON-CLOSE ON A FOLDER THAT IS NOT EMPTY SUCCEEDS** and deletes
+  nothing; FileDispositionInformation is what answers DIRECTORY_NOT_EMPTY.
+- **smbd KILLS ITS PROCESS GROUP** on its way down, which was the script
+  that started it: `setsid` and `--no-process-group` both.
+- **SAMBA'S RPC HELPER CANNOT MAKE ITS SOCKETS UNDER THIS WSL** -
+  "Interrupted system call" binding every pipe, and Samba's own smbclient
+  lists no shares either. impacket's server answers the listing.
+- **PORT 5357 IS WINDOWS' OWN UNDER WSL's MIRRORED NETWORKING**, as 445
+  is; a fixture binds another port and QEMU forwards to it.
+- **NATIVE SetWindowText REACHES NO COMBO'S FIELD**, a 64-bit pointer not
+  fitting an LPARAM; `combo_set_text` is the door, as `combo_add` is.
+- **A TOOLBAR MEASURED WITHOUT A NETWORK IS HALF A TOOLBAR.** The real
+  WINFILE puts its two network buttons first when there is a network,
+  and remeasured with them its buttons were 24 by 22, a pixel narrower
+  apart and a pixel further left than 20 had them.
 
 ### The Task List, paid for in 41
 

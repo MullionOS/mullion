@@ -176,6 +176,15 @@ static int der_read(const uint8_t *p, const uint8_t *end, uint8_t *tag,
     return 0;
 }
 
+void ntlm_hash(const char *password, uint8_t out[16])
+{
+    uint8_t pw[256];
+    uint32_t i, n = utf16(password, 0, pw, sizeof pw);
+
+    md4_hash(pw, n, out);
+    for (i = 0; i < sizeof pw; i++) pw[i] = 0;
+}
+
 /* ---- The two client messages ---------------------------------------- */
 
 int ntlm_first(struct ntlm *n, uint8_t *out, int max)
@@ -304,7 +313,8 @@ int ntlm_second(struct ntlm *n, const uint8_t *in, int inlen,
 
     /* NTOWFv2: HMAC-MD5 keyed by the NT hash, over the user in capitals
        and the domain as typed. */
-    md4_hash(pw, utf16(n->password, 0, pw, sizeof pw), nt);
+    if (n->have_hash) copy(nt, n->nt_hash, 16);
+    else md4_hash(pw, utf16(n->password, 0, pw, sizeof pw), nt);
     ul = utf16(n->user, 1, ud, sizeof ud);
     dl = utf16(n->domain, 0, ud + ul, (uint32_t)sizeof ud - ul);
     hmac_md5(nt, 16, ud, ul + dl, rk);

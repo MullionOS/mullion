@@ -1340,9 +1340,16 @@ static int dlg_loop(struct dlg *d)
          * into Win16 memory to be passed at all, and there is no point
          * doing that for a hook nobody installed.
          */
+        /* **AND ITS ANSWER IS A BOOL, WHICH IS AX ALONE**: 3.1's own
+           loops took the filter's DWORD into a sixteen-bit BOOL, so a
+           filter written to return one leaves DX holding whatever was
+           there - and read whole, WINFILE.EXE's answered "handled" for
+           every message of a dialog it called WNetConnectDialog for, which
+           then never painted (milestone 42). 17.9 found the same of a
+           dialog procedure's answer. */
         if (hook_any(WH_MSGFILTER)
-            && hook_call(WH_MSGFILTER, MSGF_DIALOGBOX, 0,
-                         (LONG)w16_msg_far(&msg)))
+            && (WORD)hook_call(WH_MSGFILTER, MSGF_DIALOGBOX, 0,
+                               (LONG)w16_msg_far(&msg)))
             continue;
 
         if (IsDialogMessage(hwnd, &msg)) continue;

@@ -13,6 +13,7 @@ File Manager shows the files and directories on your disks.
 * [Choose What Is Shown](view)
 * [Refresh the Window](refresh)
 * [Connect a Disk Image](images)
+* [Connect a Network Drive](network)
 
 ## Commands
 * [View Menu Commands](viewmenu)
@@ -80,6 +81,32 @@ To take one away, choose **Disconnect Disk Image** from the Disk menu
 and choose the drive. Close any file that is open on it first.
 
 A disk image is read-only: nothing on it can be changed.
+
+= network | Connecting a Network Drive
+keywords: network drives; Connect Network Drive; Disconnect Network Drive; shared folders; NET USE
+
+A folder another computer on your network shares, whatever system that
+computer runs, can be one of your drives. Its address is
+written \\COMPUTER\SHARE: the computer's name or address, and the name
+it shares the folder under.
+
+To connect one, choose **Connect Network Drive** from the Disk menu,
+type the address in the **Path** box and choose OK. The computer asks
+who you are: type the name of an account on that computer and its
+password. Check **Save this Password in Your Password List** to be
+connected without being asked next time, and **Reconnect at Startup** to
+have the drive connected again whenever Mullion starts.
+
+If you do not know the address, choose **Browse >>**. The computers on
+your network that answer are listed under **Show Shared Directories
+on**; choose one, say who you are, and the folders it shares are listed
+below it. Choose one and then OK. Check **Always Browse** to have the
+lists open every time.
+
+To take a drive away, choose **Disconnect Network Drive** from the Disk
+menu and choose the drive. Close any file that is open on it first.
+
+The MS-DOS Prompt connects one too: NET USE N: \\COMPUTER\SHARE.
 
 = viewmenu | View Menu Commands
 **Tree and Directory**, **Tree Only** and **Directory Only** choose the

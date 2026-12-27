@@ -561,7 +561,11 @@ int smb2_read(struct smb2_conn *c, const uint8_t fid[16], uint64_t off,
     b[48] = 0;
     st = transact(c, 49);
     if (st == NT_END_OF_FILE) return 0;
-    if (st != NT_SUCCESS || !(a = answer(c, 16))) return -1;
+    /* A pipe's message longer than the read answers BUFFER_OVERFLOW with
+       the part that fitted, which is data rather than a refusal. */
+    if ((st != NT_SUCCESS && st != NT_BUFFER_OVERFLOW)
+        || !(a = answer(c, 16)))
+        return -1;
     doff = a[2];
     dlen = get32(a + 4);
     if (dlen > len || doff + dlen > c->rxlen) return -1;

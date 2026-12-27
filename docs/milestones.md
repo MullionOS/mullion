@@ -23236,3 +23236,175 @@ read as one. A double click has to come from `CLICKS` with its `d`.
 Not yet: End Process run against a live 64-bit process (a normal boot
 runs none), and End Task forcing a program that will not close, which
 3.1 could not do either.
+
+## 42: network shares, an SMB client from the published documents
+
+The person whose project this is raised it on 8 December: a machine on
+somebody's network should find the other computers and use the folders
+they share. CLAUDE.md's non-goal is WfW 3.11's OWN network stack -
+NetBEUI, IPX, its redirector and its sharing - and what a computer of
+this decade shares is SMB 2 or 3 over TCP, which Microsoft documents in
+MS-SMB2, MS-NLMP, MS-SRVS and MS-RPCE. Those documents are public, and
+they are what this was written from. Samba is GPL and was used only as
+a server to talk to.
+
+### The client
+
+`smb2.c` is SMB 2 and 3 over TCP 445, one request at a time:
+- it offers dialects 2.0.2, 2.1, 3.0, 3.0.2 and 3.1.1;
+- 3.1.1's preauth integrity is a SHA-512 chain over the negotiate and
+  session setup messages, every one but the last success;
+- every request is signed - HMAC-SHA256 for 2.x, AES-CMAC with keys from
+  the SP800-108 counter KDF for 3.x, with 3.0's and 3.1.1's labels;
+- every signed answer is checked. An unsigned error is accepted, because
+  a server may send one, and an unsigned success is not;
+- a share that asks for encryption is refused by name,
+  `NT_MULLION_ENCRYPTED`. It is the next thing to do, and AES-GCM
+  already exists for TLS;
+- reads and writes go 64K at a time.
+
+Logon is NTLMv2 inside SPNEGO (`ntlm.c`), with KEY_EXCH so that the
+session key is a random one sent under RC4. That needed MD4, MD5,
+HMAC-MD5 and RC4 (`md5.c`) and AES-CMAC with the KDF (`cmac.c`). Each
+has a published vector in `cryptotest.c` - crypto went from 41 to 62
+checks - and every expected value was computed by OpenSSL before it was
+written down, by the rule 12.12 set. `ntlm_selftest` runs MS-NLMP's own
+worked example, section 4.2.4, through the whole AUTHENTICATE message:
+63 of 63.
+
+### The drive
+
+`smbfs.c` makes a share a drive letter behind the VFS: a mount of kind
+`VFS_KIND_NET` with no block device, foreign by the rule of December
+2026, so what a person does writes and what the system does on its own
+does not. The VFS grew two hooks for it, `open` and `release`, because a
+remote file is a handle on the server rather than a cluster chain. Paths
+are resolved a component at a time against cached directory listings,
+four per share for three seconds, dropped on any change. An 8.3 name is
+the server's own short name if it sent one, else the name itself if it
+fits, else exFAT's alias from milestone 23 - two letters, the name's
+hash, a number, the extension - so a short path in an INI file survives
+a save through a temporary file here too. GetDriveType answers 4,
+DRIVE_REMOTE, and DOS's IOCTL 4409h and 440Ah set their network bits.
+
+### The interface
+
+The shape is WfW 3.11's, from WFWNET.DRV's own templates:
+- **Connect Network Drive**, 263 by 239 dialog units with every control
+  at its place. It opens closed to under Browse >> and grows when Browse
+  >> is pressed or Always Browse is checked, as WfW's did. Its Path box
+  remembers eight paths in NETUSE.INI;
+- **Enter Network Password**, with a Logon Name field. WfW took the name
+  from its own logon, which a share on another system may not know;
+- **Disconnect Network Drive**, a list of the connections.
+
+File Manager's Disk menu carries the two network items above the disk
+image ones, which 21 had put in WfW's network slots, and its toolbar
+carries WfW's two network buttons first. The MS-DOS Prompt has NET USE:
+a list, `X: \\PC\SHARE [password] [/USER:name]`, and `X: /DELETE`.
+
+**A saved password is the NT hash**, the MD4 of the password, kept in
+milestone 27's password list under "smb:\\SERVER\SHARE". That is what
+NTLM needs and never the password itself. Reconnect at Startup is
+NETUSE.INI's [Connections]; Program Manager's timer reconnects each one
+once the network has an address, and says so once if a computer does not
+answer.
+
+**Browse** finds the computers in three ways:
+- a WS-Discovery Probe, then a WS-Transfer Get to each XAddrs, whose
+  answer names the computer as MS-PBSD describes;
+- mDNS `_smb._tcp`, for Samba and the Mac;
+- a bare name resolved dotted, as `.local`, by DNS, from the browse, or
+  by LLMNR.
+
+The folders a computer shares come from SRVSVC's NetrShareEnum, level 1,
+over DCE/RPC on IPC$'s `\srvsvc` pipe (`srvsvc.c`). The account a
+listing logged on with is offered first when that computer is connected
+to, so the password box is asked once.
+
+### Six WNet calls, and what Microsoft's File Manager found
+
+`WNetGetCaps` answered nought since 16.26. Its indices were measured off
+the media's call sites: 6 is connections, 8 is the dialogs, and 0xFFFF
+the network driver's module handle. It answers add, cancel and get for
+connections and the Connect and Disconnect dialogs now. WNetGetConnection,
+AddConnection, CancelConnection and the two dialogs are real, so the
+real WINFILE.EXE, with SCONFIG.DLL and COMMCTRL.DLL beside it on a
+scratch disk, enables its network items and connects through our
+dialogs. `docs/screenshots/42-winfile.png` is that, its caption "H:\*.* -
+\\10.0.2.100\TEST" from WNetGetConnection.
+
+**It found a kernel bug first**: the first dialog it opened froze with a
+caret in it and nothing else. WINFILE's WH_MSGFILTER procedure returns a
+BOOL with something in DX, and the dialog manager read DX:AX, which said
+"handled" for every message. A hook's BOOL is AX alone - the third time
+after 17.9's DefDlgProc and the common dialogs' hook.
+
+**And remeasured with a network, its toolbar was not 20's.** 20 measured
+the real one on a machine with no network, which leaves the two network
+buttons out. With them, the buttons are 24 by 22 with the corners cut,
+sharing their left edges at a pitch of 23, the groups 8 apart from x
+221. 20 had 22-wide frames a pixel apart from 222. A toggled button is
+dithered white where x + y is odd. Ours now has the same edges, pixel
+for pixel: 221, 244, 267, then 275 and onwards.
+
+What the real one's pictures showed, ours copies:
+- a size past a gigabyte is "1.99GB", string 269, so ours goes to
+  gigabytes at three figures;
+- a network drive's caption and drive box name the connection where a
+  disk's name its label.
+
+### Checked
+
+    tools/smbtest.sh, Samba, signing   32767 of 32767 on 3.1.1, and on
+    required                           3.0 and 2.1 (MAXPROTO=)
+    SERVER=impacket                    share listing OK, TEST found
+    fault: the negotiate answer left   3.1.1 fails, 4096 - our check of
+      out of the preauth chain         the logon's signature first; 3.0
+                                       passes, having no chain
+    fault: NetrShareEnum sent as       listing WRONG, -1 shares
+      operation 16
+    ntlm_selftest (MS-NLMP 4.2.4)      63 of 63
+    netbrowse_selftest                 63 of 63
+    crypto                             62 of 62
+    full self-test boot                85 OK, no WRONG, APITEST OK
+    Browse in File Manager             TESTPC by WS-Discovery, its TEST
+                                       share listed, H: connected without
+                                       a second password -
+                                       docs/screenshots/42-browse.png and
+                                       42-connected.png
+
+The fourteen bits of the main check are:
+- the connection, and whether it is signed;
+- both names in the root, read whole;
+- a long name by its alias and by itself;
+- a file past one read written and read back;
+- a rename;
+- a folder that is not empty refused, then emptied and removed;
+- free space;
+- the read-only attribute set and cleared;
+- a delete;
+- a wrong password refused as LOGON_FAILURE;
+- a missing share refused as BAD_NETWORK_NAME;
+- the drive given back.
+
+**Samba's RPC helper cannot make its sockets under this WSL kernel**:
+binding every pipe fails with EINTR, and Samba's own smbclient lists no
+shares either. So the listing is checked against impacket's server, a
+second implementation, installed from Ubuntu's archive with the owner's
+permission. impacket differs from a Windows server in three of the main
+check's bits - a missing share's status, the read-only attribute, and a
+full folder being deleted - so with it the run asks the listing alone.
+
+**The wave check failed once in these boots**, its drain wait outgrown
+for the third time. It was a thousand one-millisecond sleeps, longer than
+a second on an emulated machine with four processors busy. It is three
+seconds by the clock now.
+
+Not yet:
+- SMB 3 encryption;
+- Kerberos;
+- sharing our own folders;
+- a real Windows machine or a real Samba box on a real network - the
+  fixtures are what the documents say, and only a real machine settles
+  what one does.

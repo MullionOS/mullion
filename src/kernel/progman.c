@@ -59,6 +59,7 @@
 #include "dosfs.h"
 #include "update.h"
 #include "errrep.h"
+#include "netuse.h"
 #include "acpi.h"
 #include "power.h"
 #include "wintimer.h"
@@ -2821,6 +2822,8 @@ static LRESULT progman_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             }
             /* a boot that stopped, asked about once (errrep.c) */
             if (errrep_poll(hwnd)) return 0;
+            /* the network drives kept from the last session (netuse.c) */
+            if (netuse_poll(hwnd)) return 0;
             /* and the updater's one sentence (24.5), said the same way */
             if (update_take_alert(text, sizeof text)) {
                 MessageBox(hwnd, text, "Updates", MB_OK);

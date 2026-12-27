@@ -16,6 +16,12 @@ struct ntlm {
     char    domain[64];
     char    password[128];
 
+    /* Or the NT hash of it, which is all NTLMv2 needs and what a saved
+       connection keeps - as Wi-Fi keeps a network's key rather than its
+       passphrase. Used when HAVE_HASH is set; see ntlm_hash. */
+    uint8_t nt_hash[16];
+    int     have_hash;
+
     /* The key both ends now share: the 16 bytes SMB 2 signs with, and
        derives SMB 3's keys from. Set by ntlm_second. */
     uint8_t session_key[16];
@@ -46,6 +52,9 @@ int ntlm_second(struct ntlm *n, const uint8_t *in, int inlen,
 
 /* Whether the server's last SPNEGO token said no outright. */
 int ntlm_rejected(const uint8_t *in, int inlen);
+
+/* The NT hash of a Windows-1252 password: MD4 of its UTF-16. */
+void ntlm_hash(const char *password, uint8_t out[16]);
 
 void ntlm_selftest(void);
 

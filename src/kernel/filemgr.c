@@ -51,6 +51,8 @@
 #include "vk.h"
 #include "vfs.h"
 #include "imgdev.h"
+#include "netuse.h"
+#include "smbfs.h"
 #include "dialog.h"
 #include "control.h"
 #include "commdlg.h"
@@ -102,6 +104,8 @@ int W16SetCursorPos(int x, int y);
 #define IDM_DSELECT     224
 #define IDM_DIMGCON     225     /* ours, where WfW put its network items */
 #define IDM_DIMGDIS     226
+#define IDM_NETCON      227     /* WfW's, inserted at run time */
+#define IDM_NETDIS      228
 
 #define IDM_TEXP1       230
 #define IDM_TEXPB       231
@@ -164,13 +168,24 @@ int W16SetCursorPos(int x, int y);
 #define COMBO_W      205
 #define COMBO_DROP   205
 
-/* The six buttons: 22 square with a one-pixel gap, the second group
-   nine pixels after the first, starting at x 222, y 2. */
-#define TB_X0        222
+/*
+ * The buttons: 24 wide and 22 high with their corners cut, each SHARING
+ * its left edge with the one before - so a button every 23 - and a group
+ * starting eight after the last button's right edge, from x 221, y 2.
+ *
+ * **MEASURED AGAIN IN MILESTONE 42**, off the real one with a network,
+ * which put its two network buttons first; every edge of all eight lands
+ * on this arithmetic. Milestone 20 had read the shared edge as a gap and
+ * drawn 22-wide frames a pixel apart from 222 - the same buttons with
+ * the outline counted inside rather than shared.
+ */
+#define TB_X0        221
 #define TB_Y         2
-#define TB_W         22
+#define TB_W         24
+#define TB_H         22
 #define TB_PITCH     23
 #define TB_GROUPGAP  8
+#define TB_N         8
 
 /* A drive on the bar: the icon at (4,4) of its slot, the letter after
    it, the selection rectangle round both, and a slot every 38. */
@@ -433,7 +448,7 @@ static void shown_name(char *out, const struct vfs_dirent *e)
 
 /*
  * **SIZES THE WAY ITS STRING TABLE SPELLS THEM**: "%s bytes", "%sKB" and
- * "%sMB" are WINFILE.EXE's strings 266, 267 and 268. Under a kilobyte is
+ * "%sMB" are WINFILE.EXE's strings 266, 267 and 268, and "%sGB" 269. Under a kilobyte is
  * bytes, under a megabyte whole kilobytes, and above that megabytes to
  * one place, which is what "27.5MB free" and "105KB" in the real one's
  * status line say. Where each step begins is read off those two lines.
@@ -448,12 +463,29 @@ static void format_size(char *out, int max, uint64_t bytes)
     } else if (bytes < 1024ull * 1024) {
         at = put_num(out, at, (uint32_t)((bytes + 1023) / 1024), max);
         put_str(out, at, "KB", max);
-    } else {
+    } else if (bytes < 1024ull * 1024 * 1024) {
         uint64_t tenths = (bytes * 10 + 512 * 1024) / (1024 * 1024);
         at = put_num(out, at, (uint32_t)(tenths / 10), max);
         at = put_str(out, at, ".", max);
         at = put_num(out, at, (uint32_t)(tenths % 10), max);
         put_str(out, at, "MB", max);
+    } else {
+        /* String 269, "%sGB", which the real one wrote as "1.99GB" for a
+           share: three figures, as its 105KB and 27.5MB have. */
+        const uint64_t gb = 1024ull * 1024 * 1024;
+        uint64_t hund = (bytes * 100 + gb / 2) / gb;
+        int places = hund < 1000 ? 2 : hund < 10000 ? 1 : 0;
+        uint64_t v = places == 2 ? hund : places == 1 ? (hund + 5) / 10
+                                                      : (hund + 50) / 100;
+        uint32_t unit = places == 2 ? 100 : places == 1 ? 10 : 1;
+
+        at = put_num(out, at, (uint32_t)(v / unit), max);
+        if (places) {
+            at = put_str(out, at, ".", max);
+            if (places == 2 && v % unit < 10) at = put_str(out, at, "0", max);
+            at = put_num(out, at, (uint32_t)(v % unit), max);
+        }
+        put_str(out, at, "GB", max);
     }
 }
 
@@ -1118,7 +1150,9 @@ static void dw_up(struct dirwin *dw)
     dw_go(dw, dw->drive, p);
 }
 
-/* The window's caption: "C:\SUB\*.* - [LABEL]", the real one's form. */
+/* The window's caption: "C:\SUB\*.* - [LABEL]", the real one's form -
+   and for a network drive "H:\*.* - \\SERVER\SHARE", its connection
+   where a disk has its label, which is what the real one showed. */
 static void dw_title(struct dirwin *dw)
 {
     char t[VFS_MAX_PATH + 32];
@@ -1138,10 +1172,18 @@ static void dw_title(struct dirwin *dw)
     dw_full(dw, t, (int)sizeof(t));
     if (!dw_is_root(dw)) str_cat(t, "\\", (int)sizeof(t));
     str_cat(t, dw->pattern, (int)sizeof(t));
-    if (m && m->label[0]) {
-        str_cat(t, " - [", (int)sizeof(t));
-        str_cat(t, m->label, (int)sizeof(t));
-        str_cat(t, "]", (int)sizeof(t));
+    {
+        char unc[96];
+
+        if (m && m->kind == VFS_KIND_NET
+            && smb_connection(dw->drive, unc, (int)sizeof unc) > 0) {
+            str_cat(t, " - ", (int)sizeof(t));
+            str_cat(t, unc, (int)sizeof(t));
+        } else if (m && m->label[0]) {
+            str_cat(t, " - [", (int)sizeof(t));
+            str_cat(t, m->label, (int)sizeof(t));
+            str_cat(t, "]", (int)sizeof(t));
+        }
     }
     SetWindowText(dw->hwnd, t);
 }
@@ -2119,14 +2161,17 @@ static int band_top_client(void)
     return band_top_drives() + (g_drivebar ? DRIVEBAR_H : 0);
 }
 
-/* The six buttons, in order, and which group each is in. */
-static const struct { int tool, cmd, group; } TB[6] = {
-    { FMT_BYNAME,   IDM_VNAME,    0 },
-    { FMT_DETAILS,  IDM_VDETAILS, 0 },
-    { FMT_SORTNAME, IDM_VSNAME,   1 },
-    { FMT_SORTTYPE, IDM_VSTYPE,   1 },
-    { FMT_SORTSIZE, IDM_VSSIZE,   1 },
-    { FMT_SORTDATE, IDM_VSDATE,   1 },
+/* The buttons, in order, and which group each is in: the two network
+   ones first, as the real one puts them when there is a network. */
+static const struct { int tool, cmd, group; } TB[TB_N] = {
+    { FMT_NETCON,   IDM_NETCON,   0 },
+    { FMT_NETDIS,   IDM_NETDIS,   0 },
+    { FMT_BYNAME,   IDM_VNAME,    1 },
+    { FMT_DETAILS,  IDM_VDETAILS, 1 },
+    { FMT_SORTNAME, IDM_VSNAME,   2 },
+    { FMT_SORTTYPE, IDM_VSTYPE,   2 },
+    { FMT_SORTSIZE, IDM_VSSIZE,   2 },
+    { FMT_SORTDATE, IDM_VSDATE,   2 },
 };
 
 static int tb_x(int i) { return TB_X0 + i * TB_PITCH + TB[i].group * TB_GROUPGAP; }
@@ -2150,31 +2195,42 @@ static int tb_down(int i)
 
 static int g_tb_pressed = -1;
 
-/* A button: a black outline round a raised face, or round a sunken and
-   dithered one when it is down - the toggle the real one's six are. */
+/*
+ * A button as the real one draws it, measured in milestone 42: an
+ * outline with its corners cut; raised, a pixel of highlight on the top
+ * and left and two of shadow on the right and bottom; toggled down, the
+ * whole face dithered white and nothing else. Pressed with the mouse and
+ * not a toggle, a pixel of shadow on the top and left.
+ */
 static void paint_button(HDC hdc, int i)
 {
-    int x = tb_x(i), y = TB_Y, w = TB_W, h = TB_W;
-    int down = tb_down(i) || g_tb_pressed == i;
+    int x = tb_x(i), y = TB_Y, w = TB_W, h = TB_H;
+    int toggled = tb_down(i), down = toggled || g_tb_pressed == i;
     int off = down ? 1 : 0;
 
-    frame_rect(hdc, x, y, w, h, CR_FRAME);
+    fill_rect(hdc, x + 1, y, w - 2, 1, CR_FRAME);
+    fill_rect(hdc, x + 1, y + h - 1, w - 2, 1, CR_FRAME);
+    fill_rect(hdc, x, y + 1, 1, h - 2, CR_FRAME);
+    fill_rect(hdc, x + w - 1, y + 1, 1, h - 2, CR_FRAME);
     fill_rect(hdc, x + 1, y + 1, w - 2, h - 2, CR_FACE);
-    if (down) {
+    if (toggled) {
         int a, b;
+
+        for (b = y + 1; b < y + h - 1; b++)
+            for (a = x + 1 + ((b + x) & 1 ? 1 : 0); a < x + w - 1; a += 2)
+                SetPixel(hdc, a, b, CR_HILIGHT);
+    } else if (down) {
         fill_rect(hdc, x + 1, y + 1, w - 2, 1, CR_SHADOW);
         fill_rect(hdc, x + 1, y + 1, 1, h - 2, CR_SHADOW);
-        if (tb_down(i))
-            for (b = y + 2; b < y + h - 1; b++)
-                for (a = x + 2 + ((b + x) & 1); a < x + w - 1; a += 2)
-                    SetPixel(hdc, a, b, CR_HILIGHT);
     } else {
-        fill_rect(hdc, x + 1, y + 1, w - 2, 1, CR_HILIGHT);
-        fill_rect(hdc, x + 1, y + 1, 1, h - 2, CR_HILIGHT);
-        fill_rect(hdc, x + 1, y + h - 2, w - 2, 1, CR_SHADOW);
+        fill_rect(hdc, x + 1, y + 1, w - 3, 1, CR_HILIGHT);
+        fill_rect(hdc, x + 1, y + 1, 1, h - 3, CR_HILIGHT);
         fill_rect(hdc, x + w - 2, y + 1, 1, h - 2, CR_SHADOW);
+        fill_rect(hdc, x + w - 3, y + 2, 1, h - 3, CR_SHADOW);
+        fill_rect(hdc, x + 1, y + h - 2, w - 2, 1, CR_SHADOW);
+        fill_rect(hdc, x + 2, y + h - 3, w - 3, 1, CR_SHADOW);
     }
-    draw_pixels(hdc, x + 3 + off, y + 3 + off, &fm_tool[TB[i].tool][0][0], 16, 15);
+    draw_pixels(hdc, x + 4 + off, y + 3 + off, &fm_tool[TB[i].tool][0][0], 16, 15);
 }
 
 static void paint_toolbar(HDC hdc, const RECT *c)
@@ -2183,7 +2239,7 @@ static void paint_toolbar(HDC hdc, const RECT *c)
 
     fill_rect(hdc, 0, 0, c->right, TOOLBAR_H - 1, CR_FACE);
     fill_rect(hdc, 0, TOOLBAR_H - 1, c->right, 1, CR_FRAME);
-    for (i = 0; i < 6; i++) paint_button(hdc, i);
+    for (i = 0; i < TB_N; i++) paint_button(hdc, i);
 }
 
 static int drive_slot_x(int n) { return DRV_X0 + n * DRV_PITCH; }
@@ -2206,6 +2262,7 @@ static void paint_drivebar(HDC hdc, const RECT *c)
         draw_pixels(hdc, x, top + DRV_ICON_Y,
                     &fm_drive[vm->kind == VFS_KIND_FLOPPY ? FMD_FLOPPY
                               : vm->kind == VFS_KIND_CDROM ? FMD_CDROM
+                              : vm->kind == VFS_KIND_NET ? FMD_NETWORK
                               : FMD_HARDDISK][0][0], 23, 14);
         t[0] = low((char)letter); t[1] = 0;
         text_at(hdc, x + 24, top + DRV_ICON_Y + 1, t, CR_FRAME);
@@ -4332,6 +4389,35 @@ static void search_dialog(void)
     }
 }
 
+/* ---- Connect and Disconnect Network Drive, milestone 42 ------------ */
+
+/* The dialogs are netuse.c's, which a Win16 program's WNetConnectDialog
+   reaches too; what is File Manager's is the drive bar and the windows. */
+static void net_connect_cmd(void)
+{
+    char l = netuse_connect_dialog(g_fm);
+
+    if (!l) return;
+    fill_combo();
+    dw_new(l, "\\");
+    combo_follow(l);
+    if (g_fm) InvalidateRect(g_fm, NULL, FALSE);
+}
+
+static void net_disconnect_cmd(void)
+{
+    char l = netuse_disconnect_dialog(g_fm);
+    int i;
+
+    if (!l) return;
+    for (i = 0; i < MAX_DIRWIN; i++)
+        if (g_dw[i].hwnd && g_dw[i].drive == l)
+            SendMessage(g_client, WM_MDIDESTROY, (WPARAM)g_dw[i].hwnd, 0);
+    fill_combo();
+    if (g_fm) InvalidateRect(g_fm, NULL, FALSE);
+    status_update();
+}
+
 /* ---- Connect and Disconnect Disk Image ----------------------------- */
 
 /*
@@ -5131,12 +5217,16 @@ static void fill_combo(void)
     SendMessage(g_combo, CB_RESETCONTENT, 0, 0);
     for (letter = 'A'; letter <= 'Z'; letter++) {
         struct vfs_mount *m = vfs_by_letter((char)letter);
-        char t[24];
+        char t[104], unc[96];
         int at;
 
         if (!m) continue;
         t[0] = (char)letter; t[1] = ':'; t[2] = 0;
-        if (m->label[0]) {
+        if (m->kind == VFS_KIND_NET
+            && smb_connection((char)letter, unc, (int)sizeof unc) > 0) {
+            at = put_str(t, 2, " ", (int)sizeof(t));
+            put_str(t, at, unc, (int)sizeof(t));
+        } else if (m->label[0]) {
             at = put_str(t, 2, " [", (int)sizeof(t));
             at = put_str(t, at, m->label, (int)sizeof(t));
             put_str(t, at, "]", (int)sizeof(t));
@@ -5214,9 +5304,9 @@ static LRESULT fm_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         int top = band_top_drives(), i;
 
         if (g_toolbar && my < TOOLBAR_H) {
-            for (i = 0; i < 6; i++)
+            for (i = 0; i < TB_N; i++)
                 if (mx >= tb_x(i) && mx < tb_x(i) + TB_W
-                    && my >= TB_Y && my < TB_Y + TB_W) {
+                    && my >= TB_Y && my < TB_Y + TB_H) {
                     g_tb_pressed = i;
                     InvalidateRect(hwnd, NULL, FALSE);
                     UpdateWindow(hwnd);
@@ -5328,6 +5418,8 @@ static LRESULT fm_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         case IDM_RUN:      run_dialog(); return 0;
         case IDM_DIMGCON:  img_connect_dialog(); return 0;
         case IDM_DIMGDIS:  img_disconnect_dialog(); return 0;
+        case IDM_NETCON:   net_connect_cmd(); return 0;
+        case IDM_NETDIS:   net_disconnect_cmd(); return 0;
         case IDM_SELFILES: select_dialog(); return 0;
         case IDM_PRINT:    print_dialog(); return 0;
         case IDM_ASSOC:    associate_dialog(); return 0;
@@ -5529,16 +5621,20 @@ static HMENU build_menu(void)
     AppendMenu(disk, MF_STRING | MF_GRAYED, IDM_DSYS,
                "&Make System Disk...");
     /*
-     * **A DISK IMAGE IS CONNECTED WHERE WfW CONNECTED A NETWORK DRIVE**:
-     * WINFILE.EXE's own resource has no network items - WfW inserted
-     * "Co&nnect Network Drive..." and "D&isconnect Network Drive..." here
-     * at run time when there was a network - so a pair of our own in the
-     * same place, with the same letters, is that pattern rather than a
-     * new menu. See imgdev.c.
+     * **WfW's NETWORK ITEMS, WHERE WfW PUT THEM**: WINFILE.EXE's own
+     * resource has none - WfW inserted "Co&nnect Network Drive..." and
+     * "D&isconnect Network Drive..." here at run time when there was a
+     * network - and since milestone 42 there is one (netuse.c). Milestone
+     * 21's disk images had taken their place while there was not, and
+     * follow them now with letters of their own. Share As and Stop
+     * Sharing are not inserted, this machine sharing nothing.
      */
     AppendMenu(disk, MF_SEPARATOR, 0, NULL);
-    AppendMenu(disk, MF_STRING, IDM_DIMGCON, "Co&nnect Disk Image...");
-    AppendMenu(disk, MF_STRING, IDM_DIMGDIS, "D&isconnect Disk Image...");
+    AppendMenu(disk, MF_STRING, IDM_NETCON, "Co&nnect Network Drive...");
+    AppendMenu(disk, MF_STRING, IDM_NETDIS, "D&isconnect Network Drive...");
+    AppendMenu(disk, MF_SEPARATOR, 0, NULL);
+    AppendMenu(disk, MF_STRING, IDM_DIMGCON, "Connect &Disk Image...");
+    AppendMenu(disk, MF_STRING, IDM_DIMGDIS, "Disconnect Disk Ima&ge...");
     AppendMenu(disk, MF_SEPARATOR, 0, NULL);
     AppendMenu(disk, MF_STRING | MF_GRAYED, IDM_DSELECT, "&Select Drive...");
 

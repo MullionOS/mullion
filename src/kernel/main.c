@@ -101,6 +101,7 @@
 #include "net.h"
 #include "ntlm.h"
 #include "smbfs.h"
+#include "netbrowse.h"
 #include "wifi_kern.h"
 #include "blk.h"
 #include "part.h"
@@ -726,6 +727,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     mark(4);
     crypto_selftest();
     ntlm_selftest();
+    netbrowse_selftest();
     mark(5);
     x509_selftest();
     mark(6);

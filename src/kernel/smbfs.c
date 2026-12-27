@@ -24,9 +24,10 @@
 
 #include "smbfs.h"
 #include "smb2.h"
+#include "srvsvc.h"
 #include "vfs.h"
 #include "net.h"
-#include "mdns.h"
+#include "netbrowse.h"
 #include "kalloc.h"
 #include "timer.h"
 #include "fwcfg.h"
@@ -961,30 +962,20 @@ const struct vfs_ops g_smb_ops = {
 
 /* ---- Connecting a letter ---------------------------------------------------------- */
 
-static int address(const char *host, uint32_t *ip)
-{
-    uint32_t a = 0, v = 0;
-    int dots = 0, digits = 0;
-    const char *p;
-
-    for (p = host; *p; p++) {
-        if (*p >= '0' && *p <= '9') {
-            v = v * 10 + (uint32_t)(*p - '0');
-            if (v > 255 || ++digits > 3) break;
-        } else if (*p == '.' && digits) {
-            a = a << 8 | v;
-            v = 0; digits = 0; dots++;
-        } else {
-            break;
-        }
-    }
-    if (!*p && dots == 3 && digits) { *ip = a << 8 | v; return 0; }
-    if (mdns_is_local(host)) return mdns_resolve(host, ip, 2000);
-    return dns_resolve(host, ip, 5000) == 0 ? 0 : -1;
-}
-
 int smb_use(char letter, const char *unc, const char *user,
             const char *password, uint32_t *status)
+{
+    uint8_t h[16];
+    int r;
+
+    ntlm_hash(password, h);
+    r = smb_use_hash(letter, unc, user, h, status);
+    zero(h, sizeof h);
+    return r;
+}
+
+int smb_use_hash(char letter, const char *unc, const char *user,
+                 const uint8_t hash[16], uint32_t *status)
 {
     struct share *sh = NULL;
     const char *p = unc, *bs;
@@ -1009,7 +1000,7 @@ int smb_use(char letter, const char *unc, const char *user,
         return -1;
     }
     sh->port = 445;
-    if (address(sh->server, &sh->ip) != 0) {
+    if (netname_resolve(sh->server, &sh->ip) != 0) {
         kprintf("smb: %s is not a name this network knows\n", sh->server);
         return -1;
     }
@@ -1023,7 +1014,8 @@ int smb_use(char letter, const char *unc, const char *user,
     } else {
         scopy(sh->auth.user, user, sizeof sh->auth.user);
     }
-    scopy(sh->auth.password, password, sizeof sh->auth.password);
+    copy(sh->auth.nt_hash, hash, 16);
+    sh->auth.have_hash = 1;
 
     sh->c = smb2_connect(sh->ip, sh->port, sh->server, sh->share, &sh->auth,
                          status);
@@ -1117,7 +1109,7 @@ static void fill_pattern(uint8_t *b, uint32_t n, uint32_t at)
 
 void smb_selftest(void)
 {
-    static char cfg[160], unc[64], user[32], pass[48];
+    static char cfg[160], unc[64], user[32], pass[48], what[16];
     static uint8_t buf[8192];
     struct vfs_file *f;
     struct vfs_dirent de;
@@ -1136,6 +1128,9 @@ void smb_selftest(void)
     while (*p == ' ') p++;
     for (j = 0; *p && *p != ' ' && j < 47; ) pass[j++] = *p++;
     pass[j] = 0;
+    while (*p == ' ') p++;
+    for (j = 0; *p && *p != ' ' && j < 15; ) what[j++] = *p++;
+    what[j] = 0;
 
     if (smb_use('N', unc, user, pass, &st) == 0) ok |= 1;
     else kprintf("smb: check could not connect: %s (%x)\n",
@@ -1146,6 +1141,10 @@ void smb_selftest(void)
         if (smb2_signing(sh->c)) ok |= 2;
         kprintf("smb: check dialect %x\n", smb2_dialect(sh->c));
     }
+
+    /* With impacket the run is for the share listing alone, its server
+       differing from Windows in three of the checks below. */
+    if (same_ci(what, "list")) goto listing;
 
     for (k = 0; (ok & 1) && vfs_readdir("N:\\", k, &de) == 0; k++) {
         if (same_ci(de.name, "README.TXT")) found_readme = 1;
@@ -1256,8 +1255,29 @@ void smb_selftest(void)
             smb_unuse('O');
     }
 
+    /*
+     * What the server shares, through SRVSVC on its IPC$ pipe - asked
+     * only when the harness says "list", because Samba's RPC helper
+     * cannot make its sockets under WSL and Samba's own client lists
+     * nothing there either. tools/smbtest.sh asks impacket's server.
+     */
+listing:
+    if ((ok & 1) && same_ci(what, "list")) {
+        struct share *sh = by_letter('N');
+        static struct srvsvc_share list[8];
+        struct ntlm a = sh->auth;
+        int n = srvsvc_shares(sh->ip, sh->port, sh->server, &a, list, 8,
+                              &st), hit = 0;
+
+        for (j = 0; j < n; j++)
+            if (same_ci(list[j].name, "TEST")) hit = 1;
+        kprintf("smb: share listing selftest %s, %d share(s) on %s\n",
+                hit ? "OK" : "WRONG", n, sh->server);
+    }
+
     if ((ok & 1) && smb_unuse('N') == 0 && !vfs_by_letter('N'))
         ok |= 16384;
+    if (same_ci(what, "list")) return;
 
     kprintf("smb: selftest %s, %u of 32767\n", ok == 32767 ? "OK" : "WRONG",
             ok);

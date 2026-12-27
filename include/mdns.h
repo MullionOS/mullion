@@ -24,6 +24,16 @@ struct mdns_printer {
 /* The printers that answer within `wait_ms`, at most `max`: how many. */
 int mdns_browse(struct mdns_printer *out, int max, uint32_t wait_ms);
 
+/* The hosts offering another service - "_smb._tcp.local", a file server,
+   milestone 42: each instance's name, its host and the host's address. */
+struct mdns_host {
+    char     name[64];
+    char     host[96];
+    uint32_t ip;
+};
+int mdns_browse_hosts(const char *service, struct mdns_host *out, int max,
+                      uint32_t wait_ms);
+
 /*
  * **A PRINTER IS KEPT BY ITS NAME, NOT ITS ADDRESS**: a router hands a
  * printer a new address when it likes, and the name its SRV record gives

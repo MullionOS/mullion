@@ -44,6 +44,8 @@
 #include "serial.h"
 #include "dosprompt.h"
 #include "imgdev.h"
+#include "smbfs.h"
+#include "netuse.h"
 
 #define COLS      80
 #define ROWS      25
@@ -853,6 +855,8 @@ static void cmd_help(struct con *c, char *a)
         "IMGMOUNT     Mounts a disk image as a drive: IMGMOUNT [X:] FILE,\n"
         "             IMGMOUNT -U X: to take it out, alone to list them.\n"
         "MD, RD       Make and remove a directory.\n"
+        "NET USE      Connects a network drive: NET USE X: \\\\PC\\SHARE,\n"
+        "             NET USE X: /DELETE to take it away, alone to list them.\n"
         "PATH         Shows or sets where programs are looked for.\n"
         "PROMPT       Changes the prompt, $P$G being the usual one.\n"
         "REN          Renames a file.\n"
@@ -1318,6 +1322,109 @@ static void run_batch(struct con *c, const char *path)
 
 /* ---- the interpreter --------------------------------------------------- */
 
+/*
+ * **NET USE**, milestone 42: a network drive from the prompt, as WfW's
+ * NET.EXE made one - `NET USE N: \\SERVER\SHARE`, alone to list them,
+ * `NET USE N: /DELETE` to take one away. A modern server wants an account
+ * as well as a password, so `/USER:name` is ours; with no password given
+ * the saved one is tried, and then the Enter Network Password box asks,
+ * which is where netuse.c asks for everything else too.
+ */
+static void cmd_net(struct con *c, char *a)
+{
+    char word[16], unc[96], user[64], pass[128], *p;
+    char letter = 0;
+    int i, del = 0, k;
+    uint32_t st;
+
+    while (*a == ' ') a++;
+    for (i = 0; a[i] && a[i] != ' ' && i < 15; i++) word[i] = (char)up((unsigned char)a[i]);
+    word[i] = 0;
+    if (word[0] != 'U' || word[1] != 'S' || word[2] != 'E' || word[3]) {
+        puts_(c, "NET USE [X: [\\\\COMPUTER\\SHARE [PASSWORD]] [/USER:NAME]]\n"
+                 "NET USE X: /DELETE\n");
+        return;
+    }
+    a += i;
+    unc[0] = user[0] = pass[0] = 0;
+    while (*a) {
+        while (*a == ' ') a++;
+        if (!*a) break;
+        p = a;
+        while (*a && *a != ' ') a++;
+        if (*a) *a++ = 0;
+        if (p[0] == '/') {
+            if (up((unsigned char)p[1]) == 'D') del = 1;
+            else if (up((unsigned char)p[1]) == 'U') {
+                char *v = p;
+
+                while (*v && *v != ':') v++;
+                if (*v) for (k = 0, v++; v[k] && k < 63; k++) user[k] = v[k], user[k + 1] = 0;
+            }
+        } else if (!letter && p[0] && p[1] == ':' && !p[2]) {
+            letter = (char)up((unsigned char)p[0]);
+        } else if (!unc[0] && (p[0] == '\\' || p[0] == '/')) {
+            for (k = 0; p[k] && k < 95; k++) unc[k] = p[k], unc[k + 1] = 0;
+        } else if (!pass[0]) {
+            for (k = 0; p[k] && k < 127; k++) pass[k] = p[k], pass[k + 1] = 0;
+        }
+    }
+
+    if (!letter && !unc[0]) {
+        int any = 0;
+        char l;
+
+        for (l = 'D'; l <= 'Z'; l++) {
+            if (!smb_connection(l, unc, sizeof unc)) continue;
+            putch(c, l);
+            puts_(c, ":  ");
+            puts_(c, unc);
+            putch(c, '\n');
+            any = 1;
+        }
+        if (!any) puts_(c, "No network drives are connected\n");
+        return;
+    }
+    if (del) {
+        int rc = letter ? netuse_disconnect(letter) : -1;
+
+        if (rc == -1) puts_(c, "That drive is not a network drive\n");
+        else if (rc == -2)
+            puts_(c, "A file on that drive is open - close it first\n");
+        else {
+            if (c->drive == letter) c->drive = 'C';
+            puts_(c, "Drive ");
+            putch(c, letter);
+            puts_(c, ": disconnected\n");
+        }
+        return;
+    }
+    if (!unc[0]) { puts_(c, "Required parameter missing\n"); return; }
+    if (!letter) letter = vfs_free_letter();
+    if (!letter || vfs_by_letter(letter)) {
+        puts_(c, "That drive letter is already in use\n");
+        return;
+    }
+    if (pass[0] && user[0]) {
+        i = smb_use(letter, unc, user, pass, &st);
+        for (k = 0; k < (int)sizeof pass; k++) pass[k] = 0;
+        if (i != 0) {
+            puts_(c, smb_status_text(st));
+            putch(c, '\n');
+            return;
+        }
+    } else if (netuse_connect(letter, unc, c->hwnd, 0) != 0) {
+        puts_(c, "The drive was not connected\n");
+        return;
+    }
+    puts_(c, "Drive ");
+    putch(c, letter);
+    puts_(c, ": is now ");
+    smb_connection(letter, unc, sizeof unc);
+    puts_(c, unc);
+    putch(c, '\n');
+}
+
 typedef void (*cmd_fn)(struct con *c, char *args);
 
 static const struct { const char *name; cmd_fn fn; } CMDS[] = {
@@ -1327,7 +1434,8 @@ static const struct { const char *name; cmd_fn fn; } CMDS[] = {
     { "DIR", cmd_dir },   { "ECHO", cmd_echo }, { "ERASE", cmd_del },
     { "EXIT", cmd_exit }, { "HELP", cmd_help }, { "MD", cmd_md },
     { "IMGMOUNT", cmd_imgmount },
-    { "MKDIR", cmd_md },  { "PATH", cmd_path }, { "PROMPT", cmd_prompt },
+    { "MKDIR", cmd_md },  { "NET", cmd_net },
+    { "PATH", cmd_path }, { "PROMPT", cmd_prompt },
     { "RD", cmd_rd },     { "REM", cmd_rem },   { "REN", cmd_ren },
     { "RENAME", cmd_ren },{ "RMDIR", cmd_rd },  { "SET", cmd_set },
     { "TIME", cmd_time }, { "TYPE", cmd_type }, { "VER", cmd_ver },

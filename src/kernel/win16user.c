@@ -3360,7 +3360,7 @@ UINT W16AnsiUpperBuff(DWORD lpsz, UINT n)
 BOOL W16CallMsgFilter(DWORD lpmsg, int code)
 {
     if (!hook_any(WH_MSGFILTER)) return 0;
-    return hook_call(WH_MSGFILTER, code, 0, (LONG)lpmsg) ? 1 : 0;
+    return (WORD)hook_call(WH_MSGFILTER, code, 0, (LONG)lpmsg) ? 1 : 0;
 }
 
 /*
@@ -3898,17 +3898,10 @@ BOOL W16EnableCommNotification(int id, WORD hwnd, int cbWriteNotify,
 #define WN_NET_ERROR      0x0002
 #define WN_NOT_CONNECTED  0x0030
 
-WORD W16WNetGetCaps(WORD index)
-{
-    /*
-     * Index 0 asks which of the other indices are answerable, and a
-     * ZERO there says "none of them" - which is the whole of what a
-     * machine with no network has to say, and is why this one call
-     * satisfies four applications on its own.
-     */
-    (void)index;
-    return 0;
-}
+/* **AND SINCE MILESTONE 42 THERE IS A NETWORK**: WNetGetCaps and the
+   connection calls are netuse.c's, over an SMB client of this project's
+   own. What stays here is the rest of WfW's redirector - printing to a
+   shared queue, sharing, browsing - which is still refused. */
 
 
 /* ---- what Paintbrush asks USER, milestone 16.33 -------------------- */
@@ -4220,23 +4213,6 @@ int W16ExcludeUpdateRgn(WORD hdc, WORD hwnd)
  */
 #define WN_NOT_SUPPORTED 0x0001
 
-WORD W16WNetGetConnection(DWORD local, DWORD remote, DWORD len)
-{
-    (void)local; (void)remote; (void)len;
-    return WN_NOT_SUPPORTED;
-}
-
-WORD W16WNetAddConnection(DWORD net, DWORD password, DWORD local)
-{
-    (void)net; (void)password; (void)local;
-    return WN_NOT_SUPPORTED;
-}
-
-WORD W16WNetCancelConnection(DWORD name, BOOL force)
-{
-    (void)name; (void)force;
-    return WN_NOT_SUPPORTED;
-}
 
 /*
  * **AND THE EIGHT MORE THE REAL FILE MANAGER IMPORTS**, run here as a
@@ -4262,11 +4238,6 @@ WORD W16WNetRestoreConnection(WORD hwnd, DWORD dev)
     return WN_NOT_SUPPORTED;
 }
 
-WORD W16WNetDisconnectDialog(WORD hwnd, WORD type)
-{
-    (void)hwnd; (void)type;
-    return WN_NOT_SUPPORTED;
-}
 
 WORD W16WNetPropertyDialog(WORD hwnd, WORD button, WORD sel, DWORD name,
                            WORD type)

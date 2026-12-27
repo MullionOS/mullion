@@ -1141,17 +1141,24 @@ void wave_selftest(void)
      *    which is the standard 12.10 set when it found a card that had
      *    played its ring exactly once with the interrupt still masked.
      *
-     *    A second for a buffer that is twenty-three milliseconds,
-     *    because the mixer's own ring has to turn over before it has
-     *    room for it. It was two hundred, and one boot in eleven under
-     *    TCG ran out of it in milestone 21 - a fixed wait outgrown
-     *    rather than a buffer lost, the loop leaving as soon as the
-     *    count moves.
+     *    Three seconds BY THE CLOCK for a buffer that is twenty-three
+     *    milliseconds, because the mixer's own ring has to turn over
+     *    before it has room for it. It was two hundred sleeps, and one
+     *    boot in eleven under TCG ran out of it in milestone 21; then a
+     *    thousand, which ran out once in 23 and once in 42 - a thousand
+     *    one-millisecond sleeps being longer than a second on an
+     *    emulated machine with four processors busy. A fixed wait
+     *    outgrown rather than a buffer lost, the loop leaving as soon as
+     *    the count moves.
      */
     before = wave_completed();
-    for (spins = 0; spins < 1000; spins++) {
-        thread_sleep(1);
-        if (wave_completed() != before) break;
+    {
+        uint32_t t0 = timer_ms();
+
+        for (spins = 0; timer_ms() - t0 < 3000; spins++) {
+            thread_sleep(1);
+            if (wave_completed() != before) break;
+        }
     }
 
     if (wave_completed() != before) score += 256;

@@ -680,6 +680,20 @@ int combo_text(HWND combo, char *buf, int max)
     return n;
 }
 
+/*
+ * Native code setting a combo's field: SetWindowText from native code
+ * writes the window text without a WM_SETTEXT, a 64-bit pointer not
+ * fitting an LPARAM, so the edit inside never heard of it.
+ */
+void combo_set_text(HWND combo, const char *s)
+{
+    struct combo *cb = cb_of(combo);
+
+    if (!cb) return;
+    if (cb->edit) SetWindowText(cb->edit, s ? s : "");
+    SetWindowText(combo, s ? s : "");
+}
+
 void combo_select(HWND combo, int index)
 {
     struct combo *cb = cb_of(combo);

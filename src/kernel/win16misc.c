@@ -527,11 +527,6 @@ BOOL W16SetMenuItemBitmaps(WORD hmenu, WORD pos, WORD flags,
 
 /* WfW's redirector is a non-goal; these are its two dialogs, and the
    answer is the one the other WNet calls give. */
-WORD W16WNetConnectDialog(WORD hwnd, WORD type)
-{
-    (void)hwnd; (void)type;
-    return 1;                           /* WN_NOT_SUPPORTED */
-}
 
 WORD W16WNetConnectionDialog(WORD hwnd, WORD type)
 {

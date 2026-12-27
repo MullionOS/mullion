@@ -39,7 +39,11 @@
 #define T_TXT  16
 #define T_SRV  33
 
-static const char SERVICE[] = "_ipp._tcp.local";
+static const char IPP_SERVICE[] = "_ipp._tcp.local";
+
+/* The service being browsed: printers, or since milestone 42 file
+   servers - set under the lock by each browse, and printers otherwise. */
+static const char *SERVICE = IPP_SERVICE;
 
 static int lower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
 
@@ -430,6 +434,53 @@ int mdns_resolve(const char *host, uint32_t *ip, uint32_t wait_ms)
         }
     kprintf("mdns: nothing answered for %s\n", host);
     return -1;
+}
+
+int mdns_browse_hosts(const char *service, struct mdns_host *out, int max,
+                      uint32_t wait_ms)
+{
+    static struct mdns_state s;
+    const char *names[4];
+    int i, j, k = 0, n = 0;
+
+    if (!net_up() || !net_ip()) return 0;
+    lock();
+    SERVICE = service;
+    mdns_reset(&s);
+    names[0] = service;
+    ask(names, 1, T_PTR, wait_ms, &s);
+    for (i = 0; i < s.nsrv && k < 4; i++) {
+        for (j = 0; j < s.na; j++)
+            if (same(s.a[j].host, s.srv[i].target)) break;
+        if (j == s.na) names[k++] = s.srv[i].target;
+    }
+    if (k) ask(names, k, T_A, wait_ms / 2, &s);
+
+    /* Each instance: its own label as the name, its SRV's target and
+       that target's address. */
+    for (i = 0; i < s.nptr && n < max; i++) {
+        const char *inst = s.ptr[i].inst, *target = NULL;
+        uint32_t ip = 0;
+
+        for (j = 0; j < s.nsrv; j++)
+            if (same(s.srv[j].inst, inst)) target = s.srv[j].target;
+        if (!target) continue;
+        for (j = 0; j < s.na; j++)
+            if (same(s.a[j].host, target)) ip = s.a[j].ip;
+        if (!ip) continue;
+        for (k = 0; inst[k] && k < (int)sizeof out[n].name - 1; k++) {
+            if (inst[k] == '.' && same(inst + k + 1, service)) break;
+            out[n].name[k] = inst[k];
+        }
+        out[n].name[k] = 0;
+        copy(out[n].host, target, sizeof out[n].host);
+        out[n].ip = ip;
+        n++;
+    }
+    SERVICE = IPP_SERVICE;
+    unlock();
+    kprintf("mdns: %d answer(s) for %s, %d host(s)\n", s.nptr, service, n);
+    return n;
 }
 
 int mdns_browse(struct mdns_printer *out, int max, uint32_t wait_ms)

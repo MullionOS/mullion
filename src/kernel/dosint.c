@@ -832,9 +832,9 @@ static int dos_int21_do(struct regs *r)
          * Manager asks of each it lists: AL=08h, is it removable - AX
          * nought if so, one if fixed - and AL=09h, is it remote - DX bit
          * 12. BL names the drive, nought the current one. Every volume
-         * here is answered fixed and local, which is what a 3.1 machine
-         * saw of a hard disk; one that is not mounted is drive fifteen,
-         * invalid.
+         * here is answered fixed, which is what a 3.1 machine saw of a
+         * hard disk, and local but a network share (milestone 42); one
+         * that is not mounted is drive fifteen, invalid.
          */
         if (al == 8 || al == 9) {
             int bl = (int)(bx & 0xFF);
@@ -850,25 +850,33 @@ static int dos_int21_do(struct regs *r)
             if (al == 8)
                 r->rax = (r->rax & ~0xFFFFull) | 1;
             else
-                r->rdx = (r->rdx & ~0xFFFFull) | 0;
+                r->rdx = (r->rdx & ~0xFFFFull)
+                         | (vfs_by_letter(letter)->kind == VFS_KIND_NET
+                            ? 0x1000 : 0);
             dos_ok(r);
             return 1;
         }
 
         /*
          * **AND ONE ABOUT A HANDLE: AL=0Ah, IS IT ON A NETWORK DRIVE?**
-         * DX bit 15 set means remote, and nothing here is. Acrobat 2.0's
+         * DX bit 15 set means remote: a file on a network share, and
+         * nothing else (milestone 42). Acrobat 2.0's
          * installer asks it of the SETUP.EXE it has just opened, and
          * refused, it took its own source disk for one that was not
          * there and asked for "Installer - Disk 1" at the path it was
          * reading from.
          */
         if (al == 0x0A) {
-            if (dos_handle_drive(bx) < 0 && bx >= 5) {
+            int d = dos_handle_drive(bx);
+            struct vfs_mount *hm = d >= 0 ? vfs_by_letter((char)('A' + d))
+                                          : NULL;
+
+            if (d < 0 && bx >= 5) {
                 dos_fail(r, 0x0006);            /* invalid handle */
                 return 1;
             }
-            r->rdx = (r->rdx & ~0xFFFFull) | 0;
+            r->rdx = (r->rdx & ~0xFFFFull)
+                     | (hm && hm->kind == VFS_KIND_NET ? 0x8000 : 0);
             dos_ok(r);
             return 1;
         }

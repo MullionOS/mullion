@@ -78,6 +78,7 @@ int  combo_count(HWND combo);
 int  combo_cursel(HWND combo);
 int  combo_text(HWND combo, char *buf, int max);
 void combo_select(HWND combo, int index);
+void combo_set_text(HWND combo, const char *s);
 
 /*
  * Where a wrapped line breaks, checked against character indices
