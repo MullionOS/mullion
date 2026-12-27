@@ -162,6 +162,7 @@ struct rtentry;
 #define ETIMEDOUT  60
 #define EHOSTUNREACH 65
 #define ENOTSUP    91
+#define ECANCELED  88           /* iwx, when a firmware command is cut off */
 #define ERESTART   (-1)
 #define EJUSTRETURN (-2)
 
@@ -247,6 +248,16 @@ extern int cold;          /* 0: autoconf is long over by the time a card attache
 #define ntohs(x) swap16(x)
 #define htonl(x) swap32(x)
 #define ntohl(x) swap32(x)
+
+/* The last set bit, counting from 1; 0 for none - libkern's, for iwx. */
+static inline int fls(int v)
+{
+    return v ? 32 - __builtin_clz((unsigned)v) : 0;
+}
+static inline int flsl(long v)
+{
+    return v ? 64 - __builtin_clzl((unsigned long)v) : 0;
+}
 
 static inline uint16_t bemtoh16(const void *p)
 { const uint8_t *b = p; return (uint16_t)(b[0] << 8 | b[1]); }

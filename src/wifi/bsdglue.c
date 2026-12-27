@@ -612,16 +612,49 @@ void bsd_run_mountroot(void)
  * what the driver will ask for and loadfirmware hands out copies - which
  * it has to anyway, because iwn reads its firmware on every init and
  * frees it afterwards.
+ *
+ * **iwx's ARE READ WHEN ASKED**, December 2026: it chooses one of a dozen
+ * files from what the card says at attach, so preloading by its prefix
+ * would read 23 MB off the stick at every boot for the one it uses. Its
+ * entries are marked LATER, and loadfirmware hands the path to the boot
+ * thread's message loop and waits (wk_read_file_later); what came back
+ * is kept, for the next init.
  */
+#define LATER 1
 static struct {
     const char *bsd;
     const char *file;
+    int         later;
     uint8_t    *data;
     uint32_t    len;
 } g_fw[] = {
     /* In the Windows directory's SYSTEM, wherever vfs.c found it. */
-    { "iwn-6005",     "SYSTEM\\FIRMWARE\\IWN6005.FW", NULL, 0 },
-    { "iwm-8000C-36", "SYSTEM\\FIRMWARE\\IWM8000C.FW", NULL, 0 },
+    { "iwn-6005",     "SYSTEM\\FIRMWARE\\IWN6005.FW", 0, NULL, 0 },
+    { "iwm-8000C-36", "SYSTEM\\FIRMWARE\\IWM8000C.FW", 0, NULL, 0 },
+#define IWX(b, f) { b, "SYSTEM\\FIRMWARE\\" f, LATER, NULL, 0 }
+    IWX("iwx-cc-a0-77",          "IWXCC.FW"),
+    IWX("iwx-ty-a0-gf-a0-77",    "IWXTYGF.FW"),
+    IWX("iwx-ty-a0-gf-a0.pnvm",  "IWXTYGF.PNV"),
+    IWX("iwx-Qu-b0-hr-b0-77",    "IWXQBHR.FW"),
+    IWX("iwx-Qu-b0-jf-b0-77",    "IWXQBJF.FW"),
+    IWX("iwx-Qu-c0-hr-b0-77",    "IWXQCHR.FW"),
+    IWX("iwx-Qu-c0-jf-b0-77",    "IWXQCJF.FW"),
+    IWX("iwx-QuZ-a0-hr-b0-77",   "IWXQZHR.FW"),
+    IWX("iwx-QuZ-a0-jf-b0-77",   "IWXQZJF.FW"),
+    IWX("iwx-so-a0-gf-a0-77",    "IWXSOGF.FW"),
+    IWX("iwx-so-a0-gf-a0.pnvm",  "IWXSOGF.PNV"),
+    IWX("iwx-so-a0-gf4-a0-77",   "IWXSOG4.FW"),
+    IWX("iwx-so-a0-gf4-a0.pnvm", "IWXSOG4.PNV"),
+    IWX("iwx-so-a0-hr-b0-77",    "IWXSOHR.FW"),
+    IWX("iwx-so-a0-jf-b0-77",    "IWXSOJF.FW"),
+    IWX("iwx-ma-b0-hr-b0-89",    "IWXMAHR.FW"),
+    IWX("iwx-ma-b0-gf-a0-89",    "IWXMAGF.FW"),
+    IWX("iwx-ma-b0-gf-a0.pnvm",  "IWXMAGF.PNV"),
+    IWX("iwx-ma-b0-gf4-a0-89",   "IWXMAG4.FW"),
+    IWX("iwx-ma-b0-gf4-a0.pnvm", "IWXMAG4.PNV"),
+    IWX("iwx-bz-b0-gf-a0-100",   "IWXBZGF.FW"),
+    IWX("iwx-bz-b0-gf-a0.pnvm",  "IWXBZGF.PNV"),
+#undef IWX
 };
 
 /* Every firmware whose name begins with `prefix`, read now. */
@@ -632,7 +665,8 @@ void bsd_preload_firmware(const char *prefix)
     char path[64];
 
     for (i = 0; i < nitems(g_fw); i++) {
-        if (strncmp(g_fw[i].bsd, prefix, n) != 0 || g_fw[i].data)
+        if (strncmp(g_fw[i].bsd, prefix, n) != 0 || g_fw[i].data
+            || g_fw[i].later)
             continue;
         wk_sys_path(g_fw[i].file, path, sizeof path);
         if (wk_read_file(path, &g_fw[i].data, &g_fw[i].len) != 0) {
@@ -651,6 +685,19 @@ int loadfirmware(const char *name, u_char **buf, size_t *len)
 
     for (i = 0; i < nitems(g_fw); i++)
         if (strcmp(g_fw[i].bsd, name) == 0) {
+            if (!g_fw[i].data && g_fw[i].later) {
+                char path[64];
+
+                wk_sys_path(g_fw[i].file, path, sizeof path);
+                if (wk_read_file_later(path, &g_fw[i].data, &g_fw[i].len,
+                                       120000) != 0) {
+                    g_fw[i].data = NULL;
+                    printf("firmware %s: %s is not there\n", name, path);
+                    return ENOENT;
+                }
+                printf("firmware %s: %u bytes from %s\n", name,
+                       g_fw[i].len, path);
+            }
             if (!g_fw[i].data) {
                 printf("firmware %s: was not read at boot\n", name);
                 return ENOENT;

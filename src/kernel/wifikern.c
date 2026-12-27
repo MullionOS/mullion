@@ -72,6 +72,91 @@ int wk_read_file(const char *path, uint8_t **buf, uint32_t *len)
     return 0;
 }
 
+/*
+ * **A FILE THE WI-FI THREAD WANTS, READ BY THE BOOT THREAD.** The VFS is
+ * the boot thread's alone, so a driver that asks for its firmware after
+ * the preload - iwx, whose file depends on what the card says at attach -
+ * posts the path here and waits, and the message loop reads it on its
+ * next pass (wk_file_tick, from PeekMessage). One request at a time.
+ */
+static volatile int g_freq;             /* 0 idle, 1 asked, 2 answered */
+static const char  *g_freq_path;
+static uint8_t     *g_freq_buf;
+static uint32_t     g_freq_len;
+static int          g_freq_rc;
+
+int wk_read_file_later(const char *path, uint8_t **buf, uint32_t *len,
+                       uint32_t timeout_ms)
+{
+    uint32_t t0 = timer_ms();
+    uint64_t fl;
+
+    if (thread_current() && thread_current()->id == 0)
+        return wk_read_file(path, buf, len);
+    for (;;) {                          /* the slot */
+        fl = irq_save();
+        if (!g_freq) {
+            g_freq_path = path;
+            g_freq = 1;
+            irq_restore(fl);
+            break;
+        }
+        irq_restore(fl);
+        if (timer_ms() - t0 > timeout_ms) return -1;
+        thread_sleep(10);
+    }
+    while (g_freq != 2) {
+        if (timer_ms() - t0 > timeout_ms) {
+            /* Left asked: the loop answers into a slot nobody reads,
+               which the next request then finds answered and frees. */
+            return -1;
+        }
+        thread_sleep(10);
+    }
+    *buf = g_freq_buf;
+    *len = g_freq_len;
+    fl = irq_save();
+    g_freq = 0;
+    irq_restore(fl);
+    return g_freq_rc;
+}
+
+/*
+ * The request, checked: a thread of its own asks for iwx's smallest
+ * firmware the way loadfirmware does, waits until the message loop is
+ * running and serves it, and compares what came back with a read of its
+ * own size. What a card does with it no QEMU machine can say.
+ */
+static void file_check(void *arg)
+{
+    uint8_t *b = 0;
+    uint32_t n = 0;
+    char path[64];
+    int r;
+
+    (void)arg;
+    wk_sys_path("SYSTEM\\FIRMWARE\\IWXCC.FW", path, sizeof path);
+    r = wk_read_file_later(path, &b, &n, 600000);
+    kprintf("wifi: file request selftest %s, %u bytes of %s through the "
+            "message loop\n", r == 0 && n == 1368096 ? "OK" : "WRONG", n,
+            path);
+    if (b) kfree(b);
+}
+
+void wk_file_selftest(void)
+{
+    thread_create("fwcheck", file_check, 0, 0);
+}
+
+void wk_file_tick(void)
+{
+    if (g_freq != 1) return;
+    g_freq_buf = 0;
+    g_freq_len = 0;
+    g_freq_rc = wk_read_file(g_freq_path, &g_freq_buf, &g_freq_len);
+    g_freq = 2;
+}
+
 const char *wk_sys_path(const char *tail, char *out, int max)
 {
     const char *d = vfs_system_dir();

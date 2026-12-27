@@ -1,0 +1,28 @@
+# Intel's firmware file, and the 8.3 name it has in C:\MULLION\SYSTEM\FIRMWARE
+# and in a slot - which is what src/wifi/bsdglue.c looks it up by. Read by
+# tools/mkdisk.sh and tools/mkslot.sh. iwn's and iwm's are preloaded at
+# boot; iwx's are read when the driver asks, the one its card needs.
+iwlwifi-6000g2a-6.ucode  IWN6005.FW
+iwm-8000C-36             IWM8000C.FW
+iwx-cc-a0-77             IWXCC.FW
+iwx-ty-a0-gf-a0-77       IWXTYGF.FW
+iwx-ty-a0-gf-a0.pnvm     IWXTYGF.PNV
+iwx-Qu-b0-hr-b0-77       IWXQBHR.FW
+iwx-Qu-b0-jf-b0-77       IWXQBJF.FW
+iwx-Qu-c0-hr-b0-77       IWXQCHR.FW
+iwx-Qu-c0-jf-b0-77       IWXQCJF.FW
+iwx-QuZ-a0-hr-b0-77      IWXQZHR.FW
+iwx-QuZ-a0-jf-b0-77      IWXQZJF.FW
+iwx-so-a0-gf-a0-77       IWXSOGF.FW
+iwx-so-a0-gf-a0.pnvm     IWXSOGF.PNV
+iwx-so-a0-gf4-a0-77      IWXSOG4.FW
+iwx-so-a0-gf4-a0.pnvm    IWXSOG4.PNV
+iwx-so-a0-hr-b0-77       IWXSOHR.FW
+iwx-so-a0-jf-b0-77       IWXSOJF.FW
+iwx-ma-b0-hr-b0-89       IWXMAHR.FW
+iwx-ma-b0-gf-a0-89       IWXMAGF.FW
+iwx-ma-b0-gf-a0.pnvm     IWXMAGF.PNV
+iwx-ma-b0-gf4-a0-89      IWXMAG4.FW
+iwx-ma-b0-gf4-a0.pnvm    IWXMAG4.PNV
+iwx-bz-b0-gf-a0-100      IWXBZGF.FW
+iwx-bz-b0-gf-a0.pnvm     IWXBZGF.PNV

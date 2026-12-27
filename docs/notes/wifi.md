@@ -9,6 +9,7 @@ the user's Brother DCP-L2530DW over IPP, with Print to PDF beside it.
 |---|---|---|---|
 | HP ProBook (Sandy Bridge) | Intel Centrino Advanced-N 6205, 8086:0085 | iwn(4), as `iwn-6005` | iwlwifi-6000g2a-6.ucode, 18.168.6.1 |
 | HP EliteBook 820 G3 | Intel Wireless 8260, 8086:24f3 | iwm(4), as `iwm-8000C-36` | iwm-8000C-36 from OpenBSD's iwm-firmware-20240410, build ca7b901d |
+| none yet | Intel Wi-Fi 6, 6E and 7: 22000 series, AX200 to AX211, BE200 | iwx(4), December 2026 | OpenBSD's iwx-firmware-20251021p0, read when the driver asks |
 
 Read off the PCI lines of each machine's boot log. Wired Ethernet is
 82579V (8086:1503) and I219-V (8086:1570), both e1000e-class, and comes

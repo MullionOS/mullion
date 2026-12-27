@@ -150,6 +150,11 @@ static void set_status(const char *a, const char *b)
 /* ------------------------------------------------------------------ */
 
 static int slen(const char *s) { int n = 0; while (s[n]) n++; return n; }
+static int same_str(const char *a, const char *b)
+{
+    while (*a && *a == *b) { a++; b++; }
+    return *a == *b;
+}
 
 static void scopy(char *d, const char *s, int max)
 {
@@ -1242,22 +1247,59 @@ static void system_files(void)
     const char *d = vfs_system_dir();
     char dir[24], from[64], to[80];
     struct vfs_dirent de;
-    int i, n, copied = 0, failed = 0;
+    int i, n, copied = 0, failed = 0, fw_failed = 0, fw_current;
+    char ver[40], had[40], stamp[80];
+    uint8_t *vb;
+    uint32_t vn = 0, k;
 
     if (!d || !d[0]) return;
     dir[0] = g_sys;
     scopy(dir + 1, ":\\SLOTS\\?\\", 16);
     dir[9] = ab_booted();
+
+    /*
+     * **THE FIRMWARE IS COMPARED ONLY WHEN THE SLOT CHANGES.** It is 23 MB
+     * since iwx, and reading it twice over at every boot is seconds on a
+     * USB stick. FROM.TXT beside it says which slot version it came from;
+     * while that is the booted slot's VERSION the firmware is left alone.
+     */
+    ver[0] = had[0] = 0;
+    scopy(from, dir, sizeof from);
+    scopy(from + slen(from), "VERSION", sizeof from - slen(from));
+    if ((vb = vfs_read_all(from, 64, &vn, 0)) != 0) {
+        for (k = 0; k < vn && k < sizeof ver - 1 && vb[k] >= ' '; k++)
+            ver[k] = (char)vb[k];
+        ver[k] = 0;
+        kfree(vb);
+    }
+    scopy(stamp, d, sizeof stamp);
+    scopy(stamp + slen(stamp), "\\SYSTEM\\FIRMWARE\\FROM.TXT",
+          sizeof stamp - slen(stamp));
+    if ((vb = vfs_read_all(stamp, 64, &vn, 0)) != 0) {
+        for (k = 0; k < vn && k < sizeof had - 1 && vb[k] >= ' '; k++)
+            had[k] = (char)vb[k];
+        had[k] = 0;
+        kfree(vb);
+    }
+    fw_current = ver[0] && same_str(ver, had);
+
     for (i = 0; vfs_readdir(dir, i, &de) == 0; i++) {
         int cpl = ends_with(de.name, ".CPL"), hlp = ends_with(de.name, ".HLP");
+        int fw = ends_with(de.name, ".FW") || ends_with(de.name, ".PNV");
 
-        if (!cpl && !hlp) continue;
+        if (!cpl && !hlp && !fw) continue;
+        if (fw && fw_current) continue;
         scopy(from, dir, sizeof from);
         scopy(from + slen(from), de.name, sizeof from - slen(from));
         scopy(to, d, sizeof to);
         n = slen(to);
-        if (cpl) {
+        if (cpl || fw) {
             scopy(to + n, "\\SYSTEM", sizeof to - n);
+            vfs_mkdir(to);
+            n = slen(to);
+        }
+        if (fw) {                       /* the Wi-Fi cards', since iwx */
+            scopy(to + n, "\\FIRMWARE", sizeof to - n);
             vfs_mkdir(to);
             n = slen(to);
         }
@@ -1265,7 +1307,16 @@ static void system_files(void)
         scopy(to + n, de.name, sizeof to - n);
         if (!vfs_writable(to) || same_file(from, to)) continue;
         if (copy_file(from, to) == 0) copied++;
-        else failed++;
+        else { failed++; if (fw) fw_failed++; }
+    }
+    if (!fw_current && ver[0] && !fw_failed && vfs_writable(stamp)) {
+        struct vfs_file *f;
+
+        vfs_unlink(stamp);
+        if (vfs_create(stamp, &f) == 0) {
+            vfs_write(f, ver, (uint32_t)slen(ver));
+            vfs_close(f);
+        }
     }
     if (copied || failed)
         kprintf("update: %d of the system's files brought up to date from "

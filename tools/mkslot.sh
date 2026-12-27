@@ -56,6 +56,11 @@ for h in build/help/*.hlp; do
     cp "$h" "$DIR/$(basename "$h" .hlp | tr a-z A-Z).HLP"
 done
 [ -f build/wmain.cpl ] && cp build/wmain.cpl "$DIR/WMAIN.CPL"
+# And the Wi-Fi cards' firmware, under the 8.3 names MAP.txt gives, so
+# that a driver added in a release brings its firmware with it.
+grep -v '^#' firmware/intel/MAP.txt | while read -r fw short; do
+    [ -n "$fw" ] && cp "firmware/intel/$fw" "$DIR/$short"
+done
 cp LICENSE "$DIR/LICENSE.TXT"
 cp fonts/LICENSE-DejaVu.txt "$DIR/LICENSE-DEJAVU.TXT"
 cp fonts/LICENSE-Liberation.txt "$DIR/LICENSE-LIBERATION.TXT"

@@ -23589,3 +23589,64 @@ signed 3.0 connection was one of the cases run, which is what found it.
                                       the tags and the round trips stay
                                       right, which is why both are asked
     full self-test                    86 OK, APITEST OK
+
+## 43: iwx, Wi-Fi 6, 6E and 7
+
+OpenBSD's iwx(4) drives Intel's 22000-series cards: AX200, AX201, AX210,
+AX211 and BE200. That is the Wi-Fi in most laptops from about 2019 on,
+and nothing here drove it. The person whose project this is approved
+the downloads. They are three files from openbsd/src - if_iwx.c 1.230,
+if_iwxreg.h 1.75 and if_iwxvar.h 1.50, ISC, byte-identical in
+`src/wifi/dev/pci` - and OpenBSD's iwx-firmware-20251021p0, under the
+Intel licence the tree already carries word for word.
+
+**Which revision mattered, and settled itself.** Upstream net80211 has
+moved since the tree's was fetched in November, but iwx's newest
+revision is from September. So master's iwx was written against a
+net80211 no newer than ours, and ours stays.
+
+**It needed three things of the glue**: `ECANCELED`, and libkern's `fls`
+and `flsl`. It attaches through the same table as iwn and iwm, each
+driver asked about each card by its own match function.
+
+**The firmware is read when asked, not preloaded.** iwn's and iwm's
+files are read at boot by the driver's prefix, because the VFS is the
+boot thread's alone and the drivers load firmware from the Wi-Fi
+thread. iwx chooses one of a dozen files from what the card reports at
+attach, so preloading by prefix would read 23 MB at every boot for the
+one it uses. Instead `loadfirmware` hands the path to the boot thread
+and waits: `wk_read_file_later` posts it, PeekMessage serves it through
+`wk_file_tick`, and what came back is kept for the next init.
+
+**And firmware travels in a slot now.** An update rewrote only the
+slots, and the firmware lived only on C:, so a driver added in a release
+would have arrived without its firmware. `firmware/intel/MAP.txt` names
+each file's 8.3 name, and one list feeds three places:
+- mkdisk.sh, for C:;
+- mkslot.sh, for a slot;
+- `system_files`, which copies .FW and .PNV files to
+  `SYSTEM\FIRMWARE` at boot.
+
+Comparing 23 MB twice at every boot would be seconds on a stick. So
+`FROM.TXT` beside the firmware records the slot version it came from,
+and the firmware is compared only when the slot changes.
+
+The 32 MB test disks carry of iwx's files only the one the self-test
+reads. With all of them they had 3.5 MB left.
+
+### Checked
+
+    if_iwx.c                          compiles and links, unchanged
+    wifi: file request selftest       OK, IWXCC.FW's 1,368,096 bytes read
+                                      by the message loop for a waiting
+                                      thread
+    full self-test                    86 OK, APITEST OK; "no Intel Wi-Fi
+                                      card this port drives"
+    mullion.img                       iwx's firmware in both slots, 108 MB
+                                      free of the system partition, 37 MB
+                                      of C:; abtest OK
+
+**None of iwx has run.** QEMU emulates no Wi-Fi card, and no machine
+here has one of these. The first boot on such a card is the test, and
+whatever the glue lacks for it will show there - iwm needed two
+fixes on its first real card.

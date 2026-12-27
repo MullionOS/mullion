@@ -12,6 +12,7 @@ the decision recorded on 2026-11-19 in `docs/notes/wifi.md`.
 | `net80211/*` except `ieee80211_nocrypto.c` | `sys/net80211` | BSD and ISC, per file | no |
 | `dev/pci/if_iwn*` | `sys/dev/pci` | ISC | no |
 | `dev/pci/if_iwm*` | `sys/dev/pci` | ISC | no |
+| `dev/pci/if_iwx*` | `sys/dev/pci`, December 2026 (if_iwx.c 1.230, if_iwxreg.h 1.75, if_iwxvar.h 1.50) | ISC | no |
 | `crypto/*` | `sys/crypto` | BSD, ISC and public domain, per file | no |
 | `kern/subr_tree.c` | `sys/kern` | ISC | no |
 | `compat/sys/queue.h`, `compat/sys/tree.h` | `sys/sys` | BSD and ISC | no |
@@ -73,3 +74,8 @@ made in the compat headers and in the glue, not in the files.
 redistribution licence in `LICENCE.iwlwifi_firmware`. It ships with that
 licence beside it, as the fonts do. The licence forbids reverse
 engineering and modification, and this project does neither.
+
+iwx's twenty-two files - firmware and PNVM for the 22000 series, AX200 to
+AX211 and BE200 - are OpenBSD's iwx-firmware-20251021p0, whose licence
+file is byte for byte the one already here. `firmware/intel/MAP.txt`
+gives each file its 8.3 name on C: and in a slot.

@@ -3829,7 +3829,7 @@ src/kernel/dosprompt.c  THE MS-DOS PROMPT, 18.1: a console window over
                       native for Help's reason. The writing commands are
                       on, behind the volume gate, since November 2026;
                       DOS_WRITES is the one line that reverses it
-src/wifi/             OpenBSD's net80211, iwn and iwm, and since 38 em(4),
+src/wifi/             OpenBSD's net80211, iwn, iwm and since 43 iwx, and em(4),
                       BYTE-IDENTICAL to
                       the revisions NOTICE.md lists. Every change is in
                       compat/, in the glue, or in a header the Makefile
@@ -11326,10 +11326,28 @@ movable entries.
     **And 3.1.1's encryption since**, AES-128-GCM, checked against Samba
     requiring it for a session and for a share; and 3.0's AES-CCM. Kerberos
     and sharing our own folders are not done. See "42, continued: SMB
-    3.1.1 encryption" and "42, continued: SMB 3.0's AES-CCM". See
+    3.1.1 encryption" and "42, continued: SMB 3.0's AES-CCM".
+
+43. ~~**iwx: Intel Wi-Fi 6, 6E and 7.**~~ Done, December 2026: OpenBSD's
+    iwx ported byte-identical with its firmware, read when the driver
+    asks through the boot thread's message loop, and carried in a slot so
+    that an update brings it. Not run: no card here. See "43: iwx, Wi-Fi
+    6, 6E and 7". See
     "42: network shares, an SMB client from the published documents".
 
 ## Gotchas already paid for
+
+### iwx, paid for in 43
+
+- **A DRIVER THAT PICKS ITS FIRMWARE AT ATTACH CANNOT BE PRELOADED BY
+  PREFIX** without reading every file it might pick. The VFS is the boot
+  thread's alone, so the Wi-Fi thread asks the message loop for the one
+  file (wk_read_file_later, served by wk_file_tick).
+- **WHAT C: HOLDS, AN UPDATE NEVER BROUGHT**: only .CPL and .HLP files
+  were copied out of a slot. Firmware is in a slot now, and compared only
+  when the slot's VERSION changes, FROM.TXT saying which it came from.
+- **The test disks are 32 MB**, so a big new system file goes on the
+  stick's C: and stays off them unless a check needs it.
 
 ### Network shares, paid for in 42
 

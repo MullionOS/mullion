@@ -58,6 +58,12 @@ void     touchpad_selftest(void);
 
 /* A whole file off the VFS; the buffer is wk_free'd by the caller. */
 int      wk_read_file(const char *path, uint8_t **buf, uint32_t *len);
+/* The same from any thread: asked of the boot thread's message loop, and
+   waited for. -1 when nothing answered in TIMEOUT_MS. */
+int      wk_read_file_later(const char *path, uint8_t **buf, uint32_t *len,
+                            uint32_t timeout_ms);
+void     wk_file_tick(void);    /* the message loop's half */
+void     wk_file_selftest(void);
 
 /* `tail` in the Windows directory - C:\MULLION, or C:\WIN311 on a volume
    made before milestone 22 - written into `out`, which is returned. */

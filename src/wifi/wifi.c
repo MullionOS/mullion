@@ -49,7 +49,7 @@ struct ifnet *bsd_attached_ifp(void);
 extern unsigned long g_intr_real, g_intr_polled;
 extern int g_intr_irq;
 
-extern const struct cfattach iwn_ca, iwm_ca;
+extern const struct cfattach iwn_ca, iwm_ca, iwx_ca;
 void iwn_diag_attach(struct device *self);
 void iwn_diag_report(void);
 void iwn_use_software_ccmp(int on);   /* iwndiag.c, through iwnhook.h */
@@ -766,7 +766,9 @@ static void wifi_request(struct ieee80211com *ic)
  * The ported drivers, each asked about each card by its own match
  * function - so which PCI ids a driver takes is the driver's list, not a
  * copy of it here. iwn is the ProBook's Centrino 6205 and its relatives;
- * iwm the EliteBook's 8260 and the 7260 to 9560 around it.
+ * iwm the EliteBook's 8260 and the 7260 to 9560 around it; iwx, since
+ * December 2026, Wi-Fi 6, 6E and 7 - the 22000 series, AX200 to AX211,
+ * and BE200 - which no machine here has run.
  */
 static const struct {
     const char            *name;
@@ -777,6 +779,7 @@ static const struct {
 } DRIVERS[] = {
     { "iwn", &iwn_ca, iwn_diag_attach, iwn_diag_report, NULL },
     { "iwm", &iwm_ca, NULL, NULL, NULL },
+    { "iwx", &iwx_ca, NULL, NULL, NULL },
 };
 
 static int g_driver = -1;

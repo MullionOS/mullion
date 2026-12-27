@@ -387,12 +387,19 @@ put_system() {
     # The Wi-Fi cards' own firmware, which the driver loads into the card
     # at startup. Intel's, redistributed unmodified under the licence
     # that travels with it - see docs/notes/wifi.md. The names are 8.3
-    # on the volume because the kernel looks them up by those.
+    # on the volume because the kernel looks them up by those, which
+    # firmware/intel/MAP.txt lists.
     mmd -i "$img" ::/MULLION/SYSTEM/FIRMWARE
-    mcopy -i "$img" firmware/intel/iwlwifi-6000g2a-6.ucode \
-        ::/MULLION/SYSTEM/FIRMWARE/IWN6005.FW
-    mcopy -i "$img" firmware/intel/iwm-8000C-36 \
-        ::/MULLION/SYSTEM/FIRMWARE/IWM8000C.FW
+    # The test disks are 32 MB, so they carry of iwx's 23 MB only the file
+    # the kernel's file request check reads; the stick's C: has them all.
+    grep -v '^#' firmware/intel/MAP.txt | while read -r fw short; do
+        [ -n "$fw" ] || continue
+        if [ -z "$FILL" ]; then
+            case "$short" in IWXCC.FW) ;; IWX*) continue ;; esac
+        fi
+        mcopy -i "$img" "firmware/intel/$fw" \
+            "::/MULLION/SYSTEM/FIRMWARE/$short"
+    done
     mcopy -i "$img" firmware/intel/LICENCE.iwlwifi_firmware \
         ::/MULLION/SYSTEM/FIRMWARE/LICENCE.TXT
 
