@@ -1128,3 +1128,428 @@ void install_boot(void)
     if (prepare() < 0) { finished(); return; }
     start(g_disks[0]);
 }
+
+/* ------------------------------------------------------------------ */
+/* GROWING THE STICK'S C:, milestone 44                                */
+
+/*
+ * mullion.img is written to a stick byte for byte, so its partitions are
+ * as large as the download: C:, the fourth and last, is 64 MB on a stick
+ * of 16 GB or more. Asked for by the person whose project this is in
+ * December 2026, the way most live images do it: at the first boot the
+ * last partition is grown to fill the stick.
+ *
+ * Only when C: is MULLIONLOG - the stick's, never an installed disk's -
+ * on a GPT behind a protective MBR, as the last partition, with at least
+ * 64 MB of the stick unused after it. FAT16 stops at 2 GB, so C: is made
+ * again as FAT32 and its files written back:
+ *
+ *   1. every file and directory on C: staged, raw, in the space past the
+ *      image - the end of the partition-to-be, which neither the format
+ *      (it clears only the start) nor the files written back (they fill
+ *      clusters from the bottom) reach - with an index in its last MiB;
+ *   2. C: taken away, the GPT rewritten: partition 4 to the stick's end,
+ *      the backup header and entries moved there, the protective MBR's
+ *      size with them;
+ *   3. the partition formatted FAT32, labelled MULLIONLOG again;
+ *   4. mounted at C: again, the files written back, the index wiped.
+ *
+ * **A POWER CUT AFTER 2 IS RECOVERED**: a MULLIONLOG volume with no
+ * \MULLION and an index in its last MiB is written back from the index
+ * at the next boot, which then restarts so that C: is assigned again.
+ * `grow=off` on the boot line leaves the stick as it is.
+ */
+#define GROW_MAX     768
+#define GROW_ENT     160                  /* bytes an index entry */
+#define GROW_PATH    128
+
+struct gfile {
+    char     path[GROW_PATH];             /* "\MULLION\WIN.INI", long names */
+    uint64_t at;                          /* absolute LBA of its bytes */
+    uint32_t size;
+    uint8_t  attr, dir;
+    int64_t  mtime;
+};
+
+static struct gfile g_gf[GROW_MAX];
+static int g_ngf, g_grow_off, g_grow_stop;
+static uint8_t g_gidx[512 + GROW_MAX * GROW_ENT];
+
+void install_grow_disable(void) { g_grow_off = 1; }
+
+static uint32_t r32(const uint8_t *p)
+{
+    return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+static uint64_t r64(const uint8_t *p) { return r32(p) | (uint64_t)r32(p + 4) << 32; }
+
+/* Every file and directory under DIR (C:-relative, "" for the root),
+   recorded, and each file's bytes counted: 0, or -1 past the limits. */
+static int grow_walk(char letter, const char *dir, int depth, uint64_t *bytes)
+{
+    struct vfs_dirent de;
+    char p[GROW_PATH + 4];
+    int i;
+
+    if (depth > 8) return -1;
+    p[0] = letter; p[1] = ':';
+    scpy(p + 2, dir[0] ? dir : "\\", sizeof p - 2);
+    for (i = 0; vfs_readdir(p, i, &de) == 0; i++) {
+        const char *nm = de.long_name[0] ? de.long_name : de.name;
+        struct gfile *g;
+
+        if (de.attr & VFS_ATTR_VOLUME) continue;
+        if (nm[0] == '.' && (!nm[1] || (nm[1] == '.' && !nm[2]))) continue;
+        if (g_ngf >= GROW_MAX) return -1;
+        g = &g_gf[g_ngf++];
+        scpy(g->path, dir, GROW_PATH);
+        scat(g->path, "\\", GROW_PATH);
+        scat(g->path, nm, GROW_PATH);
+        if (slen(g->path) >= GROW_PATH - 1) return -1;
+        g->attr = de.attr;
+        g->dir = (de.attr & VFS_ATTR_DIRECTORY) != 0;
+        g->size = (uint32_t)de.size;
+        g->mtime = de.mtime;
+        g->at = 0;
+        if (g->dir) {
+            char sub[GROW_PATH];
+
+            scpy(sub, g->path, sizeof sub);
+            if (grow_walk(letter, sub, depth + 1, bytes) < 0) return -1;
+        } else {
+            if (de.size > 0xFFFFFFFFull) return -1;
+            *bytes += (de.size + BLK_SECTOR - 1) / BLK_SECTOR * BLK_SECTOR;
+        }
+    }
+    return 0;
+}
+
+/* The index, written to or read from the MiB at IDX. */
+static int grow_index_write(struct blk_dev *disk, uint64_t idx, int wipe)
+{
+    uint32_t n = 512 + (uint32_t)g_ngf * GROW_ENT, i, secs;
+
+    for (i = 0; i < sizeof g_gidx; i++) g_gidx[i] = 0;
+    if (!wipe) {
+        for (i = 0; i < 8; i++) g_gidx[i] = (uint8_t)"MULLGROW"[i];
+        w32le(g_gidx + 8, (uint32_t)g_ngf);
+        for (i = 0; i < (uint32_t)g_ngf; i++) {
+            uint8_t *e = g_gidx + 512 + i * GROW_ENT;
+            int k;
+
+            for (k = 0; k < GROW_PATH && g_gf[i].path[k]; k++)
+                e[k] = (uint8_t)g_gf[i].path[k];
+            w64le(e + 128, g_gf[i].at);
+            w32le(e + 136, g_gf[i].size);
+            e[140] = g_gf[i].attr;
+            e[141] = g_gf[i].dir;
+            w64le(e + 144, (uint64_t)g_gf[i].mtime);
+        }
+        w32le(g_gidx + 12, crc32(g_gidx + 512, n - 512));
+    } else {
+        n = 512;
+    }
+    secs = (n + BLK_SECTOR - 1) / BLK_SECTOR;
+    for (i = 0; i < secs; i += CHUNK) {
+        uint32_t c = secs - i < CHUNK ? secs - i : CHUNK;
+
+        if (blk_write(disk, idx + i, c, g_gidx + i * BLK_SECTOR) < 0) return -1;
+    }
+    return blk_flush(disk);
+}
+
+static int grow_index_read(struct blk_dev *disk, uint64_t idx)
+{
+    uint32_t n, i, secs;
+
+    if (blk_read(disk, idx, 1, g_gidx) < 0) return -1;
+    for (i = 0; i < 8; i++) if (g_gidx[i] != (uint8_t)"MULLGROW"[i]) return -1;
+    g_ngf = (int)r32(g_gidx + 8);
+    if (g_ngf <= 0 || g_ngf > GROW_MAX) return -1;
+    n = 512 + (uint32_t)g_ngf * GROW_ENT;
+    secs = (n + BLK_SECTOR - 1) / BLK_SECTOR;
+    for (i = 1; i < secs; i += CHUNK) {
+        uint32_t c = secs - i < CHUNK ? secs - i : CHUNK;
+
+        if (blk_read(disk, idx + i, c, g_gidx + i * BLK_SECTOR) < 0) return -1;
+    }
+    if (crc32(g_gidx + 512, n - 512) != r32(g_gidx + 12)) return -1;
+    for (i = 0; i < (uint32_t)g_ngf; i++) {
+        const uint8_t *e = g_gidx + 512 + i * GROW_ENT;
+        int k;
+
+        for (k = 0; k < GROW_PATH - 1 && e[k]; k++) g_gf[i].path[k] = (char)e[k];
+        g_gf[i].path[k] = 0;
+        g_gf[i].at = r64(e + 128);
+        g_gf[i].size = r32(e + 136);
+        g_gf[i].attr = e[140];
+        g_gf[i].dir = e[141];
+        g_gf[i].mtime = (int64_t)r64(e + 144);
+    }
+    return 0;
+}
+
+/* Each file's bytes from C: to the stick, from LBA AT upwards. */
+static int grow_stage(char letter, struct blk_dev *disk, uint64_t at)
+{
+    char p[GROW_PATH + 4];
+    int i;
+
+    for (i = 0; i < g_ngf; i++) {
+        struct gfile *g = &g_gf[i];
+        struct vfs_file *f;
+        uint32_t done = 0;
+
+        if (g->dir) continue;
+        g->at = at;
+        p[0] = letter; p[1] = ':';
+        scpy(p + 2, g->path, sizeof p - 2);
+        if (vfs_open(p, &f) != 0) return -1;
+        while (done < g->size) {
+            uint32_t want = g->size - done, k, secs;
+            int r;
+
+            if (want > CHUNK * BLK_SECTOR) want = CHUNK * BLK_SECTOR;
+            r = vfs_read(f, g_buf, want);
+            if (r != (int)want) { vfs_close(f); return -1; }
+            secs = (want + BLK_SECTOR - 1) / BLK_SECTOR;
+            for (k = want; k < secs * BLK_SECTOR; k++) g_buf[k] = 0;
+            if (blk_write(disk, at, secs, g_buf) < 0) { vfs_close(f); return -1; }
+            at += secs;
+            done += want;
+        }
+        vfs_close(f);
+    }
+    return blk_flush(disk);
+}
+
+/* And back again, onto the volume at LETTER: 0, or how many failed. */
+static int grow_restore(char letter, struct blk_dev *disk)
+{
+    char p[GROW_PATH + 4];
+    int i, bad = 0;
+
+    for (i = 0; i < g_ngf; i++) {
+        struct gfile *g = &g_gf[i];
+        struct vfs_file *f;
+        uint32_t done = 0;
+        uint64_t at = g->at;
+
+        p[0] = letter; p[1] = ':';
+        scpy(p + 2, g->path, sizeof p - 2);
+        if (g->dir) {
+            if (vfs_mkdir(p) != 0) bad++;
+            continue;
+        }
+        if (vfs_create(p, &f) != 0) { bad++; continue; }
+        while (done < g->size) {
+            uint32_t want = g->size - done, secs;
+
+            if (want > CHUNK * BLK_SECTOR) want = CHUNK * BLK_SECTOR;
+            secs = (want + BLK_SECTOR - 1) / BLK_SECTOR;
+            if (blk_read(disk, at, secs, g_buf) < 0
+                || vfs_write(f, g_buf, want) != (int)want) { bad++; break; }
+            at += secs;
+            done += want;
+        }
+        if (g->mtime) vfs_set_mtime(f, g->mtime);
+        vfs_close(f);
+        if (g->attr & (VFS_ATTR_READONLY | VFS_ATTR_HIDDEN | VFS_ATTR_SYSTEM))
+            vfs_setattr(p, (uint8_t)(g->attr & (VFS_ATTR_READONLY
+                        | VFS_ATTR_HIDDEN | VFS_ATTR_SYSTEM
+                        | VFS_ATTR_ARCHIVE)));
+    }
+    return bad;
+}
+
+/* FAT32 on DEV, labelled LABEL, the cluster size Windows would choose. */
+static int fat32_format(struct blk_dev *dev, const char *label)
+{
+    struct fmt f;
+    uint64_t gb = dev->sectors >> 21;
+    uint8_t spc = gb < 8 ? 8 : gb < 16 ? 16 : gb < 32 ? 32 : 64;
+
+    if (dev->sectors > 0xFFFFFFFFull) return -1;
+    fmt_plan(&f, dev, label, spc);
+    while (f.cursor < f.zero_end) {
+        uint64_t left = f.zero_end - f.cursor;
+        uint32_t c = left > CHUNK ? CHUNK : (uint32_t)left;
+
+        if (blk_write(dev, f.cursor, c, g_zero) < 0) return -1;
+        f.cursor += c;
+    }
+    return fmt_finish(&f);
+}
+
+static int is_stick_c(struct vfs_mount *m)
+{
+    const char *w = "MULLIONLOG";
+    int i;
+
+    if (!m || !m->dev || !m->dev->parent || m->ops != &g_fat_ops) return 0;
+    for (i = 0; w[i]; i++) if (upc(m->label[i]) != w[i]) return 0;
+    return m->label[i] == 0;
+}
+
+/* After a cut: a MULLIONLOG volume with no \MULLION and an index. */
+static void grow_resume(void)
+{
+    char l, p[16];
+    struct vfs_dirent de;
+
+    for (l = 'C'; l <= 'Z'; l++) {
+        struct vfs_mount *m = vfs_by_letter(l);
+        struct blk_dev *disk;
+        uint64_t idx;
+        int bad;
+
+        if (!is_stick_c(m)) continue;
+        p[0] = l; p[1] = ':'; p[2] = 0;
+        scat(p, "\\MULLION", sizeof p);
+        if (vfs_stat(p, &de) == 0) return;
+        disk = m->dev->parent;
+        idx = m->dev->start + m->dev->sectors - 2048;
+        if (grow_index_read(disk, idx) != 0) return;
+        kprintf("grow: %c: lost its files when growing was cut short; "
+                "writing back %d from the index\n", l, g_ngf);
+        bad = grow_restore(l, disk);
+        blk_flush(disk);
+        if (!bad) grow_index_write(disk, idx, 1);
+        kprintf("grow: %d of them would not be written; restarting\n", bad);
+        acpi_reset();
+        return;
+    }
+}
+
+void install_grow_stick(void)
+{
+    static uint8_t ents[128 * 128];
+    struct vfs_mount *m = vfs_by_letter('C');
+    uint8_t s[BLK_SECTOR], hdr[BLK_SECTOR], bh[BLK_SECTOR];
+    struct blk_dev *dev, *disk;
+    uint64_t n, old_end, new_end, elba, idx, stage, bytes = 0, oldalt;
+    uint32_t num, esz, i, e4 = 0;
+    int kind, bad, found = 0;
+
+    if (g_grow_off) return;
+    if (fwcfg_flag("opt/mullion/growstop")) g_grow_stop = 1;
+    grow_resume();
+    if (!is_stick_c(m)) return;
+    dev = m->dev;
+    disk = dev->parent;
+    n = disk->sectors;
+    old_end = dev->start + dev->sectors - 1;
+
+    /* A protective MBR and a GPT, with this as the last partition. */
+    if (blk_read(disk, 0, 1, s) < 0 || s[510] != 0x55 || s[511] != 0xAA
+        || s[446 + 4] != 0xEE || s[462 + 4] || s[478 + 4] || s[494 + 4])
+        return;
+    if (blk_read(disk, 1, 1, hdr) < 0 || hdr[0] != 'E' || hdr[1] != 'F'
+        || hdr[2] != 'I' || hdr[3] != ' ' || r64(hdr + 24) != 1)
+        return;
+    elba = r64(hdr + 72);
+    num = r32(hdr + 80);
+    esz = r32(hdr + 84);
+    oldalt = r64(hdr + 32);
+    if (esz != 128 || !num || num > 128) return;
+    if (blk_read(disk, elba, (num * 128 + 511) / 512, ents) < 0) return;
+    for (i = 0; i < num; i++) {
+        const uint8_t *e = ents + i * 128;
+        uint64_t first = r64(e + 32), last = r64(e + 40);
+        int k, used = 0;
+
+        for (k = 0; k < 16; k++) if (e[k]) used = 1;
+        if (!used) continue;
+        if (first == dev->start && last == old_end) { e4 = i; found = 1; }
+        else if (first > dev->start) return;    /* not the last one */
+    }
+    if (!found) return;
+
+    new_end = (n - 34 + 1) / 2048 * 2048 - 1;
+    if (new_end < old_end + 131072) return;     /* under 64 MB to gain */
+
+    /* The files, and room for them at the far end. */
+    g_ngf = 0;
+    if (grow_walk('C', "", 0, &bytes) != 0 || bytes > (128ull << 20)) {
+        kprintf("grow: C: holds more than this will move, left as it is\n");
+        return;
+    }
+    idx = new_end - 2047;
+    stage = idx - bytes / BLK_SECTOR - 2048;
+    if (stage <= old_end
+        || stage - dev->start < (new_end - dev->start) / 512
+                                + 2 * bytes / BLK_SECTOR + 8192) {
+        kprintf("grow: the stick has too little room to grow C: safely\n");
+        return;
+    }
+    kprintf("grow: C: is %u MB on a stick of %u MB; growing it to the end, "
+            "%d files and directories, %u KB moved\n",
+            (unsigned)(dev->sectors >> 11), (unsigned)(n >> 11), g_ngf,
+            (unsigned)(bytes >> 10));
+    if (grow_stage('C', disk, stage) != 0 || grow_index_write(disk, idx, 0) != 0) {
+        kprintf("grow: the files could not be set aside, C: left as it is\n");
+        return;
+    }
+
+    kind = m->kind;
+    if (vfs_unmount('C') != 0) {
+        kprintf("grow: C: is in use, left as it is\n");
+        return;
+    }
+
+    /* The GPT: partition 4 to the end, the backup moved there. */
+    {
+        uint8_t *e = ents + e4 * 128;
+        uint32_t ecrc;
+
+        w64le(e + 40, new_end);
+        ecrc = crc32(ents, num * 128);
+        w64le(hdr + 32, n - 1);
+        w64le(hdr + 48, n - 34);
+        w32le(hdr + 88, ecrc);
+        w32le(hdr + 16, 0);
+        w32le(hdr + 16, crc32(hdr, r32(hdr + 12)));
+        for (i = 0; i < BLK_SECTOR; i++) bh[i] = hdr[i];
+        w64le(bh + 24, n - 1);
+        w64le(bh + 32, 1);
+        w64le(bh + 72, n - 33);
+        w32le(bh + 16, 0);
+        w32le(bh + 16, crc32(bh, r32(bh + 12)));
+        if (blk_write(disk, n - 33, (num * 128 + 511) / 512, ents) < 0
+            || blk_write(disk, n - 1, 1, bh) < 0
+            || blk_write(disk, elba, (num * 128 + 511) / 512, ents) < 0
+            || blk_write(disk, 1, 1, hdr) < 0) {
+            kprintf("grow: the partition table could not be written\n");
+            return;
+        }
+        w32le(s + 446 + 12, n - 1 > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)(n - 1));
+        blk_write(disk, 0, 1, s);
+        /* The old backup header, inside the partition now. */
+        if (oldalt > old_end && oldalt < stage) {
+            for (i = 0; i < BLK_SECTOR; i++) bh[i] = 0;
+            blk_write(disk, oldalt, 1, bh);
+        }
+        blk_flush(disk);
+    }
+
+    dev->sectors = new_end - dev->start + 1;
+    if (fat32_format(dev, "MULLIONLOG") != 0) {
+        kprintf("grow: C: could not be formatted\n");
+        return;
+    }
+    blk_flush(disk);
+    if (g_grow_stop) {
+        kprintf("grow: stopped after the format, as asked\n");
+        return;
+    }
+    if (vfs_mount_dev(dev, 'C', kind, g_fat_only, 1) != 0) {
+        kprintf("grow: C: does not mount after the format\n");
+        return;
+    }
+    bad = grow_restore('C', disk);
+    blk_flush(disk);
+    if (!bad) grow_index_write(disk, idx, 1);
+    kprintf("grow: C: is %u MB now, FAT32; %d of %d written back%s\n",
+            (unsigned)(dev->sectors >> 11), g_ngf - bad, g_ngf,
+            bad ? " - the rest are lost" : "");
+}

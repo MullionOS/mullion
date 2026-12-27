@@ -821,6 +821,11 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
                 if (m[0] == 'r' && m[1] == 'w' && m[2] == '=' &&
                     m[3] == 'a' && m[4] == 'l' && m[5] == 'l')
                     vfs_set_foreign_writes(1);
+                /* `grow=off`: the stick's C: left at the image's size -
+                   see install_grow_stick. */
+                if (m[0] == 'g' && m[1] == 'r' && m[2] == 'o' &&
+                    m[3] == 'w' && m[4] == '=' && m[5] == 'o')
+                    install_grow_disable();
                 /* `hda=off`: the boot menu's way of asking whether a
                    machine that hangs, hangs in the sound driver. */
                 if (m[0] == 'h' && m[1] == 'd' && m[2] == 'a' &&
@@ -1116,6 +1121,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     mark(23);
     vfs_init();
     dosfs_init();
+    install_grow_stick();
     mark(24);
     if (g_selftest) { vfs_selftest(); exfat_selftest(); ab_selftest(); update_selftest(); }
     if (g_selftest) { img_selftest(); img_big_selftest(); }

@@ -3136,6 +3136,10 @@ src/kernel/install.c  INSTALL MULLION, 25: the stick's system onto a whole
                       both of the disk's slots and the stick's C: into
                       its own - as a state machine on WM_TIMER, a tenth
                       of a second a tick, for the updater's reason
+tools/growtest.sh     `make test-grow`, 44: a copy of mullion.img made 1 GB
+                      (SIZE= for another), C: grown at its first boot,
+                      left at the second, a cut after the format recovered
+                      - checked by sgdisk -v, fsck.fat and the file list
 tools/insttest.sh     `make test-install`: an unattended install onto an
                       empty disk, checked by sgdisk and fsck.vfat, then
                       the disk booted alone under both firmwares and
@@ -4413,6 +4417,8 @@ make test-report
                 # an error report end to end, tools/reptest.sh, on a COPY
                 # of mullion.img: a fault on purpose, a report saved by the
                 # next boot, and nothing planted surviving the scrub
+make test-grow   # the stick's C: grown to fill a stick, tools/growtest.sh -
+                # on a COPY of mullion.img, 1 GB or SIZE=16G
 make test-install
                 # the stick installing itself onto an empty disk, then
                 # that disk booted three ways - tools/insttest.sh, on a
@@ -6739,6 +6745,11 @@ registry signature are all read. `docs/screenshots/22-exit.png`,
 or SD card mounts as a drive, writable when it is one of ours, and an
 image past 4 GB may live on it as on NTFS. `docs/screenshots/
 23-exfat.png` is the MS-DOS Prompt listing one and writing to it.
+
+**AND THE STICK'S C: FILLS THE STICK**, as of milestone 44: the first
+boot of mullion.img grows partition 4 to the stick's end and makes C:
+FAT32, its files kept. See "44: the stick's C:, grown to fill the
+stick".
 
 **AND IT INSTALLS ONTO A DISK**, as of milestone 25: Install Mullion in
 Main writes the system it is running onto a whole disk inside the machine
@@ -11325,17 +11336,38 @@ movable entries.
     checked against Samba with signing required and against impacket.
     **And 3.1.1's encryption since**, AES-128-GCM, checked against Samba
     requiring it for a session and for a share; and 3.0's AES-CCM. Kerberos
-    and sharing our own folders are not done. See "42, continued: SMB
-    3.1.1 encryption" and "42, continued: SMB 3.0's AES-CCM".
+    and sharing our own folders are not done. See "42: network shares, an
+    SMB client from the published documents", "42, continued: SMB 3.1.1
+    encryption" and "42, continued: SMB 3.0's AES-CCM".
 
 43. ~~**iwx: Intel Wi-Fi 6, 6E and 7.**~~ Done, December 2026: OpenBSD's
     iwx ported byte-identical with its firmware, read when the driver
     asks through the boot thread's message loop, and carried in a slot so
     that an update brings it. Not run: no card here. See "43: iwx, Wi-Fi
-    6, 6E and 7". See
-    "42: network shares, an SMB client from the published documents".
+    6, 6E and 7".
+
+44. ~~**The stick's C:, grown to fill the stick.**~~ Done, December 2026:
+    at the first boot of mullion.img, partition 4 to the stick's end and
+    C: made again as FAT32, its files staged past the image and written
+    back, a power cut recovered from the index. See "44: the stick's C:,
+    grown to fill the stick".
 
 ## Gotchas already paid for
+
+### The stick's C:, paid for in 44
+
+- **AN IMAGE WRITTEN BYTE FOR BYTE IS AS BIG AS ITS PARTITIONS**, so the
+  stick's C: is small in the image and grown at the first boot.
+- **THE KERNEL HEAP IS 64 MB**, too small to hold a volume's files while
+  it is remade; they are staged raw past the image, where neither the
+  format nor the files written back reach.
+- **An emptied volume loses its letter**: with no \MULLION it is not C:,
+  so recovery finds it by its label and restarts afterwards.
+- **The VFS does not carry Windows NT's lowercase flag**, so a name mtools
+  wrote as 8.3 in small letters comes back in capitals when copied.
+- **An anchor in a long file can match the middle of a sentence**: 43's
+  entry was first inserted inside 42's last one, and was found only when
+  the next milestone's anchor failed to match.
 
 ### iwx, paid for in 43
 

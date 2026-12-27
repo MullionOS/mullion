@@ -22,4 +22,10 @@ void install_open(void);    /* Program Manager's Install Mullion */
    that can take one, and the machine switched off when it is done. */
 void install_boot(void);
 
+/* Milestone 44: the stick's C: grown to fill the stick, at the first
+   boot, before anything opens a file on it - see install.c. And the
+   boot line's grow=off, which leaves it. */
+void install_grow_stick(void);
+void install_grow_disable(void);
+
 #endif

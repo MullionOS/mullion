@@ -23650,3 +23650,65 @@ reads. With all of them they had 3.5 MB left.
 here has one of these. The first boot on such a card is the test, and
 whatever the glue lacks for it will show there - iwm needed two
 fixes on its first real card.
+
+## 44: the stick's C:, grown to fill the stick
+
+The person whose project this is asked why the stick's C: was 64 MB
+when 16 GB is the smallest stick sold. The answer was the image:
+`mullion.img` is written byte for byte, so a partition's size is
+download size. The usual fix is the one most live images use: the
+first boot grows the last partition to fill the stick.
+`install_grow_stick` in install.c does it, beside the GPT writer and
+FAT32 formatter milestone 25 wrote for the installer.
+
+**When**: C: is MULLIONLOG, the stick's own volume, never an installed
+disk's MULLION. It sits on a GPT behind a protective MBR, it is the
+last partition, and at least 64 MB of the stick lies unused after it.
+`grow=off` on the boot line leaves it. The live ISO is never touched:
+xorriso puts a gap partition after its C:.
+
+**How**: FAT16 stops at 2 GB, so C: is made again as FAT32. The kernel
+heap is 64 MB, too small to hold C:'s files in memory, so they are
+staged on the stick itself:
+1. each file's bytes go raw into the space past the image, which is the
+   far end of the partition-to-be, with an index in its last MiB;
+2. C: is taken away and the GPT rewritten - partition 4 to the stick's
+   end, the backup header and entries moved there, the protective MBR's
+   size with them, and the old backup header wiped;
+3. the partition is formatted FAT32 with the cluster size Windows would
+   choose, labelled MULLIONLOG again;
+4. it is mounted at C: again, the files are written back with their
+   times and attributes, and the index is wiped.
+
+The format clears only the partition's start, and the files written back
+fill clusters from the bottom, so the staging area outlives both. It
+runs right after the volumes mount, before the storage checks and the
+boot log open anything on C:.
+
+**A power cut after the GPT is recovered.** A MULLIONLOG volume with no
+`\MULLION` and an index in its last MiB is written back from the index
+at the next boot, which then restarts, so that the volume is C: again.
+The emptied volume comes up as E: in that boot, which is why it is
+found by its label and not by its letter.
+
+**Names mtools wrote as 8.3 with Windows NT's lowercase flag** - `bin`
+and `lib` - come back in capitals, because the VFS does not carry the
+flag. File Manager shows every name in small letters, so a person sees
+no difference. The harness compares without case and says why.
+
+### Checked
+
+`make test-grow` (tools/growtest.sh), on a copy of `mullion.img`:
+
+    1 GB, first boot          70 files and directories moved, C: 797 MB
+                              of FAT32; sgdisk -v no problems, fsck.fat
+                              clean, none of the image's files missing
+    second boot               nothing grown
+    a cut after the format    stopped there by opt/mullion/growstop;
+                              the next boot wrote the 70 back from the
+                              index and restarted; sgdisk, fsck.fat and
+                              the file list as above
+    16 GB                     the same, C: 16,157 MB
+    make test-img             the image at its own size, nothing grown
+    full self-test            87 OK, APITEST OK; the test disks are not
+                              MULLIONLOG and are left alone

@@ -1285,6 +1285,12 @@ devbuild: kernel.elf $(RELEASE_MODULES) $(HELPS) build/wmain.cpl
 test-img: img
 	sh tools/abtest.sh
 
+# The stick's C: grown to fill a stick, milestone 44: a first boot that
+# grows it, a second that does not, and a cut after the format recovered -
+# on a copy of mullion.img made 1 GB, checked by sgdisk and fsck.fat.
+test-grow: img
+	sh tools/growtest.sh
+
 # An error report end to end: a boot that faults on purpose, the next one
 # saving the report, and the report searched for what it must not hold -
 # tools/reptest.sh, on a COPY of mullion.img.
@@ -1588,4 +1594,4 @@ clean:
 # plainly declares.
 -include $(OBJS:.o=.d)
 
-.PHONY: iv3tab hinttest t1test fmglyph pmglyph helps wav opltab win16names all iso img test-img test-report release testbuild devbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks stubs icons splash hello watcom clean
+.PHONY: test-grow iv3tab hinttest t1test fmglyph pmglyph helps wav opltab win16names all iso img test-img test-report release testbuild devbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks stubs icons splash hello watcom clean
