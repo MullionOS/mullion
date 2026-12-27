@@ -430,7 +430,10 @@ had been guessed in 9.4:
   list and End Process, and the memory line are all ours; WinMeter, the
   nearest 1993 thing, is not on the media. The upper half is TASKMAN.EXE's,
   sized in our dialog units. Cascade's two-thirds size and step are
-  chosen.
+  chosen. **And since the owner asked for more in December 2026**, the
+  row of memory, disk and network graphs under the processors, a traffic
+  graph's power-of-two scale, the temperature line and its wording, and
+  the Task List item in Main with its icon drawn here.
 - **The Power applet's insides**, as of milestone 40, its two templates,
   labels and Low Battery title being POWER.DRV's own. Chosen: what the
   Power Management combo's three settings mean (Off silences the
@@ -3363,7 +3366,15 @@ src/kernel/taskman.c  THE TASK LIST, 41: TASKMAN.EXE's dialog, measured,
                       processes, and memory. Ctrl+Esc, Switch To and a
                       double click on the desktop open it, through
                       Program Manager. The load is ticks that interrupted
-                      a HLT, counted in smp.c's cpuload_tick
+                      a HLT, counted in smp.c's cpuload_tick - and memory,
+                      the disk and the network as graphs, blk_stats and
+                      net_stats, and the temperatures
+src/kernel/sensors.c  the temperatures: ACPI thermal zones the ACPICA
+                      worker reports every two seconds (glue/power.c),
+                      and the processor's own sensor read in cpu.c -
+                      Intel's DTS MSRs, AMD's Tctl - never under a
+                      hypervisor. include/sensors.h has plain C types,
+                      the glue including it too
 src/kernel/smb2.c     SMB 2 AND 3, 42: a client over TCP 445, one request
                       at a time - dialects 2.0.2 to 3.1.1, the preauth
                       hash, every request signed (HMAC-SHA256, or
@@ -11300,7 +11311,11 @@ movable entries.
     its measured places, grown underneath with per-processor load, the
     programs and processes and memory - the shape chosen by the person
     whose project this is. See "41: the Task List, grown underneath by
-    decision".
+    decision". **And since**: a Task List item in Main, offered once to
+    groups saved before it, and graphs of memory, the disk and the
+    network with a line of temperatures. See "41, continued: a Task List
+    item, and a new item reaching saved groups" and "41, continued:
+    memory, the disk, the network and the temperatures".
 
 42. ~~**Network shares.**~~ Done, December 2026: an SMB 2 and 3 client
     with NTLMv2 and signing, a share as a drive letter, WfW's Connect and
@@ -11353,6 +11368,18 @@ movable entries.
   the process list first said "a Windows program", and it says "a
   16-bit program" now. A kernel log line is not shown to anybody, but
   it went the same way, so a report a person reads never says it either.
+- **SAVED GROUPS REPLACE THE BUILT-IN TABLE**, so an item added in a
+  release never reached a machine that had saved its settings. Each
+  built-in item says which layout it arrived in and PROGMAN.INI's
+  Layout= which the saved groups were offered; a newer item is appended
+  once. **Never save inside `pm_load`**: the icons are resolved after it,
+  so a first version wrote every item's icon as the group icon, and
+  `pm_drop_absent` runs next, whose hiding a save would make permanent.
+- **A MSR NOBODY EMULATES IS A #GP IN THE KERNEL**, so the processor's
+  temperature is never read under a hypervisor, and Intel's TjMax MSR
+  only from Sandy Bridge on.
+- **The ACPI worker has ONE periodic slot**: a second periodic job is
+  the first one run more often and counting.
 
 ### ACPICA, paid for in 40
 

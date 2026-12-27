@@ -14,12 +14,18 @@
  *
  * Nothing acts on the lid yet - there is no suspend to go to - and the
  * kernel turns a fall to critical into the warning Program Manager says.
+ *
+ * **And the thermal zones**, for the Task List: every ThermalZone in the
+ * namespace, its _TMP in tenths of a kelvin read every two seconds and
+ * handed over through sensor_zone (include/sensors.h). The battery is
+ * still read every thirty, on the fifteenth of those.
  */
 
 #include "acpi.h"
 #include "acclib.h"
 #include "acpibridge.h"
 #include "power.h"
+#include "sensors.h"
 #include "glue.h"
 
 #define MAX_BAT     2
@@ -31,6 +37,11 @@ static int         g_info[MAX_BAT];         /* full/warn/low read */
 static UINT32      g_full[MAX_BAT], g_warn[MAX_BAT], g_low[MAX_BAT];
 static unsigned    g_events;
 static int         g_lid_last = -1;
+
+#define MAX_TZ      8
+static ACPI_HANDLE g_tz[MAX_TZ];
+static int         g_ntz;
+static unsigned    g_ticks;
 
 static int eval_int(ACPI_HANDLE h, const char *m, UINT64 *v)
 {
@@ -129,7 +140,39 @@ static void refresh(void)
     power_report(&st);
 }
 
-static void periodic(void *ctx) { (void)ctx; refresh(); }
+static void read_zones(void)
+{
+    int i;
+
+    for (i = 0; i < g_ntz; i++) {
+        UINT64 k;
+        char nm[8];
+        ACPI_BUFFER b = { sizeof nm, nm };
+
+        nm[0] = 0;
+        AcpiGetName(g_tz[i], ACPI_SINGLE_NAME, &b);
+        nm[4] = 0;
+        if (eval_int(g_tz[i], "_TMP", &k) == 0 && k > 0 && k < 6000)
+            sensor_zone(i, nm, (int)k - 2732);
+    }
+}
+
+static void periodic(void *ctx)
+{
+    (void)ctx;
+    read_zones();
+    if (++g_ticks % 15 == 0) refresh();
+}
+
+static ACPI_STATUS found_tz(ACPI_HANDLE h, UINT32 l, void *c, void **r)
+{
+    int i;
+
+    (void)l; (void)c; (void)r;
+    for (i = 0; i < g_ntz; i++) if (g_tz[i] == h) return AE_OK;
+    if (g_ntz < MAX_TZ) g_tz[g_ntz++] = h;
+    return AE_OK;
+}
 
 static void notified(ACPI_HANDLE dev, UINT32 value, void *ctx)
 {
@@ -195,6 +238,10 @@ void power_scan(void)
     AcpiGetDevices("PNP0C0A", found_bat, NULL, NULL);
     AcpiGetDevices("ACPI0003", found_adp, NULL, NULL);
     AcpiGetDevices("PNP0C0D", found_lid, NULL, NULL);
+    AcpiWalkNamespace(ACPI_TYPE_THERMAL, ACPI_ROOT_OBJECT, ACPI_UINT32_MAX,
+                      found_tz, NULL, NULL, NULL);
+    sensor_zones(g_ntz);
+    read_zones();
     refresh();
     power_get(&st);
     AcpiOsPrintf("power: %d batter%s, %s, lid %s\n", g_nbat,
@@ -205,7 +252,9 @@ void power_scan(void)
     if (st.percent >= 0)
         AcpiOsPrintf("power: %d per cent%s\n", st.percent,
                      st.charging ? ", charging" : "");
-    acb_worker_every(periodic, 30000);
+    if (g_ntz) AcpiOsPrintf("power: %d thermal zone%s\n", g_ntz,
+                            g_ntz == 1 ? "" : "s");
+    acb_worker_every(periodic, 2000);
 }
 
 /* ---- the self-check, on the test table ---------------------------- */
@@ -250,7 +299,7 @@ void acpica_power_selftest(void)
         "the test table loaded", "a battery, an AC adapter and a lid",
         "the first reading", "a Notify reaching the reading",
         "the status events counted", "one critical warning",
-        "the lid closing", "the lid opening",
+        "the lid closing", "the lid opening", "the thermal zone at 40.0 C",
     };
     struct power_status st;
     unsigned bits = 0, i, ev0, lid0;
@@ -293,8 +342,18 @@ void acpica_power_selftest(void)
     tset(1, 6000, 0);                   /* back as it began */
     power_take_warning();
 
-    for (i = 0; i < 8; i++)
+    {
+        struct sensor_reading sr[SENSORS_MAX];
+        int n = sensors_get(sr, SENSORS_MAX), k;
+
+        for (k = 0; k < n; k++)
+            if (sr[k].name[0] == 'T' && sr[k].name[1] == 'Z'
+                && sr[k].name[2] == '0' && sr[k].name[3] == '0'
+                && sr[k].tenths_c == 400) bits |= 1u << 8;
+    }
+
+    for (i = 0; i < 9; i++)
         if (!(bits & (1u << i))) AcpiOsPrintf("power: %s WRONG\n", what[i]);
-    AcpiOsPrintf("power selftest %s, %u of 255\n",
-                 bits == 255 ? "OK" : "WRONG", bits);
+    AcpiOsPrintf("power selftest %s, %u of 511\n",
+                 bits == 511 ? "OK" : "WRONG", bits);
 }

@@ -114,6 +114,9 @@ void tcp_orphan_selftest(void);
 /* `netdrop=N`: every Nth outgoing TCP segment with data thrown away, to
    exercise the recovery from a loss; and how many have been. */
 void     net_set_drop(int every);
+
+/* Bytes the card has received and sent since boot. */
+void     net_stats(uint64_t *rx, uint64_t *tx);
 uint32_t net_dropped(void);
 
 /*

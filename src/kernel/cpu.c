@@ -16,6 +16,9 @@
 
 #include "cpu.h"
 #include "serial.h"
+#include "io.h"
+#include "pci.h"
+#include "sensors.h"
 
 #define CR0_MP      (1u << 1)
 #define CR0_EM      (1u << 2)
@@ -414,4 +417,103 @@ void cpu_selftest(void)
     if (ok) kprintf("cpu: SSE selftest OK\n");
     else    kprintf("cpu: SSE SELFTEST WRONG, byte 0 is %u\n",
                     (uint32_t)out[0]);
+}
+
+/*
+ * **THE PROCESSOR'S OWN TEMPERATURE**, for the Task List. Read only
+ * where the processor says it has a sensor, and never under a
+ * hypervisor, whose MSRs are whatever it chose to emulate - a read of
+ * one it did not is a #GP in the kernel.
+ *
+ * Intel: CPUID leaf 6 EAX bit 0 is the digital thermal sensor and bit 6
+ * the package one. IA32_PACKAGE_THERM_STATUS (1B1h) or IA32_THERM_STATUS
+ * (19Ch) holds in bits 22:16 how far under TjMax the die is, with bit 31
+ * saying the reading is valid. TjMax is MSR_TEMPERATURE_TARGET (1A2h)
+ * bits 23:16, which is not architectural: read from Sandy Bridge on,
+ * which is the floor this project runs on, and never on the early Atoms
+ * that lack it.
+ *
+ * AMD: families 10h to 16h report it in the northbridge's function 3,
+ * register A4h, bits 31:21 in eighths of a degree; 17h and later in SMN
+ * register 59800h, reached through the root complex's index and data
+ * pair at 60h and 64h, the same eighths, with bit 19 meaning the range
+ * starts 49 degrees lower. As AMD's BIOS and kernel developer's guides
+ * and its processor programming references describe them. This is Tctl,
+ * which some parts offset from the die's true temperature.
+ */
+static struct pci_dev *pci_at_bdf(int bus, int slot, int func)
+{
+    int i, n = pci_count();
+
+    for (i = 0; i < n; i++) {
+        struct pci_dev *d = pci_at(i);
+
+        if (d && d->bus == bus && d->slot == slot && d->func == func)
+            return d;
+    }
+    return 0;
+}
+
+int cpu_temperature(int *tenths_c)
+{
+    uint32_t a, b, c, d, fam, model, max;
+    char v[13];
+    int i;
+
+    cpuid(0, 0, &max, &b, &c, &d);
+    for (i = 0; i < 4; i++) {
+        v[i] = (char)(b >> (8 * i));
+        v[4 + i] = (char)(d >> (8 * i));
+        v[8 + i] = (char)(c >> (8 * i));
+    }
+    v[12] = 0;
+    cpuid(1, 0, &a, &b, &c, &d);
+    if (c & (1u << 31)) return -1;              /* a hypervisor */
+    fam = (a >> 8) & 0xF;
+    model = (a >> 4) & 0xF;
+    if (fam == 0xF) fam += (a >> 20) & 0xFF;
+    if (fam == 6 || fam >= 0xF) model |= ((a >> 16) & 0xF) << 4;
+
+    if (v[0] == 'G' && v[7] == 'I') {           /* GenuineIntel */
+        uint64_t st, tt;
+        uint32_t tj;
+
+        if (max < 6 || fam != 6 || model < 0x2A) return -1;
+        if (model == 0x1C || model == 0x26 || model == 0x27
+            || model == 0x35 || model == 0x36) return -1;
+        cpuid(6, 0, &a, &b, &c, &d);
+        if (!(a & 1)) return -1;
+        st = read_msr((a & (1u << 6)) ? 0x1B1 : 0x19C);
+        if (!(st & (1ull << 31))) return -1;
+        tt = read_msr(0x1A2);
+        tj = (uint32_t)(tt >> 16) & 0xFF;
+        if (!tj) tj = 100;
+        *tenths_c = (int)(tj - ((st >> 16) & 0x7F)) * 10;
+        return 0;
+    }
+    if (v[0] == 'A' && v[9] == 'A') {           /* AuthenticAMD */
+        struct pci_dev *p;
+        uint32_t raw, r;
+
+        if (fam >= 0x10 && fam <= 0x16) {
+            if (!(p = pci_at_bdf(0, 0x18, 3)) || p->vendor != 0x1022)
+                return -1;
+            r = pci_read32(p, 0xA4);
+        } else if (fam >= 0x17) {
+            uint64_t fl;
+
+            if (!(p = pci_at_bdf(0, 0, 0)) || p->vendor != 0x1022) return -1;
+            fl = irq_save();
+            pci_write32(p, 0x60, 0x00059800);
+            r = pci_read32(p, 0x64);
+            irq_restore(fl);
+        } else {
+            return -1;
+        }
+        raw = (r >> 21) & 0x7FF;
+        *tenths_c = (int)(raw * 10 / 8);
+        if (fam >= 0x17 && (r & (1u << 19))) *tenths_c -= 490;
+        return 0;
+    }
+    return -1;
 }

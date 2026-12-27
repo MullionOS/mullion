@@ -36,6 +36,10 @@
 #include "icon.h"
 #include "io.h"
 #include "mem.h"
+#include "blk.h"
+#include "net.h"
+#include "sensors.h"
+#include "timer.h"
 #include "serial.h"
 #include "signal.h"
 #include "smp.h"
@@ -61,6 +65,15 @@
 #define ID_MEMORY     125
 #define ID_RULE2      130
 #define ID_CPULABEL   131
+#define ID_MEMLABEL   132
+#define ID_DISKLABEL  133
+#define ID_NETLABEL   134
+#define ID_MEMGRAPH   135
+#define ID_DISKGRAPH  136
+#define ID_NETGRAPH   137
+#define ID_DISKTEXT   139
+#define ID_NETTEXT    140
+#define ID_SENSORS    141
 
 #define TM_TIMER      1
 #define HISTORY       60            /* seconds the graph shows */
@@ -119,7 +132,22 @@ static HWND g_target;
 
 static int      g_ncpu;
 static uint32_t g_last_total[CPUS], g_last_idle[CPUS];
-static int8_t   g_hist[CPUS][HISTORY];  /* per cent, -1 nothing yet */
+static int32_t  g_hist[CPUS][HISTORY];  /* per cent, -1 nothing yet */
+
+/*
+ * **AND MEMORY, THE DISK AND THE NETWORK**, asked for by the person
+ * whose project this is in December 2026 beside the temperatures: the
+ * memory in use as a share of all of it, and bytes a second through the
+ * block layer and through the network card, which blk_stats and
+ * net_stats count where every driver's traffic passes. The disk is
+ * reads and writes together; the network's in and out are two lines.
+ */
+static int32_t  g_mem_hist[HISTORY];    /* per cent in use */
+static int32_t  g_disk_hist[HISTORY];   /* bytes a second */
+static int32_t  g_rx_hist[HISTORY], g_tx_hist[HISTORY];
+static uint32_t g_last_sectors, g_last_ms;
+static uint64_t g_last_rx, g_last_tx;
+static uint32_t g_disk_now, g_net_now;
 static int      g_now[CPUS];
 
 static void load_reset(void)
@@ -137,6 +165,65 @@ static void load_reset(void)
             g_ncpu = c + 1;
         }
     }
+    for (i = 0; i < HISTORY; i++)
+        g_mem_hist[i] = g_disk_hist[i] = g_rx_hist[i] = g_tx_hist[i] = -1;
+    blk_stats(0, &g_last_sectors, 0);
+    net_stats(&g_last_rx, &g_last_tx);
+    g_last_ms = timer_ms();
+    g_disk_now = g_net_now = 0;
+}
+
+static void push(int32_t *h, int32_t v)
+{
+    int i;
+
+    for (i = 0; i < HISTORY - 1; i++) h[i] = h[i + 1];
+    h[HISTORY - 1] = v;
+}
+
+/* A second's traffic, from the counters, against the clock rather than
+   the timer's nominal second. */
+static void io_sample(void)
+{
+    uint32_t sec, now = timer_ms(), dt = now - g_last_ms;
+    uint64_t rx, tx, tot = mem_total();
+    int32_t r, w;
+
+    if (!dt) dt = 1;
+    blk_stats(0, &sec, 0);
+    net_stats(&rx, &tx);
+    g_disk_now = (uint32_t)((uint64_t)(sec - g_last_sectors) * 512 * 1000 / dt);
+    r = (int32_t)((rx - g_last_rx) * 1000 / dt);
+    w = (int32_t)((tx - g_last_tx) * 1000 / dt);
+    g_net_now = (uint32_t)(r + w);
+    g_last_sectors = sec;
+    g_last_rx = rx;
+    g_last_tx = tx;
+    g_last_ms = now;
+    push(g_mem_hist, tot ? (int32_t)((tot - mem_free()) * 100 / tot) : 0);
+    push(g_disk_hist, (int32_t)g_disk_now);
+    push(g_rx_hist, r);
+    push(g_tx_hist, w);
+}
+
+/* Bytes a second as words: "512 B/s", "12 KB/s", "3.4 MB/s". */
+static int fmt_rate(char *out, int max, uint32_t bps)
+{
+    if (bps < 1024) return tm_fmt(out, max, "%u B/s", bps);
+    if (bps < 1024u * 1024) return tm_fmt(out, max, "%u KB/s", bps / 1024);
+    return tm_fmt(out, max, "%u.%u MB/s", bps >> 20,
+                  (unsigned)(((bps & 0xFFFFF) * 10u) >> 20));
+}
+
+/* The top of a traffic graph: the smallest power of two from 64K a
+   second up that holds everything it shows, so a burst rescales it and
+   an idle minute settles it back. */
+static uint32_t scale_top(uint32_t peak)
+{
+    uint32_t top = 64u * 1024;
+
+    while (top < peak && top < 0x80000000u) top <<= 1;
+    return top;
 }
 
 static void load_sample(void)
@@ -158,8 +245,9 @@ static void load_sample(void)
         if (pc > 100) pc = 100;
         g_now[c] = pc;
         for (i = 0; i < HISTORY - 1; i++) g_hist[c][i] = g_hist[c][i + 1];
-        g_hist[c][HISTORY - 1] = (int8_t)pc;
+        g_hist[c][HISTORY - 1] = pc;
     }
+    io_sample();
 }
 
 /* One colour a processor, out of the sixteen. */
@@ -181,17 +269,19 @@ static void ctl_rect(HWND dlg, int id, RECT *r)
     r->right = b.x; r->bottom = b.y;
 }
 
-/* The graph inside the frame the static draws: white, a grey line at
-   half, and a line per processor from oldest on the left to now. */
-static void paint_graph(HWND dlg)
+/* A graph inside the frame a static draws: white, a grey line at half,
+   and each series as a line from oldest on the left to now, scaled so
+   that TOP is the top edge. A value under nought is not yet known. */
+static void paint_lines(HWND dlg, int id, int n, const int32_t *const *v,
+                        const COLORREF *col, uint32_t top)
 {
     RECT r, in;
     HDC dc;
     HPEN grey, old;
     int c, i, w, h;
 
-    if (!GetDlgItem(dlg, ID_GRAPH)) return;
-    ctl_rect(dlg, ID_GRAPH, &r);
+    if (!GetDlgItem(dlg, id) || !top) return;
+    ctl_rect(dlg, id, &r);
     in = r;
     in.left++; in.top++; in.right--; in.bottom--;
     w = in.right - in.left;
@@ -207,17 +297,19 @@ static void paint_graph(HWND dlg)
     SelectObject(dc, old);
     DeleteObject(grey);
 
-    for (c = g_ncpu - 1; c >= 0; c--) {
-        HPEN p = CreatePen(PS_SOLID, 1, CPU_COLOUR[c]);
+    for (c = n - 1; c >= 0; c--) {
+        HPEN p = CreatePen(PS_SOLID, 1, col[c]);
         int started = 0;
 
         old = SelectObject(dc, p);
         for (i = 0; i < HISTORY; i++) {
             int x, y;
+            uint32_t val;
 
-            if (g_hist[c][i] < 0) continue;
+            if (v[c][i] < 0) continue;
+            val = (uint32_t)v[c][i] > top ? top : (uint32_t)v[c][i];
             x = in.left + i * (w - 1) / (HISTORY - 1);
-            y = in.bottom - 1 - g_hist[c][i] * (h - 1) / 100;
+            y = in.bottom - 1 - (int)((uint64_t)val * (uint32_t)(h - 1) / top);
             if (!started) { MoveTo(dc, x, y); started = 1; }
             else LineTo(dc, x, y);
         }
@@ -225,6 +317,38 @@ static void paint_graph(HWND dlg)
         DeleteObject(p);
     }
     ReleaseDC(dlg, dc);
+}
+
+static uint32_t peak_of(const int32_t *h)
+{
+    uint32_t m = 0;
+    int i;
+
+    for (i = 0; i < HISTORY; i++) if (h[i] > 0 && (uint32_t)h[i] > m) m = (uint32_t)h[i];
+    return m;
+}
+
+static void paint_graph(HWND dlg)
+{
+    const int32_t *v[CPUS];
+    static const COLORREF MEMC[1] = { RGB(0, 0, 255) };
+    static const COLORREF DISKC[1] = { RGB(128, 0, 128) };
+    static const COLORREF NETC[2] = { RGB(0, 128, 0), RGB(255, 0, 0) };
+    const int32_t *m[1], *d[1], *nt[2];
+    uint32_t p;
+    int c;
+
+    for (c = 0; c < g_ncpu; c++) v[c] = g_hist[c];
+    paint_lines(dlg, ID_GRAPH, g_ncpu, v, CPU_COLOUR, 100);
+    m[0] = g_mem_hist;
+    paint_lines(dlg, ID_MEMGRAPH, 1, m, MEMC, 100);
+    d[0] = g_disk_hist;
+    paint_lines(dlg, ID_DISKGRAPH, 1, d, DISKC, scale_top(peak_of(g_disk_hist)));
+    nt[0] = g_rx_hist;
+    nt[1] = g_tx_hist;
+    p = peak_of(g_rx_hist);
+    if (peak_of(g_tx_hist) > p) p = peak_of(g_tx_hist);
+    paint_lines(dlg, ID_NETGRAPH, 2, nt, NETC, scale_top(p));
 }
 
 static void show_load(HWND dlg)
@@ -244,9 +368,36 @@ static void show_memory(HWND dlg)
 {
     char line[80];
 
-    tm_fmt(line, sizeof line, "Memory: %u MB free of %u MB",
-             (unsigned)(mem_free() >> 20), (unsigned)(mem_total() >> 20));
+    tm_fmt(line, sizeof line, "%u of %u MB",
+           (unsigned)((mem_total() - mem_free()) >> 20),
+           (unsigned)(mem_total() >> 20));
     SetDlgItemText(dlg, ID_MEMORY, line);
+    fmt_rate(line, sizeof line, g_disk_now);
+    SetDlgItemText(dlg, ID_DISKTEXT, line);
+    fmt_rate(line, sizeof line, g_net_now);
+    SetDlgItemText(dlg, ID_NETTEXT, line);
+}
+
+/* The temperatures, as a sentence: the processor and each thermal zone. */
+static void show_sensors(HWND dlg)
+{
+    struct sensor_reading sr[SENSORS_MAX];
+    char line[160];
+    int n = sensors_get(sr, SENSORS_MAX), i, k = 0;
+
+    if (!n) {
+        SetDlgItemText(dlg, ID_SENSORS, "No temperature sensor found.");
+        return;
+    }
+    k = tm_fmt(line, sizeof line, "Temperature:");
+    for (i = 0; i < n && k < (int)sizeof line - 24; i++) {
+        int t = sr[i].tenths_c, neg = t < 0;
+
+        if (neg) t = -t;
+        k += tm_fmt(line + k, sizeof line - k, "%s %s %s%d.%d C",
+                    i ? "," : "", sr[i].name, neg ? "-" : "", t / 10, t % 10);
+    }
+    SetDlgItemText(dlg, ID_SENSORS, line);
 }
 
 /* ---- the lists ---------------------------------------------------- */
@@ -448,15 +599,24 @@ static const struct tmctl CTLS[] = {
     { "STATIC",  0x00000000, "Processors",     3, 111,  80,   8, ID_CPULABEL },
     { "STATIC",  0x00000007, "",               3, 121, 154,  36, ID_GRAPH },
     { "STATIC",  0x00000000, "",               3, 159, 154,   8, ID_LOADTEXT },
+    { "STATIC",  0x00000000, "Memory",         3, 170,  50,   8, ID_MEMLABEL },
+    { "STATIC",  0x00000000, "Disk",          55, 170,  50,   8, ID_DISKLABEL },
+    { "STATIC",  0x00000000, "Network",      107, 170,  50,   8, ID_NETLABEL },
+    { "STATIC",  0x00000007, "",               3, 179,  50,  24, ID_MEMGRAPH },
+    { "STATIC",  0x00000007, "",              55, 179,  50,  24, ID_DISKGRAPH },
+    { "STATIC",  0x00000007, "",             107, 179,  50,  24, ID_NETGRAPH },
+    { "STATIC",  0x00000000, "",               3, 205,  50,   8, ID_MEMORY },
+    { "STATIC",  0x00000000, "",              55, 205,  50,   8, ID_DISKTEXT },
+    { "STATIC",  0x00000000, "",             107, 205,  50,   8, ID_NETTEXT },
     { "STATIC",  0x00000000, "Programs and processes",
-                                               3, 172, 100,   8, ID_PROCLABEL },
-    { "LISTBOX", 0x00A10001, "",               3, 184, 154,  44, ID_PROCS },
-    { "BUTTON",  0x00010000, "End &Process", 103, 168,  55,  14, ID_ENDPROC },
-    { "STATIC",  0x00000000, "",               3, 231, 154,   8, ID_MEMORY },
+                                               3, 220, 100,   8, ID_PROCLABEL },
+    { "LISTBOX", 0x00A10001, "",               3, 232, 154,  44, ID_PROCS },
+    { "BUTTON",  0x00010000, "End &Process", 103, 216,  55,  14, ID_ENDPROC },
+    { "STATIC",  0x00000000, "",               3, 279, 154,   8, ID_SENSORS },
 };
 #define NCTLS ((int)(sizeof CTLS / sizeof CTLS[0]))
 #define TM_W  160
-#define TM_H  242
+#define TM_H  290
 
 static void refresh(HWND dlg, int force)
 {
@@ -464,6 +624,7 @@ static void refresh(HWND dlg, int force)
     paint_graph(dlg);
     show_load(dlg);
     show_memory(dlg);
+    show_sensors(dlg);
     fill_windows(dlg, force);
     fill_processes(dlg, force);
     update_endproc(dlg);
@@ -624,7 +785,22 @@ void taskman_selftest(void)
     tm_fmt(small, sizeof small, "%s", "Program Manager");
     if (same(small, "Progr")) bits |= 1u << 5;
 
-    kprintf("tasklist: selftest %s, %u of 63\n", bits == 63 ? "OK" : "WRONG",
+    /* The rates as words, at each unit's edge. */
+    {
+        char a[16], b[16], c[16];
+
+        fmt_rate(a, sizeof a, 1023);
+        fmt_rate(b, sizeof b, 12u * 1024 + 1000);
+        fmt_rate(c, sizeof c, 3u * 1024 * 1024 + 420u * 1024);
+        if (same(a, "1023 B/s") && same(b, "12 KB/s") && same(c, "3.4 MB/s"))
+            bits |= 1u << 6;
+    }
+    /* A traffic graph's top: 64K when idle, the next power of two above
+       a burst, and exactly a power of two when the burst is one. */
+    if (scale_top(0) == 65536 && scale_top(65537) == 131072
+        && scale_top(1u << 20) == (1u << 20)) bits |= 1u << 7;
+
+    kprintf("tasklist: selftest %s, %u of 255\n", bits == 255 ? "OK" : "WRONG",
             bits);
 }
 

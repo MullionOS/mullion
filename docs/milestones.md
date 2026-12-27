@@ -23445,3 +23445,62 @@ is a save, so it stays deleted.
 - a full group skipped.
 A boot with a PROGMAN.INI written before it gained the item once, its own
 items untouched; the full self-test is 86 OK and APITEST OK.
+
+## 41, continued: memory, the disk, the network and the temperatures
+
+The person whose project this is asked for more in the Task List:
+memory over time, disk activity, network activity and sensor data. They
+went into the same window, under the processor graph, in our own
+layout:
+- a row of three small graphs - memory in use as a share of all of it,
+  the disk's bytes a second, and the network's in (green) and out (red) -
+  each with a line of figures under it;
+- the programs and processes, as before;
+- a line of temperatures at the bottom.
+
+**The counters are where every driver's traffic passes.** The disk is
+`blk_stats`, reads and writes together, which existed for winexec.c's
+load timing. The network is two new byte counts in `net_rx` and
+`frame_send`, the only way in and out for every card. Rates are taken
+against the clock rather than the timer's nominal second. A traffic
+graph's top is the smallest power of two from 64K a second that holds
+the minute it shows, so a burst rescales it and quiet settles it back.
+
+**The temperatures come from two places:**
+- **ACPI thermal zones.** Every ThermalZone in the namespace has its
+  `_TMP` evaluated on the ACPI worker every two seconds, in tenths of a
+  kelvin, and is handed to the kernel through `include/sensors.h`. The
+  worker had one periodic slot, the battery's at thirty seconds, so it
+  runs every two seconds now and reads the battery on every fifteenth.
+- **The processor's own sensor**, read when asked (`cpu_temperature`):
+  - Intel's digital thermal sensor, the package MSR where CPUID leaf 6
+    says there is one, else the core's, under TjMax from
+    MSR_TEMPERATURE_TARGET;
+  - AMD's Tctl, from the northbridge's function 3 for families 10h to
+    16h and through SMN 59800h for 17h on, as AMD's guides describe.
+
+  **Never under a hypervisor**, whose MSRs are whatever it chose to
+  emulate, so a read it did not is a #GP in the kernel. And the Intel
+  read is limited to Sandy Bridge and later, MSR 1A2h not being
+  architectural. None of the processor half has run: QEMU is a
+  hypervisor, and no machine here has been booted since.
+
+The self-test's hand-assembled SSDT gained a thermal zone, TZ00, whose
+`_TMP` answers 3132, which is 40.0 degrees. The power check's ninth bit
+asks that the Task List's source reads it so.
+
+### Checked
+
+    normal boot, Task List opened     memory 171 of 255 MB, disk and
+                                      network 0 B/s, "No temperature
+                                      sensor found." -
+                                      docs/screenshots/41-tasklist-extras.png
+    power selftest                    511 of 511, "1 thermal zone"
+    tasklist selftest                 255 of 255 - the rates as words at
+                                      each unit's edge, and a graph's top
+    fault: _TMP not turned from       power 255 of 511, the zone WRONG
+      kelvin
+    full self-test                    86 OK, APITEST OK
+
+Not yet: fans, which ACPI 4's `_FST` would give where a machine has one,
+and a reading from a real processor's sensor.

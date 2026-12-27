@@ -206,9 +206,21 @@ static uint8_t *frame_start(const uint8_t *dst_mac, uint16_t type)
     return g_out + ETH_HDR_LEN;
 }
 
+/* Bytes in and out of the card since boot, for the Task List's graph:
+   counted where every frame goes, whichever card it is. */
+static volatile uint64_t g_rx_bytes, g_tx_bytes;
+
+void net_stats(uint64_t *rx, uint64_t *tx)
+{
+    if (rx) *rx = g_rx_bytes;
+    if (tx) *tx = g_tx_bytes;
+}
+
 static int frame_send(uint32_t len)
 {
     int r = g_dev->transmit(g_out, len);
+
+    if (r >= 0) g_tx_bytes += len;
 
     irq_restore(g_tx_flags);
     return r;
@@ -754,6 +766,7 @@ void net_rx(const uint8_t *frame, uint32_t len)
     uint16_t type;
 
     if (!g_dev || len < ETH_HDR_LEN) return;
+    g_rx_bytes += len;
 
     /* Ours or broadcast; the card was told to accept both and nothing
        else, but a filter in software costs nothing and a card in
