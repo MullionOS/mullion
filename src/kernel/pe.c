@@ -51,7 +51,7 @@ int pe_probe(const uint8_t *file, uint32_t len, struct pe_image *img)
     opt = pe + 24;
     if (optsz < 96 || opt + optsz > len) FAIL("a PE whose optional header is short");
     o = file + opt;
-    if (rd16(o) != 0x10B) FAIL("a PE32+ image, which is 64-bit Windows");
+    if (rd16(o) != 0x10B) FAIL("a PE32+ image, which is 64-bit code");
 
     img->entry = rd32(o + 16);
     img->base = rd32(o + 28);

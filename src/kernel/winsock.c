@@ -296,7 +296,7 @@ static int begin_blocking(void)
 
 int W16WskStartup(WORD version, DWORD data)
 {
-    static const char desc[] = "Mullion Windows Sockets 1.1";
+    static const char desc[] = "Mullion sockets 1.1";
     static const char status[] = "Running";
     uint8_t *d = far_at(data, 398);
     WORD v = (version & 0xFF) == 0 ? 0 : (version & 0xFF) > 1 ? 0x0101

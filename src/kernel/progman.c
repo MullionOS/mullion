@@ -2998,7 +2998,7 @@ static LRESULT progman_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
          * what decision 9 leaves every one of these as.
          */
         case IDM_TUTOR:
-            kprintf("pm: start \"Windows Tutorial\" (wintutor.exe)\n");
+            kprintf("pm: start the Tutorial (wintutor.exe)\n");
             WinExec("wintutor.exe", SW_SHOWNORMAL);
             return 0;
 

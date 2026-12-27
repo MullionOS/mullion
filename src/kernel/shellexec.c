@@ -296,7 +296,7 @@ WORD ShellExecuteA(HWND hwnd, const char *op, const char *file,
         if (is_ne_application(file)) {
             if (!build_cmdline(file, "", params, line, (int)sizeof line))
                 return 8;
-            kprintf("shell: \"%s\" is a Windows application, started\n",
+            kprintf("shell: \"%s\" is a 16-bit program, started\n",
                     file);
             return (WORD)WinExec(line, show);
         }

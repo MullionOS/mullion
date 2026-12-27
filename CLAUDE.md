@@ -11262,6 +11262,10 @@ movable entries.
 - **shot.sh's `click=` IS NEVER A DOUBLE CLICK**: 0.7 s apiece. Use
   `CLICKS` with `d`.
 - **The kernel has no snprintf**: each native file carries its own.
+- **A LIST ENTRY IS INTERFACE TOO**, so milestone 22's rule holds there:
+  the process list first said "a Windows program", and it says "a
+  16-bit program" now. A kernel log line is not shown to anybody, but
+  it went the same way, so a report a person reads never says it either.
 
 ### ACPICA, paid for in 40
 

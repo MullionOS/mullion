@@ -272,12 +272,12 @@ static void system_first(void)
 
     if (sys < 0) {
         kprintf("vfs: no volume of ours holds \\MULLION, so there is no "
-                "Windows directory\n");
+                "system directory\n");
         return;
     }
     if (g_sysname[0] == 'W')
         kprintf("vfs: %s holds \\WIN311 and no \\MULLION, so that is the "
-                "Windows directory\n", g_mounts[sys].label);
+                "system directory\n", g_mounts[sys].label);
     if (g_mounts[sys].letter == 'C') return;
 
     was = g_mounts[sys].letter;

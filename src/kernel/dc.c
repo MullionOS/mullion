@@ -1107,7 +1107,7 @@ DWORD SetWindowExt(HDC hdc, int x, int y)
         if (!told) {
             told = 1;
             kprintf("gdi: SetWindowExt in mode %d, which sets its own "
-                    "extents - ignored, as Windows did\n", d->map_mode);
+                    "extents - ignored, as 3.1 did\n", d->map_mode);
         }
         return prev;
     }

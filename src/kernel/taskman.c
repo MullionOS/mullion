@@ -321,7 +321,7 @@ static void fill_processes(HWND dlg, int force)
         int at;
 
         if (!task_ctx(i) || !task_name(i) || !task_name(i)[0]) continue;
-        tm_fmt(t, sizeof t, "%s - a Windows program", task_name(i));
+        tm_fmt(t, sizeof t, "%s - a 16-bit program", task_name(i));
         at = listbox_add(lb, t);
         if (at >= 0)
             SendMessage(lb, LB_SETITEMDATA, at, (LPARAM)(K_TASK << 16 | i));
@@ -345,8 +345,9 @@ static void fill_processes(HWND dlg, int force)
         }
 }
 
-/* End Process is for a 64-bit process alone: a Windows program is ended
-   by End Task, which asks its window. */
+/* End Process is for a 64-bit process alone: a 16-bit program is ended
+   by End Task, which asks its window. The interface never says Windows
+   (milestone 22), in a list as anywhere else. */
 static void update_endproc(HWND dlg)
 {
     HWND lb = GetDlgItem(dlg, ID_PROCS);

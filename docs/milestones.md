@@ -23169,8 +23169,11 @@ that it changes a measured dialog. Below a second rule there are:
 - a graph of each processor's load over the last minute, a line per
   processor in the sixteen colours with a grey line at half;
 - the load now, in a sentence;
-- the Windows programs and the 64-bit processes, with End Process for a
-  process, which posts SIGKILL after a Yes/No question;
+- the 16-bit programs and the 64-bit processes, with End Process for a
+  process, which posts SIGKILL after a Yes/No question. A first version
+  listed them as "a Windows program", which the interface may never say
+  (milestone 22); the owner caught it, and a sweep of the source found
+  six log lines saying it too, reworded with it;
 - free memory.
 
 WfW 3.11's WinMeter, the nearest thing 1993 had, is not on the media to
