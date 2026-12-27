@@ -18,6 +18,10 @@ the decision recorded on 2026-11-19 in `docs/notes/wifi.md`.
 | `compat/net/if_media.h`, `compat/net/if_llc.h` | `sys/net` | BSD | an include and forward declarations added at the top |
 | `dev/pci/if_em*` | `sys/dev/pci` | BSD-3-Clause (Intel), and ISC for `if_em_soc.*` | no |
 | `dev/pci/gcu_reg.h`, `dev/pci/gcu_var.h` | `sys/dev/pci` | BSD-3-Clause (Intel) and ISC | no |
+| `dev/ic/dwiic.c`, `dev/ic/dwiicvar.h`, `dev/ic/dwiicreg.h` | `sys/dev/ic` | ISC | no |
+| `dev/pci/dwiic_pci.c`, `dev/pci/lpssreg.h` | `sys/dev/pci` | ISC | no |
+| `dev/i2c/ihidev.c`, `dev/i2c/ihidev.h`, `dev/i2c/ims.c` | `sys/dev/i2c` | ISC | no |
+| `dev/hid/hid.c`, `dev/hid/hid.h`, `dev/hid/hidms.c`, `dev/hid/hidmsvar.h` | `sys/dev/hid` | BSD-2-Clause | no |
 
 The `if_em*` files are em(4), the wired Intel Ethernet driver, taken in
 December 2026 - the directory holds more than Wi-Fi since then, and its
@@ -27,6 +31,16 @@ ids come from OpenBSD's `sys/dev/pci/pcidevs` through
 generated. The Realtek PHY registers em includes from `dev/mii/rgephyreg.h`
 are written here, in `compat/dev/mii/rgephyreg.h`, rather than taken:
 OpenBSD's file carries a four-clause licence this tree has not taken on.
+
+The `dwiic`, `ihidev`, `ims` and `hid` files are the I2C touchpad,
+taken in December 2026 for milestone 40: the DesignWare I2C controller
+inside Intel's LPSS, HID over I2C, and the mouse on it. Three headers
+they include carry that same four-clause licence - `dev/i2c/i2cvar.h`,
+`dev/i2c/i2c_io.h` and `dev/wscons/wsmousevar.h` - so they were not
+taken, and `compat/dev/i2c/i2cvar.h`, `compat/dev/wscons/wsmousevar.h`
+and `compat/dev/wscons/wsconsio.h` are written here from what the
+ported files call. dwiic's PCI ids come from `pcidevs` through
+`tools/mkemids.py` into `compat/dev/pci/pcidevs_dwiic.h`, generated.
 
 "No" means byte-identical to the revision named in the file's own
 `$OpenBSD$` line. So any change this project needs in those files is
@@ -47,6 +61,10 @@ made in the compat headers and in the glue, not in the files.
   `wifi.c` - `if_iwm.c` itself is still byte-identical
 - `net80211/ieee80211_nocrypto.c`
 - `wired.c`, which finds, attaches and runs an em(4) card as `wifi.c` does a Wi-Fi one
+- `i2cglue.c`, the I2C touchpad's autoconf, OpenBSD's ACPI calls over
+  ACPICA, and the wscons stand-in that hands the mouse to ps2.c
+- `compat/dev/acpi/*` and `compat/acpi.h`, the ACPI names dwiic includes,
+  answered by `i2cglue.c`
 - everything else under `compat/`, `sys/refcnt.h` among it
 
 ## Firmware

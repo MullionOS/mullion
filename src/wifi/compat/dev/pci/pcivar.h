@@ -43,6 +43,7 @@ int      pci_intr_map_msi(struct pci_attach_args *pa, pci_intr_handle_t *ih);
 int      pci_intr_map_msix(struct pci_attach_args *pa, int vec,
                            pci_intr_handle_t *ih);
 int      pci_intr_map(struct pci_attach_args *pa, pci_intr_handle_t *ih);
+int      pci_set_powerstate(pci_chipset_tag_t pc, pcitag_t tag, int state);
 const char *pci_intr_string(pci_chipset_tag_t pc, pci_intr_handle_t ih);
 void    *pci_intr_establish(pci_chipset_tag_t pc, pci_intr_handle_t ih,
                             int level, int (*fn)(void *), void *arg,

@@ -45,6 +45,17 @@ void     wk_random(void *buf, size_t n);
 /* Logging: a line to the log, as kprintf would. */
 void     wk_log(const char *s);
 
+/* A pointing device's motion and buttons - x right, y DOWN the screen,
+   buttons bit 0 left, 1 right, 2 middle - into ps2.c's one pointer, as a
+   USB mouse's reach it (milestone 40, the I2C touchpad). */
+void     wk_input_mouse(int dx, int dy, int buttons);
+
+/* The BSD side's I2C touchpads (src/wifi/i2cglue.c), called by the
+   kernel once ACPICA has started: every Intel LPSS I2C controller and the
+   HID-over-I2C devices on it; and on a self-test boot, a simulated one. */
+void     touchpad_init(void);
+void     touchpad_selftest(void);
+
 /* A whole file off the VFS; the buffer is wk_free'd by the caller. */
 int      wk_read_file(const char *path, uint8_t **buf, uint32_t *len);
 
@@ -63,6 +74,8 @@ uint32_t wk_pci_read32(void *dev, int off);
 void     wk_pci_write32(void *dev, int off, uint32_t v);
 uint8_t  wk_pci_find_cap(void *dev, int id);
 uint64_t wk_pci_bar(void *dev, int index);
+/* Where it is - bus, device, function - for an ACPI _ADR (milestone 40). */
+void     wk_pci_bdf(void *dev, int *bus, int *slot, int *func);
 int      wk_pci_bar_is_io(void *dev, int index);
 int      wk_pci_irq(void *dev);
 void     wk_pci_enable(void *dev);

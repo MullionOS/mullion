@@ -48,6 +48,7 @@ typedef unsigned short u_short;
 typedef unsigned int   u_int;
 typedef unsigned long  u_long;
 typedef char          *caddr_t;
+struct proc;
 typedef long           ssize_t;
 typedef long long      time_t;
 typedef long           suseconds_t;
@@ -313,6 +314,8 @@ int  splvm(void);
 int  splhigh(void);
 int  splclock(void);
 int  splsoftnet(void);
+#define spltty() splnet()       /* one level is all there is - see splnet */
+#define splbio() splnet()
 void splx(int s);
 #define splassert(x) do { } while (0)
 #define NET_ASSERT_LOCKED() do { } while (0)
@@ -324,9 +327,13 @@ void splx(int s);
 #define IPL_NET 1
 #define IPL_MPSAFE 0
 #define IPL_SOFTNET 1
+#define IPL_TTY 1
+#define IPL_BIO 1
 #define PCATCH 0x100
 #define PZERO 22
 #define PWAIT 32
+#define PRIBIO 16
+extern int nowake;      /* what a sleep that only waits is keyed on */
 /* The kernel is the only caller of an ioctl here, so it is root. */
 #define curproc ((void *)0)
 #define suser(p) 0
@@ -373,6 +380,9 @@ int  timeout_add_sec(struct timeout *to, int s);
 int  timeout_add_usec(struct timeout *to, int us);
 int  timeout_del(struct timeout *to);
 #define timeout_pending(to) ((to)->to_pending)
+/* Nothing here runs a timeout on another processor, and timeout_del
+   leaves one that is running to finish - which is all the barrier adds. */
+#define timeout_del_barrier(to) timeout_del(to)
 #define timeout_initialized(to) ((to)->to_func != NULL)
 #define TIMEOUT_INITIALIZER(fn, arg) { NULL, (fn), (arg), 0, 0 }
 
@@ -404,7 +414,28 @@ struct device {
     int  dv_unit;
 };
 #define DV_IFNET 1
-struct cfattach { size_t ca_devsize; void *ca_match, *ca_attach, *ca_detach, *ca_activate; };
+#define DV_DULL  0
+/* Typed as OpenBSD types them, since milestone 40: ihidev's submatch
+   calls ca_match through the cfdata, which a void * cannot be. */
+struct cfattach {
+    size_t ca_devsize;
+    int  (*ca_match)(struct device *, void *, void *);
+    void (*ca_attach)(struct device *, struct device *, void *);
+    int  (*ca_detach)(struct device *, int);
+    int  (*ca_activate)(struct device *, int);
+};
+/* Autoconf, for the I2C drivers of milestone 40 - src/wifi/i2cglue.c,
+   which knows what each kind of parent attaches. cf_loc[0] is ihidev's
+   report id locator. */
+struct cfdata { const struct cfattach *cf_attach; int cf_loc[4]; };
+typedef int (*cfprint_t)(void *, const char *);
+typedef int (*cfmatch_t)(struct device *, void *, void *);
+#define UNCONF 1
+#define QUIET  0
+struct device *config_found_sm(struct device *, void *, cfprint_t, cfmatch_t);
+#define config_found(p, a, pr) config_found_sm((p), (a), (pr), NULL)
+int  config_activate_children(struct device *, int);
+int  config_detach(struct device *, int);
 struct cfdriver { void *cd_devs; const char *cd_name; int cd_class; };
 #define DVACT_SUSPEND 1
 #define DVACT_RESUME  2

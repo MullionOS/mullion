@@ -3234,6 +3234,14 @@ tools/mkacpitest.py   the SSDT a self-test boot loads - a battery, an
                       no ASL compiler here, into glue/pwrtest_gen.c
 spec/pwrstat.spec     PWRSTAT, the kernel's module for the Power applet:
                       one DWORD of state
+src/wifi/i2cglue.c    THE I2C TOUCHPAD, 40: OpenBSD's dwiic, ihidev, ims
+                      and hid ported under src/wifi/dev, and this their
+                      autoconf, OpenBSD's ACPI calls over ACPICA, the
+                      wscons stand-in into ps2.c, the polling thread and
+                      a simulated touchpad for the self-test
+src/acpica/glue/i2c.c the ACPI half: a PCI function's node, SSCN/FMCN,
+                      and the PNP0C50 devices whose I2cSerialBus names a
+                      controller - through include/i2cacpi.h
 src/kernel/smp.c      SMP STAGE 1, 37.1: every processor the MADT lists
                       started by INIT and two startup IPIs, through the
                       local APIC in whichever mode the firmware left it;
@@ -6833,11 +6841,13 @@ switching off goes through ACPICA's sleep states. `acpi=off` and the boot
 menu's "no ACPI" entry leave the firmware in charge. **And since step 4
 the battery, the AC adapter and the lid**, an embedded controller driver
 under them, POWER.DRV's own Power applet in Control Panel and its Low
-Battery box. See "40: ACPICA, ported - the tables loaded and
+Battery box. **And since step 5 the I2C touchpad**, OpenBSD's dwiic,
+ihidev and ims ported and polled, found through ACPICA. See "40: ACPICA, ported - the tables loaded and
 the namespace walked", "40, step 2: ACPI mode, the SCI, and a worker
 for deferred work", "40, step 3: the power button asks Shut Down, at
-every boot" and "40, step 4: the battery, the AC adapter, the lid, and
-POWER.DRV's applet".
+every boot", "40, step 4: the battery, the AC adapter, the lid, and
+POWER.DRV's applet" and "40, step 5: the I2C touchpad, OpenBSD's dwiic,
+ihidev and ims".
 
 ### Still missing in USER
 
@@ -11206,12 +11216,15 @@ movable entries.
     through ACPICA, `acpi=off` the way out - before silicon, because a
     power button only on self-test boots is none. Step 4 done: the
     battery, the AC adapter and the lid read and followed, an EC driver
-    under them, POWER.DRV's Power applet and Low Battery box. Next: I2C
-    touchpads, and suspend for the lid to go to. See "40: ACPICA, ported - the tables
+    under them, POWER.DRV's Power applet and Low Battery box. Step 5
+    done: the I2C touchpad, OpenBSD's dwiic, ihidev and ims, polled,
+    checked on a simulated one; dwiic has run zero times. Next: the
+    touchpad's GPIO interrupt and imt's gestures, and suspend. See "40: ACPICA, ported - the tables
     loaded and the namespace walked", "40, step 2: ACPI mode, the SCI,
     and a worker for deferred work", "40, step 3: the power button
-    asks Shut Down, at every boot" and "40, step 4: the battery, the AC
-    adapter, the lid, and POWER.DRV's applet".
+    asks Shut Down, at every boot", "40, step 4: the battery, the AC
+    adapter, the lid, and POWER.DRV's applet" and "40, step 5: the I2C
+    touchpad, OpenBSD's dwiic, ihidev and ims".
 
 ## Gotchas already paid for
 
@@ -11237,6 +11250,13 @@ movable entries.
   could not fail until the fault was aimed at the right byte.
 - **AML MAY SLEEP, SO DEFERRED WORK IS A THREAD'S**, never the SCI's -
   and the wait for it is bounded, or a stuck method hangs its caller.
+- **A FOUR-CLAUSE HEADER IS WRITTEN, NOT TAKEN**: i2cvar.h, i2c_io.h and
+  wsmousevar.h were deleted unread and compat versions written from what
+  the ported files call, as rgephyreg.h was.
+- **THE KERNEL'S acpi.h ANSWERED A PORTED FILE'S "acpi.h"**, include/
+  coming first; `-iquote src/wifi/compat` puts compat first for quoted
+  includes alone.
+- **ACPICA'S DEVICE INFORMATION HAS NO _STA ANY MORE**: evaluate it.
 - **A FAULT THAT LEAVES AN UNUSED FUNCTION DOES NOT BUILD**, and
   faultrun then boots the PREVIOUS ISO: twice in step 4 a fault scored
   either full marks or the fault before it's score. Write faults that

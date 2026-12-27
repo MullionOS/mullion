@@ -321,17 +321,21 @@ OBJS += build/wifikern.o build/wlan.o
 # pointer signedness it relies on, array parameters declared as pointers,
 # and variables only its debug builds read. Everything else still warns.
 WIFI_SRCS := $(wildcard src/wifi/*.c src/wifi/net80211/*.c src/wifi/crypto/*.c \
-                        src/wifi/dev/pci/*.c src/wifi/kern/*.c)
+                        src/wifi/dev/pci/*.c src/wifi/kern/*.c \
+                        src/wifi/dev/ic/*.c src/wifi/dev/i2c/*.c \
+                        src/wifi/dev/hid/*.c)
 WIFI_OBJS := $(patsubst %.c,build/wifi/%.o,$(notdir $(WIFI_SRCS)))
 WIFI_CFLAGS := $(filter-out -std=c99,$(CFLAGS)) -std=gnu99 \
-               -Isrc/wifi/compat -Isrc/wifi -include bsd.h \
+               -iquote src/wifi/compat -Isrc/wifi/compat -Isrc/wifi \
+               -include bsd.h \
                -Wno-attributes -Wno-sign-compare -Wno-pointer-sign \
                -Wno-array-parameter -Wno-unused-but-set-variable \
                -Wno-missing-field-initializers -Wno-maybe-uninitialized \
                -Wno-implicit-fallthrough -Wno-empty-body \
                -Wno-address-of-packed-member -Wno-type-limits
 OBJS += $(WIFI_OBJS)
-vpath %.c src/wifi src/wifi/net80211 src/wifi/crypto src/wifi/dev/pci src/wifi/kern
+vpath %.c src/wifi src/wifi/net80211 src/wifi/crypto src/wifi/dev/pci src/wifi/kern \
+          src/wifi/dev/ic src/wifi/dev/i2c src/wifi/dev/hid
 
 # ACPICA, Intel's ACPI reference implementation - milestone 40. Its files
 # are byte-identical with release 20261217 under its BSD-3-Clause choice
@@ -419,6 +423,12 @@ build/wifi/if_iwn.o: src/wifi/iwnhook.h
 # iwm likewise, so that every frame it receives passes the sniffer's tap
 # on its way to net80211 - see src/wifi/iwmhook.h.
 build/wifi/if_iwm.o: WIFI_CFLAGS += -include iwmhook.h
+
+# The I2C touchpad, milestone 40: dwiic's softc names an ACPI node only
+# under __HAVE_ACPI, and that node is ACPICA's, through i2cglue.c - see
+# src/wifi/compat/dev/acpi. The ported files are untouched.
+build/wifi/dwiic.o build/wifi/dwiic_pci.o build/wifi/i2cglue.o: \
+    WIFI_CFLAGS += -D__HAVE_ACPI
 build/wifi/if_iwm.o: src/wifi/iwmhook.h
 
 # The first 64-bit user program. Built by the ordinary toolchain with

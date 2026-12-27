@@ -23070,3 +23070,83 @@ level.
 
 Not yet: the EC on any machine, a second battery, a lid that does
 anything - there is no suspend - and silicon.
+
+## 40, step 5: the I2C touchpad, OpenBSD's dwiic, ihidev and ims
+
+A laptop of the last ten years has its touchpad on I2C rather than PS/2.
+It is a HID-over-I2C device, `PNP0C50`, on a DesignWare I2C controller
+inside Intel's LPSS. OpenBSD drives the chain with dwiic(4), ihidev(4)
+and ims(4), and they are ported the way em and the Wi-Fi drivers were:
+twelve files byte-identical under `src/wifi/dev/ic`, `dev/i2c`, `dev/hid`
+and `dev/pci`, ISC and two-clause BSD, each in NOTICE.md.
+
+**Three headers they include were not taken.** `i2cvar.h`, `i2c_io.h`
+and `wsmousevar.h` carry the four-clause licence `rgephyreg.h` did, so
+they were deleted unread from the download. `compat/dev/i2c/i2cvar.h`
+and `compat/dev/wscons/` are written here from what the ported files
+call. The fault that took a read for a write in our own `I2C_OP_WRITE_P`
+cost 23 bits, which is what says the predicates and the values agree.
+
+**OpenBSD's ACPI calls are answered over ACPICA.** dwiic_pci.c finds its
+node, its SSCN and FMCN timing and the devices on its bus through
+OpenBSD's own AML interpreter. Compiled with `__HAVE_ACPI` and `NACPI 1`,
+it calls `acpi_pci_match`, `dwiic_acpi_get_params`, `aml_find_node` and
+`dwiic_acpi_found_hid`. `src/wifi/i2cglue.c` implements those by asking
+`src/acpica/glue/i2c.c`, through the plain-C `include/i2cacpi.h`:
+- a PCI function's node is the child of a root bridge whose `_ADR`
+  matches;
+- a device on the bus is `PNP0C50` or `ACPI0C50`, present, with an
+  `I2cSerialBus` in its `_CRS` naming the controller;
+- its HID descriptor's register comes from `_DSM` function 1 of the
+  UUID the HID over I2C specification publishes.
+
+A device is matched by what its bus resource names rather than by being
+the controller's child, because firmware does both. The kernel's own
+`include/acpi.h` would have answered dwiic's `#include "acpi.h"`;
+`-iquote src/wifi/compat` makes the compat one win for quoted includes.
+
+**Autoconf is answered by the parent's kind**: a controller attaches its
+bus, and the bus's scan is dwiic_pci's own; a bus attaches ihidev;
+ihidev attaches ims for a report id that is a mouse; and ims attaches the
+wscons stand-in, which opens it at once. **What ims reports goes to
+ps2.c's pointer** through a new door call, `wk_input_mouse`, with y
+turned over and wscons's left, middle and right made PS/2's left, right
+and middle.
+
+**It is polled.** A touchpad's interrupt is usually a GPIO pin, and the
+GPIO controller would be another driver. ihidev polls by itself, every
+10 ms while a finger is down and every 200 ms otherwise, on the BSD
+timers a new `i2c` thread runs. A precision touchpad reports as a mouse
+until the host switches it into touchpad mode, so ims is enough to point
+and click; imt and gestures, which OpenBSD keeps in wscons, are later.
+
+**QEMU has neither the controller nor a touchpad.** So the self-test
+attaches ihidev and ims to a simulated one behind a fake I2C controller,
+answering as the HID over I2C specification says a device does:
+- the 30-byte descriptor;
+- SET_POWER, then RESET and its empty response;
+- the report descriptor, which is the HID specification's boot mouse
+  with a wheel;
+- input reports.
+
+The check is six bits, and one of them passed for the wrong reason at
+first. With the mouse never opened, "the buttons let go" was true
+because no button had ever been down. It now asks for ihidev's zeroed
+second report as well, which is 16.49's negative assertion one more time.
+
+**ACPICA's device information no longer carries `_STA`**, so i2c.c
+evaluates it itself, and a device with none counts as present.
+
+### Checked
+
+    full self-test             i2c 63 of 63; 81 OK, 0 WRONG, APITEST OK
+    under QEMU's own firmware  "0 controllers, 0 touchpads"
+    fault: y not turned over   59 of 63
+    fault: the mouse never     43 of 63 - and "buttons let go" passed
+           opened              on nothing, until tightened
+    fault: a read taken for a  40 of 63
+           write
+
+dwiic itself has run zero times, and so has every line of i2c.c that
+needs a touchpad in the namespace. No machine on hand is known to have an
+I2C touchpad.

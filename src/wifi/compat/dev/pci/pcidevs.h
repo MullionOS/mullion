@@ -83,4 +83,5 @@
 #define PCI_PRODUCT_INTEL_WL_9560_2	0xa370	/* AC 9560 */
 /* And the wired cards em(4) drives, generated - see tools/mkemids.py. */
 #include "pcidevs_em.h"
+#include "pcidevs_dwiic.h"
 #endif

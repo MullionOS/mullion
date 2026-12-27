@@ -1508,6 +1508,10 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
        work has a thread of its own. `acpi=off` leaves it all alone. */
     acpica_init();
     if (g_selftest) acpica_selftest();
+
+    /* The I2C touchpads, which ACPI names (milestone 40). */
+    touchpad_init();
+    if (g_selftest) touchpad_selftest();
     if (g_selftest) sched_selftest();
 
     /*

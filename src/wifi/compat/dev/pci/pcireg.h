@@ -18,6 +18,7 @@ typedef uint16_t pci_product_id_t;
 #define PCI_CLASS_REG    0x08
 #define PCI_BAR0         0x10
 #define PCI_MAPREG_START 0x10
+#define PCI_PMCSR_STATE_D0 0x0000
 #define PCI_MAPREG_TYPE_MEM             0x00000000
 #define PCI_MAPREG_TYPE_IO              0x00000001
 #define PCI_MAPREG_MEM_TYPE_32BIT       0x00000000

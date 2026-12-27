@@ -14,6 +14,7 @@
 #include "serial.h"
 #include "vfs.h"
 #include "pci.h"
+#include "ps2.h"
 #include "idt.h"
 #include "mem.h"
 #include "seg.h"
@@ -118,6 +119,15 @@ uint8_t wk_pci_find_cap(void *d, int id)
     return pci_find_cap((struct pci_dev *)d, (uint8_t)id, 0);
 }
 uint64_t wk_pci_bar(void *d, int i)        { return ((struct pci_dev *)d)->bar[i]; }
+void wk_pci_bdf(void *d, int *bus, int *slot, int *func)
+{
+    struct pci_dev *p = (struct pci_dev *)d;
+
+    *bus = p->bus;
+    *slot = p->slot;
+    *func = p->func;
+}
+void wk_input_mouse(int dx, int dy, int buttons) { input_mouse(dx, dy, buttons); }
 int      wk_pci_bar_is_io(void *d, int i)  { return ((struct pci_dev *)d)->bar_is_io[i]; }
 /* Asked once, by pci_intr_map, which is the moment the card's driver
    says it takes interrupts from the card - so the card may raise its
