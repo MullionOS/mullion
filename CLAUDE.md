@@ -11406,8 +11406,10 @@ movable entries.
     95's window - and, while a folder is shared, WS-Discovery, mDNS and
     LLMNR answered as this computer (netpub.c), with multicast groups
     joined by IGMP. Checked on a pretend LAN carrying real multicast,
-    tools/netpublan.py. Not yet on a real network. See "46: Network, and
-    being found".
+    tools/netpublan.py, and on the EliteBook's Wi-Fi: Windows 11's
+    Explorer lists MULLION in its Network view and opens the share, once
+    the PC's network is Private - a Public one turns discovery off. See
+    "46: Network, and being found".
 
 ## Gotchas already paid for
 

@@ -23901,6 +23901,12 @@ accepts group frames.
                                        46-network-open.png
     full self-test boot                88 OK, APITEST OK
 
-Not done: a run on a real network, where Windows' Network view is the
-check; NetBIOS name service, which LLMNR and mDNS stand in for; and the
+**And on a real network**, the EliteBook on Wi-Fi: Windows 11 resolved
+MULLION by LLMNR and by mDNS, a multicast Probe from the PC was answered,
+and Explorer's Network view listed MULLION and opened its share after the
+password. It first showed nothing, because the PC's Wi-Fi was a Public
+network, on which Windows sends no discovery and announces nothing; set
+Private with discovery on, both appeared.
+
+Not done: NetBIOS name service, which LLMNR and mDNS stand in for; and the
 server's encryption.
