@@ -10939,10 +10939,14 @@ movable entries.
 
     24.7  ~~**A dev channel.**~~ Done, December 2026, asked for by the
           person whose project this is - the alpha beside 24.6's beta.
-          "Releases, test and dev builds" in the Updates applet
-          (`Channel=Dev`) also asks the `dev` pre-release, built from a
-          public `dev` branch by `make devbuild` and signed with the test
-          key, and takes the newest of the three; Test never asks for it.
+          "Dev and test builds" in the Updates applet (`Channel=Dev`)
+          asks the `dev` pre-release, built from a public `dev` branch by
+          `make devbuild` and signed with the test key, and the `test`
+          one, and takes the newer - never a release, which may be older
+          code than dev under a higher number (decided after a machine on
+          Dev installed one); test builds joined it on 28 December 2026,
+          after a machine moved to Test to take one. Test never asks for
+          the dev manifest.
           And every image is NUMBERED now (tools/buildver.sh: the last
           tag and the commits since), because the EliteBook's disk,
           installed from an unnumbered "dev" image, could compare itself
@@ -15126,6 +15130,12 @@ been consistent with nothing having changed.
 
 ### em(4), paid for in 38
 
+- **A WIRED CARD WITH NO CABLE HELD THE PLACE**: net.c has one device,
+  em claimed the EliteBook's I219 at boot, and Wi-Fi then joined and
+  asked for its address through the wire - no network at all from 38
+  on, with nothing saying so, until the updater sat at "Checking" for
+  ever. A card whose link comes up takes the place from one with no
+  address (`net_use_device`); one that has an address keeps it.
 - **A GLUE WRITTEN FOR ONE CARD HAS ONE OF EVERYTHING**: one ifnet, one
   link-level address, one transmit hook, one interrupt handler, one
   pending link change - and the next driver is a second card in the

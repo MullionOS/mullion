@@ -714,15 +714,22 @@ static int pick(int channel, int rel_ok, const char *rel_ver,
     const char *v = rel_ver;
 
     /*
-     * **THE DEV CHANNEL TAKES DEV BUILDS AND NOTHING ELSE**, decided
-     * December 2026 by the person whose project this is, after a machine
-     * on it installed a release over its dev build. The other two
-     * channels both come from main, so the newest of them is right;
-     * dev is another branch. Leaving it needs no rule of its own: on
-     * Releases only a machine installs the first release NEWER than what
-     * it runs, which for a dev build is the next release.
+     * **THE DEV CHANNEL TAKES DEV AND TEST BUILDS, NEVER A RELEASE**,
+     * decided December 2026 by the person whose project this is: first
+     * dev builds alone, after a machine on it installed a release over
+     * its dev build - a release may be older code than dev while its
+     * number is higher - and then test builds too, after a machine moved
+     * from Dev to Test to take one. A test build is made from main, which
+     * only ever catches up with dev, so the two number the same code the
+     * same and the newer code wins; a tie goes to the dev build. Leaving
+     * the channel needs no rule of its own: on Releases only a machine
+     * installs the first release NEWER than what it runs.
      */
-    if (channel == CH_DEV) return dev_ok ? 3 : 0;
+    if (channel == CH_DEV) {
+        if (test_ok && (!dev_ok || vcompare(test_ver, dev_ver) == 1))
+            return 2;
+        return dev_ok ? 3 : 0;
+    }
     if (channel >= CH_TEST && test_ok
         && (!best || vcompare(test_ver, v) == 1)) {
         best = 2;
@@ -757,9 +764,9 @@ static int check(void)
         if (why && !r) kprintf("update: manifest REFUSED - %s\n", why);
     }
 
-    /* the test channel asks a second manifest, believed with the test key
-       alone - and the release channel never asks it at all */
-    if (g_channel == CH_TEST) {
+    /* the test and dev channels ask the test manifest, believed with the
+       test key alone - and the release channel never asks it at all */
+    if (g_channel >= CH_TEST) {
         kprintf("update: asking %s\n", g_test_source);
         rt = http_get(g_test_source, text, MAN_MAX, &len);
         twhy = rt ? "unreachable"
@@ -906,6 +913,9 @@ static void nap(DWORD ms)
 static void thread_main(void *arg)
 {
     (void)arg;
+    /* a machine with no address says so, rather than "Checking" for ever
+       when Update Now is chosen before the network is up */
+    if (!net_ip()) set_status("Waiting for a network connection.", 0);
     while (!net_ip()) thread_sleep(2000);
     if (!g_force) {
         kprintf("update: the network is up; the first check in %d s\n",
@@ -1511,7 +1521,8 @@ BOOL W16UpdateCheckNow(void)
     if (!ab_booted() || !g_sys || g_busy || g_state != S_IDLE) return 0;
     read_settings();
     g_force = 1;
-    set_status("Checking for updates...", 0);
+    set_status(net_ip() ? "Checking for updates..."
+                        : "Waiting for a network connection.", 0);
     if (g_thread) g_wake = 1;
     else start_thread();
     kprintf("update: a check asked for now\n");
@@ -1625,9 +1636,11 @@ void update_selftest(void)
         && pick(CH_TEST, 1, "2026.12.1", 0, "", 1, "2026.12.1.9") == 1
         && pick(CH_TEST, 0, "", 0, "", 1, "2026.12.1.9") == 0
         && pick(CH_DEV, 1, "2026.12.1", 1, "2026.12.1.7", 1, "2026.12.1.9") == 3
-        && pick(CH_DEV, 1, "2026.12.1", 1, "2026.12.1.9", 1, "2026.12.1.7") == 3
+        && pick(CH_DEV, 1, "2026.12.1", 1, "2026.12.1.9", 1, "2026.12.1.7") == 2
+        && pick(CH_DEV, 1, "2026.12.1", 1, "2026.12.1.9", 1, "2026.12.1.9") == 3
         && pick(CH_DEV, 1, "2026.12.2", 1, "2026.12.1.7", 1, "2026.12.1.9") == 3
-        && pick(CH_DEV, 1, "2026.12.2", 1, "2026.12.1.7", 0, "") == 0
+        && pick(CH_DEV, 1, "2026.12.2", 0, "", 0, "") == 0
+        && pick(CH_DEV, 1, "2026.12.2", 1, "2026.12.1.7", 0, "") == 2
         && pick(CH_DEV, 0, "", 0, "", 1, "2026.12.1.9") == 3
         && pick(CH_DEV, 0, "", 0, "", 0, "") == 0)
         score |= 512;
