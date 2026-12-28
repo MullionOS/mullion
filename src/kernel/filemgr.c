@@ -2047,8 +2047,12 @@ static LRESULT dw_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         }
         return 0;
 
+    /* The split bar's arrow over the split bar alone: the tree and the
+       list pass the question up, as every child does, and answering it
+       for them put the double arrow over the whole window. */
     case WM_SETCURSOR:
-        if (dw && dw->view == VIEW_BOTH && LOWORD(lp) == HTCLIENT) {
+        if (dw && dw->view == VIEW_BOTH && (HWND)wp == hwnd
+            && LOWORD(lp) == HTCLIENT) {
             cursor_set(cursor_predefined(IDC_SIZEWE));
             return TRUE;
         }
