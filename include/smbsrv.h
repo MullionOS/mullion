@@ -37,6 +37,9 @@ const char *smbsrv_shared_as(const char *path);
 /* WfW's [network] ComputerName in SYSTEM.INI, or MULLION. */
 const char *smbsrv_computer_name(void);
 
+/* And [network] Workgroup, or WORKGROUP. */
+const char *smbsrv_workgroup(void);
+
 /* Listening on 445 while there is a share; called from PeekMessage. */
 void smbsrv_tick(void);
 

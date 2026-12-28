@@ -47,6 +47,7 @@ void mm_timer_deliver(void);
 #include "sysexit.h"
 #include "wifi_kern.h"
 #include "smbsrv.h"
+#include "netpub.h"
 
 #define POST_QUEUE_LEN 64
 
@@ -996,6 +997,7 @@ BOOL PeekMessage(MSG *m, HWND hwnd, UINT first, UINT last, UINT flags)
     usb_hotplug();
     wk_file_tick();
     smbsrv_tick();
+    netpub_tick();
     update_tick();
     winsock_tick();
     reg_tick();

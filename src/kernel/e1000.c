@@ -51,6 +51,7 @@
 
 #define RCTL_EN       0x00000002
 #define RCTL_BAM      0x00008000    /* accept broadcast, which ARP is */
+#define RCTL_MPE      0x00000010    /* every multicast: net.c filters */
 #define RCTL_SECRC    0x04000000    /* strip the ethernet checksum */
 #define RCTL_BSIZE_2K 0x00000000
 
@@ -326,7 +327,8 @@ int e1000_init(struct net_dev **out)
      * "the ring is empty and ready" looks like from the card's side.
      */
     reg_write(REG_RDT, RING_SIZE - 1);
-    reg_write(REG_RCTL, RCTL_EN | RCTL_BAM | RCTL_SECRC | RCTL_BSIZE_2K);
+    reg_write(REG_RCTL, RCTL_EN | RCTL_BAM | RCTL_MPE | RCTL_SECRC
+                        | RCTL_BSIZE_2K);
 
     reg_write(REG_TDBAL, (uint32_t)g_tx_phys);
     reg_write(REG_TDBAH, (uint32_t)(g_tx_phys >> 32));

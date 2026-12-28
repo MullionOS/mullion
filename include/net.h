@@ -86,6 +86,15 @@ typedef void (*udp_handler_t)(uint32_t src_ip, uint16_t src_port,
                               const uint8_t *data, uint32_t len);
 
 int  udp_bind(uint16_t port, udp_handler_t fn);
+
+/*
+ * A multicast group received, milestone 46: its frames and datagrams let
+ * in, and an IGMP report sent so that a switch or access point that
+ * watches for them keeps forwarding it - again whenever one asks. 0, or
+ * -1 when eight are joined already.
+ */
+int  net_join(uint32_t group);
+void net_leave(uint32_t group);
 void udp_unbind(uint16_t port);
 int  udp_send(uint32_t dst_ip, uint16_t dst_port, uint16_t src_port,
               const void *data, uint32_t len);

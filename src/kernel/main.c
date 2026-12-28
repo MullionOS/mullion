@@ -12,6 +12,7 @@
 #include "install.h"
 #include "dbwin.h"
 #include "netview.h"
+#include "netpub.h"
 #include "printman.h"
 #include "nedll.h"
 #include "task.h"
@@ -1526,7 +1527,10 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
 
     /* The I2C touchpads, which ACPI names (milestone 40). */
     touchpad_init();
-    if (g_selftest) { touchpad_selftest(); wk_file_selftest(); smbsrv_boot(); }
+    if (g_selftest) { touchpad_selftest(); wk_file_selftest(); netpub_selftest(); }
+    /* a share a harness asked for, on any boot: tools/netpubtest.sh boots
+       normally, its network having nothing for the self-checks to reach */
+    smbsrv_boot();
     if (g_selftest) taskman_selftest();     /* the Task List, 41 */
     if (g_selftest) sched_selftest();
 

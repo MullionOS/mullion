@@ -311,6 +311,12 @@ const char *smbsrv_computer_name(void)
     return g_name;
 }
 
+const char *smbsrv_workgroup(void)
+{
+    names();
+    return g_domain;
+}
+
 int smbsrv_share_count(void)
 {
     int i, n = 0;

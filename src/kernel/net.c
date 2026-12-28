@@ -50,7 +50,10 @@
  * Starting at zero means the lease is doing the work, and that a
  * failure to get one is visible rather than papered over.
  */
-#define UDP_PORTS   8
+/* UDP ports bound at once: every UDP socket takes one, and milestone
+   46's discovery answers three more - at eight, a self-test boot's
+   sockets had them all and WS-Discovery and mDNS were never bound. */
+#define UDP_PORTS   32
 
 #define ARP_CACHE   8
 #define ARP_REQUEST 1
@@ -106,6 +109,10 @@ static void udp_rx(const struct ip_hdr *ip, const uint8_t *data,
                    uint32_t len);
 
 static struct net_dev   *g_dev;
+
+#define GROUPS_MAX 8
+static uint32_t g_groups[GROUPS_MAX];   /* joined multicast groups */
+static void igmp_report(uint32_t group);
 static struct net_dev   *g_wired;       /* the card net_init found */
 static struct arp_entry  g_arp[ARP_CACHE];
 static uint8_t           g_out[ETH_FRAME_MAX];
@@ -615,8 +622,21 @@ static void ip_rx(const uint8_t *data, uint32_t len)
     {
         uint32_t dst = ntoh32(ip->dst);
 
+        int i, joined = 0;
+
+        for (i = 0; i < GROUPS_MAX; i++)
+            if (g_groups[i] && g_groups[i] == dst) joined = 1;
+        /* IGMP's question, to every host or to one group, which a joined
+           group answers */
+        if ((dst == IPV4(224, 0, 0, 1) || joined) && ip->proto == 2) {
+            if (total - ihl >= 8 && data[ihl] == 0x11)
+                for (i = 0; i < GROUPS_MAX; i++)
+                    if (g_groups[i] && (dst != g_groups[i] ? !joined : 1))
+                        igmp_report(g_groups[i]);
+            return;
+        }
         if (dst != g_ip && dst != 0xFFFFFFFFu && !is_loopback(dst) &&
-            dst != (g_ip | ~g_mask) &&
+            dst != (g_ip | ~g_mask) && !joined &&
             !(g_ip == 0 && ip->proto == IP_PROTO_UDP)) return;
     }
 
@@ -707,6 +727,55 @@ static void udp_rx(const struct ip_hdr *ip, const uint8_t *data, uint32_t len)
         }
 }
 
+/* An IGMPv2 membership report for GROUP, sent to the group, TTL 1. */
+static void igmp_report(uint32_t group)
+{
+    uint8_t mac[ETH_ALEN], *p;
+    struct ip_hdr *ip;
+
+    if (!g_ip || net_route(group, mac, 100) != 0) return;
+    p = net_ip_start(mac, group, 2, 8);
+    if (!p) return;
+    ip = (struct ip_hdr *)(p - sizeof(*ip));
+    ip->ttl = 1;
+    ip->checksum = 0;
+    ip->checksum = hton16(checksum(ip, sizeof(*ip)));
+    p[0] = 0x16;                        /* v2 membership report */
+    p[1] = 0;
+    p[2] = p[3] = 0;
+    p[4] = (uint8_t)(group >> 24); p[5] = (uint8_t)(group >> 16);
+    p[6] = (uint8_t)(group >> 8);  p[7] = (uint8_t)group;
+    {
+        uint16_t c = checksum(p, 8);
+
+        p[2] = (uint8_t)(c >> 8);
+        p[3] = (uint8_t)c;
+    }
+    net_ip_send(8);
+}
+
+int net_join(uint32_t group)
+{
+    int i, free_at = -1;
+
+    for (i = 0; i < GROUPS_MAX; i++) {
+        if (g_groups[i] == group) { igmp_report(group); return 0; }
+        if (!g_groups[i] && free_at < 0) free_at = i;
+    }
+    if (free_at < 0) return -1;
+    g_groups[free_at] = group;
+    igmp_report(group);
+    return 0;
+}
+
+void net_leave(uint32_t group)
+{
+    int i;
+
+    for (i = 0; i < GROUPS_MAX; i++)
+        if (g_groups[i] == group) g_groups[i] = 0;
+}
+
 int udp_bind(uint16_t port, udp_handler_t fn)
 {
     int i;
@@ -771,7 +840,18 @@ void net_rx(const uint8_t *frame, uint32_t len)
     /* Ours or broadcast; the card was told to accept both and nothing
        else, but a filter in software costs nothing and a card in
        promiscuous mode by accident is a real thing. */
-    if (!mac_eq(e->dst, g_dev->mac) && !mac_eq(e->dst, g_broadcast)) return;
+    if (!mac_eq(e->dst, g_dev->mac) && !mac_eq(e->dst, g_broadcast)) {
+        /* or a multicast group joined, 01:00:5e and its low 23 bits */
+        int i, ok = 0;
+
+        if (e->dst[0] == 0x01 && e->dst[1] == 0x00 && e->dst[2] == 0x5e)
+            for (i = 0; i < GROUPS_MAX; i++)
+                if (g_groups[i]
+                    && e->dst[3] == ((g_groups[i] >> 16) & 0x7F)
+                    && e->dst[4] == ((g_groups[i] >> 8) & 0xFF)
+                    && e->dst[5] == (g_groups[i] & 0xFF)) ok = 1;
+        if (!ok) return;
+    }
 
     type = ntoh16(e->type);
 

@@ -110,6 +110,11 @@ int wired_attach(void)
     memset(&ifr, 0, sizeof ifr);
     strlcpy(ifr.ifr_name, g_ifp->if_xname, sizeof ifr.ifr_name);
     g_ifp->if_flags |= IFF_UP;
+    /* Every multicast group in, as a range asked for makes em_iff do:
+       net.c keeps only the groups it joined, which is milestone 46's
+       discovery answering for this computer. The arpcom is the softc's
+       head and the ifnet is its first member. */
+    ((struct arpcom *)g_ifp)->ac_multirangecnt = 1;
     s = splnet();
     g_ifp->if_ioctl(g_ifp, SIOCSIFFLAGS, (caddr_t)&ifr);
     splx(s);
