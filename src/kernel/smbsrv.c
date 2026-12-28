@@ -71,6 +71,7 @@
 #define ST_FS_DRIVER_REQUIRED   0xC000019Cu
 #define ST_USER_SESSION_DELETED 0xC0000203u
 #define ST_NOT_FOUND            0xC0000225u
+#define ST_PIPE_EMPTY           0xC00000D9u
 #define ST_NETWORK_NAME_DELETED 0xC00000C9u
 #define ST_OBJECT_NAME_NOT_FOUND ST_NAME_NOT_FOUND
 
@@ -96,6 +97,7 @@ struct open {
     struct vfs_file *f;
     int      cursor;                /* the next directory entry, -2 . -1 .. */
     int      ended;
+    int      pipe;                  /* IPC$'s srvsvc */
 };
 
 struct conn {
@@ -125,6 +127,9 @@ struct conn {
     uint32_t next_tree;
     struct open open[OPENS];
     uint64_t next_open;
+
+    uint8_t *pipe;                  /* the answer a pipe holds for READ */
+    uint32_t plen, poff;
 };
 
 static struct share g_share[SMBSRV_SHARES];
@@ -198,11 +203,29 @@ static int64_t unix_of(uint64_t ft)
 
 /* ---- shares --------------------------------------------------------- */
 
+/* The computer's name and workgroup, WfW's [network] keys in SYSTEM.INI. */
+static void names(void)
+{
+    static int done;
+    char v[16];
+    int i;
+
+    if (done) return;
+    done = 1;
+    profile_get(w16_system_ini(), "network", "ComputerName", "MULLION", v, sizeof v);
+    for (i = 0; v[i]; i++) v[i] = up(v[i]);
+    if (v[0]) scpy(g_name, v, sizeof g_name);
+    profile_get(w16_system_ini(), "network", "Workgroup", "WORKGROUP", v, sizeof v);
+    for (i = 0; v[i]; i++) v[i] = up(v[i]);
+    if (v[0]) scpy(g_domain, v, sizeof g_domain);
+}
+
 int smbsrv_share_add(const char *name, const char *path, const char *remark,
                      const uint8_t *ro_hash, const uint8_t *full_hash)
 {
     int i, free = -1, k;
 
+    names();
     if (!name[0] || slen(name) > 12) return -1;
     for (i = 0; i < SMBSRV_SHARES; i++) {
         if (g_share[i].used && same_ci(g_share[i].name, name)) return -1;
@@ -255,6 +278,7 @@ static void conn_close(struct conn *c)
     sock_destroy(c->sock);
     if (c->rx) kfree(c->rx);
     if (c->tx) kfree(c->tx);
+    if (c->pipe) kfree(c->pipe);
     zero((uint8_t *)c, sizeof *c);
     kprintf("smbsrv: a connection closed\n");
 }
@@ -514,6 +538,155 @@ static void mech_mic(struct conn *c, uint8_t out[16])
     else copy(out + 4, mac, 8);
     put32(out + 12, 0);
     (void)n; (void)i;
+}
+
+/* ---- IPC$'s srvsvc: DCE/RPC, NetrShareEnum ------------------------ */
+
+#define PIPE_MAX  8192
+
+static const uint8_t g_srvsvc[16] = {
+    0xc8, 0x4f, 0x32, 0x4b, 0x70, 0x16, 0xd3, 0x01,
+    0x12, 0x78, 0x5a, 0x47, 0xbf, 0x6e, 0xe1, 0x88,
+};
+static const uint8_t g_ndr[16] = {
+    0x04, 0x5d, 0x88, 0x8a, 0xeb, 0x1c, 0xc9, 0x11,
+    0x9f, 0xe8, 0x08, 0x00, 0x2b, 0x10, 0x48, 0x60,
+};
+
+static int same16(const uint8_t *a, const uint8_t *b)
+{
+    int i;
+
+    for (i = 0; i < 16; i++) if (a[i] != b[i]) return 0;
+    return 1;
+}
+
+static void rpc_header(uint8_t *p, int type, uint32_t len, uint32_t call)
+{
+    p[0] = 5; p[1] = 0; p[2] = (uint8_t)type; p[3] = 0x03;
+    p[4] = 0x10; p[5] = 0; p[6] = 0; p[7] = 0;
+    put16(p + 8, len);
+    put16(p + 10, 0);
+    put32(p + 12, call);
+}
+
+/* A conformant varying string, NUL included, padded to four. */
+static uint32_t ndr_str(uint8_t *p, const char *s)
+{
+    uint32_t n = (uint32_t)slen(s) + 1, k;
+
+    put32(p, n); put32(p + 4, 0); put32(p + 8, n);
+    for (k = 0; k < n; k++) put16(p + 12 + 2 * k, (uint8_t)s[k]);
+    k = 12 + 2 * n;
+    while (k & 3) p[k++] = 0;
+    return k;
+}
+
+/* The answer to one PDU, at OUT: its length, or 0 to send nothing. */
+static uint32_t rpc_answer(const uint8_t *in, uint32_t n, uint8_t *out)
+{
+    uint32_t call, at;
+
+    if (n < 16 || in[0] != 5 || get16(in + 8) > n) return 0;
+    call = get32(in + 12);
+    if (in[2] == 11 || in[2] == 14) {                   /* BIND, ALTER_CONTEXT */
+        uint32_t nc = in[24], i, p = 28;
+        static const char addr[] = "\\PIPE\\srvsvc";
+
+        put16(out + 16, 4280); put16(out + 18, 4280);
+        put32(out + 20, in[2] == 11 ? 0x12345 : get32(in + 20));
+        at = 24;
+        if (in[2] == 11) {
+            put16(out + at, sizeof addr);
+            copy(out + at + 2, (const uint8_t *)addr, sizeof addr);
+            at += 2 + sizeof addr;
+        } else {
+            put16(out + at, 0);
+            at += 2;
+        }
+        while (at & 3) out[at++] = 0;
+        out[at] = (uint8_t)nc; out[at + 1] = 0; put16(out + at + 2, 0);
+        at += 4;
+        for (i = 0; i < nc && p + 24 <= n; i++) {
+            uint32_t nt = in[p + 2], t, ok = 0;
+
+            for (t = 0; t < nt && p + 24 + 20 * (t + 1) <= n; t++)
+                if (same16(in + p + 4, g_srvsvc)
+                    && same16(in + p + 24 + 20 * t, g_ndr)) ok = 1;
+            if (ok) {
+                put16(out + at, 0); put16(out + at + 2, 0);
+                copy(out + at + 4, g_ndr, 16); put32(out + at + 20, 2);
+            } else {
+                put16(out + at, 2); put16(out + at + 2, 2);
+                zero(out + at + 4, 20);
+            }
+            at += 24;
+            p += 24 + 20 * nt;
+        }
+        rpc_header(out, in[2] == 11 ? 12 : 15, at, call);
+        return at;
+    }
+    if (in[2] == 0 && n >= 24 && get16(in + 22) == 15) {   /* NetrShareEnum */
+        const uint8_t *st = in + 24;
+        uint32_t sn = n - 24, q = 0, resume = 0, nsh = 0, s, base, e;
+
+        /* the request, far enough to find the resume handle */
+        if (q + 4 <= sn && get32(st)) {
+            uint32_t cnt = sn >= 16 ? get32(st + 12) : 0;
+
+            q = 16 + 2 * cnt;
+            q = (q + 3) & ~3u;
+        } else {
+            q = 4;
+        }
+        q += 8;                                         /* level, union */
+        if (q + 4 <= sn && get32(st + q)) q += 12; else q += 4;
+        q += 4;                                         /* preferred length */
+        if (q + 4 <= sn) resume = get32(st + q) != 0;
+
+        at = 24;
+        put32(out + at, 1); put32(out + at + 4, 1); put32(out + at + 8, 0x20000);
+        at += 12;
+        for (s = 0; s < SMBSRV_SHARES; s++) nsh += g_share[s].used;
+        nsh += 1;                                       /* IPC$ */
+        put32(out + at, nsh); put32(out + at + 4, 0x20004); put32(out + at + 8, nsh);
+        at += 12;
+        base = at;
+        at += 12 * nsh;
+        for (s = 0, e = 0; s <= SMBSRV_SHARES; s++) {
+            const char *nm, *rm;
+            uint32_t ty;
+
+            if (s < SMBSRV_SHARES) {
+                if (!g_share[s].used) continue;
+                nm = g_share[s].name; rm = g_share[s].remark; ty = 0;
+            } else {
+                nm = "IPC$"; rm = "Remote IPC"; ty = 0x80000003u;
+            }
+            if (at + 300 > PIPE_MAX) break;
+            put32(out + base + 12 * e, 0x20008 + 8 * e);
+            put32(out + base + 12 * e + 4, ty);
+            put32(out + base + 12 * e + 8, 0x2000C + 8 * e);
+            at += ndr_str(out + at, nm);
+            at += ndr_str(out + at, rm);
+            e++;
+        }
+        put32(out + at, nsh); at += 4;                   /* TotalEntries */
+        if (resume) { put32(out + at, 0x20100); put32(out + at + 4, 0); at += 8; }
+        else { put32(out + at, 0); at += 4; }
+        put32(out + at, 0); at += 4;                     /* WERROR */
+        rpc_header(out, 2, at, call);
+        put32(out + 16, at - 24);
+        put16(out + 20, get16(in + 20));
+        out[22] = 0; out[23] = 0;
+        return at;
+    }
+    /* anything else: a fault, nca_op_rng_error */
+    rpc_header(out, 3, 32, call);
+    put32(out + 16, 0); put16(out + 20, n >= 22 ? get16(in + 20) : 0);
+    out[22] = 0; out[23] = 0;
+    put32(out + 24, 0x1C010002u); put32(out + 28, 0);
+    return 32;
 }
 
 /* ---- the operations ------------------------------------------------- */
@@ -883,7 +1056,36 @@ static void do_create(struct req *q)
     int want_write = (access & 0x52050116u) != 0;
 
     if (t < 0) { fail(q, ST_NETWORK_NAME_DELETED); return; }
-    if (c->tree[t].share < 0) { fail(q, ST_NAME_NOT_FOUND); return; }   /* IPC$ */
+    if (c->tree[t].share < 0) {                                         /* IPC$ */
+        char nm[32];
+        const char *p;
+
+        if (noff + nlen > q->len || from16(q->h + noff, nlen, nm, sizeof nm) != 0) {
+            fail(q, ST_NAME_INVALID);
+            return;
+        }
+        for (p = nm; *p == '\\'; p++) ;
+        if (!same_ci(p, "srvsvc")) { fail(q, ST_NAME_NOT_FOUND); return; }
+        for (i = 0; i < OPENS && c->open[i].used; i++) ;
+        if (i == OPENS) { fail(q, ST_INVALID_PARAMETER); return; }
+        if (!c->pipe && !(c->pipe = kalloc(PIPE_MAX))) { fail(q, ST_INVALID_PARAMETER); return; }
+        o = &c->open[i];
+        zero((uint8_t *)o, sizeof *o);
+        o->used = 1;
+        o->pipe = 1;
+        o->tree = t;
+        o->id = ++c->next_open;
+        q->related_fid = o->id;
+        c->plen = c->poff = 0;
+        zero(r, 88);
+        put16(r, 89);
+        put32(r + 4, 1);
+        put32(r + 56, ATTR_NORMAL);
+        put64(r + 64, o->id);
+        put64(r + 72, o->id);
+        q->rlen = HDR + 89;
+        return;
+    }
     if (noff + nlen > q->len || from16(q->h + noff, nlen, rel, sizeof rel) != 0
         || full_path(q, t, rel, path, sizeof path) != 0) {
         fail(q, ST_NAME_INVALID);
@@ -1022,8 +1224,25 @@ static void do_read(struct req *q)
     int n;
 
     if (!o) { fail(q, ST_FILE_CLOSED); return; }
-    if (!o->f) { fail(q, o->dir ? ST_INVALID_DEVICE_REQ : ST_ACCESS_DENIED); return; }
     if (len > IO_MAX) len = IO_MAX;
+    if (o->pipe) {
+        struct conn *c = q->c;
+
+        got = c->plen - c->poff;
+        if (!got) { fail(q, ST_PIPE_EMPTY); return; }
+        if (got > len) got = len;
+        copy(r + 16, c->pipe + c->poff, got);
+        c->poff += got;
+        zero(r, 16);
+        put16(r, 17);
+        r[2] = HDR + 16;
+        put32(r + 4, got);
+        put32(r + 8, c->plen - c->poff);
+        q->rlen = HDR + 16 + got;
+        if (c->poff < c->plen) q->status = ST_BUFFER_OVERFLOW;
+        return;
+    }
+    if (!o->f) { fail(q, o->dir ? ST_INVALID_DEVICE_REQ : ST_ACCESS_DENIED); return; }
     if (vfs_seek64(o->f, (int64_t)off, VFS_SEEK_SET) < 0) { fail(q, ST_END_OF_FILE); return; }
     n = vfs_read(o->f, r + 16, len);
     if (n < 0) { fail(q, ST_ACCESS_DENIED); return; }
@@ -1047,8 +1266,17 @@ static void do_write(struct req *q)
     int n;
 
     if (!o) { fail(q, ST_FILE_CLOSED); return; }
-    if (!o->f || !o->writable) { fail(q, ST_ACCESS_DENIED); return; }
     if (doff + len > q->len) { fail(q, ST_INVALID_PARAMETER); return; }
+    if (o->pipe) {
+        q->c->plen = rpc_answer(q->h + doff, len, q->c->pipe);
+        q->c->poff = 0;
+        zero(r, 16);
+        put16(r, 17);
+        put32(r + 4, len);
+        q->rlen = HDR + 16;
+        return;
+    }
+    if (!o->f || !o->writable) { fail(q, ST_ACCESS_DENIED); return; }
     /* a write past the end fills the gap */
     if (stat_open(o, &de) == 0 && off > de.size) {
         static const uint8_t z[512];
@@ -1467,6 +1695,28 @@ static void do_ioctl(struct req *q)
         put16(out + 20, 0x03);
         put16(out + 22, c->dialect);
         q->rlen = HDR + 48 + 24;
+        return;
+    }
+    if (code == 0x0011C017u) {                  /* FSCTL_PIPE_TRANSCEIVE */
+        struct open *o = open_of(q, b + 8);
+        uint32_t ioff = get32(b + 24), in = get32(b + 28), max = get32(b + 44), n;
+
+        if (!o || !o->pipe) { fail(q, ST_INVALID_DEVICE_REQ); return; }
+        if (ioff + in > q->len) { fail(q, ST_INVALID_PARAMETER); return; }
+        c->plen = rpc_answer(q->h + ioff, in, c->pipe);
+        c->poff = 0;
+        n = c->plen < max ? c->plen : max;
+        zero(r, 48);
+        put16(r, 49);
+        put32(r + 4, code);
+        copy(r + 8, b + 8, 16);
+        put32(r + 24, HDR + 48);
+        put32(r + 32, HDR + 48);
+        put32(r + 36, n);
+        copy(out, c->pipe, n);
+        c->poff = n;
+        q->rlen = HDR + 48 + n;
+        if (c->poff < c->plen) q->status = ST_BUFFER_OVERFLOW;
         return;
     }
     fail(q, code == 0x00060194u ? ST_FS_DRIVER_REQUIRED : ST_NOT_SUPPORTED);

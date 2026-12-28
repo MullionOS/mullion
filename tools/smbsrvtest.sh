@@ -75,6 +75,13 @@ for P in SMB2_02 SMB2_10 SMB3_00 SMB3_02 SMB3_11; do
     say "   $P: list, read, write 200000 bytes and read back, mkdir, rename, del, rmdir"
 done
 
+out=$(smbclient -L 127.0.0.1 -p "$PORT" -U "test%$PASS" -m SMB3_11 2>&1)
+if echo "$out" | grep -q "PUB *Disk *Shared by a self-test" && echo "$out" | grep -q "IPC\$ *IPC"; then
+    say "   the share list: PUB and IPC\$"
+else
+    bad "the share list"; echo "$out" | tail -6
+fi
+
 out=$(smbclient "//127.0.0.1/PUB" -p "$PORT" -U "test%wrong" -c ls 2>&1)
 echo "$out" | grep -q "NT_STATUS_LOGON_FAILURE" && say "   a wrong password: refused" \
     || { bad "a wrong password was not refused"; echo "$out" | tail -2; }
