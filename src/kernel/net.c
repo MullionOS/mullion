@@ -857,6 +857,35 @@ void net_attach_device(struct net_dev *d)
             d->name);
 }
 
+/*
+ * **A CARD WITH A LINK TAKES OVER FROM ONE WITHOUT AN ADDRESS**, found
+ * December 2026 on the EliteBook: em(4) gave its built-in I219 the place
+ * at boot, the cable was never plugged in, and the Wi-Fi joined and then
+ * asked for an address through the wire - so from milestone 38 on the
+ * machine had no network at all and nothing said why. Wi-Fi asks for the
+ * place when its link comes up; it is given while the device it would
+ * replace has no address, and refused once one has, so a machine on a
+ * wire keeps the wire. 0 when D is the device afterwards.
+ */
+int net_use_device(struct net_dev *d)
+{
+    uint64_t f;
+    int i;
+
+    if (g_dev == d) return 0;
+    f = irq_save();
+    if (g_ip) {
+        irq_restore(f);
+        return -1;
+    }
+    kprintf("net: %s has a link and %s has no address, so %s is the "
+            "device\n", d->name, g_dev ? g_dev->name : "nothing", d->name);
+    g_dev = d;
+    for (i = 0; i < ARP_CACHE; i++) g_arp[i].valid = 0;
+    irq_restore(f);
+    return 0;
+}
+
 int net_init(void)
 {
     int i;
@@ -905,7 +934,8 @@ static void dhcp_thread(void *arg)
     uint32_t wait = 2000;
 
     (void)arg;
-    while (!g_ip) {
+    /* and stops asking once another card has taken the place */
+    while (!g_ip && g_dev == g_wired) {
         if (dhcp_configure(5000) == 0) {
             show_ip("wired address", g_ip);
             break;

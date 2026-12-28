@@ -60,6 +60,9 @@ static inline uint32_t hton32(uint32_t v)
 
 int  net_init(void);
 void net_attach_device(struct net_dev *d);
+
+/* D becomes the device if the current one has no address: 0 if it is. */
+int  net_use_device(struct net_dev *d);
 int  net_up(void);
 const struct net_dev *net_device(void);
 

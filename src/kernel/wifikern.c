@@ -342,6 +342,17 @@ static void wk_addr_thread(void *arg)
         int ms;
 
         if (!g_link_up || g_addr_ok) { thread_sleep(250); continue; }
+        /* the address is asked for through the radio, never through a
+           wired card that holds the place without a cable in it */
+        if (net_use_device(&g_wifi_dev) != 0) {
+            static int said;
+
+            if (!said++)
+                kprintf("wifi: link up, but the wired card has an address "
+                        "and stays the device\n");
+            thread_sleep(2000);
+            continue;
+        }
         kprintf("wifi: link up, asking for an address\n");
         if (dhcp_configure(10000) != 0) {
             kprintf("wifi: DHCP did not answer, asking again shortly\n");
