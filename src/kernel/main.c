@@ -127,6 +127,7 @@
 #include "errrep.h"
 #include "pwl.h"
 #include "logon.h"
+#include "smbsrv.h"
 
 #define MB2_BOOTLOADER_MAGIC 0x36D76289u
 
@@ -1523,7 +1524,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
 
     /* The I2C touchpads, which ACPI names (milestone 40). */
     touchpad_init();
-    if (g_selftest) { touchpad_selftest(); wk_file_selftest(); }
+    if (g_selftest) { touchpad_selftest(); wk_file_selftest(); smbsrv_boot(); }
     if (g_selftest) taskman_selftest();     /* the Task List, 41 */
     if (g_selftest) sched_selftest();
 
