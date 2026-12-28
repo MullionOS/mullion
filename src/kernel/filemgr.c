@@ -5813,6 +5813,16 @@ void filemgr_open(void)
     }
 }
 
+void filemgr_drives_changed(void);
+
+void filemgr_open_drive(char letter)
+{
+    filemgr_open();
+    if (!g_fm) return;
+    filemgr_drives_changed();
+    if (vfs_by_letter(letter)) dw_new(letter, "\\");
+}
+
 void filemgr_drives_changed(void)
 {
     int i;

@@ -11,6 +11,7 @@
 #include "winsetup.h"
 #include "install.h"
 #include "dbwin.h"
+#include "netview.h"
 #include "printman.h"
 #include "nedll.h"
 #include "task.h"
@@ -1168,6 +1169,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     winsetup_init();
     install_init();
     dbwin_init();
+    netview_init();
     printman_init();
     mark(27);
 

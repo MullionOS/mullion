@@ -404,26 +404,24 @@ static void browse(HWND dlg)
 /* The shares of the computer chosen, asking who to log on as unless a
    saved password for one of its shares, or the last account used for it
    in this dialog, will do. */
-static void list_shares(HWND dlg, int idx)
+int netuse_list_shares(HWND owner, const char *name, uint32_t ip,
+                       struct srvsvc_share *out, int max, uint32_t *status)
 {
-    struct net_computer *pc = &g_comps[idx];
-    HWND lb = GetDlgItem(dlg, ID_SHARES);
     struct ntlm a;
-    char lbl[96], line[140], unc[96];
-    uint32_t st;
-    int i, n = slen(pc->name);
+    int i, r;
     HCURSOR old;
 
+    *status = 0;
     for (i = 0; i < (int)sizeof a; i++) ((uint8_t *)&a)[i] = 0;
-    if (g_hint.have && same_ci(g_hint.server, pc->name)) {
+    if (g_hint.have && same_ci(g_hint.server, name)) {
         scopy(a.user, g_hint.user, sizeof a.user);
         for (i = 0; i < 16; i++) a.nt_hash[i] = g_hint.hash[i];
     } else {
         wipe(&g_pw, sizeof g_pw);
         g_pw.unc[0] = '\\'; g_pw.unc[1] = '\\';
-        scopy(g_pw.unc + 2, pc->name, sizeof g_pw.unc - 2);
+        scopy(g_pw.unc + 2, name, sizeof g_pw.unc - 2);
         user_of(g_pw.unc, g_pw.user, sizeof g_pw.user);
-        if (!ask_password(dlg)) return;
+        if (!ask_password(owner)) return -2;
         scopy(a.user, g_pw.user, sizeof a.user);
         ntlm_hash(g_pw.pass, a.nt_hash);
         wipe(g_pw.pass, sizeof g_pw.pass);
@@ -442,17 +440,34 @@ static void list_shares(HWND dlg, int idx)
             scopy(a.user, bs + 1, sizeof a.user);
         }
     }
-    scopy(g_hint.server, pc->name, sizeof g_hint.server);
+    scopy(g_hint.server, name, sizeof g_hint.server);
     scopy(g_hint.user, g_pw.user[0] ? g_pw.user : a.user,
           sizeof g_hint.user);
     for (i = 0; i < 16; i++) g_hint.hash[i] = a.nt_hash[i];
     g_hint.have = 1;
 
     old = cursor_set(cursor_predefined(IDC_WAIT));
-    g_nshares = srvsvc_shares(pc->ip, 445, pc->name, &a, g_shares,
-                              SHARES_MAX, &st);
+    r = srvsvc_shares(ip, 445, name, &a, out, max, status);
     cursor_set(old);
     wipe(&a, sizeof a);
+    if (r < 0 && *status == NT_LOGON_FAILURE) g_hint.have = 0;
+    return r;
+}
+
+/* The shares of the computer chosen, asking who to log on as unless a
+   saved password for one of its shares, or the last account used for it
+   in this dialog, will do. */
+static void list_shares(HWND dlg, int idx)
+{
+    struct net_computer *pc = &g_comps[idx];
+    HWND lb = GetDlgItem(dlg, ID_SHARES);
+    char lbl[96], line[140], unc[96];
+    uint32_t st;
+    int i, n = slen(pc->name);
+
+    g_nshares = netuse_list_shares(dlg, pc->name, pc->ip, g_shares,
+                                   SHARES_MAX, &st);
+    if (g_nshares == -2) return;
 
     scopy(lbl, "Sha&red Directories on \\\\", sizeof lbl);
     scopy(lbl + 25, pc->name, sizeof lbl - 25);
@@ -460,7 +475,6 @@ static void list_shares(HWND dlg, int idx)
     SetDlgItemText(dlg, ID_SHARELBL, lbl);
     listbox_reset(lb);
     if (g_nshares < 0) {
-        if (st == NT_LOGON_FAILURE) g_hint.have = 0;
         say(dlg, smb_status_text(st));
         return;
     }

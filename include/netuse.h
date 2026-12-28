@@ -29,6 +29,17 @@ int  netuse_stop_share_dialog(HWND owner);
  */
 int  netuse_connect(char letter, const char *unc, HWND owner, int remember);
 
+/*
+ * The shared directories of the computer NAME at IP, logging on as the
+ * account last used for it, or asking OWNER's person who to log on as:
+ * how many, -1 with the server's reason in *STATUS, or -2 when the person
+ * cancelled the box. The account is kept for netuse_connect, so opening a
+ * share listed this way does not ask again. Milestone 46.
+ */
+struct srvsvc_share;
+int  netuse_list_shares(HWND owner, const char *name, uint32_t ip,
+                        struct srvsvc_share *out, int max, uint32_t *status);
+
 /* Disconnect LETTER, forgetting it at startup too: 0, -2 while a file on
    it is open, -1 when it is not a network drive. */
 int  netuse_disconnect(char letter);

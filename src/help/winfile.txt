@@ -132,6 +132,26 @@ the directory is shared again once the list is opened at startup.
 To stop, choose **Stop Sharing** from the Disk menu and choose the
 directory. Anyone connected to it is disconnected.
 
+= netprog | The Network Program
+keywords: Network program; computers on the network; browsing the network
+
+**Network**, in the Main group, shows the computers on your network and
+the directories each one shares. When it opens it looks for the
+computers that answer; choose **Refresh** from the View menu to look
+again.
+
+Double-click a computer, or select it and choose **Open** from the File
+menu, to see what it shares. The computer wants a name and password,
+and you are asked for them once; opening one of its directories then
+logs on with the same ones.
+
+Double-click a shared directory to use it. It is connected to the first
+free drive letter and opened in File Manager. To give the drive back,
+choose **Disconnect Network Drive** from the File menu.
+
+A computer that is not listed can still be reached by typing its name
+or address in **Connect Network Drive**.
+
 = viewmenu | View Menu Commands
 **Tree and Directory**, **Tree Only** and **Directory Only** choose the
 parts of the window shown.

@@ -276,8 +276,46 @@ TASKLIST = [
     "................................",
 ]
 
+# Network, milestone 46: two computers and the cable between them. Drawn
+# for this project; 3.1 had no such program, so there is nothing of
+# Microsoft's for it to be like or unlike.
+NETWORK = [
+    "................................",
+    ".KKKKKKKKKKKKKK.................",
+    ".KWWWWWWWWWWWLK.................",
+    ".KWKKKKKKKKKKDK.................",
+    ".KWKCCCCCCCCKDK.................",
+    ".KWKCCCCCCCCKDK.................",
+    ".KWKCCCCCCCCKDK.................",
+    ".KWKCCCCCCCCKDK.................",
+    ".KWKCCCCCCCCKDK.................",
+    ".KWKKKKKKKKKKDK.................",
+    ".KLDDDDDDDDDDDK.................",
+    ".KKKKKKKKKKKKKK.................",
+    "......KLLK......................",
+    "...KKKKKKKKKK...................",
+    "...KWLLLLLLDK...................",
+    "...KKKKKKKKKK....KKKKKKKKKKKKKK.",
+    ".......K.........KWWWWWWWWWWWLK.",
+    ".......K.........KWKKKKKKKKKKDK.",
+    ".......K.........KWKCCCCCCCCKDK.",
+    ".......K.........KWKCCCCCCCCKDK.",
+    ".......K.........KWKCCCCCCCCKDK.",
+    ".......KKKKKKKKKKKWKCCCCCCCCKDK.",
+    ".................KWKCCCCCCCCKDK.",
+    ".................KWKKKKKKKKKKDK.",
+    ".................KLDDDDDDDDDDDK.",
+    ".................KKKKKKKKKKKKKK.",
+    "......................KLLK......",
+    "...................KKKKKKKKKK...",
+    "...................KWLLLLLLDK...",
+    "...................KKKKKKKKKK...",
+    "................................",
+    "................................",
+]
+
 ICONS = [('GROUP', GROUP), ('APP', APP), ('HELP', HELP), ('DOS', DOS),
-         ('PRINTER', PRINTER), ('TASKLIST', TASKLIST)]
+         ('PRINTER', PRINTER), ('TASKLIST', TASKLIST), ('NETWORK', NETWORK)]
 
 
 def build(name, art):

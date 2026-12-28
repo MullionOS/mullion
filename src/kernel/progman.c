@@ -29,6 +29,7 @@
 #include "install.h"
 #include "dbwin.h"
 #include "printman.h"
+#include "netview.h"
 #include "seg.h"
 #include "window.h"
 #include "user.h"
@@ -187,7 +188,7 @@ struct proggroup {
  * carries one.
  */
 static struct proggroup g_groups[MAX_GROUPS] = {
-    { .name = "Main", .count = 11, .items = {
+    { .name = "Main", .count = 12, .items = {
         { .name = "File Manager", .icon = IDI_APP },
         /*
          * **WRITTEN HERE SINCE 17.6**, so the item names ours rather
@@ -211,6 +212,13 @@ static struct proggroup g_groups[MAX_GROUPS] = {
          * that saved its groups before it is offered it once.
          */
         { .name = "Task List", .icon = IDI_TASKLIST, .since = 1 },
+        /*
+         * **NOT A 3.11 ITEM EITHER**: the computers on the network and
+         * what each shares, milestone 46, asked for in December 2026 -
+         * 3.1 had no Network Neighborhood, so this is 3.1's own parts
+         * rather than Windows 95's window. Layout 2.
+         */
+        { .name = "Network", .icon = IDI_NETWORK, .since = 2 },
         /*
          * ClipBook Viewer rather than the Clipboard this had: the name
          * is SETUP.INF's own, in the [group3] that installs Main, and
@@ -409,7 +417,7 @@ static int  g_minuse;
  * an item to them. PROGMAN.INI's [Mullion] Layout= says which the saved
  * groups have been offered, and `pm_offer` adds what is newer once.
  */
-#define PM_LAYOUT    1
+#define PM_LAYOUT    2
 #define PM_OLD_OWN   "win311"        /* what it was before milestone 22 */
 
 /* Which of those two the group sections are read under: the old one
@@ -638,6 +646,13 @@ static void launch(const struct progitem *item)
     if (name_is(item->name, "MS-DOS Prompt") && !item->file[0]) {
         kprintf("pm: start \"%s\"\n", item->name);
         dosprompt_open();
+        return;
+    }
+
+    /* And Network, milestone 46 - see netview.c. */
+    if (name_is(item->name, "Network") && !item->file[0]) {
+        kprintf("pm: start \"%s\"\n", item->name);
+        netview_open();
         return;
     }
 
@@ -3511,6 +3526,7 @@ static void pm_own_icons(void)
                 if (name_is(it->name, "Print Manager")) it->icon = IDI_PRINTER;
                 else if (name_is(it->name, "MS-DOS Prompt")) it->icon = IDI_DOS;
                 else if (name_is(it->name, "Task List")) it->icon = IDI_TASKLIST;
+                else if (name_is(it->name, "Network")) it->icon = IDI_NETWORK;
             }
             if (!it->iconfile[0]
                 && ((unsigned)it->icon & 0xFF00u) == H_ICON_TAG)

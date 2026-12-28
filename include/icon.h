@@ -91,7 +91,8 @@
 #define IDI_DOS          ((HICON)(H_ICON_TAG | 3u))   /* 18.1 */
 #define IDI_PRINTER      ((HICON)(H_ICON_TAG | 4u))   /* Print Manager */
 #define IDI_TASKLIST     ((HICON)(H_ICON_TAG | 5u))   /* the Task List */
-#define ICON_COUNT       6
+#define IDI_NETWORK      ((HICON)(H_ICON_TAG | 6u))   /* Network, 46 */
+#define ICON_COUNT       7
 
 extern const uint32_t g_icon_palette[16];
 extern const uint8_t  g_icon_bits[ICON_COUNT][ICON_W * ICON_H];
