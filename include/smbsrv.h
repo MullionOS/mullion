@@ -28,6 +28,15 @@ int  smbsrv_share_add(const char *name, const char *path, const char *remark,
 int  smbsrv_share_remove(const char *name);
 int  smbsrv_share_count(void);
 
+/* The Nth share in the table, or -1 past the last: its name and folder. */
+int  smbsrv_share_get(int n, char *name, int nmax, char *path, int pmax);
+
+/* The name a folder is shared as, or NULL - File Manager's status line. */
+const char *smbsrv_shared_as(const char *path);
+
+/* WfW's [network] ComputerName in SYSTEM.INI, or MULLION. */
+const char *smbsrv_computer_name(void);
+
 /* Listening on 445 while there is a share; called from PeekMessage. */
 void smbsrv_tick(void);
 

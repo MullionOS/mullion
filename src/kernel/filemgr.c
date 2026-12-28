@@ -106,6 +106,8 @@ int W16SetCursorPos(int x, int y);
 #define IDM_DIMGDIS     226
 #define IDM_NETCON      227     /* WfW's, inserted at run time */
 #define IDM_NETDIS      228
+#define IDM_SHARE       229     /* WfW's too, milestone 45 */
+#define IDM_STOPSHARE   235
 
 #define IDM_TEXP1       230
 #define IDM_TEXPB       231
@@ -2443,6 +2445,8 @@ static const struct { int id; const char *s; } HELP[] = {
     { IDM_DFORMAT,  "Prepares a floppy disk for use" },
     { IDM_DSYS,     "Makes a floppy disk that can start MS-DOS" },
     { IDM_DSELECT,  "Changes to another drive" },
+    { IDM_SHARE,    "Shares a directory" },
+    { IDM_STOPSHARE, "Stops sharing a directory" },
     { IDM_TEXP1,    "Opens the selected directory one level" },
     { IDM_TEXPB,    "Opens every level under the selected directory" },
     { IDM_TEXPA,    "Opens every directory on the drive" },
@@ -4418,6 +4422,17 @@ static void net_disconnect_cmd(void)
     status_update();
 }
 
+/* Share As: the directory the tree has selected, as WfW proposed it. */
+static void share_cmd(void)
+{
+    struct dirwin *dw = dw_active();
+    char p[VFS_MAX_PATH];
+
+    if (dw) dw_full(dw, p, sizeof p);
+    else { p[0] = 'C'; p[1] = ':'; p[2] = '\\'; p[3] = 0; }
+    if (netuse_share_dialog(g_fm, p) == 0) status_update();
+}
+
 /* ---- Connect and Disconnect Disk Image ----------------------------- */
 
 /*
@@ -5420,6 +5435,10 @@ static LRESULT fm_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         case IDM_DIMGDIS:  img_disconnect_dialog(); return 0;
         case IDM_NETCON:   net_connect_cmd(); return 0;
         case IDM_NETDIS:   net_disconnect_cmd(); return 0;
+        case IDM_SHARE:    share_cmd(); return 0;
+        case IDM_STOPSHARE:
+            if (netuse_stop_share_dialog(g_fm) == 0) status_update();
+            return 0;
         case IDM_SELFILES: select_dialog(); return 0;
         case IDM_PRINT:    print_dialog(); return 0;
         case IDM_ASSOC:    associate_dialog(); return 0;
@@ -5626,12 +5645,15 @@ static HMENU build_menu(void)
      * "D&isconnect Network Drive..." here at run time when there was a
      * network - and since milestone 42 there is one (netuse.c). Milestone
      * 21's disk images had taken their place while there was not, and
-     * follow them now with letters of their own. Share As and Stop
-     * Sharing are not inserted, this machine sharing nothing.
+     * follow them now with letters of their own. And since milestone 45
+     * Share As and Stop Sharing after them, WINFILE.EXE's strings 803
+     * and 804, the server being smbsrv.c.
      */
     AppendMenu(disk, MF_SEPARATOR, 0, NULL);
     AppendMenu(disk, MF_STRING, IDM_NETCON, "Co&nnect Network Drive...");
     AppendMenu(disk, MF_STRING, IDM_NETDIS, "D&isconnect Network Drive...");
+    AppendMenu(disk, MF_STRING, IDM_SHARE, "Share &As...");
+    AppendMenu(disk, MF_STRING, IDM_STOPSHARE, "S&top Sharing...");
     AppendMenu(disk, MF_SEPARATOR, 0, NULL);
     AppendMenu(disk, MF_STRING, IDM_DIMGCON, "Connect &Disk Image...");
     AppendMenu(disk, MF_STRING, IDM_DIMGDIS, "Disconnect Disk Ima&ge...");

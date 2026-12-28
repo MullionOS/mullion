@@ -14,6 +14,7 @@ File Manager shows the files and directories on your disks.
 * [Refresh the Window](refresh)
 * [Connect a Disk Image](images)
 * [Connect a Network Drive](network)
+* [Share a Directory](sharing)
 
 ## Commands
 * [View Menu Commands](viewmenu)
@@ -107,6 +108,29 @@ To take a drive away, choose **Disconnect Network Drive** from the Disk
 menu and choose the drive. Close any file that is open on it first.
 
 The MS-DOS Prompt connects one too: NET USE N: \\COMPUTER\SHARE.
+
+= sharing | Sharing a Directory
+keywords: sharing directories; Share As; Stop Sharing; shared folders
+
+Other computers on your network can open a directory of yours. Select it
+in the tree, choose **Share As** from the Disk menu and give it a **Share
+Name** of up to twelve characters. The other computers find it as
+\\COMPUTER\NAME, where COMPUTER is this computer's name - MULLION unless
+ComputerName in the [network] section of SYSTEM.INI says otherwise.
+
+Under **Access Type**, choose what the other computers may do:
+**Read-Only** lets them open files, **Full** lets them change and delete
+them too, and **Depends on Password** gives full access to whoever types
+the full access password and read-only access to whoever types the other.
+A shared directory always has a password; the computer that connects
+asks for it, together with a name, which can be anything.
+
+Check **Re-share at Startup** to have the directory shared again each
+time Mullion starts. Its passwords are kept in your password list, so
+the directory is shared again once the list is opened at startup.
+
+To stop, choose **Stop Sharing** from the Disk menu and choose the
+directory. Anyone connected to it is disconnected.
 
 = viewmenu | View Menu Commands
 **Tree and Directory**, **Tree Only** and **Directory Only** choose the

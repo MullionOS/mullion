@@ -16,6 +16,11 @@
 char netuse_connect_dialog(HWND owner);
 char netuse_disconnect_dialog(HWND owner);
 
+/* WfW's Share Directory for PATH and Stop Sharing Directory, milestone
+   45: 0 when a directory was shared or stopped, -1 if not. */
+int  netuse_share_dialog(HWND owner, const char *path);
+int  netuse_stop_share_dialog(HWND owner);
+
 /*
  * Connect LETTER to UNC, with the saved password if there is one and
  * asking for one if not - OWNER the window to ask over, 0 for nobody, in

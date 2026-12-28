@@ -23712,3 +23712,105 @@ no difference. The harness compares without case and says why.
     make test-img             the image at its own size, nothing grown
     full self-test            87 OK, APITEST OK; the test disks are not
                               MULLIONLOG and are left alone
+
+## 45: sharing our own folders, an SMB server
+
+The other half of milestone 42, which connected to another computer's
+shared folders and left "sharing our own folders out" as not done. Chosen
+by the person whose project this is from the list: "Share folders".
+
+**The server is smbsrv.c**, written from MS-SMB2, MS-NLMP, MS-SRVS and
+MS-RPCE as the client was. It answers from the message loop - smbsrv_tick
+in PeekMessage's chain beside the file request and the hot-plug poll -
+because the VFS is the cooperative side's alone and a thread of its own
+would need a lock round every file call. Each tick accepts, gathers
+whatever has arrived, answers one whole message (compound requests
+included) and sends what it can without waiting, so a slow client holds
+nobody up.
+
+**What it offers**: SMB 2.0.2, 2.1, 3.0, 3.0.2 and 3.1.1, with 3.1.1's
+preauth hash; signing REQUIRED, HMAC-SHA256 for 2.x and AES-CMAC through
+SP 800-108 for 3.x; NTLMv2 inside SPNEGO with the mechListMIC; and an
+SMB1 negotiate that names SMB 2 answered with the wildcard dialect. The
+operations a file share needs - create, close, read, write, flush, the
+directory listing in six information classes, the file and volume
+queries, set information for times, attributes, size, deletion and
+rename, echo, logoff - and FSCTL_VALIDATE_NEGOTIATE_INFO, which 3.0
+clients insist on. **IPC$ carries the srvsvc pipe**, a DCE/RPC bind and
+NetrShareEnum over WRITE and READ or FSCTL_PIPE_TRANSCEIVE, so a client
+lists the shares.
+
+**Shares are WfW's**: a name, a folder, a comment and two passwords, one
+for read-only access and one for full. A logon is checked against every
+share's passwords and the session gets, per share, the access whichever
+password matched - share-level security as WfW had it, over a protocol
+that also asks for a user name, which is taken and not checked. The
+computer's name and workgroup are WfW's [network] ComputerName and
+Workgroup in SYSTEM.INI, MULLION and WORKGROUP when not set.
+
+**The dialogs are WFWNET.DRV's**: Share Directory, its nineteen controls
+at their places, and Stop Sharing Directory, the unnamed template whose
+label is set at run time - "Shared &Directories on \\%1:". File Manager's
+Disk menu carries Share As and Stop Sharing after the network-drive items,
+WINFILE.EXE's strings 803 and 804, and their menu help 4254 and 4255.
+Re-share at Startup keeps a share in SHARES.INI in the Windows directory -
+name, access and path, and the comment - with each password's NT hash in
+the password list, never in the file; Program Manager's timer shares it
+again once the logon box has opened the list. `docs/screenshots/
+45-share.png` and `45-stop.png`.
+
+**Two deviations, both stated where they are made.** Every share needs a
+password: WfW allowed none, but the server requires signing, a logon with
+no password has no key to sign with, and Windows 10 and 11 refuse such a
+guest logon anyway. And the Share Directory dialog's two password fields
+stand eleven dialog units right of WfW's, because our font is narrower
+than 3.1's and "Fu&ll Access Password:" at its measured width was cut off.
+
+### What it found
+
+- **A signature written into the field it is computed over, and then the
+  field restored over it.** `sign_msg` saved the signature field, zeroed
+  it, computed the MAC into the caller's buffer - which was that field -
+  and put the saved zeros back. smbclient printed the two values, zeros
+  first.
+- **A file being written learns its length in the directory only when it
+  is closed.** WRITE filled any gap between the file's end and the offset,
+  and asked the directory for the end - so every write past the first 64K
+  filled zeros over the data before it. The open handle's own end is the
+  answer, and every query on an open file takes its size from it.
+- **Program Manager's timer runs while the startup logon box is up**, so
+  re-sharing - and milestone 42's reconnecting, which wants saved
+  passwords too - ran before the list was open and found nothing.
+  `logon_pending` says the box is up, and netuse_poll waits for it.
+
+### Checked
+
+`tools/smbsrvtest.sh`: a self-test boot told through fw_cfg
+`opt/mullion/smbshare` to share C:\ of the test disks as PUB, with C:\SUB
+shared read-only as RO under a second password; QEMU forwards the host's
+port 14450 to 445; and Samba's smbclient, somebody else's client:
+
+    SMB2_02 .. SMB3_11   each: list, read HELLO.TXT, write 200,000 bytes
+                         and read them back, mkdir, rename into it,
+                         del, rmdir; signing required
+    smbclient -L         PUB and IPC$ listed
+    RO                   read with its password; a write refused; the
+                         other share's password refused
+    a wrong password     refused
+
+Two faults put in on purpose: every tree given full access costs the
+read-only write; any password accepted costs the wrong password, and the
+read-only share too, its session key then made from the wrong password.
+
+What smbclient cannot check, and so is not checked: that an unsigned or
+wrongly signed request is refused - every client signs correctly. Our own
+client against our own server would need two machines at once.
+
+The UI, photographed: Share As with a password, the logon box offering a
+password list, and Stop Sharing listing the share; and over two boots, a
+share kept for startup made again once the list was opened.
+
+Not done: encryption on the server's side, discovery - answering
+WS-Discovery and mDNS, so that other computers' Network views find this
+one - oplocks and leases, change notification, and a run against a real
+Windows client.

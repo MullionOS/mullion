@@ -15,6 +15,7 @@
 
 int  logon_unlock(HWND owner);          /* 1 if the list was opened */
 int  logon_create(HWND owner, int why); /* 1 if a list was made */
+int  logon_pending(void);                /* the startup box is still up */
 void logon_boot(void);                  /* from the message loop, once */
 
 #endif

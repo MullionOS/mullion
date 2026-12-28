@@ -45,6 +45,7 @@
 #include "srvsvc.h"
 #include "cursor.h"
 #include "serial.h"
+#include "smbsrv.h"
 
 #define ID_PATH      601
 #define ID_DRIVE     603
@@ -788,6 +789,406 @@ int netuse_disconnect(char letter)
     return r;
 }
 
+/* ---- Sharing a directory, milestone 45 ------------------------------------ */
+
+/*
+ * **WfW's SHARE DIRECTORY AND STOP SHARING DIRECTORY**, WFWNET.DRV's
+ * own templates at their places: a share name, a path, a comment,
+ * Re-share at Startup, and an access type - read-only, full, or which
+ * of two passwords was given. The server is smbsrv.c.
+ *
+ * **ONE DEVIATION, FORCED BY THE CLIENTS OF THIS DECADE**: WfW let a
+ * share go without a password. Here every share needs one, because the
+ * server requires signing and a logon with no password has no key to
+ * sign with - and Windows 10 and 11 refuse such a guest logon anyway.
+ * And the two password fields stand eleven dialog units further right
+ * than WfW's, because our font is narrower than 3.1's system font and
+ * its labels at their measured widths were cut off.
+ *
+ * What is kept for startup is SHARES.INI in the Windows directory - the
+ * name, the access and the path, and the comment - and each password in
+ * the password list as its NT hash, never in the file.
+ */
+#define SH_NAME     207
+#define SH_PATH     209
+#define SH_COMMENT  208
+#define SH_KEEP     201
+#define SH_RO       202
+#define SH_FULL     203
+#define SH_DEPENDS  204
+#define SH_ROPW     205
+#define SH_FULLPW   206
+#define SH_STOPLBL  617
+#define SH_STOPLIST 618
+
+static int same_str(const char *a, const char *b)
+{
+    while (*a && *a == *b) { a++; b++; }
+    return *a == *b;
+}
+
+static char g_sh_name[16], g_sh_path[VFS_MAX_PATH], g_sh_comment[48];
+static char g_sh_ropw[64], g_sh_fullpw[64];
+static int  g_sh_access, g_sh_keep;          /* 'R', 'F' or 'D' */
+
+static void shares_path(char *out, int max)
+{
+    const char *d = vfs_system_dir();
+    int n;
+
+    scopy(out, d ? d : "C:\\MULLION", max);
+    n = slen(out);
+    scopy(out + n, "\\SHARES.INI", max - n);
+}
+
+static void hexhash(const char *pw, char *out)
+{
+    static const char hx[] = "0123456789abcdef";
+    uint8_t h[16];
+    int i;
+
+    ntlm_hash(pw, h);
+    for (i = 0; i < 16; i++) { out[2 * i] = hx[h[i] >> 4]; out[2 * i + 1] = hx[h[i] & 15]; }
+    out[32] = 0;
+    wipe(h, sizeof h);
+}
+
+static int unhex(const char *v, uint8_t h[16])
+{
+    static const char hx[] = "0123456789abcdef";
+    int i, k;
+
+    for (i = 0; i < 32; i++) {
+        int d = -1;
+
+        for (k = 0; k < 16; k++) if (v[i] == hx[k]) d = k;
+        if (d < 0) return -1;
+        if (i & 1) h[i / 2] |= (uint8_t)d; else h[i / 2] = (uint8_t)(d << 4);
+    }
+    return v[32] ? -1 : 0;
+}
+
+static void sh_key(const char *name, const char *kind, char *out, int max)
+{
+    int n;
+
+    scopy(out, "share:", max);
+    n = slen(out);
+    scopy(out + n, name, max - n);
+    n = slen(out);
+    scopy(out + n, kind, max - n);
+}
+
+static void sh_enable(HWND dlg)
+{
+    int a = IsDlgButtonChecked(dlg, SH_FULL) ? 'F'
+          : IsDlgButtonChecked(dlg, SH_DEPENDS) ? 'D' : 'R';
+
+    EnableWindow(GetDlgItem(dlg, SH_ROPW), a != 'F');
+    EnableWindow(GetDlgItem(dlg, 210), a != 'F');
+    EnableWindow(GetDlgItem(dlg, SH_FULLPW), a != 'R');
+    EnableWindow(GetDlgItem(dlg, 211), a != 'R');
+}
+
+static int valid_share_name(const char *s)
+{
+    int n = 0;
+
+    for (; *s; s++, n++) {
+        char c = *s;
+
+        if (c <= ' ' || c == '\\' || c == '/' || c == ':' || c == '*'
+            || c == '?' || c == '"' || c == '<' || c == '>' || c == '|'
+            || c == '[' || c == ']' || c == ';' || c == ',' || c == '='
+            || c == '+')
+            return 0;
+    }
+    return n > 0 && n <= 12;
+}
+
+static BOOL share_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
+{
+    (void)lp;
+    switch (msg) {
+    case WM_INITDIALOG:
+        SendMessage(GetDlgItem(dlg, SH_NAME), EM_LIMITTEXT, 12, 0);
+        SetDlgItemText(dlg, SH_NAME, g_sh_name);
+        SetDlgItemText(dlg, SH_PATH, g_sh_path);
+        SetDlgItemText(dlg, SH_COMMENT, "");
+        CheckDlgButton(dlg, SH_KEEP, 1);
+        CheckRadioButton(dlg, SH_RO, SH_DEPENDS, SH_RO);
+        sh_enable(dlg);
+        SetFocus(GetDlgItem(dlg, SH_NAME));
+        return FALSE;
+    case WM_COMMAND:
+        switch (wp) {
+        case SH_RO: case SH_FULL: case SH_DEPENDS:
+            CheckRadioButton(dlg, SH_RO, SH_DEPENDS, (int)wp);
+            sh_enable(dlg);
+            return TRUE;
+        case IDOK: {
+            struct vfs_dirent de;
+            const char *why = 0;
+            char line[96];
+            int i;
+
+            GetDlgItemText(dlg, SH_NAME, g_sh_name, sizeof g_sh_name);
+            GetDlgItemText(dlg, SH_PATH, g_sh_path, sizeof g_sh_path);
+            GetDlgItemText(dlg, SH_COMMENT, g_sh_comment, sizeof g_sh_comment);
+            GetDlgItemText(dlg, SH_ROPW, g_sh_ropw, sizeof g_sh_ropw);
+            GetDlgItemText(dlg, SH_FULLPW, g_sh_fullpw, sizeof g_sh_fullpw);
+            for (i = 0; g_sh_name[i]; i++) g_sh_name[i] = up(g_sh_name[i]);
+            for (i = 0; g_sh_path[i]; i++) g_sh_path[i] = up(g_sh_path[i]);
+            g_sh_access = IsDlgButtonChecked(dlg, SH_FULL) ? 'F'
+                        : IsDlgButtonChecked(dlg, SH_DEPENDS) ? 'D' : 'R';
+            g_sh_keep = IsDlgButtonChecked(dlg, SH_KEEP) != 0;
+            if (!valid_share_name(g_sh_name))
+                why = "A share name is one to twelve letters, digits or "
+                      "marks other than spaces and \\ / : * ? \" < > | [ ] ; , = +.";
+            else if (g_sh_path[0] < 'A' || g_sh_path[1] != ':'
+                     || (slen(g_sh_path) > 3
+                         && (vfs_stat(g_sh_path, &de) != 0
+                             || !(de.attr & VFS_ATTR_DIRECTORY))))
+                why = "That path is not a directory on this computer.";
+            else if (smb_connection(g_sh_path[0], line, sizeof line))
+                why = "A network drive cannot be shared from here.";
+            else if ((g_sh_access != 'F' && !g_sh_ropw[0])
+                     || (g_sh_access != 'R' && !g_sh_fullpw[0]))
+                why = "Type a password. Mullion shares a directory only "
+                      "with one, because the computers that connect to it "
+                      "must sign what they send.";
+            else if (g_sh_access == 'D' && same_str(g_sh_ropw, g_sh_fullpw))
+                why = "The two passwords must differ, or the read-only one "
+                      "would give full access.";
+            if (why) {
+                MessageBox(dlg, why, "Share Directory", MB_OK);
+                return TRUE;
+            }
+            EndDialog(dlg, IDOK);
+            return TRUE;
+        }
+        case IDCANCEL:
+            EndDialog(dlg, IDCANCEL);
+            return TRUE;
+        case 80:
+            winhelp_request("WINFILE.HLP", HELP_KEY, 0, "sharing directories");
+            return TRUE;
+        }
+        return FALSE;
+    }
+    return FALSE;
+}
+
+/* Share NAME of PATH with the hashes given, keeping it for startup when
+   KEEP: 0, or -1 with the reason said over OWNER. */
+static int share_now(HWND owner, const char *name, const char *path,
+                     const char *comment, int access, const char *rohex,
+                     const char *fullhex, int keep)
+{
+    uint8_t ro[16], full[16];
+    int has_ro = rohex && unhex(rohex, ro) == 0;
+    int has_full = fullhex && unhex(fullhex, full) == 0;
+    char p[96], v[VFS_MAX_PATH + 4], key[40];
+
+    if (smbsrv_share_add(name, path, comment, has_ro ? ro : 0,
+                         has_full ? full : 0) != 0) {
+        if (owner) MessageBox(owner, "That share name is already in use, "
+                              "or no more directories can be shared.",
+                              "Share Directory", MB_OK);
+        wipe(ro, 16); wipe(full, 16);
+        return -1;
+    }
+    wipe(ro, 16); wipe(full, 16);
+    if (!keep) return 0;
+    if (!pwl_unlocked()
+        && (pwl_exists() ? !logon_unlock(owner) : !logon_create(owner, LOGON_SAVE))) {
+        if (owner) MessageBox(owner, "The directory is shared until Mullion "
+                              "is shut down. Its passwords can be kept only "
+                              "in the password list, which is not open, so "
+                              "it will not be shared again at startup.",
+                              "Share Directory", MB_OK);
+        return 0;
+    }
+    sh_key(name, ":ro", key, sizeof key);
+    pwl_set(key, has_ro ? rohex : NULL);
+    sh_key(name, ":full", key, sizeof key);
+    pwl_set(key, has_full ? fullhex : NULL);
+    shares_path(p, sizeof p);
+    v[0] = (char)access; v[1] = ',';
+    scopy(v + 2, path, sizeof v - 2);
+    profile_write(p, "Shares", name, v);
+    profile_write(p, "Comments", name, comment[0] ? comment : NULL);
+    return 0;
+}
+
+int netuse_share_dialog(HWND owner, const char *path)
+{
+    static const struct ctl c[] = {
+        { LBL, "&Share Name:", 6, 6, 45, 10, 101 },
+        { "EDIT", ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, "", 54, 5, 87, 12, SH_NAME },
+        { LBL, "&Path:", 7, 22, 20, 10, 103 },
+        { "EDIT", ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, "", 54, 21, 127, 12, SH_PATH },
+        { LBL, "&Comment:", 6, 38, 38, 10, 105 },
+        { "EDIT", ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, "", 54, 37, 127, 12, SH_COMMENT },
+        { "BUTTON", BS_AUTOCHECKBOX | WS_TABSTOP, "Re-share at Start&up", 54, 53, 115, 10, SH_KEEP },
+        { "BUTTON", BS_GROUPBOX, "Access Type:", 3, 64, 178, 48, 1022 },
+        { "BUTTON", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, "&Read-Only", 9, 76, 158, 10, SH_RO },
+        { "BUTTON", BS_AUTORADIOBUTTON, "&Full", 9, 87, 159, 10, SH_FULL },
+        { "BUTTON", BS_AUTORADIOBUTTON, "&Depends on Password", 9, 98, 163, 10, SH_DEPENDS },
+        { "BUTTON", BS_GROUPBOX | WS_GROUP, "Passwords:", 3, 113, 178, 44, 3000 },
+        { LBL, "R&ead-Only Password:", 8, 126, 86, 10, 210 },
+        { "EDIT", ES_AUTOHSCROLL | ES_PASSWORD | WS_BORDER | WS_TABSTOP, "", 96, 124, 64, 12, SH_ROPW },
+        { LBL, "Fu&ll Access Password:", 8, 141, 87, 10, 211 },
+        { "EDIT", ES_AUTOHSCROLL | ES_PASSWORD | WS_BORDER | WS_TABSTOP, "", 96, 139, 64, 12, SH_FULLPW },
+        { DEF, "OK",     186,  4, 40, 14, IDOK },
+        { BTN, "Cancel", 186, 23, 40, 14, IDCANCEL },
+        { BTN, "&Help",  186, 42, 40, 14, 80 },
+    };
+    HWND dlg;
+    char ro[33], full[33];
+    const char *b;
+    int i, r;
+
+    /* the folder's own name, the way WfW proposed one */
+    b = path + slen(path);
+    while (b > path && b[-1] != '\\') b--;
+    if (!*b) b = path;
+    for (i = 0; b[i] && b[i] != ':' && b[i] != '.' && i < 12; i++) g_sh_name[i] = up(b[i]);
+    g_sh_name[i] = 0;
+    scopy(g_sh_path, path, sizeof g_sh_path);
+    dlg = build("Share Directory", 231, 162, owner, share_proc, c,
+                (int)(sizeof c / sizeof c[0]));
+    if (!dlg) return -1;
+    r = dlg_run(dlg, 0);
+    if (r != IDOK) { wipe(g_sh_ropw, 64); wipe(g_sh_fullpw, 64); return -1; }
+    if (g_sh_access != 'F') hexhash(g_sh_ropw, ro);
+    if (g_sh_access != 'R') hexhash(g_sh_fullpw, full);
+    wipe(g_sh_ropw, 64);
+    wipe(g_sh_fullpw, 64);
+    r = share_now(owner, g_sh_name, g_sh_path, g_sh_comment, g_sh_access,
+                  g_sh_access != 'F' ? ro : 0, g_sh_access != 'R' ? full : 0, g_sh_keep);
+    wipe(ro, sizeof ro);
+    wipe(full, sizeof full);
+    return r;
+}
+
+static char g_stop_name[16];
+
+static BOOL stop_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
+{
+    HWND list = GetDlgItem(dlg, SH_STOPLIST);
+    char name[16], path[VFS_MAX_PATH], line[VFS_MAX_PATH + 24];
+    int i, k;
+
+    (void)lp;
+    switch (msg) {
+    case WM_INITDIALOG: {
+        char lbl[48];
+
+        scopy(lbl, "Shared &Directories on \\\\", sizeof lbl);
+        k = slen(lbl);
+        scopy(lbl + k, smbsrv_computer_name(), sizeof lbl - k);
+        k = slen(lbl);
+        scopy(lbl + k, ":", sizeof lbl - k);
+        SetDlgItemText(dlg, SH_STOPLBL, lbl);
+        for (i = 0; smbsrv_share_get(i, name, sizeof name, path, sizeof path) == 0; i++) {
+            scopy(line, name, sizeof line);
+            k = slen(line);
+            while (k < 14) line[k++] = ' ';
+            line[k] = 0;
+            scopy(line + k, path, sizeof line - k);
+            listbox_add(list, line);
+        }
+        listbox_select(list, 0);
+        return TRUE;
+    }
+    case WM_COMMAND:
+        if (wp == IDOK || (wp == SH_STOPLIST && HIWORD(lp) == LBN_DBLCLK)) {
+            int sel = listbox_cursel(list);
+
+            if (sel < 0 || smbsrv_share_get(sel, name, sizeof name, 0, 0) != 0)
+                return TRUE;
+            scopy(g_stop_name, name, sizeof g_stop_name);
+            EndDialog(dlg, IDOK);
+            return TRUE;
+        }
+        if (wp == IDCANCEL) { EndDialog(dlg, IDCANCEL); return TRUE; }
+        if (wp == 80) { winhelp_request("WINFILE.HLP", HELP_KEY, 0, "sharing directories"); return TRUE; }
+        return FALSE;
+    }
+    return FALSE;
+}
+
+int netuse_stop_share_dialog(HWND owner)
+{
+    static const struct ctl c[] = {
+        { LBL, "", 11, 5, 161, 9, SH_STOPLBL },
+        { "LISTBOX", LBS_NOTIFY | WS_VSCROLL | WS_BORDER | WS_TABSTOP, "",
+          10, 18, 161, 60, SH_STOPLIST },
+        { DEF, "OK",     184,  8, 40, 14, IDOK },
+        { BTN, "Cancel", 184, 26, 40, 14, IDCANCEL },
+        { BTN, "&Help",  184, 44, 40, 14, 80 },
+    };
+    HWND dlg;
+    char p[96], key[40];
+
+    if (!smbsrv_share_count()) {
+        MessageBox(owner, "No directory is shared.", "Stop Sharing Directory", MB_OK);
+        return -1;
+    }
+    dlg = build("Stop Sharing Directory", 232, 87, owner, stop_proc, c,
+                (int)(sizeof c / sizeof c[0]));
+    if (!dlg || dlg_run(dlg, 0) != IDOK) return -1;
+    smbsrv_share_remove(g_stop_name);
+    shares_path(p, sizeof p);
+    profile_write(p, "Shares", g_stop_name, NULL);
+    profile_write(p, "Comments", g_stop_name, NULL);
+    if (pwl_unlocked()) {
+        sh_key(g_stop_name, ":ro", key, sizeof key);
+        pwl_set(key, NULL);
+        sh_key(g_stop_name, ":full", key, sizeof key);
+        pwl_set(key, NULL);
+    }
+    return 0;
+}
+
+/* The shares kept from the last session, made again - once, from
+   Program Manager's timer, after the logon box has opened the list. */
+static void reshare(void)
+{
+    static int done;
+    char p[96], names[512], v[VFS_MAX_PATH + 4], com[48], key[40];
+    char ro[48], full[48];
+    const char *n;
+
+    if (done) return;
+    done = 1;
+    shares_path(p, sizeof p);
+    if (!profile_get(p, "Shares", NULL, "", names, sizeof names) || !names[0]) return;
+    for (n = names; *n; n += slen(n) + 1) {
+        int a, hr, hf;
+
+        if (!profile_get(p, "Shares", n, "", v, sizeof v) || v[1] != ',') continue;
+        a = up(v[0]);
+        profile_get(p, "Comments", n, "", com, sizeof com);
+        sh_key(n, ":ro", key, sizeof key);
+        hr = pwl_unlocked() && pwl_get(key, ro, sizeof ro);
+        sh_key(n, ":full", key, sizeof key);
+        hf = pwl_unlocked() && pwl_get(key, full, sizeof full);
+        if ((a != 'F' && !hr) || (a != 'R' && !hf)) {
+            kprintf(pwl_unlocked() ? "netuse: %s is not shared again - its "
+                    "passwords are not in the password list\n"
+                    : "netuse: %s is not shared again - its passwords are in "
+                    "the password list, which is not open\n", n);
+            continue;
+        }
+        if (share_now(0, n, v + 2, com, a, a != 'F' ? ro : 0, a != 'R' ? full : 0, 0) == 0)
+            kprintf("netuse: %s shared again\n", n);
+        wipe(ro, sizeof ro);
+        wipe(full, sizeof full);
+    }
+}
+
 /* ---- At startup ------------------------------------------------------------- */
 
 int netuse_poll(HWND owner)
@@ -797,6 +1198,9 @@ int netuse_poll(HWND owner)
     char p[96], unc[96], key[2] = { 0, 0 }, text[200];
     char l;
 
+    /* a saved password needs the list, which the startup box opens */
+    if (logon_pending()) return 0;
+    reshare();
     if (done) return 0;
     if (!first) first = timer_ms() | 1;
     if (!net_ip()) {

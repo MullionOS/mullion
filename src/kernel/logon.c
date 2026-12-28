@@ -233,6 +233,15 @@ int logon_create(HWND owner, int why)
 /* ------------------------------------------------------------------ */
 /* At startup                                                          */
 
+/* Whether the startup box is still up: Program Manager's timer runs
+   while it is, and what wants the list waits for the answer. */
+static int g_boot_asking;
+
+int logon_pending(void)
+{
+    return g_boot_asking;
+}
+
 void logon_boot(void)
 {
     /* tools/pwltest.sh's: a list made with a known password, so that the
@@ -243,9 +252,11 @@ void logon_boot(void)
         pwl_set("test:entry", "kept");
         pwl_lock();
     }
+    g_boot_asking = 1;
     if (pwl_exists()) {
         if (logon_unlock(0)) wlan_unlocked();
-        return;
+    } else if (wlan_plaintext() && logon_create(0, LOGON_PROTECT)) {
+        wlan_unlocked();
     }
-    if (wlan_plaintext() && logon_create(0, LOGON_PROTECT)) wlan_unlocked();
+    g_boot_asking = 0;
 }

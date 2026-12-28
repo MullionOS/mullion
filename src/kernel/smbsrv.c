@@ -253,10 +253,60 @@ int smbsrv_share_remove(const char *name)
 
     for (i = 0; i < SMBSRV_SHARES; i++)
         if (g_share[i].used && same_ci(g_share[i].name, name)) {
+            int k, t, o;
+
+            /* whoever is connected to it is disconnected: its files
+               closed and its tree gone, so the next request is refused */
+            for (k = 0; k < CONNS; k++) {
+                struct conn *c = &g_conn[k];
+
+                if (!c->used) continue;
+                for (t = 0; t < TREES; t++) {
+                    if (!c->tree[t].used || c->tree[t].share != i) continue;
+                    for (o = 0; o < OPENS; o++)
+                        if (c->open[o].used && c->open[o].tree == t) {
+                            if (c->open[o].f) vfs_close(c->open[o].f);
+                            c->open[o].used = 0;
+                        }
+                    c->tree[t].used = 0;
+                }
+                c->access[i] = 0;
+            }
             g_share[i].used = 0;
+            kprintf("smbsrv: %s no longer shared\n", name);
             return 0;
         }
     return -1;
+}
+
+int smbsrv_share_get(int n, char *name, int nmax, char *path, int pmax)
+{
+    int i;
+
+    for (i = 0; i < SMBSRV_SHARES; i++) {
+        if (!g_share[i].used) continue;
+        if (n-- == 0) {
+            if (name) scpy(name, g_share[i].name, nmax);
+            if (path) scpy(path, g_share[i].path, pmax);
+            return 0;
+        }
+    }
+    return -1;
+}
+
+const char *smbsrv_shared_as(const char *path)
+{
+    int i;
+
+    for (i = 0; i < SMBSRV_SHARES; i++)
+        if (g_share[i].used && same_ci(g_share[i].path, path)) return g_share[i].name;
+    return 0;
+}
+
+const char *smbsrv_computer_name(void)
+{
+    names();
+    return g_name;
 }
 
 int smbsrv_share_count(void)
@@ -1998,5 +2048,19 @@ void smbsrv_boot(void)
     pw = v + i;
     ntlm_hash(pw, h);
     smbsrv_share_add(name, path, "Shared by a self-test", 0, h);
+    /* and C:\SUB read-only, under the same password with -ro after it,
+       for the check that read-only access is what it says */
+    {
+        char ro[80];
+        int n = slen(pw);
+
+        if (n < 70) {
+            scpy(ro, pw, sizeof ro);
+            scpy(ro + n, "-ro", sizeof ro - n);
+            ntlm_hash(ro, h);
+            smbsrv_share_add("RO", "C:\\SUB", "Read-only, by a self-test", h, 0);
+            zero((uint8_t *)ro, sizeof ro);
+        }
+    }
     zero(h, 16);
 }

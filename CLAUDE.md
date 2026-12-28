@@ -23,8 +23,9 @@ Do not add these without an explicit decision to change scope:
   not. **Nor is connecting to another computer's shared folders**, which
   milestone 42 did in December 2026 with SMB 2 and 3 over TCP from
   Microsoft's published protocol documents - the folders a machine of
-  this decade shares, not WfW's redirector. Sharing our own folders out
-  is still not done.
+  this decade shares, not WfW's redirector. **And sharing our own
+  folders out**, which milestone 45 did the same month: an SMB 2 and 3
+  server behind WfW's Share As.
 - **Virtual 8086 mode**, which long mode does not have at all.
   **Printing left this list in November 2026**, decided by the person
   whose project this is, together with Wi-Fi: a PDF through Print To
@@ -3407,6 +3408,13 @@ tools/smbtest.sh      Samba in /tmp with signing required, QEMU forwarding
                       10.0.2.100:445 to it, and a self-test boot told the
                       share; SERVER=impacket for the share listing
 tools/wsdtest.py      a computer that answers WS-Discovery, for netbrowse.c
+src/kernel/smbsrv.c   SHARING OUR FOLDERS, 45: an SMB 2.0.2 to 3.1.1 server
+                      on 445, signing required, NTLMv2 checked against
+                      share passwords - WfW's share-level security -
+                      answered from the message loop because the VFS is
+                      the cooperative side's; IPC$'s srvsvc lists shares
+tools/smbsrvtest.sh   a self-test boot sharing C:\ and a read-only C:\SUB,
+                      checked by Samba's smbclient in every dialect
 src/kernel/progman.c  Program Manager: groups, program items, the frame
                       - and its MENU, read out of PROGMAN.EXE's own
                       resource rather than remembered, accelerator
@@ -6932,6 +6940,12 @@ Ctrl+Esc, Switch To and a double click on the desktop, grown underneath -
 by decision - with each processor's load over the last minute, the
 programs and 64-bit processes, and free memory. See "41: the Task List,
 grown underneath by decision".
+
+**AND OUR OWN FOLDERS SHARED**, as milestone 45: File Manager's Share
+As and Stop Sharing are WFWNET.DRV's dialogs, and the server is ours -
+SMB 2 and 3, signing required, a password per share as WfW had it.
+`docs/screenshots/45-share.png`; see "45: sharing our own folders, an
+SMB server".
 
 **AND ANOTHER COMPUTER'S SHARED FOLDERS**, as milestone 42: File
 Manager's Disk menu and toolbar connect `\\COMPUTER\SHARE` as a drive
@@ -11352,7 +11366,29 @@ movable entries.
     back, a power cut recovered from the index. See "44: the stick's C:,
     grown to fill the stick".
 
+45. ~~**Sharing our own folders.**~~ Done, December 2026: an SMB 2 and 3
+    server (smbsrv.c) behind WfW's Share Directory and Stop Sharing
+    Directory, a password per share, kept for startup in SHARES.INI and
+    the password list. Not done: the server's encryption, and discovery
+    so that other computers find this one. See "45: sharing our own
+    folders, an SMB server".
+
 ## Gotchas already paid for
+
+### Sharing our folders, paid for in 45
+
+- **A FIELD COMPUTED OVER ITSELF IS WRITTEN LAST**: the signature was
+  put into the header's signature field and then the saved zeros
+  restored over it, so every response went out unsigned.
+- **AN OPEN FILE'S SIZE IS ITS HANDLE'S**: FAT updates the directory
+  entry at close, so a write that filled the gap to its offset from the
+  directory's size zeroed everything written before it.
+- **PROGRAM MANAGER'S TIMER RUNS UNDER THE STARTUP LOGON BOX**: whatever
+  wants a saved password waits for `logon_pending()` to clear.
+- **A SHARE NEEDS A PASSWORD**: signing needs a key and a guest logon
+  has none, so WfW's password-less share cannot be offered.
+- **sh READS A SCRIPT AS IT RUNS IT**: a check added to a harness while a
+  run was under way was run against the kernel built before it.
 
 ### The stick's C:, paid for in 44
 

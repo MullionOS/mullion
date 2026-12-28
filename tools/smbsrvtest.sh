@@ -82,6 +82,21 @@ else
     bad "the share list"; echo "$out" | tail -6
 fi
 
+# The read-only share: readable with its own password, not writable, and
+# not opened by the other share's password.
+ro() { smbclient "//127.0.0.1/RO" -p "$PORT" -U "test%$1" -m SMB3_11 -c "$2" 2>&1; }
+echo hello > "$T/w.txt"
+out=$(ro "$PASS-ro" "ls")
+if ! echo "$out" | grep -q "blocks available"; then bad "RO: not readable"; echo "$out" | tail -2
+else
+    out=$(ro "$PASS-ro" "lcd $T; put w.txt W.TXT")
+    echo "$out" | grep -q "NT_STATUS_ACCESS_DENIED" && say "   RO: read, and writing refused" \
+        || { bad "RO: a write was not refused"; echo "$out" | tail -2; }
+fi
+out=$(ro "$PASS" "ls")
+echo "$out" | grep -q "NT_STATUS_ACCESS_DENIED" && say "   RO: the other share's password refused" \
+    || { bad "RO: opened with the other share's password"; echo "$out" | tail -2; }
+
 out=$(smbclient "//127.0.0.1/PUB" -p "$PORT" -U "test%wrong" -c ls 2>&1)
 echo "$out" | grep -q "NT_STATUS_LOGON_FAILURE" && say "   a wrong password: refused" \
     || { bad "a wrong password was not refused"; echo "$out" | tail -2; }
