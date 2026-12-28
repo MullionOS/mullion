@@ -454,6 +454,9 @@ had been guessed in 9.4:
   such program, so nothing measures it. Its shape is Character Map's and
   its controls are 3.1's own; the layout, the four signal bars and their
   thresholds, the wording and the dialogs are this project's.
+- **Network, all of it**, as of milestone 46: 3.1 had no such program.
+  Its two lists, labels, status line, menu and wording are this
+  project's; the parts are 3.1's.
 - **A Program Manager group's scroll step**, eighteen pixels a line, as
   of November 2026: chosen, no capture of a scrolled group being on hand.
 - **The Ctrl+Alt+Del screen and the Exit Windows icon**, both as of the
@@ -3415,6 +3418,19 @@ src/kernel/smbsrv.c   SHARING OUR FOLDERS, 45: an SMB 2.0.2 to 3.1.1 server
                       the cooperative side's; IPC$'s srvsvc lists shares
 tools/smbsrvtest.sh   a self-test boot sharing C:\ and a read-only C:\SUB,
                       checked by Samba's smbclient in every dialect
+src/kernel/netview.c  NETWORK, 46: the computers on the network and what
+                      each shares, in Main - netbrowse.c on a thread of its
+                      own, netuse_list_shares for a computer's shares, and
+                      a share opened as the next free letter in File Manager
+src/kernel/netpub.c   THIS COMPUTER FOUND, 46, while a folder is shared:
+                      WS-Discovery and its metadata on TCP 5357, mDNS for
+                      NAME.local and _smb._tcp, LLMNR for NAME; datagrams
+                      queued from interrupt context and answered from the
+                      message loop. net.c's net_join is the groups, IGMP
+tools/netpubtest.sh   its check, twice: forwarded ports for the metadata and
+                      LLMNR (netpubtest.py), and tools/netpublan.py, a
+                      pretend LAN on QEMU's socket netdev - DHCP, ARP, and
+                      the multicast QEMU's user network cannot carry in
 src/kernel/progman.c  Program Manager: groups, program items, the frame
                       - and its MENU, read out of PROGMAN.EXE's own
                       resource rather than remembered, accelerator
@@ -6945,7 +6961,14 @@ grown underneath by decision".
 As and Stop Sharing are WFWNET.DRV's dialogs, and the server is ours -
 SMB 2 and 3, signing required, a password per share as WfW had it.
 `docs/screenshots/45-share.png`; see "45: sharing our own folders, an
-SMB server".
+SMB server". **Windows 11 connects since 4e3d196**, which took a SPNEGO
+token in the negotiate reply.
+
+**AND A NETWORK PROGRAM, IN MAIN**, as milestone 46: the computers on
+the network and what each shares, in 3.1's own parts, a share opened as
+a drive in File Manager. And while a folder is shared, this computer is
+found - Windows' Network view, `\\NAME`, and other Mullions' Network.
+`docs/screenshots/46-network.png`; see "46: Network, and being found".
 
 **AND ANOTHER COMPUTER'S SHARED FOLDERS**, as milestone 42: File
 Manager's Disk menu and toolbar connect `\\COMPUTER\SHARE` as a drive
@@ -11377,7 +11400,35 @@ movable entries.
     so that other computers find this one. See "45: sharing our own
     folders, an SMB server".
 
+46. ~~**Network, and being found.**~~ Done, December 2026, both halves
+    decided by the person whose project this is: a Network program in
+    Main (netview.c) - 3.1 had none, so 3.1's parts rather than Windows
+    95's window - and, while a folder is shared, WS-Discovery, mDNS and
+    LLMNR answered as this computer (netpub.c), with multicast groups
+    joined by IGMP. Checked on a pretend LAN carrying real multicast,
+    tools/netpublan.py. Not yet on a real network. See "46: Network, and
+    being found".
+
 ## Gotchas already paid for
+
+### Network and being found, paid for in 46
+
+- **QEMU'S USER NETWORK HANDS A FORWARDED DATAGRAM IN AS FROM 127.0.0.1**
+  when the guest has already sent multicast from that port, so the
+  answer goes to the guest's own loopback and the test sees silence.
+  Captured, not argued: LLMNR's port, which had sent nothing, came in
+  from 10.0.2.2. Multicast is tested on QEMU's `socket,mcast=` netdev
+  instead, with a script playing the LAN (tools/netpublan.py), kept on
+  loopback by `localaddr=127.0.0.1`.
+- **EIGHT UDP PORTS WERE ALL A SELF-TEST BOOT'S SOCKETS**, so two of
+  three discovery ports were never bound, and the return was ignored.
+  32 now, and a failed bind says so.
+- **A CARD THAT FILTERS MULTICAST NEVER SHOWS THE GROUP**: e1000 takes
+  every group (RCTL MPE), em is given a range so em_iff does the same,
+  and net.c keeps only the groups joined - at the frame and at IP.
+- **An answer can wait for ARP**, so a datagram is queued in interrupt
+  context and answered from the message loop, as the SMB server is.
+- **A heredoc ate `\n` in a kprintf again**, through `python -I -c`.
 
 ### Sharing our folders, paid for in 45
 

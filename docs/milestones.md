@@ -23814,3 +23814,93 @@ Not done: encryption on the server's side, discovery - answering
 WS-Discovery and mDNS, so that other computers' Network views find this
 one - oplocks and leases, change notification, and a run against a real
 Windows client.
+
+## 46: Network, and being found
+
+Asked for in December 2026: "there isn't any way to browse the network".
+Mullion could find computers and their shares since milestone 42, but
+only inside Connect Network Drive's Browse list. 3.1 had no Network
+Neighborhood - that is Windows 95 - so the person whose project this is
+chose a program of 3.1's own parts, and with it that Mullion should be
+found by others while it shares a folder.
+
+### The program
+
+`netview.c`, Network in Main: computers on the left, a computer's shared
+directories on the right, a status line under a rule. Looking for
+computers is netbrowse.c on a thread of its own, because it waits for
+answers and a window that stops painting looks hung; the window's timer
+picks the result up. A computer's shares come from netuse_list_shares,
+moved out of Connect Network Drive so that both share one logon: the
+account last used for that computer, or the password box. Opening a
+share connects it to the first free letter and opens File Manager there
+(filemgr_open_drive), and netuse_connect reuses the account, so the box
+is not asked twice. Main's layout is 2, so a saved PROGMAN.INI is
+offered the item once.
+
+### Being found
+
+`netpub.c` answers, only while a folder is shared and there is an
+address:
+
+- WS-Discovery on 239.255.255.250:3702 - a Probe whose Types are all
+  ones this computer is (a printer's is left alone), a Resolve for our
+  endpoint, a Hello at the start and a Bye at the end - and the
+  WS-Transfer Get on TCP 5357, with the device profile's ThisDevice and
+  ThisModel and a host relationship naming `pub:Computer`
+  "NAME/Workgroup:WORKGROUP", as MS-PBSD documents;
+- mDNS on 224.0.0.251:5353 - NAME.local, `_smb._tcp`, its SRV and TXT,
+  and the service enumeration - announced twice a second apart and
+  withdrawn with TTL nought; a legacy query answered to its sender;
+- LLMNR on 224.0.0.252:5355 for NAME, a question for a record we lack
+  answered with none.
+
+The endpoint id is derived from the name and the card's address, so a
+Windows machine that has seen this computer knows it again after a
+restart. Datagrams arrive in interrupt context and an answer may wait
+for ARP, so they are queued and answered from the message loop.
+
+**Underneath, net.c never received multicast.** It took its own address
+and broadcast, at the frame and at IP. `net_join` keeps a table of
+groups, lets their frames (01:00:5e and the low 23 bits) and datagrams
+in, and sends an IGMPv2 report - again for any query - so a switch or
+access point that watches memberships keeps forwarding. The cards had
+to let the groups through too: e1000 takes all multicast (RCTL MPE), em
+is handed a range in its arpcom so em_iff sets the same bit, iwm already
+accepts group frames.
+
+### What it found
+
+- **Eight UDP ports were all a self-test boot's sockets**, so the first
+  run bound only LLMNR's; the bind's return was ignored. 32 now.
+- **QEMU's user network hands a forwarded datagram in as from 127.0.0.1
+  when the guest has sent multicast from that port.** The answers were
+  built - a log line per datagram said 1263, 60 and 206 bytes - and a
+  capture showed them addressed to 127.0.0.1, the guest's own loopback.
+  LLMNR's port, which had sent nothing, came in from 10.0.2.2 and
+  worked. So the multicast is tested on a pretend LAN instead.
+
+### Checked
+
+    netpub_selftest                    511 of 511: Probe, a printer's
+                                       Probe refused, Get, mDNS both ways,
+                                       _smb._tcp, LLMNR ours and another's,
+                                       a compressed name
+    tools/netpubtest.sh, forwarded     metadata names the computer and
+                                       relates to the Get; LLMNR ours
+                                       answered, another's not
+    tools/netpublan.py, a pretend LAN  DHCP, the Hello, IGMP for the three
+      on QEMU's socket netdev          groups, a multicast Probe answered,
+                                       a group not joined not answered,
+                                       mDNS to the group, LLMNR
+    fault: joined groups refused at IP exactly the three multicast answers
+                                       WRONG, everything else OK
+    Network against TESTPC (impacket   found by WS-Discovery, TEST listed
+      and tools/wsdtest.py)            after the logon, connected as H:
+                                       and opened - 46-network.png,
+                                       46-network-open.png
+    full self-test boot                88 OK, APITEST OK
+
+Not done: a run on a real network, where Windows' Network view is the
+check; NetBIOS name service, which LLMNR and mDNS stand in for; and the
+server's encryption.
