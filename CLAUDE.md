@@ -11393,6 +11393,16 @@ movable entries.
   has none, so WfW's password-less share cannot be offered.
 - **sh READS A SCRIPT AS IT RUNS IT**: a check added to a harness while a
   run was under way was run against the kernel built before it.
+- **AN EMPTY SECURITY BUFFER IN THE NEGOTIATE REPLY MAKES WINDOWS SEND
+  NTLMSSP BARE**, and a challenge wrapped in SPNEGO is then a reset: the
+  first Windows client, from the EliteBook, reset four connections in a
+  row. Samba's client wraps either way, so smbsrvtest could not see it.
+  The reply offers SPNEGO now, and a bare logon is answered bare.
+  **Windows 11 takes `net use \\HOST\SHARE /TCPPORT:N`**, which is how
+  this PC's own client is pointed at a guest's forwarded port.
+- **A RESET CONNECTION HAS TO GIVE ITS SLOT BACK**: only an orderly close
+  did, so four abandoned ones held every slot and the next client was
+  refused at the port. A reset, or a minute without a logon, closes one.
 
 ### The stick's C:, paid for in 44
 

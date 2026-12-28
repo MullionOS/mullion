@@ -31,7 +31,7 @@
 #include "win16kernel.h"
 
 #define PORT        445
-#define CONNS       4
+#define CONNS       8
 #define TREES       8
 #define OPENS       32
 #define HDR         64
@@ -122,6 +122,8 @@ struct conn {
     uint32_t nflags;
     uint8_t  mechlist[96];
     uint32_t mechlist_len;
+    int      bare;                  /* NTLMSSP with no SPNEGO round it */
+    uint32_t idle_since;            /* timer_ms of the last message */
 
     struct { int used, share, access; uint32_t id; } tree[TREES];
     uint32_t next_tree;
@@ -877,6 +879,29 @@ static void do_negotiate(struct req *q)
     put16(r + 56, HDR + 64);
     put16(r + 58, 0);
     q->rlen = HDR + 64;
+    /*
+     * **THE LOGON METHODS ARE OFFERED HERE, AS SPNEGO.** With this buffer
+     * empty a Windows client sends NTLMSSP bare at the session setup and
+     * resets the connection when the challenge comes back wrapped - Samba's
+     * client wraps either way, so only Windows showed it (December 2026,
+     * the EliteBook's first share).
+     */
+    {
+        static const uint8_t SPNEGO[] = { 0x06, 0x06, 0x2B, 0x06, 0x01, 0x05,
+                                          0x05, 0x02 };
+        uint8_t a[32], b2[48], c2[56], d[64];
+        uint32_t k;
+
+        k = der_wrap(a, 0x30, OID_NTLM, sizeof OID_NTLM);   /* mechTypes */
+        k = der_wrap(b2, 0xA0, a, k);
+        k = der_wrap(c2, 0x30, b2, k);                       /* NegTokenInit */
+        k = der_wrap(d, 0xA0, c2, k);
+        copy(a, SPNEGO, sizeof SPNEGO);
+        copy(a + sizeof SPNEGO, d, k);
+        k = der_wrap(q->r + HDR + 64, 0x60, a, sizeof SPNEGO + k);
+        put16(r + 58, k);
+        q->rlen = HDR + 64 + k;
+    }
 
     if (best == 0x0311) {
         /* the client's contexts: its hash, and whether it can encrypt */
@@ -935,6 +960,13 @@ static void do_session_setup(struct req *q)
             c->session |= 1;
         }
         mn = ntlm_challenge(c, get32(nt + 12), msg);
+        c->bare = tok == nt;
+        if (c->bare) {
+            copy(out, msg, mn);
+            on = mn;
+            q->status = ST_MORE_PROCESSING;
+            goto reply;
+        }
         /* NegTokenResp: accept-incomplete, NTLMSSP, the challenge */
         in = 0;
         inner[in++] = 0xA0; inner[in++] = 3;
@@ -983,7 +1015,9 @@ static void do_session_setup(struct req *q)
         }
         (void)i;
         mic = mic && c->mechlist_len;
+        on = 0;
         in = 0;
+        if (c->bare) goto authed;
         inner[in++] = 0xA0; inner[in++] = 3;
         inner[in++] = 0x0A; inner[in++] = 1; inner[in++] = 0;
         if (mic) {
@@ -1000,6 +1034,7 @@ static void do_session_setup(struct req *q)
 
             on = der_wrap(out, 0xA1, sq, k);
         }
+authed:
         c->authed = 1;
         if (c->dialect == 0x0311)
             smb_kdf(c->key, "SMBSigningKey", 14, c->spreauth, 64, c->sign_key);
@@ -1011,6 +1046,7 @@ static void do_session_setup(struct req *q)
         fail(q, ST_LOGON_FAILURE);
         return;
     }
+reply:
     zero(r, 8);
     put16(r, 9);
     put16(r + 2, 0);
@@ -1846,7 +1882,11 @@ static void answer(struct conn *c)
     if (n >= 4 && m[0] == 0xFF && m[1] == 'S' && m[2] == 'M' && m[3] == 'B') {
         uint32_t k = n > 5 && m[4] == 0x72 ? smb1_negotiate(c, m, n, c->tx + 4) : 0;
 
-        if (!k) { c->txlen = 0; return; }
+        if (!k) {
+            kprintf("smbsrv: an SMB1 request that names no SMB 2 dialect\n");
+            c->txlen = 0;
+            return;
+        }
         c->tx[0] = 0; c->tx[1] = (uint8_t)(k >> 16); c->tx[2] = (uint8_t)(k >> 8); c->tx[3] = (uint8_t)k;
         c->txlen = 4 + k;
         return;
@@ -1891,6 +1931,11 @@ static void answer(struct conn *c)
         q.status = ST_OK;
         zero(r, HDR);
         handle_one(&q, cmd);
+        /* the setting up of a connection in the log - negotiate, logon,
+           tree - which is what a client that gives up says nothing else
+           about; not every refusal, a directory listing ending in one */
+        if (cmd <= 3)
+            kprintf("smbsrv: command %u answered 0x%x\n", cmd, q.status);
 
         r[0] = 0xFE; r[1] = 'S'; r[2] = 'M'; r[3] = 'B';
         put16(r + 4, 64);
@@ -1998,6 +2043,7 @@ void smbsrv_tick(void)
             }
             c->used = 1;
             c->sock = (int)k;
+            c->idle_since = timer_ms();
             c->tree[0].used = 0;
             sock_set_nonblock(c->sock, 1);
             kprintf("smbsrv: a connection\n");
@@ -2011,12 +2057,33 @@ void smbsrv_tick(void)
             c->txlen = c->txsent = 0;
         }
         k = sock_recv(c->sock, c->rx + c->rxlen, BUF_MAX - c->rxlen, 0, 0);
-        if (k == 0) { conn_close(c); continue; }
-        if (k > 0) c->rxlen += (uint32_t)k;
+        /*
+         * **A CONNECTION THAT IS RESET, OR SAYS NOTHING, GIVES ITS SLOT
+         * BACK.** Only an orderly close did, and the first Windows client
+         * reset four connections in a row and held every slot there was:
+         * the next one was refused at the port (December 2026). One that
+         * never logs on goes after a minute, a logged-on one after fifteen
+         * idle minutes, which is when Windows' own server lets one go.
+         */
+        if (k == 0 || (k < 0 && k != -11)) { conn_close(c); continue; }
+        if (k > 0) {
+            c->rxlen += (uint32_t)k;
+            c->idle_since = timer_ms();
+        } else if (timer_ms() - c->idle_since
+                   > (c->authed ? 15u * 60000u : 60000u)) {
+            kprintf("smbsrv: a connection idle too long\n");
+            conn_close(c);
+            continue;
+        }
         if (c->rxlen >= 4) {
             uint32_t need = 4 + ((uint32_t)c->rx[1] << 16 | (uint32_t)c->rx[2] << 8 | c->rx[3]);
 
-            if (c->rx[0] || need > BUF_MAX) { conn_close(c); continue; }
+            if (c->rx[0] || need > BUF_MAX) {
+                kprintf("smbsrv: a message of %u bytes, type %u, refused\n",
+                        need - 4, c->rx[0]);
+                conn_close(c);
+                continue;
+            }
             if (c->rxlen >= need) {
                 uint32_t rest = c->rxlen - need, j;
 
