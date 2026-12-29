@@ -22,6 +22,7 @@
 #include "mmsys.h"
 #include "comm.h"
 #include "user.h"
+#include "scroll.h"
 #include "window.h"
 #include "control.h"
 #include "caret.h"
@@ -580,6 +581,41 @@ static int mouse_activate(const MSG *m)
 static int route(MSG *m, int look)
 {
     g_cur_hwnd = 0;
+
+    /*
+     * **A SCROLL FROM A TOUCHPAD'S TWO FINGERS**, which 3.1 had no
+     * message for - there was no wheel. The era's wheel drivers turned a
+     * notch into the scroll bar's own message, and so does this: the
+     * input queue carries WM_VSCROLL or WM_HSCROLL with no window, and
+     * it goes to the window under the pointer or the nearest ancestor
+     * that has that bar, as a line up, a line down or the end of a
+     * scroll. A window whose bar SetScrollRange has taken away has lost
+     * the style with it, so an empty list scrolls nothing. Nothing while
+     * a drag or a menu holds the mouse, and nothing for a window behind
+     * a modal dialog.
+     */
+    if ((m->message == WM_VSCROLL || m->message == WM_HSCROLL) && !m->hwnd) {
+        DWORD need = m->message == WM_VSCROLL ? WS_VSCROLL : WS_HSCROLL;
+        HWND h = (GetCapture() || menu_tracking()) ? 0 : WindowFromPoint(m->pt);
+        struct window *w = win_get(h), *a;
+
+        while (w && !(w->style & need))
+            w = (w->style & WS_CHILD) ? win_get(w->parent) : NULL;
+        for (a = w; a && a->parent; a = win_get(a->parent)) ;
+        m->hwnd = (w && !(a && (a->style & WS_DISABLED))) ? w->handle : 0;
+        m->lParam = 0;
+        if (!look) {
+            static int said;
+
+            if (said < 4 && m->wParam != SB_ENDSCROLL) {
+                said++;
+                kprintf("msg: a scroll %s to window %d\n",
+                        m->hwnd ? "goes" : "has nowhere to go",
+                        (int)m->hwnd);
+            }
+        }
+        return 1;
+    }
 
     if (m->message >= WM_MOUSEMOVE && m->message <= WM_MBUTTONDBLCLK) {
         struct window *w;

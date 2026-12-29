@@ -28,6 +28,7 @@
 #include "dosrm.h"
 #include "dosmouse.h"
 #include "user.h"
+#include "scroll.h"
 
 static int translate(WORD vk, DWORD lparam, char *out,
                      int shift, int alt, int ctrl);
@@ -765,6 +766,29 @@ void input_key(uint8_t sc, int extended, int up)
 void input_mouse(int dx, int dy, int buttons)
 {
     mouse_apply(dx, dy, buttons, 0, "usb");
+}
+
+/*
+ * **A WHEEL, OR TWO FINGERS ON A TOUCHPAD**, which 3.1 had no message
+ * for: lines > 0 down or right, < 0 up or left, nought the end of the
+ * scroll. Into the input queue as WM_VSCROLL or WM_HSCROLL with no
+ * window, which route() in msgq.c gives to the window under the pointer
+ * that has that bar - see there. A DOS program that has the mouse gets
+ * none of it, there being no wheel in INT 33h's version 6. A burst is
+ * capped, as a queue is not a counter.
+ */
+void input_scroll(int vertical, int lines)
+{
+    WORD msg = vertical ? WM_VSCROLL : WM_HSCROLL;
+    int n = lines < 0 ? -lines : lines;
+
+    if (g_dpmi_active || g_dosrm_active) return;
+    if (n > 8) n = 8;
+    if (!lines) {
+        event_post(msg, SB_ENDSCROLL, 0);
+        return;
+    }
+    while (n--) event_post(msg, lines > 0 ? SB_LINEDOWN : SB_LINEUP, 0);
 }
 
 static void mouse_irq(struct regs *r)

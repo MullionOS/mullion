@@ -450,6 +450,17 @@ had been guessed in 9.4:
   ours. The network drive picture and the two toolbar pictures are ours
   at the measured sizes. A size past a gigabyte is three figures, which
   fits the real one's 105KB, 27.5MB and 1.99GB.
+- **A touchpad's gestures and a wheel**, as of 40 step 6: 3.1 had
+  neither a precision touchpad nor a wheel message. Chosen: ten pointer
+  pixels a millimetre with no acceleration; a tap under 200 ms that
+  moved under 2 mm, two fingers the right button and three the middle;
+  two-finger scrolling the way Windows' precision touchpads do by
+  default, content following the fingers, three millimetres a line; a
+  clickpad's right button with two fingers down or in the bottom fifth
+  of its right half; a wheel notch three lines; and both delivered as
+  WM_VSCROLL or WM_HSCROLL - a line at a time, then SB_ENDSCROLL - to
+  the window under the pointer or the nearest ancestor with that bar,
+  which is what the era's own wheel drivers sent.
 - **Wireless Networks, all of it**, as of November 2026: 3.1 had no
   such program, so nothing measures it. Its shape is Character Map's and
   its controls are 3.1's own; the layout, the four signal bars and their
@@ -3275,11 +3286,13 @@ tools/mkacpitest.py   the SSDT a self-test boot loads - a battery, an
                       no ASL compiler here, into glue/pwrtest_gen.c
 spec/pwrstat.spec     PWRSTAT, the kernel's module for the Power applet:
                       one DWORD of state
-src/wifi/i2cglue.c    THE I2C TOUCHPAD, 40: OpenBSD's dwiic, ihidev, ims
-                      and hid ported under src/wifi/dev, and this their
-                      autoconf, OpenBSD's ACPI calls over ACPICA, the
-                      wscons stand-in into ps2.c, the polling thread and
-                      a simulated touchpad for the self-test
+src/wifi/i2cglue.c    THE I2C TOUCHPAD, 40: OpenBSD's dwiic, ihidev, ims,
+                      imt, hid and hidmt ported under src/wifi/dev, and
+                      this their autoconf, OpenBSD's ACPI calls over
+                      ACPICA, the wscons stand-in into ps2.c - with the
+                      gestures for a precision touchpad's fingers, which
+                      wscons's wstpad would do - the polling thread, and a
+                      simulated mouse and precision touchpad to test on
 src/acpica/glue/i2c.c the ACPI half: a PCI function's node, SSCN/FMCN,
                       and the PNP0C50 devices whose I2cSerialBus names a
                       controller - through include/i2cacpi.h
@@ -6967,12 +6980,17 @@ menu's "no ACPI" entry leave the firmware in charge. **And since step 4
 the battery, the AC adapter and the lid**, an embedded controller driver
 under them, POWER.DRV's own Power applet in Control Panel and its Low
 Battery box. **And since step 5 the I2C touchpad**, OpenBSD's dwiic,
-ihidev and ims ported and polled, found through ACPICA. See "40: ACPICA, ported - the tables loaded and
+ihidev and ims ported and polled, found through ACPICA. **And since step
+6 a precision touchpad's fingers**, through OpenBSD's imt and hidmt:
+a tap clicks, two fingers scroll, a clickpad's corner is the right
+button - and a USB mouse's wheel scrolls too, both as the scroll bar's
+own messages. `docs/screenshots/40-wheel.png`. See "40: ACPICA, ported - the tables loaded and
 the namespace walked", "40, step 2: ACPI mode, the SCI, and a worker
 for deferred work", "40, step 3: the power button asks Shut Down, at
 every boot", "40, step 4: the battery, the AC adapter, the lid, and
-POWER.DRV's applet" and "40, step 5: the I2C touchpad, OpenBSD's dwiic,
-ihidev and ims".
+POWER.DRV's applet", "40, step 5: the I2C touchpad, OpenBSD's dwiic,
+ihidev and ims" and "40, step 6: a precision touchpad's fingers, and a
+wheel 3.1 had no message for".
 
 **AND A TASK LIST**, as milestone 41: 3.1's TASKMAN.EXE dialog on
 Ctrl+Esc, Switch To and a double click on the desktop, grown underneath -
@@ -11385,13 +11403,19 @@ movable entries.
     battery, the AC adapter and the lid read and followed, an EC driver
     under them, POWER.DRV's Power applet and Low Battery box. Step 5
     done: the I2C touchpad, OpenBSD's dwiic, ihidev and ims, polled,
-    checked on a simulated one; dwiic has run zero times. Next: the
-    touchpad's GPIO interrupt and imt's gestures, and suspend. See "40: ACPICA, ported - the tables
+    checked on a simulated one; dwiic has run zero times. Step 6 done:
+    imt and hidmt byte-identical, and gestures of our own - pointer,
+    taps, two-finger scroll, a clickpad's corner - with the scroll and a
+    USB wheel as WM_VSCROLL and WM_HSCROLL to the window under the
+    pointer; checked on a simulated precision touchpad and a QEMU USB
+    mouse. Next: the touchpad's GPIO interrupt, which needs OpenBSD's
+    pchgpio, and suspend. See "40: ACPICA, ported - the tables
     loaded and the namespace walked", "40, step 2: ACPI mode, the SCI,
     and a worker for deferred work", "40, step 3: the power button
     asks Shut Down, at every boot", "40, step 4: the battery, the AC
-    adapter, the lid, and POWER.DRV's applet" and "40, step 5: the I2C
-    touchpad, OpenBSD's dwiic, ihidev and ims".
+    adapter, the lid, and POWER.DRV's applet", "40, step 5: the I2C
+    touchpad, OpenBSD's dwiic, ihidev and ims" and "40, step 6: a
+    precision touchpad's fingers, and a wheel 3.1 had no message for".
 
 41. ~~**The Task List.**~~ Done, December 2026: TASKMAN.EXE's dialog at
     its measured places, grown underneath with per-processor load, the
@@ -11681,6 +11705,26 @@ movable entries.
 - GRUB may not give the framebuffer mode that was asked for. Always read the
   reply tag; refuse rather than paint at an unexpected depth.
 - Multiboot2 info tags are each padded to an 8-byte boundary.
+
+### Precision touchpads and a wheel, paid for in 40, step 6
+
+- **A WHEEL HAS NO MESSAGE IN 3.1**, so a notch or two fingers is
+  WM_VSCROLL in the input queue with no window, routed in `route()` to
+  the window under the pointer that has the bar. A bar SetScrollRange
+  took away has taken WS_VSCROLL with it, so the style is the test.
+- **hidmt REPORTS y COUNTING UP**, the pad's maximum less the reading,
+  and the stand-in turns it back for the screen. A fault that kept it
+  the other way would move the pointer down for a finger moving up.
+- **A SIMULATED TOUCHPAD MUST KEEP REPORTING WHILE TOUCHED**: ihidev
+  hands a zeroed report to its last device after an empty read, so a
+  finger reported once is lifted ten milliseconds later.
+- **QEMU SENDS A WHEEL NOTCH AS TWO REPORTS**, and the first five mouse
+  packets of a boot are logged whatever they hold, so a USB test that
+  counted mouse lines counted the wheel too. Count the lines meant.
+- **shot.sh's `mon=` turned `mouse_move` into `mouse move`**, the
+  `system_powerdown` trap a second time; `wheel=N` is its own key.
+- **A heredoc beginning `python -I -` was typed three more times** and
+  each hung the shell. Script files, by name.
 
 ### Input, paid for in milestone 2
 

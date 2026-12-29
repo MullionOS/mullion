@@ -46,6 +46,11 @@ int  ps2_translate_key(WORD vk, DWORD lparam, char *out);
 void input_key(uint8_t sc, int extended, int up);
 void input_mouse(int dx, int dy, int buttons);
 
+/* A wheel's or a touchpad's scroll, in lines: > 0 down or right, < 0
+   up or left, 0 the end of it - as WM_VSCROLL or WM_HSCROLL to the
+   window under the pointer that has that bar. See msgq.c's route(). */
+void input_scroll(int vertical, int lines);
+
 /* Left and right, exchanged. Read where the buttons are turned into a
    message rather than where the packet arrives - see ps2.c. */
 BOOL SwapMouseButton(BOOL swap);

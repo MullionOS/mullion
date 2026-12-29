@@ -23151,6 +23151,56 @@ dwiic itself has run zero times, and so has every line of i2c.c that
 needs a touchpad in the namespace. No machine on hand is known to have an
 I2C touchpad.
 
+## 40, step 6: a precision touchpad's fingers, and a wheel 3.1 had no message for
+
+A touchpad on I2C reports as a mouse until the host switches it into
+touchpad mode, and step 5 left it a mouse. OpenBSD's imt(4) switches it
+and hidmt reads what it then sends - contacts, each with a tip, a
+confidence, an id and a position, a contact count and the pad's own
+button. Both are byte-identical under `src/wifi/dev`, ISC; the only
+change elsewhere is that `compat/sys/device.h` includes `sys/queue.h`,
+as OpenBSD's does and hidmtvar.h counts on.
+
+**What a touchpad's fingers mean is wscons's, and wscons is not
+ported.** OpenBSD turns them into a pointer in wstpad. Here
+`i2cglue.c` does, with a smaller set of gestures of its own:
+- one finger moves the pointer, ten pixels a millimetre;
+- a tap - under 200 ms and 2 mm - clicks, two fingers the right button
+  and three the middle;
+- two fingers scroll, content following the fingers as Windows'
+  precision touchpads do by default, three millimetres a line;
+- a clickpad pressed with two fingers down, or in the bottom fifth of
+  its right half, is the right button.
+
+**3.1 had no wheel and no scroll message**, so a scroll goes as the
+scroll bar's own. `input_scroll` in ps2.c puts WM_VSCROLL or
+WM_HSCROLL in the input queue with no window, and `route()` gives it to
+the window under the pointer or the nearest ancestor with that bar, a
+line at a time and then SB_ENDSCROLL - what the era's wheel drivers
+sent. A window SetScrollRange took its bar from has lost the style too,
+so it is passed over. **And a USB mouse's wheel goes the same way**, the
+fourth byte of a boot report as Linux's boot-protocol driver reads it,
+three lines a notch. The PS/2 mouse is not put into its wheel mode.
+
+### Checked
+
+    self-test, simulated        i2c 8191 of 8191: imt, touchpad mode,
+      precision touchpad          a clickpad 100 by 60 mm; a finger 4 mm
+                                  right and 2 up moving the pointer 40
+                                  and -20; a tap, a two-finger tap;
+                                  6 mm up scrolling 2 lines; the
+                                  clickpad's middle and its corner
+    full self-test              89 OK, APITEST OK
+    usbtest, xHCI and EHCI      OK, a wheel notch routed to window 1
+    fault: scroll reversed      7167, the scroll's bit alone
+    fault: tap ignores travel   7039, the move's bit and the scroll's -
+                                  a scroll's lift becomes a right tap
+    fault: corner ignored       4095, the corner's bit alone
+
+`docs/screenshots/40-wheel.png` is Main scrolled by two notches of a
+QEMU USB mouse. No precision touchpad has run, and neither has dwiic:
+no machine on hand is known to have an I2C touchpad.
+
 ## 41: the Task List, grown underneath by decision
 
 3.1's Task List was TASKMAN.EXE: a 3,744-byte program, one dialog of

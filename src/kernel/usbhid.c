@@ -170,11 +170,20 @@ void usbhid_tick(void)
     g_repeat_at = now + REPEAT_EVERY;
 }
 
-/* Buttons, then x and y as signed bytes, y counting down the screen. */
+/* Buttons, then x and y as signed bytes, y counting down the screen -
+   and a wheel in the fourth, which the boot protocol leaves undefined
+   and almost every mouse sends anyway, as Linux's boot-protocol driver
+   reads it: away from the hand is up, three lines a notch. */
 void usbhid_mouse_report(const uint8_t *r, int len)
 {
+    int wheel;
+
     if (len < 3) return;
     input_mouse((int)(int8_t)r[1], (int)(int8_t)r[2], r[0] & 0x07);
+    if (len >= 4 && (wheel = (int)(int8_t)r[3]) != 0) {
+        input_scroll(1, -3 * wheel);
+        input_scroll(1, 0);
+    }
 }
 
 /* ------------------------------------------------------------------ */

@@ -1,6 +1,6 @@
 /*
- * THE I2C TOUCHPAD: OpenBSD's dwiic, ihidev and ims, attached and polled.
- * Milestone 40, December 2026.
+ * THE I2C TOUCHPAD: OpenBSD's dwiic, ihidev, ims and imt, attached and
+ * polled. Milestone 40, December 2026.
  *
  * A laptop of the last ten years has its touchpad on I2C rather than
  * PS/2: a HID-over-I2C device (PNP0C50) on a DesignWare I2C controller
@@ -12,8 +12,9 @@
  *
  *   AUTOCONF. config_found is answered by what the parent is: a dwiic
  *   controller attaches an I2C bus, whose scan is dwiic_pci's own; a bus
- *   attaches ihidev; ihidev attaches ims for each report id that is a
- *   mouse; and ims attaches the wscons stand-in below.
+ *   attaches ihidev; ihidev attaches imt for a precision touchpad, which
+ *   claims several report ids at once, and ims for each report id that is
+ *   a mouse; and either attaches the wscons stand-in below.
  *
  *   ACPI. dwiic_pci.c asks OpenBSD's AML interpreter for its controller's
  *   node, its SSCN and FMCN timing and the devices on its bus. The same
@@ -22,18 +23,24 @@
  *
  *   WSCONS. What ims reports - wscons's buttons and a motion with y
  *   counting up - goes to ps2.c's one pointer, as a USB mouse's does.
+ *   What imt reports is FINGERS, and wscons's wstpad turns those into a
+ *   pointer; here a smaller set of gestures of this file's own does:
+ *   one finger moves the pointer, a tap clicks - two fingers the right
+ *   button, three the middle - two fingers scroll, as the scroll bar's
+ *   own messages since 3.1 had no wheel, and a clickpad pressed with two
+ *   fingers or in its bottom right corner is the right button.
  *
  * The touchpad is POLLED: its interrupt is usually a GPIO pin, and the
  * GPIO controller is another driver. ihidev polls by itself every 10 ms
  * while a finger is down and every 200 ms otherwise, on the BSD timers
  * this file's thread runs. A precision touchpad reports as a mouse until
- * the host switches it, so ims is enough to move the pointer and click;
- * imt and its gestures are later.
+ * the host switches it, which imt does, into touchpad mode.
  *
  * QEMU has neither the controller nor a touchpad, so the self-test
- * attaches ihidev and ims to a simulated touchpad behind a fake I2C
- * controller: the protocol, the parsers and this glue run, and dwiic
- * runs nowhere until a machine has one.
+ * attaches ihidev and ims to a simulated mouse, and imt to a simulated
+ * precision touchpad, behind a fake I2C controller: the protocol, the
+ * parsers, the gestures and this glue run, and dwiic runs nowhere until
+ * a machine has one.
  *
  * Copyright (c) 2026 the Mullion authors. MIT licence, as the tree.
  */
@@ -51,14 +58,14 @@
 
 void bsd_run_timers(void);
 
-extern const struct cfattach dwiic_pci_ca, ihidev_ca, ims_ca;
+extern const struct cfattach dwiic_pci_ca, ihidev_ca, ims_ca, imt_ca;
 
 int nowake;
 struct acpi_softc *acpi_softc;
 
 /* ---- what each device is ------------------------------------------ */
 
-enum { K_DWIIC = 1, K_IIC, K_IHIDEV, K_IMS, K_WSMOUSE };
+enum { K_DWIIC = 1, K_IIC, K_IHIDEV, K_IMS, K_IMT, K_WSMOUSE };
 
 #define GLUE_DEVS 32
 
@@ -86,12 +93,41 @@ static int kind_of(struct device *dev)
     return 0;
 }
 
-/* The wscons stand-in: the mouse driver's access ops and cookie. */
+/*
+ * The wscons stand-in: the mouse driver's access ops and cookie - and for
+ * a touchpad, what it is and where its fingers are. A contact is in one
+ * of TP_SLOTS slots, kept by the id the touchpad gives it; x and y are
+ * the pad's own units with y counting UP, which is what hidmt hands over.
+ */
+#define TP_SLOTS    5
+#define TP_GAIN     10      /* pointer pixels for a millimetre of finger */
+#define TP_TAP_MS   200     /* a touch shorter than this ... */
+#define TP_TAP_UM   2000    /* ... that moved less than this is a tap */
+#define TP_LINE_UM  3000    /* two fingers this far scroll one line */
+
+struct tp_contact { int x, y, z, seen; };
+
 struct wsm {
     struct device dev;
     const struct wsmouse_accessops *ops;
     void *cookie;
+
+    struct wsmousehw hw;
+    int resx, resy;             /* units a millimetre, never nought */
+    int ids[TP_SLOTS];          /* the contact id in each slot, -1 free */
+    struct tp_contact cur[TP_SLOTS], last[TP_SLOTS];
+    u_int padbtn;               /* the pad's own button, wscons's order */
+    int held;                   /* what that button is pressing, ps2.c's */
+    int lastb;                  /* the buttons last handed on */
+    int tapping, fmax;          /* a tap may be under way, of fmax fingers */
+    uint32_t t_down;
+    long travel;                /* micrometres the fingers have moved */
+    long rx, ry;                /* the pointer's remainders */
+    long sv, sh;                /* the scroll's, in micrometres */
+    int scrolled;               /* 1 vertically, 2 horizontally */
 };
+
+static struct wsm *g_last_tp;   /* the touchpad imt attached last */
 
 static int g_wsmice, g_touchpads;
 
@@ -143,10 +179,22 @@ struct device *config_found_sm(struct device *parent, void *aux,
                       K_IHIDEV);
     }
     if (kind == K_IHIDEV) {
-        /* ims for a report id that is a mouse; nothing else is ported */
+        /* imt for a precision touchpad, which claims its report ids all
+           at once; then ims for a report id that is a mouse */
+        struct ihidev_attach_arg *iha = aux;
         struct cfdata cf;
 
         memset(&cf, 0, sizeof cf);
+        if (iha->reportid == IHIDEV_CLAIM_MULTIPLEID) {
+            static int nimt;
+
+            cf.cf_attach = &imt_ca;
+            cf.cf_loc[0] = IHIDEV_UNK_REPORTID;
+            if (submatch ? !submatch(parent, &cf, aux)
+                         : !imt_ca.ca_match(parent, &cf, aux))
+                return NULL;
+            return attach(&imt_ca, parent, aux, "imt", nimt++, K_IMT);
+        }
         cf.cf_attach = &ims_ca;
         cf.cf_loc[0] = IHIDEV_UNK_REPORTID;
         if (submatch ? !submatch(parent, &cf, aux)
@@ -154,13 +202,17 @@ struct device *config_found_sm(struct device *parent, void *aux,
             return NULL;
         return attach(&ims_ca, parent, aux, "ims", nims++, K_IMS);
     }
-    if (kind == K_IMS) {
-        /* the mouse attaching wscons: kept, and opened at once - which
-           is what starts ihidev polling */
+    if (kind == K_IMS || kind == K_IMT) {
+        /* the mouse or touchpad attaching wscons: kept, and opened at
+           once - which is what starts ihidev polling */
         struct wsmousedev_attach_args *a = aux;
         struct wsm *w = malloc(sizeof *w, M_DEVBUF, M_ZERO | M_NOWAIT);
+        int i;
 
         if (!w) return NULL;
+        for (i = 0; i < TP_SLOTS; i++) w->ids[i] = -1;
+        w->resx = w->resy = 1;
+        if (kind == K_IMT) g_last_tp = w;
         snprintf(w->dev.dv_xname, sizeof w->dev.dv_xname, "wsmouse%d",
                  g_wsmice++);
         w->ops = a->accessops;
@@ -302,7 +354,40 @@ int dwiic_acpi_found_hid(struct aml_node *node, void *arg)
 /* ---- wscons ------------------------------------------------------- */
 
 static int g_test_mode;
-static struct { int reports, dx, dy, buttons; } g_test;
+static struct {
+    int reports, dx, dy, buttons;
+    int presses[3];             /* left, right, middle - ps2.c's order */
+    int vlines, hlines, ends;   /* scrolled, and scrolls ended */
+} g_test;
+
+/* Motion with y DOWN the screen and ps2.c's buttons - bit 0 left, 1
+   right, 2 middle - to the pointer, or on a self-test boot to the tally. */
+static void deliver(int dx, int dy, int b)
+{
+    int i;
+
+    if (g_test_mode) {
+        g_test.reports++;
+        g_test.dx += dx;
+        g_test.dy += dy;
+        for (i = 0; i < 3; i++)
+            if ((b & ~g_test.buttons) & (1 << i)) g_test.presses[i]++;
+        g_test.buttons = b;
+        return;
+    }
+    wk_input_mouse(dx, dy, b);
+}
+
+static void scroll_out(int vertical, int lines)
+{
+    if (g_test_mode) {
+        if (!lines) g_test.ends++;
+        else if (vertical) g_test.vlines += lines;
+        else g_test.hlines += lines;
+        return;
+    }
+    wk_input_scroll(vertical, lines);
+}
 
 void wsmouse_set(struct device *dev, int type, int value, int aux)
 {
@@ -322,14 +407,195 @@ void i2cglue_wsmouse_input(struct device *dev, u_int btns, int dx, int dy,
     int b = ((btns & 1) ? 1 : 0) | ((btns & 4) ? 2 : 0) | ((btns & 2) ? 4 : 0);
 
     (void)dev; (void)dz; (void)dw;
-    if (g_test_mode) {
-        g_test.reports++;
-        g_test.dx += dx;
-        g_test.dy += -dy;
-        g_test.buttons = b;
-        return;
+    deliver(dx, -dy, b);
+}
+
+/* ---- wscons: a touchpad's fingers ---------------------------------- */
+
+struct wsmousehw *wsmouse_get_hw(struct device *dev)
+{
+    return &((struct wsm *)dev)->hw;
+}
+
+/* hidmt has filled in the pad's size; with no physical size given, a
+   pad is taken to be a hundred millimetres wide. */
+int wsmouse_configure(struct device *dev, struct wsmouse_param *p, u_int n)
+{
+    struct wsm *w = (struct wsm *)dev;
+    int wx = w->hw.x_max - w->hw.x_min, wy = w->hw.y_max - w->hw.y_min;
+
+    (void)p; (void)n;
+    w->resx = w->hw.h_res > 0 ? w->hw.h_res : wx / 100;
+    w->resy = w->hw.v_res > 0 ? w->hw.v_res : w->resx;
+    if (w->resx < 1) w->resx = 1;
+    if (w->resy < 1) w->resy = 1;
+    printf("%s: a %s %d by %d mm\n", w->dev.dv_xname,
+           w->hw.hw_type == WSMOUSEHW_CLICKPAD ? "clickpad" : "touchpad",
+           wx / w->resx, wy / w->resy);
+    return 0;
+}
+
+void wsmouse_set_mode(struct device *dev, int mode)
+{
+    (void)dev; (void)mode;
+}
+
+int wsmouse_id_to_slot(struct device *dev, int id)
+{
+    struct wsm *w = (struct wsm *)dev;
+    int i, f = -1;
+
+    for (i = 0; i < TP_SLOTS; i++) {
+        if (w->ids[i] == id) return i;
+        if (w->ids[i] < 0 && f < 0) f = i;
     }
-    wk_input_mouse(dx, -dy, b);
+    if (f >= 0) w->ids[f] = id;
+    return f;
+}
+
+void wsmouse_buttons(struct device *dev, u_int btns)
+{
+    ((struct wsm *)dev)->padbtn = btns;
+}
+
+void wsmouse_mtstate(struct device *dev, int slot, int x, int y, int z)
+{
+    struct wsm *w = (struct wsm *)dev;
+
+    if (slot < 0 || slot >= TP_SLOTS) return;
+    w->cur[slot].x = x;
+    w->cur[slot].y = y;
+    w->cur[slot].z = z;
+    w->cur[slot].seen = 1;
+}
+
+/* A clickpad's one button is the right one when two fingers are down or
+   the finger is in the bottom fifth of the pad's right half, as on
+   Windows; otherwise the left. */
+static int clickpad_button(struct wsm *w, int n)
+{
+    int i, midx = (w->hw.x_min + w->hw.x_max) / 2;
+    int low = w->hw.y_min + (w->hw.y_max - w->hw.y_min) / 5;
+
+    if (n >= 2) return 2;
+    for (i = 0; i < TP_SLOTS; i++)
+        if (w->cur[i].z > 0 && w->cur[i].x > midx && w->cur[i].y < low)
+            return 2;
+    return 1;
+}
+
+static long iabs(long v) { return v < 0 ? -v : v; }
+
+/*
+ * One report's worth of fingers, turned into what a mouse would have
+ * said. The choices are this file's and not wscons's: a gain of ten
+ * pixels a millimetre with no acceleration, a tap of under 200 ms that
+ * moved under 2 mm, and two-finger scrolling in the direction Windows'
+ * precision touchpads scroll by default, the content following the
+ * fingers - three millimetres a line.
+ */
+void wsmouse_input_sync(struct device *dev)
+{
+    struct wsm *w = (struct wsm *)dev;
+    long dxu[TP_SLOTS], dyu[TP_SLOTS], bestd = -1;
+    int i, n = 0, ln = 0, best = -1, b, mx = 0, my = 0;
+    uint32_t now = wk_ms();
+
+    for (i = 0; i < TP_SLOTS; i++) {
+        int down = w->cur[i].z > 0, ldown = w->last[i].z > 0;
+
+        n += down;
+        ln += ldown;
+        dxu[i] = dyu[i] = 0;
+        if (down && ldown) {
+            long d;
+
+            dxu[i] = (long)(w->cur[i].x - w->last[i].x) * 1000 / w->resx;
+            dyu[i] = (long)(w->cur[i].y - w->last[i].y) * 1000 / w->resy;
+            d = iabs(dxu[i]) + iabs(dyu[i]);
+            w->travel += d;
+            if (d > bestd) { bestd = d; best = i; }
+        }
+    }
+
+    /* the pad's own button */
+    if (w->hw.hw_type == WSMOUSEHW_CLICKPAD) {
+        if (w->padbtn && !w->held) w->held = clickpad_button(w, n);
+        else if (!w->padbtn) w->held = 0;
+    } else {
+        w->held = ((w->padbtn & 1) ? 1 : 0) | ((w->padbtn & 4) ? 2 : 0) |
+                  ((w->padbtn & 2) ? 4 : 0);
+    }
+
+    if (n && !ln) {
+        w->tapping = 1;
+        w->t_down = now;
+        w->travel = 0;
+        w->fmax = 0;
+    }
+    if (n > w->fmax) w->fmax = n;
+    if (w->padbtn) w->tapping = 0;
+
+    if (best >= 0 && (n == 1 || w->held)) {
+        /* the finger that moved most moves the pointer */
+        w->rx += dxu[best] * TP_GAIN;
+        w->ry -= dyu[best] * TP_GAIN;
+        mx = (int)(w->rx / 1000);
+        my = (int)(w->ry / 1000);
+        w->rx -= (long)mx * 1000;
+        w->ry -= (long)my * 1000;
+    } else if (n == 2 && !w->held) {
+        long ax = 0, ay = 0;
+        int k = 0, lines;
+
+        for (i = 0; i < TP_SLOTS; i++)
+            if (w->cur[i].z > 0 && w->last[i].z > 0) {
+                ax += dxu[i];
+                ay += dyu[i];
+                k++;
+            }
+        if (k == 2) {
+            w->sv += ay / 2;            /* fingers up: the next lines */
+            w->sh -= ax / 2;            /* fingers left: further right */
+            if ((lines = (int)(w->sv / TP_LINE_UM)) != 0) {
+                scroll_out(1, lines);
+                w->sv -= (long)lines * TP_LINE_UM;
+                w->scrolled |= 1;
+            }
+            if ((lines = (int)(w->sh / TP_LINE_UM)) != 0) {
+                scroll_out(0, lines);
+                w->sh -= (long)lines * TP_LINE_UM;
+                w->scrolled |= 2;
+            }
+        }
+    }
+    if (n != 2) {
+        if (w->scrolled & 1) scroll_out(1, 0);
+        if (w->scrolled & 2) scroll_out(0, 0);
+        w->scrolled = 0;
+        w->sv = w->sh = 0;
+    }
+
+    b = w->held;
+    if (!n && ln && w->tapping && now - w->t_down < TP_TAP_MS &&
+        w->travel < TP_TAP_UM) {
+        int t = w->fmax >= 3 ? 4 : w->fmax == 2 ? 2 : 1;
+
+        deliver(0, 0, b | t);
+        deliver(0, 0, b);
+        w->lastb = b;
+    }
+    if (!n) w->tapping = 0;
+    if (mx || my || b != w->lastb) {
+        deliver(mx, my, b);
+        w->lastb = b;
+    }
+
+    for (i = 0; i < TP_SLOTS; i++) {
+        if (w->cur[i].seen && w->cur[i].z == 0) w->ids[i] = -1;
+        w->cur[i].seen = 0;
+        w->last[i] = w->cur[i];
+    }
 }
 
 /* ---- attaching, and the thread ------------------------------------ */
@@ -415,6 +681,116 @@ static struct {
 
 static void put16(uint8_t *p, unsigned v) { p[0] = v & 0xff; p[1] = v >> 8; }
 
+/*
+ * And a Windows precision touchpad at 0x2d, written to the published
+ * description of one: a touch pad collection with two fingers in it -
+ * confidence, tip, contact id, x and y, a hundred by sixty millimetres
+ * at ten units a millimetre - a contact count and the pad's button in
+ * report 1; the contact count maximum and the pad type in feature report
+ * 2, which says a clickpad; and the input mode in a configuration
+ * collection's feature report 3.
+ */
+#define P_ADDR  0x2d
+#define P_REP   14                      /* report 1, past its id */
+#define P_INLEN (2 + 1 + P_REP)
+
+#define P_FINGER \
+    0x09, 0x22, 0xa1, 0x02, \
+    0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x01, \
+    0x09, 0x47, 0x81, 0x02, 0x09, 0x42, 0x81, 0x02, \
+    0x95, 0x06, 0x81, 0x03, \
+    0x25, 0x7f, 0x75, 0x08, 0x95, 0x01, 0x09, 0x51, 0x81, 0x02, \
+    0x05, 0x01, 0x26, 0xe8, 0x03, 0x75, 0x10, 0x55, 0x0e, 0x65, 0x11, \
+    0x35, 0x00, 0x46, 0xe8, 0x03, 0x09, 0x30, 0x81, 0x02, \
+    0x26, 0x58, 0x02, 0x46, 0x58, 0x02, 0x09, 0x31, 0x81, 0x02, \
+    0x05, 0x0d, 0xc0
+
+static const uint8_t p_rdesc[] = {
+    0x05, 0x0d, 0x09, 0x05, 0xa1, 0x01, 0x85, 0x01,
+    P_FINGER, P_FINGER,
+    0x55, 0x00, 0x65, 0x00, 0x35, 0x00, 0x45, 0x00,
+    0x25, 0x05, 0x75, 0x08, 0x95, 0x01, 0x09, 0x54, 0x81, 0x02,
+    0x05, 0x09, 0x09, 0x01, 0x25, 0x01, 0x75, 0x01, 0x95, 0x01, 0x81, 0x02,
+    0x95, 0x07, 0x81, 0x03,
+    0x05, 0x0d, 0x85, 0x02,
+    0x09, 0x55, 0x25, 0x05, 0x75, 0x04, 0x95, 0x01, 0xb1, 0x02,
+    0x09, 0x59, 0x25, 0x0f, 0xb1, 0x02,
+    0xc0,
+    0x09, 0x0e, 0xa1, 0x01, 0x85, 0x03,
+    0x09, 0x22, 0xa1, 0x02,
+    0x09, 0x52, 0x15, 0x00, 0x25, 0x0a, 0x75, 0x10, 0x95, 0x01, 0xb1, 0x02,
+    0xc0, 0xc0,
+};
+
+static struct {
+    int powered, resets, reset_pending, mode;
+    int live, once, reads;      /* sent on every read, or once */
+    uint8_t report[P_REP];
+} g_p;
+
+/* The HID descriptor both simulated devices answer with. */
+static void hid_desc(uint8_t *b, unsigned rdlen, unsigned maxin)
+{
+    put16(b + 0, 30);                           /* wHIDDescLength */
+    put16(b + 2, 0x0100);                       /* bcdVersion */
+    put16(b + 4, rdlen);
+    put16(b + 6, T_RDESC);
+    put16(b + 8, T_INPUT);
+    put16(b + 10, maxin);                       /* wMaxInputLength */
+    put16(b + 12, 0x0004);
+    put16(b + 14, 0);
+    put16(b + 16, T_CMD);
+    put16(b + 18, T_DATA);
+    put16(b + 20, 0x4d55);                      /* vendor, "MU" */
+    put16(b + 22, 0x0001);
+    put16(b + 24, 0x0001);
+}
+
+static int p_exec(i2c_op_t op, const uint8_t *c, size_t cmdlen, uint8_t *b,
+                  size_t len)
+{
+    unsigned reg = cmdlen >= 2 ? (unsigned)(c[0] | c[1] << 8) : 0;
+
+    if (I2C_OP_WRITE_P(op)) {
+        if (reg == T_CMD && cmdlen >= 4) {
+            if (c[3] == 0x08) g_p.powered = c[2] == 0;      /* SET_POWER */
+            if (c[3] == 0x01) { g_p.resets++; g_p.reset_pending = 1; }
+            if (c[3] == 0x03 && cmdlen >= 11 && (c[2] & 15) == 3)
+                g_p.mode = c[9] | c[10] << 8;               /* SET_REPORT */
+        }
+        return 0;
+    }
+    memset(b, 0, len);
+    if (cmdlen == 0) {
+        if (g_p.reset_pending) {
+            g_p.reset_pending = 0;
+        } else if ((g_p.live || g_p.once) && len >= P_INLEN) {
+            put16(b, P_INLEN);
+            b[2] = 1;
+            memcpy(b + 3, g_p.report, P_REP);
+            g_p.once = 0;
+            g_p.reads++;
+        }
+        return 0;
+    }
+    if (reg == T_CMD && cmdlen >= 6 && c[3] == 0x02) {      /* GET_REPORT */
+        if ((c[2] & 15) != 2 || len < 4) return 1;
+        put16(b, len);
+        b[2] = 2;
+        b[3] = 0x02;            /* two contacts; pad type 0, a clickpad */
+        return 0;
+    }
+    if (reg == T_DESC && len >= 30) {
+        hid_desc(b, sizeof p_rdesc, P_INLEN);
+        return 0;
+    }
+    if (reg == T_RDESC) {
+        memcpy(b, p_rdesc, len < sizeof p_rdesc ? len : sizeof p_rdesc);
+        return 0;
+    }
+    return 1;
+}
+
 static int t_acquire(void *c, int f) { (void)c; (void)f; return 0; }
 static void t_release(void *c, int f) { (void)c; (void)f; }
 
@@ -427,6 +803,7 @@ static int t_exec(void *cookie, i2c_op_t op, i2c_addr_t addr,
     unsigned reg = cmdlen >= 2 ? (unsigned)(c[0] | c[1] << 8) : 0;
 
     (void)cookie; (void)flags;
+    if (addr == P_ADDR) return p_exec(op, c, cmdlen, b, len);
     if (addr != T_ADDR) return 1;               /* nobody answers */
 
     if (I2C_OP_WRITE_P(op)) {
@@ -449,19 +826,7 @@ static int t_exec(void *cookie, i2c_op_t op, i2c_addr_t addr,
         return 0;
     }
     if (reg == T_DESC && len >= 30) {
-        put16(b + 0, 30);                       /* wHIDDescLength */
-        put16(b + 2, 0x0100);                   /* bcdVersion */
-        put16(b + 4, sizeof t_rdesc);
-        put16(b + 6, T_RDESC);
-        put16(b + 8, T_INPUT);
-        put16(b + 10, 6);                       /* wMaxInputLength */
-        put16(b + 12, 0x0004);
-        put16(b + 14, 0);
-        put16(b + 16, T_CMD);
-        put16(b + 18, T_DATA);
-        put16(b + 20, 0x4d55);                  /* vendor, "MU" */
-        put16(b + 22, 0x0001);
-        put16(b + 24, 0x0001);
+        hid_desc(b, sizeof t_rdesc, 6);
         return 0;
     }
     if (reg == T_RDESC) {
@@ -471,6 +836,56 @@ static int t_exec(void *cookie, i2c_op_t op, i2c_addr_t addr,
     return 1;
 }
 
+/* The fingers on the simulated touchpad: n of them at the points given,
+   the pad's button down or not, sent on every read until changed - which
+   is what a touchpad does while it is touched. */
+static void p_touch(int n, const int *xy, int btn)
+{
+    int i;
+
+    memset(g_p.report, 0, sizeof g_p.report);
+    for (i = 0; i < n; i++) {
+        uint8_t *f = g_p.report + 6 * i;
+
+        f[0] = 3;                               /* confidence, tip */
+        f[1] = (uint8_t)i;
+        put16(f + 2, (unsigned)xy[2 * i]);
+        put16(f + 4, (unsigned)xy[2 * i + 1]);
+    }
+    g_p.report[12] = (uint8_t)n;
+    g_p.report[13] = (uint8_t)btn;
+    g_p.once = 0;
+    g_p.live = 1;
+}
+
+/* Every finger lifted, in one last report with the tips off. */
+static void p_lift(void)
+{
+    int i;
+
+    for (i = 0; i < 2; i++) g_p.report[6 * i] &= ~2;
+    g_p.report[13] = 0;
+    g_p.live = 0;
+    g_p.once = 1;
+}
+
+/* Until the touchpad has been read k more times, and then ms more. */
+static void p_wait(int k, int ms)
+{
+    int r = g_p.reads + k;
+    uint32_t t0;
+
+    for (t0 = wk_ms(); wk_ms() - t0 < 1000 && g_p.reads < r; )
+        wk_sleep_ms(2);
+    for (t0 = wk_ms(); wk_ms() - t0 < (uint32_t)ms; )
+        wk_sleep_ms(2);
+}
+
+static void p_tally_reset(void)
+{
+    memset(&g_test, 0, sizeof g_test);
+}
+
 /*
  * Six bits: ihidev attached to the simulated touchpad, having read its
  * descriptor, powered it, reset it and read its report descriptor; ims
@@ -478,6 +893,15 @@ static int t_exec(void *cookie, i2c_op_t op, i2c_addr_t addr,
  * and 7 down - reached the pointer through the poll exactly so; the
  * empty read after it gave the buttons back up; and nothing answered at
  * an address nobody is at.
+ *
+ * And seven for the precision touchpad: imt attached it, switched it
+ * into touchpad mode and took it for a clickpad of a hundred by sixty
+ * millimetres at ten units a millimetre; a finger moved four millimetres
+ * right and two up moved the pointer 40 right and 20 up; a tap was a
+ * left click, and a two-finger tap a right one; two fingers moved six
+ * millimetres up scrolled two lines down and then ended the scroll; and
+ * the pad pressed in the middle was the left button and in its bottom
+ * right corner the right one.
  */
 void touchpad_selftest(void)
 {
@@ -485,13 +909,22 @@ void touchpad_selftest(void)
         "the HID descriptor and the reset", "ims, opened",
         "a report reaching the pointer", "the buttons let go",
         "the touchpad left powered", "an empty address refused",
+        "imt and touchpad mode", "a finger moving the pointer",
+        "a tap", "a two-finger tap", "a two-finger scroll",
+        "the clickpad's left button", "the clickpad's right corner",
     };
+    static const int one[] = { 500, 300 }, moved[] = { 540, 280 };
+    static const int tap[] = { 300, 300 }, two[] = { 400, 300, 600, 300 };
+    static const int up6[] = { 400, 240, 600, 240 };
+    static const int corner[] = { 900, 580 };
+    struct wsm *tp;
     static struct i2c_controller tag;
     struct i2c_attach_args ia;
     struct device *bus, *ih;
-    unsigned bits = 0, i;
+    unsigned bits = 0;
+    int i, n;
     uint32_t t0;
-    uint8_t one;
+    uint8_t unused;
 
     tag.ic_cookie = NULL;
     tag.ic_acquire_bus = t_acquire;
@@ -535,14 +968,94 @@ void touchpad_selftest(void)
        buttons are "up" too, which would pass on an empty machine */
     if (g_test.buttons == 0 && g_test.reports == 2) bits |= 1u << 3;
     if (g_t.powered) bits |= 1u << 4;
-    if (t_exec(NULL, I2C_OP_READ_WITH_STOP, 0x15, NULL, 0, &one, 1, 0))
+    if (t_exec(NULL, I2C_OP_READ_WITH_STOP, 0x15, NULL, 0, &unused, 1, 0))
         bits |= 1u << 5;
+    i = g_test.reports;
+
+    /* the precision touchpad */
+    memset(&g_p, 0, sizeof g_p);
+    g_last_tp = NULL;
+    ia.ia_addr = P_ADDR;
+    ia.ia_cookie = "PNP0C50 precision touchpad (simulated)";
+    config_found(bus, &ia, iicbus_print);
+    tp = g_last_tp;
+    if (tp && g_p.mode == 3 && tp->hw.hw_type == WSMOUSEHW_CLICKPAD &&
+        tp->hw.x_max == 1000 && tp->hw.y_max == 600 && tp->resx == 10 &&
+        tp->resy == 10)
+        bits |= 1u << 6;
+
+    if (tp) {
+        p_tally_reset();
+        p_touch(1, one, 0);
+        p_wait(2, 20);
+        p_touch(1, moved, 0);
+        p_wait(2, 20);
+        p_lift();
+        p_wait(1, 30);
+        if (g_test.dx == 40 && g_test.dy == -20 && !g_test.presses[0] &&
+            !g_test.presses[1] && !g_test.buttons)
+            bits |= 1u << 7;
+
+        p_tally_reset();
+        p_touch(1, tap, 0);
+        p_wait(2, 20);
+        p_lift();
+        p_wait(1, 30);
+        if (g_test.presses[0] == 1 && !g_test.presses[1] && !g_test.buttons &&
+            !g_test.dx && !g_test.dy)
+            bits |= 1u << 8;
+
+        p_tally_reset();
+        p_touch(2, two, 0);
+        p_wait(2, 20);
+        p_lift();
+        p_wait(1, 30);
+        if (g_test.presses[1] == 1 && !g_test.presses[0] && !g_test.buttons)
+            bits |= 1u << 9;
+
+        p_tally_reset();
+        p_touch(2, two, 0);
+        p_wait(2, 20);
+        p_touch(2, up6, 0);
+        p_wait(2, 20);
+        p_lift();
+        p_wait(1, 30);
+        if (g_test.vlines == 2 && !g_test.hlines && g_test.ends == 1 &&
+            !g_test.dx && !g_test.dy && !g_test.presses[0] &&
+            !g_test.presses[1])
+            bits |= 1u << 10;
+
+        p_tally_reset();
+        p_touch(1, one, 1);
+        p_wait(2, 20);
+        if (g_test.buttons == 1) {
+            p_touch(1, one, 0);
+            p_wait(2, 20);
+            if (!g_test.buttons && g_test.presses[0] == 1 &&
+                !g_test.presses[1])
+                bits |= 1u << 11;
+        }
+        p_lift();
+        p_wait(1, 30);
+
+        p_tally_reset();
+        p_touch(1, corner, 1);
+        p_wait(2, 20);
+        if (g_test.buttons == 2) {
+            p_touch(1, corner, 0);
+            p_wait(2, 20);
+            if (!g_test.buttons && g_test.presses[1] == 1 &&
+                !g_test.presses[0])
+                bits |= 1u << 12;
+        }
+        p_lift();
+        p_wait(1, 30);
+    }
 
     g_test_mode = 0;        /* a real touchpad's reports go to the pointer */
 
-    for (i = 0; i < 6; i++)
-        if (!(bits & (1u << i))) printf("i2c: %s WRONG\n", what[i]);
-    printf("i2c: selftest %s, %u of 63, %d report%s\n",
-           bits == 63 ? "OK" : "WRONG", bits, g_test.reports,
-           g_test.reports == 1 ? "" : "s");
+    for (n = 0; n < 13; n++)
+        if (!(bits & (1u << n))) printf("i2c: %s WRONG\n", what[n]);
+    printf("i2c: selftest %s, %u of 8191, %d mouse report%s\n",
+           bits == 8191 ? "OK" : "WRONG", bits, i, i == 1 ? "" : "s");
 }

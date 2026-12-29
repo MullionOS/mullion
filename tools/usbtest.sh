@@ -88,6 +88,7 @@ rm -f "$LOG"
     echo "mouse_move 20 10"; sleep 0.5
     echo "mouse_button 1";   sleep 0.5
     echo "mouse_button 0";   sleep 1
+    echo "mouse_move 0 0 -1"; sleep 1
     echo "quit"
 } | qemu-system-x86_64 -machine "${MACHINE:-pc}" -cdrom "$ISO" \
     -audiodev none,id=snd0 -device AC97,audiodev=snd0 \
@@ -113,17 +114,24 @@ keys=$(count "usb: key \(down\|up\) ")
 cdown=$(count "usb: key down sc=0x2e")
 mouse=$(count "usb: mouse dx=")
 fault=$(count "FAULT in")
+wheel=$(count "msg: a scroll ")
 repeat=$((cdown - 1))
 
 echo "usbtest: $hubs hubs, $keys key lines, c pressed once and repeated" \
-     "$repeat times, $mouse mouse lines, $fault faults"
+     "$repeat times, $mouse mouse lines, $wheel scrolls routed, $fault faults"
+printf '%s\n' "$L" | grep -a "msg: a scroll " | head -2
 
 ok=1
 [ "$hubs" -eq "$HUB" ] || ok=0
 [ "$((keys - repeat))" -eq 10 ] || ok=0
 [ "$repeat" -ge 5 ] && [ "$repeat" -le 20 ] || ok=0
-[ "$mouse" -eq 3 ] || ok=0
+# The move, the press and the release - and the wheel's notch, which
+# QEMU sends as two more reports that the first-five logging catches.
+[ "$mouse" -ge 3 ] || ok=0
+[ "$(count 'usb: mouse dx=20 dy=-10 ')" -eq 1 ] || ok=0
+[ "$(count 'usb: mouse dx=0 dy=0 .* buttons=1')" -eq 1 ] || ok=0
 [ "$fault" -eq 0 ] || ok=0
+[ "$wheel" -ge 1 ] || ok=0
 printf '%s\n' "$L" | grep -q "usb: hid selftest OK" || ok=0
 
 if [ "$ok" = 1 ]; then echo "usbtest: OK"; else echo "usbtest: WRONG"; exit 1; fi

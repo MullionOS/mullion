@@ -291,6 +291,12 @@ mkdir -p "$(dirname "$OUT")"
             P=${K#rel=}
             echo "mouse_move ${P%,*} ${P#*,}"; sleep 0.3
             continue ;;
+        # `wheel=N` turns the wheel N notches and moves nothing - which
+        # only a USB mouse can send, so QEMU_EXTRA has to give one
+        # (`-device qemu-xhci,id=xh -device usb-mouse,bus=xh.0`): the
+        # PS/2 mouse here is not put into its wheel mode. Positive is
+        # away from the hand, which scrolls up.
+        wheel=*) echo "mouse_move 0 0 ${K#wheel=}"; sleep 1; continue ;;
         # `KEY@MS` holds the keys for MS milliseconds. QEMU's own hold is
         # a tenth of a second, and a program that asks whether Ctrl is
         # still down when it sees the Break - Recorder does, 17.9 - finds

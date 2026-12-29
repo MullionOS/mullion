@@ -49,6 +49,10 @@ void     wk_log(const char *s);
    buttons bit 0 left, 1 right, 2 middle - into ps2.c's one pointer, as a
    USB mouse's reach it (milestone 40, the I2C touchpad). */
 void     wk_input_mouse(int dx, int dy, int buttons);
+/* A two-finger scroll: lines down (> 0) or up, or right and left when
+   vertical is 0, delivered as WM_VSCROLL and WM_HSCROLL to the window
+   under the pointer; lines 0 ends the scroll with SB_ENDSCROLL. */
+void     wk_input_scroll(int vertical, int lines);
 
 /* The BSD side's I2C touchpads (src/wifi/i2cglue.c), called by the
    kernel once ACPICA has started: every Intel LPSS I2C controller and the

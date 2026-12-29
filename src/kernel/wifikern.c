@@ -214,6 +214,8 @@ void wk_pci_bdf(void *d, int *bus, int *slot, int *func)
     *func = p->func;
 }
 void wk_input_mouse(int dx, int dy, int buttons) { input_mouse(dx, dy, buttons); }
+/* A touchpad's two-finger scroll - see input_scroll in ps2.c. */
+void wk_input_scroll(int vertical, int lines) { input_scroll(vertical, lines); }
 int      wk_pci_bar_is_io(void *d, int i)  { return ((struct pci_dev *)d)->bar_is_io[i]; }
 /* Asked once, by pci_intr_map, which is the moment the card's driver
    says it takes interrupts from the card - so the card may raise its

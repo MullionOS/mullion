@@ -24,6 +24,8 @@ the decision recorded on 2026-11-19 in `docs/notes/wifi.md`.
 | `dev/ic/dwiic.c`, `dev/ic/dwiicvar.h`, `dev/ic/dwiicreg.h` | `sys/dev/ic` | ISC | no |
 | `dev/pci/dwiic_pci.c`, `dev/pci/lpssreg.h` | `sys/dev/pci` | ISC | no |
 | `dev/i2c/ihidev.c`, `dev/i2c/ihidev.h`, `dev/i2c/ims.c` | `sys/dev/i2c` | ISC | no |
+| `dev/i2c/imt.c` | `sys/dev/i2c`, December 2026 (imt.c 1.7) | ISC | no |
+| `dev/hid/hidmt.c`, `dev/hid/hidmtvar.h` | `sys/dev/hid`, December 2026 (hidmt.c 1.16, hidmtvar.h 1.10) | ISC | no |
 | `dev/hid/hid.c`, `dev/hid/hid.h`, `dev/hid/hidms.c`, `dev/hid/hidmsvar.h` | `sys/dev/hid` | BSD-2-Clause | no |
 
 The `if_em*` files are em(4), the wired Intel Ethernet driver, taken in
@@ -44,6 +46,9 @@ taken, and `compat/dev/i2c/i2cvar.h`, `compat/dev/wscons/wsmousevar.h`
 and `compat/dev/wscons/wsconsio.h` are written here from what the
 ported files call. dwiic's PCI ids come from `pcidevs` through
 `tools/mkemids.py` into `compat/dev/pci/pcidevs_dwiic.h`, generated.
+`imt` and `hidmt`, the precision touchpad, followed the same month;
+what wscons's wstpad does with their fingers is written here, in
+`i2cglue.c`, rather than taken, wstpad being wscons's and not ported.
 
 The `igc` files are igc(4), Intel's I225 and I226, taken in December
 2026; their ids are `compat/dev/pci/pcidevs_igc.h`, generated the same
