@@ -978,6 +978,7 @@ int net_init(void)
            BSD glue and calls net_attach_device itself - see wired.c. */
         g_dev = NULL;
         if ((virtio_net_init(&g_dev) != 0 || !g_dev) &&
+            (g_dev = NULL, realtek_init(&g_dev) != 0 || !g_dev) &&
             (g_dev = NULL, wired_attach() != 0 || !g_dev)) {
             kprintf("net: no network card found\n");
             g_dev = NULL;

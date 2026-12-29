@@ -24041,3 +24041,41 @@ unchanged. **igc has run zero times**: QEMU has no I225 or I226.
 the Network picture a fixed handle and art and never made the object,
 so the handle went to the next thing made. icon_init now makes every
 drawn icon in one loop over ICON_COUNT.
+
+## 47, continued: a Realtek driver written here
+
+December 2026, decided by the person whose project this is once re(4)
+turned out to be four-clause: "let's write the Realtek driver
+ourselves".
+
+**What it follows.** Realtek's published programming model for the 8169
+family, the RTL8169 and 8110, the RTL8168 and 8111 and the RTL810x fast
+Ethernet parts: the register map, a 16-byte descriptor - owner, end of
+ring, first and last of a frame, a length, a 64-bit address - in two
+rings, TxPoll to start sending and one status register cleared by
+writing ones. Nothing of OpenBSD's driver, whose code was not read, nor
+of Linux's GPL r8169. What a full driver adds for power saving, checksum
+offload, VLANs, jumbo frames and each revision's errata is not here; the
+version bits in TxConfig are logged, so a chip that needs one of those
+to pass frames will say which it is.
+
+**And the card QEMU has.** QEMU emulates no gigabit Realtek chip, but
+its rtl8139 implements the 8139C+'s C+ mode, the same rings at nearly the
+same registers - TxPoll at 0xD9 rather than 0x38, and C+ mode switched on
+in the C+ command register. So the driver takes that card too, which is
+its test.
+
+**Interrupts three ways**: MSI-X where the chip has it, its line where
+not, and the status read from the timer a hundred times a second either
+way, because a shared edge-triggered line like the EliteBook's IRQ 11
+loses edges. The driver's report says which route found the status, so
+that the fallback cannot hide a dead interrupt.
+
+**Checked** under QEMU with the RTL8139C+: DHCP, DNS, a ping, the 138 KB
+stream with the TCP window exercised, HTTPS and the github.com chain,
+the status found 104 times by interrupt and twice by the timer. With
+the end-of-ring bit left out of a refilled receive descriptor, receiving
+stopped at exactly 128 frames - two laps of the ring - and HTTPS failed.
+The full self-test with e1000 unchanged. **Not run on a gigabit
+Realtek chip**: none is on hand, and the RTL8125, 2.5 gigabit, with
+another interrupt register layout, is not taken.

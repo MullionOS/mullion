@@ -3890,6 +3890,10 @@ src/wifi/wired.c      a WIRED CARD, 38: em(4) found, attached and brought
                       up from net_init when e1000.c took nothing, as
                       net.c's wired device; its thread runs its timers.
                       And igc(4) since 47, tried after em
+src/kernel/realtek.c  REALTEK, 47: the RTL8169, 8168/8111 and 810x, and
+                      the 8139C+ in C+ mode that QEMU emulates - WRITTEN
+                      here from Realtek's published programming model,
+                      re(4) being four-clause; served from the timer too
 src/kernel/msi.c      MSI-X, 47: eight vectors at 0x50 to the first
                       processor's local APIC, through isr_common, set up
                       under smp=off too; msi=off keeps every line
@@ -6992,8 +6996,11 @@ found - Windows' Network view, `\\NAME`, and other Mullions' Network.
 **AND INTEL'S 2.5 GIGABIT CARDS, ON MSI-X**, as milestone 47: OpenBSD's
 igc(4), byte-identical, for the I225 and I226 on boards from 2019 on,
 over the kernel's first message-signalled interrupts. Not run: QEMU has
-no such card. Realtek's re(4) was not taken - its licence. See "47:
-MSI-X, and Intel's 2.5 gigabit cards".
+no such card. **And Realtek's RTL8169, 8168/8111 and 810x, written
+here** (realtek.c) - OpenBSD's re(4) being four-clause - checked on the
+RTL8139C+ QEMU emulates, which shares the family's rings. See "47:
+MSI-X, and Intel's 2.5 gigabit cards" and "47, continued: a Realtek
+driver written here".
 
 **AND ANOTHER COMPUTER'S SHARED FOLDERS**, as milestone 42: File
 Manager's Disk menu and toolbar connect `\\COMPUTER\SHARE` as a drive
@@ -11447,7 +11454,11 @@ movable entries.
     Intel's I225 and I226 ported byte-identical over it - never run,
     QEMU having no such card. **re(4), Realtek's, cannot be taken**:
     re.c, rtl81x9reg.h and rgephy.c carry Bill Paul's four-clause
-    licence. See "47: MSI-X, and Intel's 2.5 gigabit cards".
+    licence - so a Realtek driver was **written here** instead,
+    realtek.c, for the RTL8169, 8168/8111 and 810x, decided by the person
+    whose project this is; checked on QEMU's RTL8139C+, not yet on a
+    gigabit Realtek chip. See "47: MSI-X, and Intel's 2.5 gigabit cards"
+    and "47, continued: a Realtek driver written here".
 
 ## Gotchas already paid for
 
@@ -11461,6 +11472,12 @@ movable entries.
   drew the arrow cursor. icon_init makes the drawn icons in one loop.
 - **OPENBSD'S re(4) IS FOUR-CLAUSE**, with its PHY driver: check a
   driver's licence before planning its port.
+- **A FALLBACK POLL HIDES A DEAD INTERRUPT**, so a driver served from the
+  timer as well says which route found its status: realtek.c's report
+  counts both, and under QEMU it was 104 by interrupt and 2 by the timer.
+- **AN 8169-FAMILY RECEIVE RING ENDS WHERE A DESCRIPTOR SAYS SO**, bit 30,
+  and every refill has to say it again: left out, receiving stopped at
+  exactly two laps, 128 frames.
 
 ### Network and being found, paid for in 46
 

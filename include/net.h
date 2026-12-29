@@ -210,4 +210,9 @@ int  e1000_init(struct net_dev **out);
 /* virtio-net, the card a virtual machine is given: virtio_net.c. */
 int  virtio_net_init(struct net_dev **out);
 
+/* Realtek's RTL8169, 8168/8111 and 810x, and the 8139C+ QEMU emulates:
+   realtek.c, written here. And its status served from the timer. */
+int  realtek_init(struct net_dev **out);
+void realtek_tick(void);
+
 #endif

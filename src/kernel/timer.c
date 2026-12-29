@@ -22,6 +22,7 @@
 #include "ps2.h"
 #include "screenlog.h"
 #include "serial.h"
+#include "net.h"
 
 #define PIT_CH0     0x40
 #define PIT_CMD     0x43
@@ -85,6 +86,9 @@ static void timer_irq(struct regs *r)
 
     /* And HD Audio, on the same terms - see hda_tick. */
     hda_tick();
+
+    /* And a Realtek card, whose line may lose an edge the same way. */
+    realtek_tick();
 
     /* The stall watchdog, which only the debug boot entry arms. */
     screenlog_tick(r);
