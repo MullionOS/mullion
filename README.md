@@ -100,6 +100,11 @@ More than a hundred screenshots, one per milestone, are in
 - **Program Manager and File Manager**, written for Mullion: groups and
   program items, Change Icon, saved settings; a File Manager with a directory
   tree, drag and drop, copy, move, rename, search and file associations.
+- **A Task List** on Ctrl+Esc, 3.1's dialog with the load of each processor,
+  memory, disk, network and temperatures below it.
+- **Networking the Windows for Workgroups way**: File Manager connects to
+  other computers' shared folders and shares its own, and a Network program
+  shows the computers around it.
 - **The applications, written from scratch** in the originals' image.
   Fourteen are real Win16 programs, built with Open Watcom and run through
   the same API a 1993 program uses: Notepad, Write, Paintbrush, Calculator,
@@ -113,14 +118,27 @@ More than a hundred screenshots, one per milestone, are in
 - **Integer scaling** on modern panels, so a 1993 pixel becomes a crisp
   square block at 1080p and 4K rather than a blur.
 
-### Real 16-bit Windows programs
+### Real Windows programs
 
-Unmodified NE executables run natively. More than 800 Win16 entry points are
+Unmodified NE executables run natively. More than 900 Win16 entry points are
 implemented across KERNEL, USER, GDI, KEYBOARD, SOUND, MMSYSTEM, COMMDLG,
 SHELL, OLE and more - generated from spec files into thunks. Microsoft's own
 3.1 accessories run on it (Write, Paintbrush, Cardfile, Terminal, Help, Media
 Player, Sound Recorder and the rest), and so do **Word 6 and Excel 5 from
-Office 4.2**, side by side, cooperatively scheduled as in 3.1.
+Office 4.2**, side by side, cooperatively scheduled as in 3.1. Netscape 1.0,
+Acrobat 2.0 and Office 4.3 install from their own disks.
+
+- **Visual Basic 3 programs** run.
+- **Win32s programs** run, as far as Win32s itself went: one address space
+  and no threads. **Adobe Photoshop 3** is the one tested, with its 16- and
+  32-bit plug-in filters and its printing.
+- **WinG games** run on Mullion's own WinG, SimCity 2000 for Windows among
+  them.
+- **Video for Windows films** play with their sound: Cinepak, Microsoft
+  Video 1, RLE and Intel Indeo 2.1 and 3. Indeo 2.1, and a few Indeo 3 films,
+  need Intel's own driver file beside them.
+- **Windows Sockets, DDE, OLE, MIDI and TrueType with its hinting** are
+  answered by Mullion itself.
 
 ### DOS programs
 
@@ -130,8 +148,7 @@ Office 4.2**, side by side, cooperatively scheduled as in 3.1.
 - **Real-mode DOS programs run in an 8086 interpreter** checked instruction
   by instruction against the physical processor: Commander Keen, Wolfenstein
   3D, Prince of Persia, SimCity 2000, Duke Nukem 3D, Police Quest 3 and
-  Blue Force,
-  with a planar VGA, a Sound Blaster 2.0, an OPL2 and a mouse.
+  Blue Force, with a planar VGA, a Sound Blaster 2.0, an OPL2 and a mouse.
 - A DOS program double-clicked in File Manager opens in its own DOS window,
   as it did in 3.1.
 
@@ -139,15 +156,21 @@ Office 4.2**, side by side, cooperatively scheduled as in 3.1.
 
 - **A 64-bit kernel** with a higher-half layout, processes, threads,
   preemptive scheduling for kernel work and cooperative scheduling for Win16.
+  Every processor is started, and 64-bit programs run on the others.
 - **A Linux system-call personality**: musl, dynamic linking, C++ with
   exceptions, pthreads, sockets, poll and epoll, signals, fork and execve.
   SQLite runs unmodified.
 - **Networking of its own**: Ethernet and Intel Wi-Fi (WPA2), DHCP, DNS, TCP,
   and **TLS 1.3** with certificate verification against a built-in root
   store.
+- **Shared folders**: an SMB 2 and 3 client and server written from the
+  published documents, signed, and encrypted where both sides can.
+- **Power**: ACPI through Intel's ACPICA - the power button, battery, mains
+  adapter and lid.
 - **Storage**: AHCI, NVMe, ATA and USB sticks; MBR and GPT; FAT12, FAT16,
   FAT32 and exFAT read and write, NTFS read-only, and ISO 9660 with Joliet.
-  Floppy and CD images mount as drives.
+  Sticks may be plugged in and pulled out while it runs, and floppy and CD
+  images mount as drives.
 - **Printing** to a PDF file or to a network printer over IPP, with printers
   found by mDNS and a Print Manager queue.
 - **Sound** on AC'97 and Intel HD Audio, mixed for Windows and DOS programs
@@ -187,7 +210,7 @@ Mullion comes as two images:
 | Image | What it is |
 |---|---|
 | `mullion.iso` | The **live image**: boot it, try it, change nothing. |
-| `mullion.img` | The **updatable stick**: the system in two slots, A and B, so updates install into the slot not running and fall back by themselves if they do not start. |
+| `mullion.img` | The **updatable stick**: the system in two slots, A and B, so updates install into the slot not running and fall back by themselves if they do not start. Its drive C: grows to fill the stick at the first start, and it can install itself onto a disk. |
 
 Both are attached to every release on
 [GitHub Releases](https://github.com/MullionOS/mullion/releases/latest), and
@@ -212,8 +235,9 @@ or, for the stick image, `-drive file=mullion.img,format=raw` in place of
 `-cdrom`.
 
 The images contain Mullion's own programs only. To run Microsoft's Windows
-programs or DOS games, copy them onto a FAT or exFAT drive - or the stick's
-own `MULLIONLOG` partition, which is drive C: - from media you own.
+programs or DOS games, copy them from media you own onto a FAT or exFAT
+drive, onto the stick's own `MULLIONLOG` partition, which is drive C:, or
+across the network from a shared folder.
 
 ## Building from source
 
@@ -242,6 +266,7 @@ Checks:
 make test-input     # boot with keyboard and mouse driven through QEMU's monitor
 make test-storage   # read and write test disks: FAT16, FAT32, GPT, exFAT
 make test-img       # the A/B slots: a try confirmed, a failed try rolled back
+make test-install   # the stick installing itself onto an empty disk
 make test-update    # the updater end to end, against a locally served release
 ```
 
@@ -258,20 +283,25 @@ virtual machines. It discovers what a machine has rather than assuming it.
 
 | Area | Supported |
 |---|---|
-| Processor | x86-64; SSE2 required, AVX/AVX2, XSAVE, NX and SMEP used where present |
+| Processor | x86-64, every core; SSE2 required, AVX/AVX2, XSAVE, NX and SMEP used where present |
 | Firmware | BIOS and UEFI (Secure Boot off) |
 | Display | VBE and GOP framebuffers at 32 bpp, virtio-gpu; integer scaling to 3x |
 | Storage | AHCI (SATA), NVMe, legacy ATA, USB mass storage |
-| USB | xHCI and EHCI, hubs, boot-protocol keyboards and mice |
-| Input | PS/2 keyboard, mouse and touchpad; USB HID |
-| Network | Intel e1000 (82540EM); Intel Wi-Fi via OpenBSD's iwn and iwm (e.g. Centrino 6205, Wireless 8260) |
+| USB | xHCI and EHCI, hubs, boot-protocol keyboards and mice, sticks hot-plugged |
+| Input | PS/2 keyboard, mouse and touchpad; USB HID; I2C touchpads via OpenBSD's dwiic, ihidev and ims * |
+| Wired network | Intel Gigabit via OpenBSD's em (e1000 to I219); Intel I225 and I226 via igc *; Realtek RTL8169, 8168/8111 and 810x *; virtio-net |
+| Wi-Fi | Intel, via OpenBSD's iwn and iwm (e.g. Centrino 6205, Wireless 8260), and iwx for Wi-Fi 6, 6E and 7 * |
 | Sound | Intel HD Audio, AC'97 |
+| Power | ACPI: power button, battery, mains adapter, lid |
 | Printing | PDF to file; IPP network printers (PWG Raster) |
+
+\* Written or ported, and not yet run on a real device; reports are very
+welcome.
 
 It has been run on real hardware - Sandy Bridge and Skylake notebooks, from
 USB sticks under BIOS and UEFI - as well as under QEMU with and without KVM.
-Hardware support is the area that grows fastest; broader GPU, network and
-touchpad support are on the roadmap.
+Hardware support is the area that grows fastest; native graphics drivers are
+the largest thing still on the roadmap.
 
 ## Updates and privacy
 
@@ -286,6 +316,11 @@ desktop is never confirmed, and the previous system boots again by itself.
 for the latest release's manifest, identified only as "Mullion" - no version,
 no machine, no identifier. Checking can be set to install, to ask first, or to
 stay off, in Control Panel's **Updates**.
+
+If a boot or a program stops on a fault, Mullion offers to write an error
+report. It is scrubbed of names and addresses, shown in full and saved for
+you to attach by hand; nothing is sent. Saved passwords are kept encrypted,
+unlocked by a logon password.
 
 ## Status
 
@@ -341,7 +376,8 @@ It includes the following, each under its own licence:
 |---|---|---|
 | DejaVu Sans | `fonts/` | Bitstream Vera licence ([`fonts/LICENSE-DejaVu.txt`](fonts/LICENSE-DejaVu.txt)) |
 | Liberation Sans, Serif and Mono | `fonts/` | SIL Open Font License 1.1 ([`fonts/LICENSE-Liberation.txt`](fonts/LICENSE-Liberation.txt)) |
-| OpenBSD net80211, iwn and iwm | `src/wifi/` | ISC and BSD ([`src/wifi/NOTICE.md`](src/wifi/NOTICE.md)) |
+| OpenBSD's net80211 and its network and I2C touchpad drivers | `src/wifi/` | ISC and BSD ([`src/wifi/NOTICE.md`](src/wifi/NOTICE.md)) |
+| Intel ACPICA | `src/acpica/` | BSD 3-Clause ([`src/acpica/NOTICE.md`](src/acpica/NOTICE.md)) |
 | Intel wireless firmware | `firmware/intel/` | Intel redistribution licence ([`firmware/intel/LICENCE.iwlwifi_firmware`](firmware/intel/LICENCE.iwlwifi_firmware)) |
 
 The build may also fetch and use [musl](https://musl.libc.org) (MIT) and
