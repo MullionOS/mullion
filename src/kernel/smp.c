@@ -391,6 +391,64 @@ void tlb_service(void)
     g_tlb_seen[me] = gen;
 }
 
+/*
+ * MSI-X's half, December 2026 (msi.c): the first processor's APIC id, to
+ * address a device's messages to, with its local APIC reachable and
+ * software-enabled - which smp_init does only when there are other
+ * processors to start and SMP is on, and a message has to arrive on a
+ * one-core machine or under smp=off too. 0 on success, -1 when there is
+ * no local APIC this can use: switched off, past the direct map, or an
+ * id past the eight bits an MSI address carries.
+ *
+ * An APIC that was software-disabled has every LVT entry masked, and
+ * enabling it leaves them so - so LINT0 is made ExtINT, the 8259's
+ * route in virtual-wire mode, and LINT1 NMI, as a BIOS sets them.
+ */
+#define LAPIC_LINT0   0x350
+#define LAPIC_LINT1   0x360
+
+int smp_msi_target(uint32_t *apic_id)
+{
+    uint64_t base = rdmsr(APIC_BASE_MSR);
+    uint32_t id, svr;
+
+    if (!(base & APIC_GLOBAL)) return -1;
+    if (!g_lapic && !g_x2) {
+        uint64_t phys = base & ~0xFFFull;
+
+        if (base & APIC_X2) g_x2 = 1;
+        else if (phys >= MEM_4GB) return -1;
+        else g_lapic = (volatile uint32_t *)phys_to_virt(phys);
+    }
+    id = my_apic_id();
+    if (id > 0xFF) return -1;
+    svr = lapic_read(LAPIC_SVR);
+    if (!(svr & SVR_ENABLE)) {
+        lapic_write(LAPIC_SVR, SVR_ENABLE | VEC_AP_SPURIOUS);
+        lapic_write(LAPIC_LINT0, 0x700);
+        lapic_write(LAPIC_LINT1, 0x400);
+        kprintf("smp: the first processor's local APIC switched on for "
+                "MSI-X, the 8259 kept on LINT0\n");
+    }
+    *apic_id = id;
+    return 0;
+}
+
+void smp_lapic_eoi(void)
+{
+    lapic_write(LAPIC_EOI, 0);
+}
+
+/* Raise VEC on this processor, as a device's message would: msi.c's boot
+   check, through the ICR's self shorthand. */
+void smp_self_ipi(uint32_t vec)
+{
+    __asm__ volatile ("mfence" ::: "memory");
+    if (g_x2) { wrmsr(0x83F, vec & 0xFF); return; }   /* SELF IPI */
+    lapic_write(LAPIC_ICR_HI, 0);
+    lapic_write(LAPIC_ICR_LO, (1u << 18) | (vec & 0xFF));
+}
+
 /* From smp_tlb_stub. */
 void smp_tlb_ipi(void)
 {

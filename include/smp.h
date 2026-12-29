@@ -21,6 +21,13 @@ void smp_disable(void);
    with interrupts on, because the waits are counted by the timer. */
 void smp_init(void);
 
+/* MSI-X (msi.c): the first processor's APIC id with its local APIC up -
+   0, or -1 when there is none to use; the acknowledgement; and a vector
+   raised on this processor as a message would raise it. */
+int  smp_msi_target(uint32_t *apic_id);
+void smp_lapic_eoi(void);
+void smp_self_ipi(uint32_t vec);
+
 /* How many processors the MADT lists, and how many of those are
    running - the first one included in both. */
 int  smp_listed(void);

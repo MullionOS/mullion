@@ -34,6 +34,7 @@
 #include "vm.h"
 #include "io.h"
 #include "serial.h"
+#include "msi.h"
 
 #define VIRTIO_CAP_ID       0x09
 #define CAP_COMMON          1
@@ -45,12 +46,15 @@
 #define CC_DF               0x04
 #define CC_GFSELECT         0x08
 #define CC_GF               0x0C
+#define CC_MSIXCFG          0x10
 #define CC_STATUS           0x14
 #define CC_QSELECT          0x16
 #define CC_QSIZE            0x18
 #define CC_QENABLE          0x1C
 #define CC_QNOTIFYOFF       0x1E
+#define CC_QMSIX            0x1A
 #define CC_QDESC            0x20
+#define NO_VECTOR           0xFFFF
 #define CC_QDRIVER          0x28
 #define CC_QDEVICE          0x30
 
@@ -89,6 +93,7 @@ struct vq {
 
 static struct pci_dev    *g_pci;
 static volatile uint8_t  *g_common, *g_isr, *g_devcfg;
+static int g_msix;                  /* the queues signal by MSI-X */
 static struct vq          g_rx, g_tx;
 static struct net_dev     g_dev;
 static unsigned long      g_rx_frames, g_tx_frames;
@@ -159,6 +164,15 @@ static int queue_setup(struct vq *q, uint16_t index,
     w64(CC_QDESC, d);
     w64(CC_QDRIVER, a);
     w64(CC_QDEVICE, u);
+    /* Under MSI-X both queues signal table entry 0, and a device that
+       cannot says so by reading back NO_VECTOR. */
+    if (g_msix) {
+        w16(CC_QMSIX, 0);
+        if (c16(CC_QMSIX) != 0) {
+            kprintf("virtio-net: queue %u refused its MSI-X vector\n", index);
+            return -1;
+        }
+    }
     q->notify = (volatile uint16_t *)(notify_base +
                                       (uint32_t)c16(CC_QNOTIFYOFF) * mult);
     q->last_used = 0;
@@ -234,6 +248,15 @@ static void vn_irq(struct regs *r)
 {
     (void)r;
     (void)*g_isr;
+    vn_poll_rx();
+    vn_reclaim_tx();
+}
+
+/* Under MSI-X there is no line to lower and the ISR byte is not read: a
+   message is one interrupt and says nothing else. */
+static void vn_msi(void *arg)
+{
+    (void)arg;
     vn_poll_rx();
     vn_reclaim_tx();
 }
@@ -333,6 +356,16 @@ int virtio_net_init(struct net_dev **out)
         return -1;
     }
 
+    /*
+     * MSI-X where the device has it, December 2026: what msi.c was
+     * checked on, a device's message reaching the first processor's
+     * local APIC. On before the queues are set up, because a queue's
+     * vector is written as it is. `msi=off` on the boot line keeps the
+     * legacy line.
+     */
+    g_msix = msix_setup(g_pci, 0, vn_msi, 0) >= 0;
+    if (g_msix) w16(CC_MSIXCFG, NO_VECTOR);
+
     if (queue_setup(&g_rx, 0, notify_base, mult) != 0 ||
         queue_setup(&g_tx, 1, notify_base, mult) != 0) {
         kprintf("virtio-net: no memory for its queues\n");
@@ -345,19 +378,22 @@ int virtio_net_init(struct net_dev **out)
     for (i = 0; i < 6; i++) g_dev.mac[i] = g_devcfg[i];
 
     for (i = 0; i < QSIZE; i++) rx_offer((uint16_t)i);
-    pci_irq_claim(g_pci);
-    irq_install(g_pci->irq, vn_irq);
-    irq_unmask(g_pci->irq);
+    if (!g_msix) {
+        pci_irq_claim(g_pci);
+        irq_install(g_pci->irq, vn_irq);
+        irq_unmask(g_pci->irq);
+    }
 
     w8(CC_STATUS, ST_ACK | ST_DRIVER | ST_FEATURES_OK | ST_DRIVER_OK);
     kick(&g_rx, 0);
 
     g_dev.name     = "virtio-net";
     g_dev.transmit = vn_transmit;
-    kprintf("virtio-net: %02x:%02x:%02x:%02x:%02x:%02x, irq %u, %u buffers"
+    kprintf("virtio-net: %02x:%02x:%02x:%02x:%02x:%02x, %s %u, %u buffers"
             " each way\n", g_dev.mac[0], g_dev.mac[1], g_dev.mac[2],
             g_dev.mac[3], g_dev.mac[4], g_dev.mac[5],
-            (uint32_t)g_pci->irq, (uint32_t)QSIZE);
+            g_msix ? "MSI-X entry" : "irq",
+            g_msix ? 0u : (uint32_t)g_pci->irq, (uint32_t)QSIZE);
     *out = &g_dev;
     return 0;
 }

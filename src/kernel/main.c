@@ -123,6 +123,7 @@
 #include "elf.h"
 #include "acpi.h"
 #include "smp.h"
+#include "msi.h"
 #include "klock.h"
 #include "acpibridge.h"
 #include "sysexit.h"
@@ -834,6 +835,11 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
                 if (m[0] == 'h' && m[1] == 'd' && m[2] == 'a' &&
                     m[3] == '=' && m[4] == 'o' && m[5] == 'f')
                     hda_disable();
+                /* `msi=off`: every device on its legacy line, none on
+                   MSI-X - see msi.c. */
+                if (m[0] == 'm' && m[1] == 's' && m[2] == 'i' &&
+                    m[3] == '=' && m[4] == 'o' && m[5] == 'f')
+                    msi_disable();
                 /* `smp=off`: the other processors left as the firmware
                    left them - see smp.c. */
                 if (m[0] == 's' && m[1] == 'm' && m[2] == 'p' &&
@@ -1515,7 +1521,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
     /* The other processors, SMP stage 1: started and halted. With
        interrupts on, because the waits between the IPIs are timed. */
     smp_init();
-    if (g_selftest) { smp_selftest(); klock_selftest(); }
+    if (g_selftest) { smp_selftest(); klock_selftest(); msi_selftest(); }
 
     sched_init();
 

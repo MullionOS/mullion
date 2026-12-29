@@ -24,6 +24,7 @@
 #include "errrep.h"
 #include "klock.h"
 #include "smp.h"
+#include "msi.h"
 
 #define IDT_ENTRIES  256
 #define IRQ_BASE     32
@@ -419,6 +420,13 @@ static void dispatch(struct regs *r)
         return;
     }
 
+    /* MSI-X: handled and acknowledged at the local APIC by msi.c, then
+       the same way out as a line below. */
+    if (r->int_no >= VEC_MSI_BASE && r->int_no < VEC_MSI_BASE + MSI_VECTORS) {
+        msi_dispatch(r->int_no);
+        goto tail;
+    }
+
     irq = (int)r->int_no - IRQ_BASE;
     if (irq > 15) return;
 
@@ -438,6 +446,7 @@ static void dispatch(struct regs *r)
        has finished lets the next slave interrupt be lost. */
     if (irq >= 8) outb(PIC2_CMD, PIC_EOI);
     outb(PIC1_CMD, PIC_EOI);
+tail:
 
     /*
      * And only now, with the interrupt acknowledged, may the processor be

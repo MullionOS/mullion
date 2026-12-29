@@ -519,6 +519,24 @@ win16_enter:
     iretq
 .size win16_enter, . - win16_enter
 
+/* MSI-X's eight, December 2026 (msi.c): through isr_common like the
+   legacy lines, installed by msi.c rather than by idt_init's loop. */
+ISR_NOERR 80
+ISR_NOERR 81
+ISR_NOERR 82
+ISR_NOERR 83
+ISR_NOERR 84
+ISR_NOERR 85
+ISR_NOERR 86
+ISR_NOERR 87
+
+.section .rodata
+.align 8
+.global msi_stubs
+msi_stubs:
+    .quad isr80, isr81, isr82, isr83, isr84, isr85, isr86, isr87
+
+.section .text
 /* Indexed by vector, so idt_init can install every stub in one loop. */
 .section .rodata
 .align 8
