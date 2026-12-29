@@ -23953,3 +23953,42 @@ Private with discovery on, both appeared.
 
 Not done: NetBIOS name service, which LLMNR and mDNS stand in for; and the
 server's encryption.
+
+## 46, continued: naming this computer
+
+December 2026, raised by the person whose project this is: every
+Mullion answered as MULLION, so two on one network were one name to
+Windows' Network view and to `\\MULLION`.
+
+**A machine that was never named names itself.** With no [network]
+ComputerName in SYSTEM.INI, the name is MULLION and the last two bytes
+of the network card's address in hex - MULLION-3456 under QEMU's
+52:54:00:12:34:56 - and it is written there, so that a machine moving
+from its wired card to Wi-Fi keeps the name it was found by. Until a
+card's address is known it is MULLION and nothing is written. An
+existing machine that had never been named takes its own name at the
+first boot of this build.
+
+**And a person names it in Control Panel**, which is where WfW put it:
+the Network applet is WFWSETUP.DLL's "Microsoft Windows Network" dialog,
+measured with dlgscan.py, captioned Mullion Network by milestone 22's
+rule. Computer Name, Workgroup and Comment are WfW's three [network]
+keys, and Default Logon Name its UserName, which a network password box
+now offers when no name has been used with that computer. A name is one
+to fifteen letters, digits, hyphens and underscores, not only digits and
+not starting or ending with a hyphen - NetBIOS's length, and a DNS label
+because mDNS answers NAME.local. Choosing OK with a new name sends the
+WS-Discovery Bye and the mDNS goodbye under the old one at once, and the
+next tick announces the new name with a new endpoint.
+
+**What it found**: a 16-bit program's SetDlgItemText on a combo box
+USER owns set the combo's window text and never its field, because a
+native control is given text by SetWindowText, which sends nothing - the
+applet's Workgroup box came up empty. set_text16 goes through
+combo_set_text, the door 42 made for native code.
+
+**Checked**: netpubtest.sh on fresh disks - the guest named itself
+MULLION-3456, answered LLMNR and mDNS to that name and kept it on the
+second boot, on the same disks; the applet photographed and a rename
+typed into it, the guest logging the new name; and a full self-test
+boot, 88 OK and APITEST OK, with smbsrvtest still OK.

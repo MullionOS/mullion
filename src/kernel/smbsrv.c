@@ -29,6 +29,10 @@
 #include "fwcfg.h"
 #include "profile.h"
 #include "win16kernel.h"
+#include "win16seg.h"
+#include "ldt.h"
+#include "net.h"
+#include "netpub.h"
 
 #define PORT        445
 #define CONNS       8
@@ -149,6 +153,8 @@ static struct conn  g_conn[CONNS];
 static int  g_listen = -1;
 static uint8_t g_guid[16];
 static char g_name[16] = "MULLION", g_domain[16] = "WORKGROUP";
+static char g_comment[48];
+static int  g_named;                /* the names read, and the name settled */
 
 /* ---- bytes ---------------------------------------------------------- */
 
@@ -226,25 +232,166 @@ static int64_t unix_of(uint64_t ft)
 enum { ENC_OFF, ENC_PREFER, ENC_REQUIRE };
 static int g_enc = ENC_PREFER;
 
-/* The computer's name and workgroup, WfW's [network] keys in SYSTEM.INI. */
-static void names(void)
+/*
+ * A computer name: one to fifteen letters, digits, hyphens and
+ * underscores - NetBIOS's fifteen, and characters that are a DNS label
+ * too, since mDNS answers NAME.local - not beginning or ending with a
+ * hyphen, and not only digits, which would read as an address.
+ */
+static int name_ok(const char *s)
 {
-    static int done;
-    char v[16];
+    int i, alpha = 0;
+
+    for (i = 0; s[i]; i++) {
+        char ch = up(s[i]);
+
+        if (i >= 15) return 0;
+        if (ch >= 'A' && ch <= 'Z') alpha = 1;
+        else if (ch == '-' || ch == '_') alpha = 1;
+        else if (!(ch >= '0' && ch <= '9')) return 0;
+    }
+    return i > 0 && alpha && s[0] != '-' && s[i - 1] != '-';
+}
+
+/* A workgroup: the same characters, spaces allowed inside, fifteen. */
+static int group_ok(const char *s)
+{
     int i;
 
-    if (done) return;
-    done = 1;
+    for (i = 0; s[i]; i++) {
+        char ch = up(s[i]);
+
+        if (i >= 15) return 0;
+        if (!((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
+              || ch == '-' || ch == '_' || (ch == ' ' && i))) return 0;
+    }
+    return i > 0 && s[i - 1] != ' ';
+}
+
+/*
+ * The computer's name, workgroup and comment, WfW's [network] keys in
+ * SYSTEM.INI. **A machine that has never been named gets a name of its
+ * own** - MULLION and four hex digits of its network card's address,
+ * MULLION-3F2A - written back so that it stays when the card changes,
+ * because every Mullion answering as MULLION makes two on one network
+ * one name to Windows (the person whose project this is, December 2026).
+ * Until a card's address is known it is MULLION and not yet written.
+ */
+static void names(void)
+{
+    char v[48];
+    int i;
+
+    if (g_named) return;
     profile_get(w16_system_ini(), "network", "ShareEncryption", "Prefer", v,
                 sizeof v);
     g_enc = up(v[0]) == 'R' ? ENC_REQUIRE : up(v[0]) == 'O' && up(v[1]) == 'F'
           ? ENC_OFF : ENC_PREFER;
-    profile_get(w16_system_ini(), "network", "ComputerName", "MULLION", v, sizeof v);
-    for (i = 0; v[i]; i++) v[i] = up(v[i]);
-    if (v[0]) scpy(g_name, v, sizeof g_name);
     profile_get(w16_system_ini(), "network", "Workgroup", "WORKGROUP", v, sizeof v);
     for (i = 0; v[i]; i++) v[i] = up(v[i]);
-    if (v[0]) scpy(g_domain, v, sizeof g_domain);
+    if (group_ok(v)) scpy(g_domain, v, sizeof g_domain);
+    profile_get(w16_system_ini(), "network", "Comment", "", v, sizeof v);
+    scpy(g_comment, v, sizeof g_comment);
+    profile_get(w16_system_ini(), "network", "ComputerName", "", v, sizeof v);
+    for (i = 0; v[i]; i++) v[i] = up(v[i]);
+    if (name_ok(v)) {
+        scpy(g_name, v, sizeof g_name);
+        g_named = 1;
+        return;
+    }
+    {
+        static const char hex[] = "0123456789ABCDEF";
+        const struct net_dev *d = net_device();
+        char n[16] = "MULLION-";
+
+        if (!d || !(d->mac[0] | d->mac[1] | d->mac[2] | d->mac[3]
+                    | d->mac[4] | d->mac[5])) {
+            scpy(g_name, "MULLION", sizeof g_name);
+            return;                         /* asked again later */
+        }
+        n[8] = hex[d->mac[4] >> 4]; n[9] = hex[d->mac[4] & 15];
+        n[10] = hex[d->mac[5] >> 4]; n[11] = hex[d->mac[5] & 15];
+        n[12] = 0;
+        scpy(g_name, n, sizeof g_name);
+        g_named = 1;
+        profile_write(w16_system_ini(), "network", "ComputerName", n);
+        kprintf("smbsrv: this computer named %s\n", n);
+    }
+}
+
+const char *smbsrv_comment(void)
+{
+    names();
+    return g_comment;
+}
+
+/* ---- NETCFG, the Network applet's module (spec/netcfg.spec) --------- */
+
+static uint32_t room16(DWORD fp)
+{
+    uint16_t sel = (uint16_t)(fp >> 16), off = (uint16_t)fp;
+    uint32_t lim = ldt_limit(sel);
+
+    return off > lim ? 0 : lim - off + 1;
+}
+
+/* 0 the computer name, 1 the workgroup, 2 the comment, 3 the default
+   logon name: copied to BUF, the length answered. */
+WORD W16NetCfgGet(DWORD buf, WORD which, WORD max)
+{
+    char *d = (char *)w16_ptr(buf), u[32];
+    const char *s = "";
+    uint32_t lim = room16(buf);
+    int i;
+
+    names();
+    switch (which) {
+    case 0: s = g_name; break;
+    case 1: s = g_domain; break;
+    case 2: s = g_comment; break;
+    case 3:
+        profile_get(w16_system_ini(), "network", "UserName", "", u, sizeof u);
+        s = u;
+        break;
+    }
+    for (i = 0; s[i]; i++) ;
+    if (d && max) {
+        int k;
+
+        if (lim < max) max = (WORD)lim;
+        for (k = 0; k < max - 1 && s[k]; k++) d[k] = s[k];
+        d[k] = 0;
+    }
+    return (WORD)i;
+}
+
+/* The applet's OK: 0 saved, 1 a name that cannot be one, 2 a workgroup
+   that cannot be one. A new name withdraws the old one from the network
+   and announces this one, which netpub.c does on its next tick. */
+WORD W16NetCfgSet(DWORD name, DWORD group, DWORD comment, DWORD user)
+{
+    const char *n = (const char *)w16_ptr(name), *g = (const char *)w16_ptr(group);
+    const char *c = (const char *)w16_ptr(comment), *u = (const char *)w16_ptr(user);
+    char nu[16], gu[16];
+    int i, renamed;
+
+    if (!n || !name_ok(n)) return 1;
+    if (!g || !group_ok(g)) return 2;
+    for (i = 0; n[i]; i++) nu[i] = up(n[i]);
+    nu[i] = 0;
+    for (i = 0; g[i]; i++) gu[i] = up(g[i]);
+    gu[i] = 0;
+    names();
+    renamed = !same_ci(nu, g_name) || !same_ci(gu, g_domain);
+    profile_write(w16_system_ini(), "network", "ComputerName", nu);
+    profile_write(w16_system_ini(), "network", "Workgroup", gu);
+    profile_write(w16_system_ini(), "network", "Comment", c && c[0] ? c : NULL);
+    profile_write(w16_system_ini(), "network", "UserName", u && u[0] ? u : NULL);
+    if (renamed) netpub_withdraw();
+    g_named = 0;
+    names();
+    kprintf("smbsrv: this computer is %s in workgroup %s\n", g_name, g_domain);
+    return 0;
 }
 
 int smbsrv_share_add(const char *name, const char *path, const char *remark,

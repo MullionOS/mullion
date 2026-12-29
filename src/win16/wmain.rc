@@ -121,6 +121,20 @@
 #define ID_W_LOW        114
 #define ID_W_HIGH       115
 
+/* Network, December 2026: WfW's own Network applet, the "Microsoft
+   Windows Network" dialog in WFWSETUP.DLL, at its ids - Computer Name
+   4200, Workgroup 4201, Comment 4202, the logon name 4253. */
+#define ICO_NETCFG      18
+#define STR_NET_NAME    112
+#define STR_NET_INFO    113
+#define DLG_NETCFG      207
+#define ID_N_NAME       4200
+#define ID_N_GROUP      4201
+#define ID_N_COMMENT    4202
+#define ID_N_STATUS     4251
+#define ID_N_LOGOFF     4250
+#define ID_N_USER       4253
+
 ICO_INTL  ICON cpintl.ico
 ICO_TIME  ICON cptime.ico
 ICO_MOUSE ICON cpmouse.ico
@@ -129,6 +143,7 @@ ICO_PASSWD ICON cppasswd.ico
 ICO_POWER  ICON cppower.ico
 ICO_PWR_AC ICON pwrac.ico
 ICO_PWR_BAT ICON pwrbat.ico
+ICO_NETCFG ICON cpnet.ico
 
 /*
  * The names carry their ampersands because the shell puts them on its
@@ -148,6 +163,8 @@ BEGIN
     STR_PW_NAME,    "&Passwords"
     STR_PW_INFO,    "Changes the password that protects saved passwords."
     STR_PWR_NAME,   "Po&wer"
+    STR_NET_NAME,   "&Network"
+    STR_NET_INFO,   "Names this computer on the network."
     STR_PWR_INFO,   "Shows the battery and the power the computer runs on."
 END
 
@@ -381,6 +398,39 @@ BEGIN
     PUSHBUTTON    "C&hange",              ID_P_CHANGE, 170,  24,  56,  14
     PUSHBUTTON    "&Delete List...",      ID_P_DELETE, 170,  48,  56,  14
     PUSHBUTTON    "&Help",                IDHELP,      170,  66,  56,  14
+END
+
+/* ------------------------------------------------------------------ */
+/* Network - WFWSETUP.DLL's "Microsoft Windows Network", its caption
+   Mullion Network by milestone 22's rule, control for
+   control at its place, id and style, but: one Workgroup combo where
+   the real one has two at one place (4201 a drop-down list and 4208 a
+   drop-down, one shown at a time, both hidden in the template), the
+   Logon Status line in our words, and no Options row. */
+
+DLG_NETCFG DIALOG 6, 18, 257, 136
+STYLE WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME
+CAPTION "Mullion Network"
+BEGIN
+    LTEXT        "&Computer Name:",       -1,     4,   8,  60,  10
+    EDITTEXT                              ID_N_NAME,
+                                                66,   6, 100,  12, ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
+    LTEXT        "&Workgroup:",           -1,     4,  26,  53,  10
+    COMBOBOX                              ID_N_GROUP,
+                                                66,  24, 102,  66, CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP
+    LTEXT        "Co&mment:",             -1,     4,  44,  50,  10
+    EDITTEXT                              ID_N_COMMENT,
+                                                66,  42, 132,  12, ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
+    GROUPBOX     "Logon Status",          -1,     4,  60, 194,  66
+    LTEXT        "Not logged on; a computer asks for a password when it needs one.",
+                                          ID_N_STATUS, 11, 72, 182, 16
+    LTEXT        "&Default Logon Name:",  -1,    11,  90,  73,  10
+    EDITTEXT                              ID_N_USER,
+                                                87,  88,  93,  12, ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP
+    PUSHBUTTON   "&Log Off",              ID_N_LOGOFF, 11, 106, 40,  14
+    DEFPUSHBUTTON "OK",                   IDOK,        211,  6,  40,  14
+    PUSHBUTTON    "Cancel",               IDCANCEL,    211, 23,  40,  14
+    PUSHBUTTON    "&Help",                IDHELP,      211, 40,  40,  14
 END
 
 /* ------------------------------------------------------------------ */

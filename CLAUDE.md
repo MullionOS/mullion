@@ -456,7 +456,13 @@ had been guessed in 9.4:
   thresholds, the wording and the dialogs are this project's.
 - **Network, all of it**, as of milestone 46: 3.1 had no such program.
   Its two lists, labels, status line, menu and wording are this
-  project's; the parts are 3.1's.
+  project's; the parts are 3.1's. **And Control Panel's Network
+  applet**, December 2026: WFWSETUP.DLL's "Microsoft Windows Network"
+  dialog at its places and ids, but captioned Mullion Network, one
+  Workgroup combo where the real one keeps two at one place, its Logon
+  Status line in our words with Log Off greyed, and no Options row. The
+  name a machine gives itself, MULLION and four hex digits of its card,
+  is ours.
 - **A Program Manager group's scroll step**, eighteen pixels a line, as
   of November 2026: chosen, no capture of a scrolled group being on hand.
 - **The Ctrl+Alt+Del screen and the Exit Windows icon**, both as of the
@@ -3134,6 +3140,10 @@ spec/pwlist.spec      PWLIST, the kernel's module for Control Panel's
                       Passwords applet: the list's state, a new password
                       (the old one asked for even when open), one made,
                       or the list deleted
+spec/netcfg.spec      NETCFG, the kernel's module for Control Panel's
+                      Network applet: this computer's name, workgroup,
+                      comment and default logon name, read and saved -
+                      the rules and SYSTEM.INI's [network] in smbsrv.c
 src/kernel/install.c  INSTALL MULLION, 25: the stick's system onto a whole
                       disk - a GPT, three FAT32 volumes formatted here,
                       GRUB's core raw at LBA 2048, the booted slot into
@@ -11414,12 +11424,24 @@ movable entries.
     joined by IGMP. Checked on a pretend LAN carrying real multicast,
     tools/netpublan.py, and on the EliteBook's Wi-Fi: Windows 11's
     Explorer lists MULLION in its Network view and opens the share, once
-    the PC's network is Private - a Public one turns discovery off. See
-    "46: Network, and being found".
+    the PC's network is Private - a Public one turns discovery off.
+    **And since, a computer's own name**: a fresh machine names itself
+    MULLION-XXXX from its card and keeps it, and Control Panel's Network
+    applet, WfW's own dialog, renames it and its workgroup - withdrawn
+    and announced again at once. See "46: Network, and being found" and
+    "46, continued: naming this computer".
 
 ## Gotchas already paid for
 
 ### Network and being found, paid for in 46
+
+- **EVERY MACHINE ANSWERING AS MULLION IS ONE NAME TO WINDOWS**, so an
+  unnamed machine names itself from its card's address and writes the
+  name down, which a second card does not change.
+- **A 16-BIT PROGRAM'S SetDlgItemText ON A NATIVE COMBO NEVER REACHED ITS
+  FIELD**: a native control is given text by SetWindowText, which writes
+  the window text and sends nothing. set_text16 goes through
+  combo_set_text now, 42's door for the same thing in native code.
 
 - **QEMU'S USER NETWORK HANDS A FORWARDED DATAGRAM IN AS FROM 127.0.0.1**
   when the guest has already sent multicast from that port, so the

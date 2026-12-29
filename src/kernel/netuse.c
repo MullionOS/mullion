@@ -46,6 +46,7 @@
 #include "cursor.h"
 #include "serial.h"
 #include "smbsrv.h"
+#include "win16kernel.h"
 
 #define ID_PATH      601
 #define ID_DRIVE     603
@@ -196,6 +197,10 @@ static void user_of(const char *unc, char *out, int max)
     ini_path(p, sizeof p);
     canon(unc, k, sizeof k, 1);
     profile_get(p, "Users", k, "", out, max);
+    /* none remembered for this computer: the Network applet's Default
+       Logon Name, WfW's [network] UserName */
+    if (!out[0]) profile_get(w16_system_ini(), "network", "UserName", "",
+                             out, max);
 }
 
 static void remember(char letter, const char *unc, const char *user, int keep)

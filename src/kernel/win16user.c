@@ -34,6 +34,7 @@
 #include "winhelp.h"
 #include "win16.h"
 #include "win16seg.h"
+#include "control.h"
 #include "scroll.h"
 #include "neres.h"
 #include "cursor.h"
@@ -144,6 +145,10 @@ static BOOL set_text16(HWND h, DWORD lpsz)
 
     if (!w || !s) return 0;
     if (w->proc16) return SendMessage(h, WM_SETTEXT, 0, (LPARAM)lpsz) != 0;
+    /* A combo box's text is its field's, which native SetWindowText
+       never reaches - combo_set_text is the way in, and does nothing to
+       a window that is not one. */
+    combo_set_text(h, s);
     return SetWindowText(h, s);
 }
 

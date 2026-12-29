@@ -27,7 +27,7 @@ from here.
 
 Writes control.ico, cpintl.ico, cptime.ico, cpmouse.ico, cpupdate.ico
 and, since milestone 27, cppasswd.ico; since 40 cppower.ico, pwrac.ico and
-pwrbat.ico.
+pwrbat.ico; and cpnet.ico, the Network applet's.
 """
 import os
 import sys
@@ -293,6 +293,15 @@ def passwd():
     return rows(g)
 
 
+def netcfg():
+    """Network, December 2026: the Network program's own two computers
+    joined by a cable, out of tools/mkicon.py rather than drawn twice,
+    its colours read across - mkicon's cyan is this palette's 12."""
+    import mkicon
+    to = {'K': '0', 'W': 'f', 'L': '7', 'D': '8', 'C': 'c', '.': TR}
+    return [''.join(to[c] for c in row) for row in mkicon.NETWORK]
+
+
 def battery_at(g, x0, y0, x1, y1, level):
     """A battery lying on its side: a black outline, white inside, the
     terminal nub at the right, and green filled from the left to
@@ -361,6 +370,7 @@ ICONS = (
     ('cppower.ico', power),
     ('pwrac.ico', plug),
     ('pwrbat.ico', battery),
+    ('cpnet.ico', netcfg),
 )
 
 

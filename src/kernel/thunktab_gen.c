@@ -40,6 +40,7 @@
 #include "update.h"
 #include "acpi.h"
 #include "pwl.h"
+#include "smbsrv.h"
 #include "winsock16.h"
 #include "ddeml16.h"
 #include "prdlg.h"
@@ -545,6 +546,8 @@ extern WORD W16timeKillEvent(WORD);
 extern WORD W16timeGetDevCaps(DWORD, WORD);
 extern WORD W16timeBeginPeriod(WORD);
 extern WORD W16timeEndPeriod(WORD);
+extern WORD W16NetCfgGet(DWORD, WORD, WORD);
+extern WORD W16NetCfgSet(DWORD, DWORD, DWORD, DWORD);
 extern int W16OleRegisterClientDoc(DWORD, DWORD, LONG, DWORD);
 extern int W16OleRevokeClientDoc(LONG);
 extern int W16OleRenameClientDoc(LONG, DWORD);
@@ -5416,6 +5419,25 @@ static DWORD fwd_MMSYSTEM_606(struct regs *r, const uint8_t *a)
     (void)r;
     WORD a0 = rd16(a + 0);
     return (DWORD)W16timeEndPeriod(a0);
+}
+
+static DWORD fwd_NETCFG_1(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 4);
+    WORD a1 = rd16(a + 2);
+    WORD a2 = rd16(a + 0);
+    return (DWORD)W16NetCfgGet(a0, a1, a2);
+}
+
+static DWORD fwd_NETCFG_2(struct regs *r, const uint8_t *a)
+{
+    (void)r;
+    DWORD a0 = rd32(a + 12);
+    DWORD a1 = rd32(a + 8);
+    DWORD a2 = rd32(a + 4);
+    DWORD a3 = rd32(a + 0);
+    return (DWORD)W16NetCfgSet(a0, a1, a2, a3);
 }
 
 static DWORD fwd_OLECLI_41(struct regs *r, const uint8_t *a)
@@ -12380,6 +12402,8 @@ extern char thunk_MMSYSTEM_603[];
 extern char thunk_MMSYSTEM_604[];
 extern char thunk_MMSYSTEM_605[];
 extern char thunk_MMSYSTEM_606[];
+extern char thunk_NETCFG_1[];
+extern char thunk_NETCFG_2[];
 extern char thunk_OLECLI_41[];
 extern char thunk_OLECLI_42[];
 extern char thunk_OLECLI_43[];
@@ -13626,6 +13650,8 @@ const struct win16_entry g_win16_entries[] = {
     { "MMSYSTEM", 604, "TIMEGETDEVCAPS", 6, 1, fwd_MMSYSTEM_604, thunk_MMSYSTEM_604 },
     { "MMSYSTEM", 605, "TIMEBEGINPERIOD", 2, 1, fwd_MMSYSTEM_605, thunk_MMSYSTEM_605 },
     { "MMSYSTEM", 606, "TIMEENDPERIOD", 2, 1, fwd_MMSYSTEM_606, thunk_MMSYSTEM_606 },
+    { "NETCFG", 1, "NETCFGGET", 8, 1, fwd_NETCFG_1, thunk_NETCFG_1 },
+    { "NETCFG", 2, "NETCFGSET", 16, 1, fwd_NETCFG_2, thunk_NETCFG_2 },
     { "OLECLI", 41, "OLEREGISTERCLIENTDOC", 16, 1, fwd_OLECLI_41, thunk_OLECLI_41 },
     { "OLECLI", 42, "OLEREVOKECLIENTDOC", 4, 1, fwd_OLECLI_42, thunk_OLECLI_42 },
     { "OLECLI", 43, "OLERENAMECLIENTDOC", 8, 1, fwd_OLECLI_43, thunk_OLECLI_43 },
@@ -14383,4 +14409,4 @@ const struct win16_entry g_win16_entries[] = {
     { "WLAN", 8, "WLANFORGETKEY", 4, 0, fwd_WLAN_8, thunk_WLAN_8 },
 };
 
-const int g_win16_count = 1244;
+const int g_win16_count = 1246;

@@ -42,6 +42,10 @@ import UPDATEPROGRESS   UPDATE.4
 # PWRSTAT, the kernel's own module for the Power applet (40).
 import POWERSTATUS      PWRSTAT.1
 
+# NETCFG, the kernel's own module for the Network applet.
+import NETCFGGET        NETCFG.1
+import NETCFGSET        NETCFG.2
+
 # PWLIST, the kernel's own module for the Passwords applet (27).
 import PWLGETSTATE      PWLIST.1
 import PWLCOUNT         PWLIST.2

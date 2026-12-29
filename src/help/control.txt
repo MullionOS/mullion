@@ -12,6 +12,7 @@ opens the settings for one part of the system.
 * [Mouse](mouse)
 * [Updates](updates)
 * [Passwords](passwords)
+* [Network](network)
 
 ## How To...
 * [Open a Setting](open)
@@ -106,3 +107,27 @@ If there is no list yet, type a password twice and choose Create.
 A forgotten password cannot be recovered. Delete List removes the list
 and every password in it; saved Wi-Fi networks then ask for their
 passwords again, and a new list is made the next time one is saved.
+
+= network | Network
+keywords: Network; computer name; workgroup; comment; logon name; naming this computer
+
+Network names this computer on the network. Other computers find it,
+and open the folders it shares, by its computer name, so two computers
+on one network need different names.
+
+## Computer Name
+Up to 15 letters, digits, hyphens and underscores, not only digits. A
+computer that has never been named takes MULLION and four characters
+from its network card, such as MULLION-3F2A, so that two of them do not
+clash. A new name is announced as soon as you choose OK; computers that
+had the old one listed show the new one when they look again.
+
+## Workgroup
+The group this computer is listed in. Most networks use WORKGROUP.
+
+## Comment
+A note about this computer, up to 47 characters.
+
+## Default Logon Name
+The name a network password box offers first, when a computer asks for
+a password and no name has been used with it before.

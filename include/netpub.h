@@ -14,6 +14,11 @@
    is shared and there is an address, stops (saying goodbye) when not. */
 void netpub_tick(void);
 
+/* Before this computer's name or workgroup changes: goodbye under the
+   old one now, and a new endpoint announced under the new one at the
+   next tick. */
+void netpub_withdraw(void);
+
 /* The answers built for fabricated questions, with no network in it. */
 void netpub_selftest(void);
 

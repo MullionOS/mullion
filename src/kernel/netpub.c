@@ -834,6 +834,12 @@ static void stop(void)
     kprintf("netpub: no longer announced\n");
 }
 
+void netpub_withdraw(void)
+{
+    if (g_on) stop();
+    g_uuid[0] = 0;                      /* the endpoint is the name's */
+}
+
 void netpub_tick(void)
 {
     static char buf[2048];

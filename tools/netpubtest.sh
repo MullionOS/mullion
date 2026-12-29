@@ -35,8 +35,17 @@ done
 echo "== boot ($n s)"
 tr -d '\r' < "$LOG" | grep -a "netpub" | head -4
 sleep 8
-python3 -I tools/netpubtest.py MULLION
+# The name it announced. A fresh disk's computer is unnamed, so it names
+# itself MULLION and the last two bytes of its card's address - QEMU's
+# 52:54:00:12:34:56 - and writes that down, so the second boot below,
+# on the same disks, answers to the same name.
+NAME=$(tr -d '\r' < "$LOG" | sed -n 's/^netpub: \([^ ]*\) announced.*/\1/p' | head -1)
+NAME=${NAME:-MULLION}
+if [ "$NAME" = MULLION-3456 ]; then echo "   named itself $NAME"
+else echo "   WRONG: named $NAME, not MULLION-3456"; fi
+python3 -I tools/netpubtest.py "$NAME"
 R=$?
+[ "$NAME" = MULLION-3456 ] || R=1
 kill $Q 2>/dev/null; wait $Q 2>/dev/null
 
 # And the multicast, on a pretend network of its own: a NORMAL boot, the
@@ -53,7 +62,7 @@ qemu-system-x86_64 -cdrom mullion.iso \
     -boot d -serial file:build/netpublan.log -display none -m 512M -no-reboot \
     >/dev/null 2>&1 &
 Q=$!
-python3 -I tools/netpublan.py MULLION
+python3 -I tools/netpublan.py "$NAME"
 R2=$?
 kill $Q 2>/dev/null; wait $Q 2>/dev/null
 tr -d '\r' < build/netpublan.log | grep -a "netpub\|wired address" | head -4

@@ -189,11 +189,29 @@ typedef struct {
 #define ID_W_LOW        114
 #define ID_W_HIGH       115
 
+/* Network, December 2026: WfW's own Network applet, the "Microsoft
+   Windows Network" dialog in WFWSETUP.DLL, at its ids - Computer Name
+   4200, Workgroup 4201, Comment 4202, the logon name 4253. */
+#define ICO_NETCFG      18
+#define STR_NET_NAME    112
+#define STR_NET_INFO    113
+#define DLG_NETCFG      207
+#define ID_N_NAME       4200
+#define ID_N_GROUP      4201
+#define ID_N_COMMENT    4202
+#define ID_N_STATUS     4251
+#define ID_N_LOGOFF     4250
+#define ID_N_USER       4253
+
 /* UPDATE, the kernel's own module for this applet (spec/update.spec). */
 WORD FAR PASCAL UpdateGetInfo(LPSTR buf, WORD which, WORD max);
 void FAR PASCAL UpdateReload(void);
 BOOL FAR PASCAL UpdateCheckNow(void);
 WORD FAR PASCAL UpdateProgress(void);
+
+/* NETCFG, the kernel's own module for the Network applet (netcfg.spec). */
+WORD FAR PASCAL NetCfgGet(LPSTR buf, WORD which, WORD max);
+WORD FAR PASCAL NetCfgSet(LPSTR name, LPSTR group, LPSTR comment, LPSTR user);
 
 /* PWLIST, the kernel's own module for the Passwords applet (pwlist.spec). */
 WORD FAR PASCAL PwlGetState(void);
@@ -1214,6 +1232,94 @@ BOOL FAR PASCAL _export passwd_proc(HWND dlg, WORD msg, WORD wp, LONG lp)
     }
 }
 
+/* ---- Network, December 2026 ------------------------------------- */
+
+/*
+ * WfW's Network applet, its "Microsoft Windows Network" dialog: the
+ * computer's name, its workgroup and a comment, which this machine is
+ * found and listed by, and the logon name a network password box offers
+ * first. Its Log Off is greyed - there is no network logon here, a
+ * computer asking for a password when it needs one - and its Options
+ * row of buttons, a custom control for Event Log and the rest, is left
+ * out with what it opened.
+ *
+ * **Buffers handed to the kernel are static**, a library's SS being its
+ * caller's while DS is its own - 24.5's finding in this same file.
+ */
+static char g_nname[16], g_ngroup[16], g_ncomment[48], g_nuser[32];
+
+static void net_fill(HWND dlg)
+{
+    NetCfgGet(g_nname, 0, sizeof g_nname);
+    NetCfgGet(g_ngroup, 1, sizeof g_ngroup);
+    NetCfgGet(g_ncomment, 2, sizeof g_ncomment);
+    NetCfgGet(g_nuser, 3, sizeof g_nuser);
+    SetDlgItemText(dlg, ID_N_NAME, g_nname);
+    SendDlgItemMessage(dlg, ID_N_GROUP, CB_ADDSTRING, 0, (LONG)(LPSTR)g_ngroup);
+    if (lstrcmpi(g_ngroup, "WORKGROUP") != 0)
+        SendDlgItemMessage(dlg, ID_N_GROUP, CB_ADDSTRING, 0,
+                           (LONG)(LPSTR)"WORKGROUP");
+    SetDlgItemText(dlg, ID_N_GROUP, g_ngroup);
+    SetDlgItemText(dlg, ID_N_COMMENT, g_ncomment);
+    SetDlgItemText(dlg, ID_N_USER, g_nuser);
+    SendDlgItemMessage(dlg, ID_N_NAME, EM_LIMITTEXT, 15, 0L);
+    SendDlgItemMessage(dlg, ID_N_COMMENT, EM_LIMITTEXT, 47, 0L);
+    SendDlgItemMessage(dlg, ID_N_USER, EM_LIMITTEXT, 31, 0L);
+    EnableWindow(GetDlgItem(dlg, ID_N_LOGOFF), FALSE);
+}
+
+static BOOL net_save(HWND dlg)
+{
+    WORD r;
+
+    GetDlgItemText(dlg, ID_N_NAME, g_nname, sizeof g_nname);
+    GetDlgItemText(dlg, ID_N_GROUP, g_ngroup, sizeof g_ngroup);
+    GetDlgItemText(dlg, ID_N_COMMENT, g_ncomment, sizeof g_ncomment);
+    GetDlgItemText(dlg, ID_N_USER, g_nuser, sizeof g_nuser);
+    r = NetCfgSet(g_nname, g_ngroup, g_ncomment, g_nuser);
+    if (r == 1) {
+        MessageBox(dlg, "A computer name is up to 15 letters, digits, hyphens "
+                   "and underscores, and is not only digits.", "Network",
+                   MB_OK);
+        SetFocus(GetDlgItem(dlg, ID_N_NAME));
+        return FALSE;
+    }
+    if (r == 2) {
+        MessageBox(dlg, "A workgroup name is up to 15 letters, digits, "
+                   "hyphens, underscores and spaces.", "Network", MB_OK);
+        SetFocus(GetDlgItem(dlg, ID_N_GROUP));
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL FAR PASCAL _export net_proc(HWND dlg, WORD msg, WORD wp, LONG lp)
+{
+    (void)lp;
+    switch (msg) {
+    case WM_INITDIALOG:
+        net_fill(dlg);
+        return TRUE;
+
+    case WM_COMMAND:
+        switch (wp) {
+        case IDOK:
+            if (net_save(dlg)) EndDialog(dlg, TRUE);
+            return TRUE;
+        case IDCANCEL:
+            EndDialog(dlg, FALSE);
+            return TRUE;
+        case IDHELP:
+            WinHelp(dlg, "CONTROL.HLP", HELP_INDEX, 0L);
+            return TRUE;
+        }
+        return FALSE;
+
+    default:
+        return FALSE;
+    }
+}
+
 /* ---------------------------------------------------------------------
  * The library
  * ------------------------------------------------------------------ */
@@ -1377,6 +1483,7 @@ static const struct applet {
     { ICO_MOUSE, STR_MOUSE_NAME, STR_MOUSE_INFO, DLG_MOUSE, mouse_proc },
     { ICO_UPDATE, STR_UPD_NAME,  STR_UPD_INFO,   DLG_UPDATE, update_proc },
     { ICO_PASSWD, STR_PW_NAME,   STR_PW_INFO,    DLG_PASSWD, passwd_proc },
+    { ICO_NETCFG, STR_NET_NAME,  STR_NET_INFO,   DLG_NETCFG, net_proc    },
     /* last, so that hiding it on a machine without ACPI is a count */
     { ICO_POWER,  STR_PWR_NAME,  STR_PWR_INFO,   DLG_POWER,  power_proc  },
 };

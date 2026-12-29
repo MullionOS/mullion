@@ -34,11 +34,21 @@ int  smbsrv_share_get(int n, char *name, int nmax, char *path, int pmax);
 /* The name a folder is shared as, or NULL - File Manager's status line. */
 const char *smbsrv_shared_as(const char *path);
 
-/* WfW's [network] ComputerName in SYSTEM.INI, or MULLION. */
+/* WfW's [network] ComputerName in SYSTEM.INI - or, never named, MULLION
+   and four hex digits of the network card's address, written there. */
 const char *smbsrv_computer_name(void);
 
 /* And [network] Workgroup, or WORKGROUP. */
 const char *smbsrv_workgroup(void);
+
+/* And [network] Comment, or nothing. */
+const char *smbsrv_comment(void);
+
+/* NETCFG (spec/netcfg.spec), Control Panel's Network applet: 0 the name,
+   1 the workgroup, 2 the comment, 3 the default logon name; and saving
+   them, 0 done, 1 not a name, 2 not a workgroup. */
+WORD W16NetCfgGet(DWORD buf, WORD which, WORD max);
+WORD W16NetCfgSet(DWORD name, DWORD group, DWORD comment, DWORD user);
 
 /* Listening on 445 while there is a share; called from PeekMessage. */
 void smbsrv_tick(void);
