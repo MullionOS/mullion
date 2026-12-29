@@ -720,23 +720,22 @@ HICON icon_from_planes(int w, int h, int hx, int hy,
 
 void icon_init(void)
 {
-    HICON grp = icon_from_art(g_icon_bits[0]);
-    HICON app = icon_from_art(g_icon_bits[1]);
-    HICON hlp = icon_from_art(g_icon_bits[2]);
-    HICON dos = icon_from_art(g_icon_bits[3]);
-    HICON prn = icon_from_art(g_icon_bits[4]);
-    HICON tsk = icon_from_art(g_icon_bits[5]);
+    int i, wrong = 0;
 
     /*
-     * `icon.h` gives these two FIXED handles so that Program Manager's
-     * static table can name them, and that is only true if they are the
-     * first two objects made. Said out loud rather than relied on: a
-     * later `icon_init` that allocated anything first would move them
-     * and every program item would draw the wrong picture.
+     * `icon.h` gives the drawn icons FIXED handles so that Program
+     * Manager's static table can name them, and that is only true if
+     * they are the first objects made, in order. One loop over
+     * ICON_COUNT, because a list written out by hand is how 46's Network
+     * picture was given a handle and art and never made - the handle
+     * went to the next object, the arrow cursor, and Main showed that.
      */
-    if (grp != IDI_GROUP || app != IDI_APP || hlp != IDI_HELP || dos != IDI_DOS
-        || prn != IDI_PRINTER || tsk != IDI_TASKLIST)
-        kprintf("ico: the drawn icons are not the first two objects\n");
+    for (i = 0; i < ICON_COUNT; i++)
+        if (icon_from_art(g_icon_bits[i]) != (HICON)(H_ICON_TAG | (unsigned)i))
+            wrong = 1;
+    if (wrong)
+        kprintf("ico: the drawn icons are not the first %u objects\n",
+                (uint32_t)ICON_COUNT);
 
     kprintf("ico: %u drawn icons, %ux%u, %u colours plus transparent; "
             "room for %u in all\n",
