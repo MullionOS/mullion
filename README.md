@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://mullionos.github.io"><b>mullionos.github.io</b></a> ·
+  <a href="https://mullion.eu"><b>mullion.eu</b></a> ·
   <a href="https://github.com/MullionOS/mullion/releases/latest">Download</a>
 </p>
 
@@ -214,7 +214,7 @@ Mullion comes as two images:
 
 Both are attached to every release on
 [GitHub Releases](https://github.com/MullionOS/mullion/releases/latest), and
-the [website](https://mullionos.github.io) walks through writing a stick and
+the [website](https://mullion.eu) walks through writing a stick and
 running them in QEMU. You can also build the images yourself (below).
 
 **On a PC:** write either image to a USB stick with
