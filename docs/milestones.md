@@ -23201,6 +23201,52 @@ three lines a notch. The PS/2 mouse is not put into its wheel mode.
 QEMU USB mouse. No precision touchpad has run, and neither has dwiic:
 no machine on hand is known to have an I2C touchpad.
 
+## 40, step 7: the touchpad's interrupt, a pin on the PCH's GPIO controller
+
+Step 5's touchpad was polled, every 10 ms while touched and every 200 ms
+otherwise, because its interrupt is not a line of its own: its _CRS has
+a GpioInt naming a pin on a GPIO controller, which on Intel's PCH from
+Skylake on is pchgpio(4). It is byte-identical under
+`src/wifi/dev/acpi`, ISC, downloaded with the user's go-ahead; the
+structures it is handed - `acpi_attach_args`, `acpi_gpio`, the node's
+`gpio` - are written in `compat/dev/acpi` from what it calls, and its
+GpioInt flag bits are the ACPI specification's own layout.
+
+**The controllers are attached first**, found by _HID through ACPICA
+(`iacpi_gpio_controllers`), their memory ranges and line out of _CRS;
+each I2C device's GpioInt gives its controller, pin and flags
+(`iacpi_dev.gpio`). A touchpad whose controller pchgpio took is
+attached on that pin, and polled otherwise. The controller's line is an
+8259 one, made level in the ELCR as _CRS says (`wk_irq_level`); a line
+past 15 cannot be taken here, and its touchpads poll.
+
+**ihidev's handler is not run from the interrupt.** It reads the
+touchpad over I2C, and the I2C thread may be in the middle of a transfer
+of its own, so the pin's handler masks the pin and marks it owed; the
+thread runs ihidev's handler and unmasks it - a level pin still asserted
+raises it again at once.
+
+### Checked
+
+QEMU has no GPIO controller, so the precision touchpad of step 6 is
+moved onto pin 100 of a simulated Sunrise Point-LP controller, INT344B,
+whose three communities are 4K of memory each: pchgpio's own code maps,
+programs and services them, and the test raises the pin as the touchpad
+would and runs the controller's handler as the 8259 would.
+
+    self-test                   i2c 16383 of 16383, 17 interrupts
+                                  taken through pchgpio; the pin level,
+                                  inverted, unmasked again; not polled
+    full self-test              89 OK, APITEST OK, no faults
+    fault: pin never unmasked   127 - one interrupt taken of 15
+    fault: polled as well       16383 at first: ihidev turns polling off
+                                  at its first interrupt, so the bit
+                                  asked too late; asked at attach, 8191
+
+What the simulation cannot show is the pin's masking: memory does not
+re-latch a level, so an interrupt storm cannot happen in it. pchgpio has
+run on no silicon here.
+
 ## 41: the Task List, grown underneath by decision
 
 3.1's Task List was TASKMAN.EXE: a 3,744-byte program, one dialog of

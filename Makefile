@@ -324,7 +324,7 @@ OBJS += build/wifikern.o build/wlan.o
 WIFI_SRCS := $(wildcard src/wifi/*.c src/wifi/net80211/*.c src/wifi/crypto/*.c \
                         src/wifi/dev/pci/*.c src/wifi/kern/*.c \
                         src/wifi/dev/ic/*.c src/wifi/dev/i2c/*.c \
-                        src/wifi/dev/hid/*.c)
+                        src/wifi/dev/hid/*.c src/wifi/dev/acpi/*.c)
 WIFI_OBJS := $(patsubst %.c,build/wifi/%.o,$(notdir $(WIFI_SRCS)))
 WIFI_CFLAGS := $(filter-out -std=c99,$(CFLAGS)) -std=gnu99 \
                -iquote src/wifi/compat -Isrc/wifi/compat -Isrc/wifi \
@@ -336,7 +336,7 @@ WIFI_CFLAGS := $(filter-out -std=c99,$(CFLAGS)) -std=gnu99 \
                -Wno-address-of-packed-member -Wno-type-limits
 OBJS += $(WIFI_OBJS)
 vpath %.c src/wifi src/wifi/net80211 src/wifi/crypto src/wifi/dev/pci src/wifi/kern \
-          src/wifi/dev/ic src/wifi/dev/i2c src/wifi/dev/hid
+          src/wifi/dev/ic src/wifi/dev/i2c src/wifi/dev/hid src/wifi/dev/acpi
 
 # ACPICA, Intel's ACPI reference implementation - milestone 40. Its files
 # are byte-identical with release 20261217 under its BSD-3-Clause choice

@@ -26,6 +26,7 @@ the decision recorded on 2026-11-19 in `docs/notes/wifi.md`.
 | `dev/i2c/ihidev.c`, `dev/i2c/ihidev.h`, `dev/i2c/ims.c` | `sys/dev/i2c` | ISC | no |
 | `dev/i2c/imt.c` | `sys/dev/i2c`, December 2026 (imt.c 1.7) | ISC | no |
 | `dev/hid/hidmt.c`, `dev/hid/hidmtvar.h` | `sys/dev/hid`, December 2026 (hidmt.c 1.16, hidmtvar.h 1.10) | ISC | no |
+| `dev/acpi/pchgpio.c` | `sys/dev/acpi`, December 2026 (pchgpio.c 1.19) | ISC | no |
 | `dev/hid/hid.c`, `dev/hid/hid.h`, `dev/hid/hidms.c`, `dev/hid/hidmsvar.h` | `sys/dev/hid` | BSD-2-Clause | no |
 
 The `if_em*` files are em(4), the wired Intel Ethernet driver, taken in
@@ -49,6 +50,9 @@ ported files call. dwiic's PCI ids come from `pcidevs` through
 `imt` and `hidmt`, the precision touchpad, followed the same month;
 what wscons's wstpad does with their fingers is written here, in
 `i2cglue.c`, rather than taken, wstpad being wscons's and not ported.
+`pchgpio`, Intel's PCH GPIO controller, came with them for the
+touchpad's interrupt; the ACPI structures it is handed are written here
+in `compat/dev/acpi`, as dwiic's were.
 
 The `igc` files are igc(4), Intel's I225 and I226, taken in December
 2026; their ids are `compat/dev/pci/pcidevs_igc.h`, generated the same

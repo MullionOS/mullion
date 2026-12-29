@@ -98,6 +98,10 @@ void    *wk_mmio(uint64_t phys, uint64_t len);
 
 /* An interrupt line, with a handler that takes no frame. */
 void     wk_irq_install(int irq, void (*fn)(void));
+/* An 8259 line made level-triggered (level 1) or edge in the ELCR, as an
+   ACPI device's _CRS says it is - lines 0, 1, 2, 8 and 13 being the
+   board's own and left alone. */
+void     wk_irq_level(int irq, int level);
 void     wk_irq_report(int irq);
 
 /* The network stack: a card presenting itself, and the frames it

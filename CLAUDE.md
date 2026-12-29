@@ -3291,8 +3291,11 @@ src/wifi/i2cglue.c    THE I2C TOUCHPAD, 40: OpenBSD's dwiic, ihidev, ims,
                       this their autoconf, OpenBSD's ACPI calls over
                       ACPICA, the wscons stand-in into ps2.c - with the
                       gestures for a precision touchpad's fingers, which
-                      wscons's wstpad would do - the polling thread, and a
-                      simulated mouse and precision touchpad to test on
+                      wscons's wstpad would do - pchgpio attached for a
+                      touchpad's GpioInt, its pin's interrupt masked and
+                      handed to the thread, the polling where there is
+                      none, and a simulated mouse, precision touchpad and
+                      Sunrise Point GPIO controller to test on
 src/acpica/glue/i2c.c the ACPI half: a PCI function's node, SSCN/FMCN,
                       and the PNP0C50 devices whose I2cSerialBus names a
                       controller - through include/i2cacpi.h
@@ -6984,13 +6987,16 @@ ihidev and ims ported and polled, found through ACPICA. **And since step
 6 a precision touchpad's fingers**, through OpenBSD's imt and hidmt:
 a tap clicks, two fingers scroll, a clickpad's corner is the right
 button - and a USB mouse's wheel scrolls too, both as the scroll bar's
-own messages. `docs/screenshots/40-wheel.png`. See "40: ACPICA, ported - the tables loaded and
+own messages. `docs/screenshots/40-wheel.png`. **And since step 7 the
+touchpad's interrupt**, a pin on Intel's PCH GPIO controller through
+OpenBSD's pchgpio, rather than polling. See "40: ACPICA, ported - the tables loaded and
 the namespace walked", "40, step 2: ACPI mode, the SCI, and a worker
 for deferred work", "40, step 3: the power button asks Shut Down, at
 every boot", "40, step 4: the battery, the AC adapter, the lid, and
 POWER.DRV's applet", "40, step 5: the I2C touchpad, OpenBSD's dwiic,
-ihidev and ims" and "40, step 6: a precision touchpad's fingers, and a
-wheel 3.1 had no message for".
+ihidev and ims", "40, step 6: a precision touchpad's fingers, and a
+wheel 3.1 had no message for" and "40, step 7: the touchpad's
+interrupt, a pin on the PCH's GPIO controller".
 
 **AND A TASK LIST**, as milestone 41: 3.1's TASKMAN.EXE dialog on
 Ctrl+Esc, Switch To and a double click on the desktop, grown underneath -
@@ -11408,14 +11414,18 @@ movable entries.
     taps, two-finger scroll, a clickpad's corner - with the scroll and a
     USB wheel as WM_VSCROLL and WM_HSCROLL to the window under the
     pointer; checked on a simulated precision touchpad and a QEMU USB
-    mouse. Next: the touchpad's GPIO interrupt, which needs OpenBSD's
-    pchgpio, and suspend. See "40: ACPICA, ported - the tables
+    mouse. Step 7 done: the touchpad's GpioInt through OpenBSD's
+    pchgpio, byte-identical, its pin masked by the interrupt and
+    serviced and unmasked by the I2C thread; checked on a simulated
+    Sunrise Point controller in memory. Next: suspend. See "40: ACPICA, ported - the tables
     loaded and the namespace walked", "40, step 2: ACPI mode, the SCI,
     and a worker for deferred work", "40, step 3: the power button
     asks Shut Down, at every boot", "40, step 4: the battery, the AC
     adapter, the lid, and POWER.DRV's applet", "40, step 5: the I2C
-    touchpad, OpenBSD's dwiic, ihidev and ims" and "40, step 6: a
-    precision touchpad's fingers, and a wheel 3.1 had no message for".
+    touchpad, OpenBSD's dwiic, ihidev and ims", "40, step 6: a
+    precision touchpad's fingers, and a wheel 3.1 had no message for"
+    and "40, step 7: the touchpad's interrupt, a pin on the PCH's GPIO
+    controller".
 
 41. ~~**The Task List.**~~ Done, December 2026: TASKMAN.EXE's dialog at
     its measured places, grown underneath with per-processor load, the
@@ -11725,6 +11735,16 @@ movable entries.
   `system_powerdown` trap a second time; `wheel=N` is its own key.
 - **A heredoc beginning `python -I -` was typed three more times** and
   each hung the shell. Script files, by name.
+- **A TOUCHPAD'S INTERRUPT HANDLER DOES AN I2C TRANSFER**, and one run
+  from the interrupt could land in the middle of the thread's: the pin's
+  interrupt only masks it and says it is owed, and the thread runs
+  ihidev's handler and unmasks it - the one-shot shape.
+- **ihidev TURNS ITS OWN POLLING OFF AT THE FIRST INTERRUPT**, so a check
+  of whether it polls asked at the end of a test says nothing; it is
+  asked right after attach. Found by a fault - polling as well as
+  interrupted - that scored full marks.
+- **A GPIO CONTROLLER'S LINE MUST BE AN 8259 ONE**, there being no I/O
+  APIC driver: past 15 it offers no interrupts and its touchpads poll.
 
 ### Input, paid for in milestone 2
 

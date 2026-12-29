@@ -327,6 +327,7 @@ int  splclock(void);
 int  splsoftnet(void);
 #define spltty() splnet()       /* one level is all there is - see splnet */
 #define splbio() splnet()
+#define splraise(ipl) splnet()
 void splx(int s);
 #define splassert(x) do { } while (0)
 #define NET_ASSERT_LOCKED() do { } while (0)
@@ -340,6 +341,7 @@ void splx(int s);
 #define IPL_SOFTNET 1
 #define IPL_TTY 1
 #define IPL_BIO 1
+#define IPL_WAKEUP 0x100      /* masked off by pchgpio: no wakeups here */
 #define PCATCH 0x100
 #define PZERO 22
 #define PWAIT 32
@@ -438,7 +440,9 @@ struct cfattach {
 /* Autoconf, for the I2C drivers of milestone 40 - src/wifi/i2cglue.c,
    which knows what each kind of parent attaches. cf_loc[0] is ihidev's
    report id locator. */
-struct cfdata { const struct cfattach *cf_attach; int cf_loc[4]; };
+struct cfdriver;
+struct cfdata { const struct cfattach *cf_attach; int cf_loc[4];
+                const struct cfdriver *cf_driver; };
 typedef int (*cfprint_t)(void *, const char *);
 typedef int (*cfmatch_t)(struct device *, void *, void *);
 #define UNCONF 1
@@ -521,6 +525,10 @@ static inline void bus_space_read_region_4(bus_space_tag_t t, bus_space_handle_t
 static inline void bus_space_barrier(bus_space_tag_t t, bus_space_handle_t h, bus_size_t o, bus_size_t l, int f)
 { (void)t; (void)h; (void)o; (void)l; (void)f; __asm__ volatile("mfence" ::: "memory"); }
 void bus_space_unmap(bus_space_tag_t t, bus_space_handle_t h, bus_size_t s);
+/* A device's registers by their address, which an ACPI device names in
+   its _CRS rather than in a BAR - see i2cglue.c. */
+int  bus_space_map(bus_space_tag_t t, bus_addr_t a, bus_size_t s, int f,
+                  bus_space_handle_t *h);
 
 typedef struct bus_dma_segment {
     bus_addr_t ds_addr;

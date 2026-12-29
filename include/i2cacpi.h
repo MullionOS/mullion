@@ -28,10 +28,34 @@ struct iacpi_dev {
     unsigned short desc;
     unsigned int   speed;
     char           hid[16];
+
+    /* Its interrupt, when its _CRS has a GpioInt: the GPIO controller's
+       node, the pin, and the descriptor's flags - bit 0 edge, bits 1
+       and 2 the polarity (0 high, 1 low, 2 both). gpio is 0 if none. */
+    void          *gpio;
+    unsigned short gpio_pin;
+    unsigned short gpio_flags;
 };
 
 /* Those whose I2cSerialBus names the controller `ctl`, up to max of
    them into out; the count found. */
 int   iacpi_i2c_devices(void *ctl, struct iacpi_dev *out, int max);
+
+/* A GPIO controller: present, its _HID one of `hids` (a list ending in
+   0), its memory ranges and first interrupt out of its _CRS - the flags
+   bit 0 edge, bit 1 active low. */
+#define IACPI_GPIO_ADDRS 8
+struct iacpi_gpio {
+    void              *node;
+    char               hid[16];
+    char               name[5];
+    unsigned long long addr[IACPI_GPIO_ADDRS], size[IACPI_GPIO_ADDRS];
+    int                naddr;
+    unsigned int       irq, irq_flags;
+    int                nirq;
+};
+
+int   iacpi_gpio_controllers(const char *const *hids, struct iacpi_gpio *out,
+                             int max);
 
 #endif

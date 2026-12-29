@@ -125,6 +125,8 @@ struct res_q {
     int found;
     unsigned short addr;
     unsigned int speed;
+    ACPI_HANDLE gpio;               /* a GpioInt's controller, the first */
+    unsigned short pin, gflags;
 };
 
 static ACPI_STATUS one_res(ACPI_RESOURCE *r, void *ctx)
@@ -133,6 +135,23 @@ static ACPI_STATUS one_res(ACPI_RESOURCE *r, void *ctx)
     ACPI_RESOURCE_I2C_SERIALBUS *i2c;
     ACPI_HANDLE h;
 
+    /* the device's interrupt line, a pin on a GPIO controller */
+    if (r->Type == ACPI_RESOURCE_TYPE_GPIO && !q->gpio) {
+        ACPI_RESOURCE_GPIO *g = &r->Data.Gpio;
+
+        if (g->ConnectionType == ACPI_RESOURCE_GPIO_TYPE_INT &&
+            g->PinTableLength && g->PinTable &&
+            g->ResourceSource.StringPtr &&
+            ACPI_SUCCESS(AcpiGetHandle(q->dev, g->ResourceSource.StringPtr,
+                                       &h))) {
+            q->gpio = h;
+            q->pin = g->PinTable[0];
+            q->gflags = (unsigned short)
+                ((g->Triggering == ACPI_EDGE_SENSITIVE ? 1 : 0) |
+                 ((g->Polarity & 3) << 1));
+        }
+        return AE_OK;
+    }
     if (q->found || r->Type != ACPI_RESOURCE_TYPE_SERIAL_BUS) return AE_OK;
     i2c = &r->Data.I2cSerialBus;
     if (i2c->Type != ACPI_RESOURCE_SERIAL_TYPE_I2C ||
@@ -218,6 +237,9 @@ static ACPI_STATUS one_dev(ACPI_HANDLE h, UINT32 l, void *ctx, void **ret)
         d->addr = rq.addr;
         d->desc = reg;
         d->speed = rq.speed;
+        d->gpio = rq.gpio;
+        d->gpio_pin = rq.pin;
+        d->gpio_flags = rq.gflags;
         strncpy(d->hid, (info->Valid & ACPI_VALID_HID)
                         ? info->HardwareId.String : "PNP0C50",
                 sizeof d->hid - 1);
@@ -238,5 +260,98 @@ int iacpi_i2c_devices(void *ctl, struct iacpi_dev *out, int max)
     q.n = 0;
     AcpiWalkNamespace(ACPI_TYPE_DEVICE, ACPI_ROOT_OBJECT, ACPI_UINT32_MAX,
                       one_dev, NULL, &q, NULL);
+    return q.n;
+}
+
+/* ---- GPIO controllers --------------------------------------------- */
+
+static ACPI_STATUS one_gres(ACPI_RESOURCE *r, void *ctx)
+{
+    struct iacpi_gpio *g = ctx;
+    unsigned int irq = 0, flags = 0;
+    int have = 0;
+
+    switch (r->Type) {
+    case ACPI_RESOURCE_TYPE_FIXED_MEMORY32:
+        if (g->naddr < IACPI_GPIO_ADDRS) {
+            g->addr[g->naddr] = r->Data.FixedMemory32.Address;
+            g->size[g->naddr] = r->Data.FixedMemory32.AddressLength;
+            g->naddr++;
+        }
+        break;
+    case ACPI_RESOURCE_TYPE_EXTENDED_IRQ:
+        if (r->Data.ExtendedIrq.InterruptCount) {
+            irq = r->Data.ExtendedIrq.Interrupts[0];
+            flags = (r->Data.ExtendedIrq.Triggering == ACPI_EDGE_SENSITIVE
+                     ? 1 : 0) |
+                    (r->Data.ExtendedIrq.Polarity == ACPI_ACTIVE_LOW ? 2 : 0);
+            have = 1;
+        }
+        break;
+    case ACPI_RESOURCE_TYPE_IRQ:
+        if (r->Data.Irq.InterruptCount) {
+            irq = r->Data.Irq.Interrupts[0];
+            flags = (r->Data.Irq.Triggering == ACPI_EDGE_SENSITIVE ? 1 : 0) |
+                    (r->Data.Irq.Polarity == ACPI_ACTIVE_LOW ? 2 : 0);
+            have = 1;
+        }
+        break;
+    }
+    if (have && !g->nirq) {
+        g->irq = irq;
+        g->irq_flags = flags;
+        g->nirq = 1;
+    }
+    return AE_OK;
+}
+
+struct gpio_q {
+    const char *const *hids;
+    struct iacpi_gpio *out;
+    int max, n;
+};
+
+static ACPI_STATUS one_gpio(ACPI_HANDLE h, UINT32 l, void *ctx, void **ret)
+{
+    struct gpio_q *q = ctx;
+    ACPI_DEVICE_INFO *info = NULL;
+    const char *const *id;
+
+    (void)l; (void)ret;
+    if (q->n >= q->max) return AE_OK;
+    if (ACPI_FAILURE(AcpiGetObjectInfo(h, &info)) || !info) return AE_OK;
+    for (id = q->hids; *id; id++)
+        if ((info->Valid & ACPI_VALID_HID) &&
+            !strcmp(info->HardwareId.String, *id))
+            break;
+    if (*id && present(h)) {
+        struct iacpi_gpio *g = &q->out[q->n];
+        char name[8];
+        ACPI_BUFFER nb = { sizeof name, name };
+
+        memset(g, 0, sizeof *g);
+        g->node = h;
+        strncpy(g->hid, *id, sizeof g->hid - 1);
+        if (ACPI_SUCCESS(AcpiGetName(h, ACPI_SINGLE_NAME, &nb)))
+            memcpy(g->name, name, 4);
+        AcpiWalkResources(h, METHOD_NAME__CRS, one_gres, g);
+        q->n++;
+    }
+    AcpiOsFree(info);
+    return AE_OK;
+}
+
+int iacpi_gpio_controllers(const char *const *hids, struct iacpi_gpio *out,
+                           int max)
+{
+    struct gpio_q q;
+
+    if (!hids || !acpi_up()) return 0;
+    q.hids = hids;
+    q.out = out;
+    q.max = max;
+    q.n = 0;
+    AcpiWalkNamespace(ACPI_TYPE_DEVICE, ACPI_ROOT_OBJECT, ACPI_UINT32_MAX,
+                      one_gpio, NULL, &q, NULL);
     return q.n;
 }

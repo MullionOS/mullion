@@ -1,6 +1,6 @@
 /*
- * THE I2C TOUCHPAD: OpenBSD's dwiic, ihidev, ims and imt, attached and
- * polled. Milestone 40, December 2026.
+ * THE I2C TOUCHPAD: OpenBSD's dwiic, ihidev, ims and imt, and pchgpio for
+ * the touchpad's interrupt. Milestone 40, December 2026.
  *
  * A laptop of the last ten years has its touchpad on I2C rather than
  * PS/2: a HID-over-I2C device (PNP0C50) on a DesignWare I2C controller
@@ -30,17 +30,27 @@
  *   own messages since 3.1 had no wheel, and a clickpad pressed with two
  *   fingers or in its bottom right corner is the right button.
  *
- * The touchpad is POLLED: its interrupt is usually a GPIO pin, and the
- * GPIO controller is another driver. ihidev polls by itself every 10 ms
- * while a finger is down and every 200 ms otherwise, on the BSD timers
- * this file's thread runs. A precision touchpad reports as a mouse until
- * the host switches it, which imt does, into touchpad mode.
+ * A touchpad's INTERRUPT is a pin on a GPIO controller, its _CRS saying
+ * which in a GpioInt, and on Intel's PCH the controller is pchgpio(4),
+ * attached here before the I2C controllers so that the pin can be taken.
+ * The controller's own interrupt is an ordinary 8259 line, level and
+ * shared. ihidev's handler does an I2C transfer, which must not happen
+ * in an interrupt while this file's thread may be in the middle of one,
+ * so the pin's interrupt only MASKS the pin and says it is owed: the
+ * thread runs ihidev's handler and unmasks it again - the one-shot
+ * shape. A touchpad with no GpioInt, or on a controller pchgpio does not
+ * know, or whose controller's line is past the 8259s, is POLLED as step
+ * 5 left it: ihidev polls by itself every 10 ms while a finger is down
+ * and every 200 ms otherwise, on the BSD timers the thread runs. A
+ * precision touchpad reports as a mouse until the host switches it,
+ * which imt does, into touchpad mode.
  *
- * QEMU has neither the controller nor a touchpad, so the self-test
- * attaches ihidev and ims to a simulated mouse, and imt to a simulated
- * precision touchpad, behind a fake I2C controller: the protocol, the
- * parsers, the gestures and this glue run, and dwiic runs nowhere until
- * a machine has one.
+ * QEMU has no I2C controller, touchpad or GPIO controller, so the
+ * self-test attaches ihidev and ims to a simulated mouse, polled, and
+ * imt to a simulated precision touchpad whose interrupt is a pin on a
+ * simulated Sunrise Point GPIO controller - pchgpio over registers in
+ * memory: the protocol, the parsers, the gestures, pchgpio and this glue
+ * run, and dwiic runs nowhere until a machine has one.
  *
  * Copyright (c) 2026 the Mullion authors. MIT licence, as the tree.
  */
@@ -58,14 +68,17 @@
 
 void bsd_run_timers(void);
 
-extern const struct cfattach dwiic_pci_ca, ihidev_ca, ims_ca, imt_ca;
+extern const struct cfattach dwiic_pci_ca, ihidev_ca, ims_ca, imt_ca,
+                             pchgpio_ca;
+extern struct cfdriver pchgpio_cd;
+extern const char *pchgpio_hids[];
 
 int nowake;
 struct acpi_softc *acpi_softc;
 
 /* ---- what each device is ------------------------------------------ */
 
-enum { K_DWIIC = 1, K_IIC, K_IHIDEV, K_IMS, K_IMT, K_WSMOUSE };
+enum { K_DWIIC = 1, K_IIC, K_IHIDEV, K_IMS, K_IMT, K_WSMOUSE, K_GPIO };
 
 #define GLUE_DEVS 32
 
@@ -130,6 +143,7 @@ struct wsm {
 static struct wsm *g_last_tp;   /* the touchpad imt attached last */
 
 static int g_wsmice, g_touchpads;
+static struct aml_node *gpio_node_of(void *handle);
 
 /* ---- autoconf ----------------------------------------------------- */
 
@@ -142,7 +156,8 @@ static struct device *attach(const struct cfattach *ca, struct device *parent,
     snprintf(self->dv_xname, sizeof self->dv_xname, "%s%d", name, unit);
     self->dv_unit = unit;
     remember(self, kind);
-    printf("%s at %s", self->dv_xname, parent ? parent->dv_xname : "pci");
+    printf("%s at %s", self->dv_xname,
+           parent ? parent->dv_xname : kind == K_GPIO ? "acpi" : "pci");
     ca->ca_attach(parent, self, aux);
     return self;
 }
@@ -311,30 +326,107 @@ void aml_find_node(struct aml_node *ctl, const char *name,
         dn->handle = d[i].node;
         dn->addr = d[i].addr;
         dn->desc = d[i].desc;
+        dn->gpio_ctl = gpio_node_of(d[i].gpio);
+        dn->gpio_pin = d[i].gpio_pin;
+        dn->gpio_flags = d[i].gpio_flags;
         strlcpy(dn->hid, d[i].hid, sizeof dn->hid);
-        printf("i2c: %s at address 0x%02x, HID descriptor at 0x%04x, %u Hz\n",
-               dn->hid, dn->addr, dn->desc, d[i].speed);
+        printf("i2c: %s at address 0x%02x, HID descriptor at 0x%04x, %u Hz, "
+               "%s %u%s\n", dn->hid, dn->addr, dn->desc, d[i].speed,
+               d[i].gpio ? "GPIO pin" : "no GPIO interrupt", d[i].gpio_pin,
+               d[i].gpio && !dn->gpio_ctl ? " on a controller not driven" : "");
         fn(dn, arg);
     }
 }
 
-/* A device's own interrupt, which dwiic_acpi.c - not ported - would
-   take through ACPI: none is taken here, so ihidev polls. */
+/*
+ * A touchpad's interrupt, which dwiic_acpi.c - not ported - takes from
+ * the GPIO controller its GpioInt names. The pin's handler is not
+ * ihidev's: ihidev's reads the touchpad over I2C, and an interrupt
+ * landing while the thread is in the middle of a transfer would put two
+ * on the bus at once. So tp_isr masks the pin and says it is owed, and
+ * the thread runs ihidev's handler and unmasks the pin - whatever the
+ * touchpad still has to say raises it again at once, a level pin being
+ * level.
+ */
+#define GLUE_TPINTS 4
+
+struct tpint {
+    struct acpi_gpio *gpio;
+    int pin;
+    int (*fn)(void *);
+    void *arg;
+    volatile int pending;
+    volatile unsigned int count;    /* interrupts taken */
+};
+
+static struct tpint g_tpints[GLUE_TPINTS];
+static int g_ntpints;
+static volatile int g_tp_ready;     /* the boot's attaching is over */
+
+static int tp_isr(void *arg)
+{
+    struct tpint *t = arg;
+
+    t->gpio->intr_disable(t->gpio->cookie, t->pin);
+    t->pending = 1;
+    t->count++;
+    return 1;
+}
+
+static void tp_service(void)
+{
+    int i;
+
+    if (!g_tp_ready) return;
+    for (i = 0; i < g_ntpints; i++) {
+        struct tpint *t = &g_tpints[i];
+        uint64_t f;
+
+        if (!t->pending) continue;
+        t->pending = 0;
+        t->fn(t->arg);
+        f = wk_irq_save();          /* the enable register is shared */
+        t->gpio->intr_enable(t->gpio->cookie, t->pin);
+        wk_irq_restore(f);
+    }
+}
+
+static void start_thread(void);
+
 void *dwiic_i2c_intr_establish(void *cookie, void *ih, int level,
                                int (*fn)(void *), void *arg, const char *name)
 {
-    (void)cookie; (void)ih; (void)level; (void)fn; (void)arg; (void)name;
-    return NULL;
+    struct aml_node *n = ih;
+    struct tpint *t;
+
+    (void)cookie; (void)name;
+    if (!n || !n->gpio_ctl || !n->gpio_ctl->gpio || g_ntpints >= GLUE_TPINTS)
+        return NULL;
+    t = &g_tpints[g_ntpints++];
+    t->gpio = n->gpio_ctl->gpio;
+    t->pin = n->gpio_pin;
+    t->fn = fn;
+    t->arg = arg;
+    t->gpio->intr_establish(t->gpio->cookie, t->pin, n->gpio_flags, level,
+                            tp_isr, t);
+    start_thread();
+    return t;
 }
 
 const char *dwiic_i2c_intr_string(void *cookie, void *ih)
 {
-    (void)cookie; (void)ih;
-    return "polled";
+    static char s[24];
+    struct aml_node *n = ih;
+
+    (void)cookie;
+    if (!n) return "polled";
+    snprintf(s, sizeof s, "gpio %u", n->gpio_pin);
+    return s;
 }
 
-/* A HID-over-I2C device found on a controller: attached as ihidev,
-   polled - its interrupt, a GPIO pin as a rule, is not taken. */
+/* A HID-over-I2C device found on a controller: attached as ihidev, on
+   its GPIO interrupt where a controller here offers that pin, and polled
+   otherwise. */
 int dwiic_acpi_found_hid(struct aml_node *node, void *arg)
 {
     struct dwiic_softc *sc = arg;
@@ -346,9 +438,157 @@ int dwiic_acpi_found_hid(struct aml_node *node, void *arg)
     ia.ia_addr = node->addr;
     ia.ia_size = node->desc;
     ia.ia_cookie = node->hid;
-    ia.ia_poll = 1;
+    if (node->gpio_ctl && node->gpio_ctl->gpio) ia.ia_intr = node;
+    else ia.ia_poll = 1;
     if (config_found(sc->sc_iic, &ia, iicbus_print)) g_touchpads++;
     return 0;
+}
+
+/* ---- GPIO controllers, and OpenBSD's ACPI calls pchgpio makes ------- */
+
+#define GLUE_GPIOS 8
+
+static struct aml_node *g_gpios[GLUE_GPIOS];
+static int g_ngpios;
+static int g_sim_mmio;              /* the self-test's registers in memory */
+
+static struct aml_node *gpio_node_of(void *handle)
+{
+    int i;
+
+    for (i = 0; handle && i < g_ngpios; i++)
+        if (g_gpios[i]->handle == handle) return g_gpios[i];
+    return NULL;
+}
+
+int acpi_matchhids(struct acpi_attach_args *aaa, const char *hids[],
+                   const char *name)
+{
+    int i;
+
+    (void)name;
+    if (!aaa->aaa_dev) return 0;
+    for (i = 0; hids[i]; i++)
+        if (!strcmp(hids[i], aaa->aaa_dev)) return 1;
+    return 0;
+}
+
+void acpi_register_gpio(struct acpi_softc *sc, struct aml_node *node)
+{
+    (void)sc; (void)node;
+}
+
+/* An ACPI device's registers, named by address in its _CRS - through the
+   direct map, or on the self-test the memory standing in for them. */
+int bus_space_map(bus_space_tag_t t, bus_addr_t a, bus_size_t s, int f,
+                  bus_space_handle_t *h)
+{
+    void *p;
+
+    (void)t; (void)f;
+    p = g_sim_mmio ? (void *)(uintptr_t)a : wk_mmio(a, s);
+    if (!p) return 1;
+    *h = (bus_space_handle_t)p;
+    return 0;
+}
+
+/*
+ * A GPIO controller's own interrupt: an 8259 line, made level in the
+ * ELCR as its _CRS says, every handler on it asked on every interrupt -
+ * the line is shared. A line past the 8259s cannot be taken, there being
+ * no I/O APIC driver here, and the controller then offers no interrupts,
+ * which leaves its touchpads polled.
+ */
+#define GLUE_ACPI_IH 4
+
+static struct acpi_ih {
+    int (*fn)(void *);
+    void *arg;
+    int irq, sim;
+} g_acpi_ih[GLUE_ACPI_IH];
+static int g_nacpi_ih;
+
+static void acpi_irq_entry(void)
+{
+    int i;
+
+    for (i = 0; i < g_nacpi_ih; i++)
+        if (!g_acpi_ih[i].sim) g_acpi_ih[i].fn(g_acpi_ih[i].arg);
+}
+
+void *acpi_intr_establish(int irq, int flags, int level, int (*fn)(void *),
+                          void *arg, const char *name)
+{
+    struct acpi_ih *e;
+    int i, hooked = 0;
+
+    (void)level;
+    if (g_nacpi_ih >= GLUE_ACPI_IH) return NULL;
+    if (!g_sim_mmio) {
+        if (irq < 3 || irq > 15) {
+            printf("%s: irq %d is past the 8259s, so its pins are polled\n",
+                   name, irq);
+            return NULL;
+        }
+        for (i = 0; i < g_nacpi_ih; i++)
+            if (!g_acpi_ih[i].sim && g_acpi_ih[i].irq == irq) hooked = 1;
+        wk_irq_level(irq, !(flags & 1));
+        if (!hooked) wk_irq_install(irq, acpi_irq_entry);
+    }
+    e = &g_acpi_ih[g_nacpi_ih++];
+    e->fn = fn;
+    e->arg = arg;
+    e->irq = irq;
+    e->sim = g_sim_mmio;
+    return e;
+}
+
+/* One controller, attached if pchgpio takes it; kept once it offers its
+   pins, which is what a touchpad's GpioInt is looked up among. */
+static struct aml_node *attach_gpio(struct aml_node *an,
+                                    struct acpi_attach_args *aaa)
+{
+    static int ngpio;
+    struct cfdata cf;
+
+    memset(&cf, 0, sizeof cf);
+    cf.cf_attach = &pchgpio_ca;
+    cf.cf_driver = &pchgpio_cd;
+    if (!pchgpio_ca.ca_match(NULL, &cf, aaa)) return NULL;
+    attach(&pchgpio_ca, NULL, aaa, "pchgpio", ngpio++, K_GPIO);
+    if (!an->gpio || g_ngpios >= GLUE_GPIOS) return NULL;
+    g_gpios[g_ngpios++] = an;
+    return an;
+}
+
+/* Every GPIO controller pchgpio knows, from the namespace. */
+static void gpio_init(void)
+{
+    static struct iacpi_gpio g[GLUE_GPIOS];
+    int i, j, n = iacpi_gpio_controllers(pchgpio_hids, g, GLUE_GPIOS);
+
+    for (i = 0; i < n; i++) {
+        struct aml_node *an = malloc(sizeof *an, M_DEVBUF, M_ZERO | M_NOWAIT);
+        struct acpi_attach_args aaa;
+
+        if (!an) return;
+        an->handle = g[i].node;
+        memcpy(an->name, g[i].name, sizeof an->name);
+        strlcpy(an->hid, g[i].hid, sizeof an->hid);
+        memset(&aaa, 0, sizeof aaa);
+        aaa.aaa_node = an;
+        aaa.aaa_dev = an->hid;
+        for (j = 0; j < g[i].naddr && j < 8; j++) {
+            aaa.aaa_addr[j] = g[i].addr[j];
+            aaa.aaa_size[j] = g[i].size[j];
+        }
+        aaa.aaa_naddr = j;
+        aaa.aaa_nirq = g[i].nirq;
+        aaa.aaa_irq[0] = g[i].irq;
+        aaa.aaa_irq_flags[0] = g[i].irq_flags;
+        if (!attach_gpio(an, &aaa))
+            printf("i2c: %s %s offers no pins here\n", an->hid, an->name);
+    }
 }
 
 /* ---- wscons ------------------------------------------------------- */
@@ -605,7 +845,8 @@ static void i2c_main(void *arg)
     (void)arg;
     for (;;) {
         bsd_run_timers();
-        wk_sleep_ms(5);
+        tp_service();
+        wk_sleep_ms(g_ntpints ? 2 : 5);
     }
 }
 
@@ -631,6 +872,7 @@ void touchpad_init(void)
     int i, n = 0;
     void *dev;
 
+    gpio_init();
     for (i = 0; (dev = wk_pci_at(i)) != NULL; i++) {
         if (wk_pci_vendor(dev) != 0x8086) continue;
         memset(&pa, 0, sizeof pa);
@@ -642,8 +884,11 @@ void touchpad_init(void)
         wk_pci_enable(dev);
         attach(&dwiic_pci_ca, NULL, &pa, "dwiic", n++, K_DWIIC);
     }
-    printf("i2c: %d controller%s, %d touchpad%s\n", n, n == 1 ? "" : "s",
-           g_touchpads, g_touchpads == 1 ? "" : "s");
+    printf("i2c: %d controller%s, %d touchpad%s, %d on a GPIO interrupt, "
+           "%d GPIO controller%s\n", n, n == 1 ? "" : "s", g_touchpads,
+           g_touchpads == 1 ? "" : "s", g_ntpints, g_ngpios,
+           g_ngpios == 1 ? "" : "s");
+    g_tp_ready = 1;
     if (g_touchpads) start_thread();
 }
 
@@ -725,8 +970,26 @@ static const uint8_t p_rdesc[] = {
 static struct {
     int powered, resets, reset_pending, mode;
     int live, once, reads;      /* sent on every read, or once */
+    int rreads, raises;         /* every input read; interrupts raised */
     uint8_t report[P_REP];
 } g_p;
+
+/*
+ * The precision touchpad's interrupt: pin 100 - GPP_E4 - of a simulated
+ * Sunrise Point-LP controller, INT344B, whose three communities are 4K
+ * of memory each with the pads at 0x400, so pchgpio's own code programs
+ * and reads them. Pin 100 is community 1's pad 52, its interrupt bit 4
+ * of bank 2's status and enable words.
+ */
+#define S_PIN   100
+#define S_PAD   (0x400 + 52 * 8)
+#define S_IS    (0x100 + 2 * 4)
+#define S_IE    (0x120 + 2 * 4)
+#define S_BIT   (1u << 4)
+
+static uint32_t *g_sim_regs[3];
+static struct aml_node g_sim_gpio, g_sim_tpn;
+static void *g_sim_ih;
 
 /* The HID descriptor both simulated devices answer with. */
 static void hid_desc(uint8_t *b, unsigned rdlen, unsigned maxin)
@@ -762,6 +1025,7 @@ static int p_exec(i2c_op_t op, const uint8_t *c, size_t cmdlen, uint8_t *b,
     }
     memset(b, 0, len);
     if (cmdlen == 0) {
+        g_p.rreads++;
         if (g_p.reset_pending) {
             g_p.reset_pending = 0;
         } else if ((g_p.live || g_p.once) && len >= P_INLEN) {
@@ -836,9 +1100,64 @@ static int t_exec(void *cookie, i2c_op_t op, i2c_addr_t addr,
     return 1;
 }
 
+/* The simulated controller, attached through the same path a real one
+   is, its registers the memory above. */
+static void sim_gpio(void)
+{
+    struct acpi_attach_args aaa;
+    int i, n0 = g_nacpi_ih;
+
+    memset(&aaa, 0, sizeof aaa);
+    for (i = 0; i < 3; i++) {
+        g_sim_regs[i] = malloc(4096, M_DEVBUF, M_ZERO | M_NOWAIT);
+        if (!g_sim_regs[i]) return;
+        g_sim_regs[i][0x00c / 4] = 0x400;       /* PADBAR */
+        aaa.aaa_addr[i] = (uint64_t)(uintptr_t)g_sim_regs[i];
+        aaa.aaa_size[i] = 4096;
+    }
+    memset(&g_sim_gpio, 0, sizeof g_sim_gpio);
+    g_sim_gpio.handle = &g_sim_gpio;
+    strlcpy(g_sim_gpio.name, "GPI0", sizeof g_sim_gpio.name);
+    strlcpy(g_sim_gpio.hid, "INT344B", sizeof g_sim_gpio.hid);
+    aaa.aaa_node = &g_sim_gpio;
+    aaa.aaa_dev = g_sim_gpio.hid;
+    aaa.aaa_naddr = 3;
+    aaa.aaa_nirq = 1;
+    aaa.aaa_irq[0] = 14;
+    aaa.aaa_irq_flags[0] = 2;                   /* level, active low */
+    g_sim_mmio = 1;
+    attach_gpio(&g_sim_gpio, &aaa);
+    g_sim_mmio = 0;
+    if (g_nacpi_ih > n0) g_sim_ih = &g_acpi_ih[n0];
+
+    memset(&g_sim_tpn, 0, sizeof g_sim_tpn);
+    g_sim_tpn.gpio_ctl = &g_sim_gpio;
+    g_sim_tpn.gpio_pin = S_PIN;
+    g_sim_tpn.gpio_flags = 2;                   /* level, active low */
+}
+
+/* The touchpad asserting its line: the pin's status bit set and the
+   controller's interrupt handler run, as the 8259 would run it - and
+   the bit cleared after, which is what writing it back does on the
+   silicon and does not do in memory. */
+static void p_raise(void)
+{
+    volatile uint32_t *r = g_sim_regs[1];
+    struct acpi_ih *e = g_sim_ih;
+    uint64_t f;
+
+    if (!r || !e) return;
+    g_p.raises++;
+    f = wk_irq_save();
+    r[S_IS / 4] |= S_BIT;
+    e->fn(e->arg);
+    r[S_IS / 4] &= ~S_BIT;
+    wk_irq_restore(f);
+}
+
 /* The fingers on the simulated touchpad: n of them at the points given,
-   the pad's button down or not, sent on every read until changed - which
-   is what a touchpad does while it is touched. */
+   the pad's button down or not - and the line raised, so that ihidev
+   reads it. */
 static void p_touch(int n, const int *xy, int btn)
 {
     int i;
@@ -856,6 +1175,7 @@ static void p_touch(int n, const int *xy, int btn)
     g_p.report[13] = (uint8_t)btn;
     g_p.once = 0;
     g_p.live = 1;
+    p_raise();
 }
 
 /* Every finger lifted, in one last report with the tips off. */
@@ -867,6 +1187,7 @@ static void p_lift(void)
     g_p.report[13] = 0;
     g_p.live = 0;
     g_p.once = 1;
+    p_raise();
 }
 
 /* Until the touchpad has been read k more times, and then ms more. */
@@ -902,6 +1223,12 @@ static void p_tally_reset(void)
  * millimetres up scrolled two lines down and then ended the scroll; and
  * the pad pressed in the middle was the left button and in its bottom
  * right corner the right one.
+ *
+ * All seven on the touchpad's GPIO interrupt rather than polled - and a
+ * fourteenth for that: pchgpio set the pin level-triggered and inverted,
+ * as the GpioInt said, ihidev was not attached polling, every interrupt
+ * raised was taken once, nothing is owed, and the pin is unmasked
+ * again.
  */
 void touchpad_selftest(void)
 {
@@ -912,12 +1239,15 @@ void touchpad_selftest(void)
         "imt and touchpad mode", "a finger moving the pointer",
         "a tap", "a two-finger tap", "a two-finger scroll",
         "the clickpad's left button", "the clickpad's right corner",
+        "the GPIO interrupt",
     };
     static const int one[] = { 500, 300 }, moved[] = { 540, 280 };
     static const int tap[] = { 300, 300 }, two[] = { 400, 300, 600, 300 };
     static const int up6[] = { 400, 240, 600, 240 };
     static const int corner[] = { 900, 580 };
     struct wsm *tp;
+    struct device *ptp;
+    int polled;
     static struct i2c_controller tag;
     struct i2c_attach_args ia;
     struct device *bus, *ih;
@@ -930,6 +1260,8 @@ void touchpad_selftest(void)
     tag.ic_acquire_bus = t_acquire;
     tag.ic_release_bus = t_release;
     tag.ic_exec = t_exec;
+    tag.ic_intr_establish = dwiic_i2c_intr_establish;
+    tag.ic_intr_string = dwiic_i2c_intr_string;
 
     bus = malloc(sizeof *bus, M_DEVBUF, M_ZERO | M_NOWAIT);
     if (!bus) return;
@@ -975,10 +1307,21 @@ void touchpad_selftest(void)
     /* the precision touchpad */
     memset(&g_p, 0, sizeof g_p);
     g_last_tp = NULL;
+    sim_gpio();
     ia.ia_addr = P_ADDR;
     ia.ia_cookie = "PNP0C50 precision touchpad (simulated)";
-    config_found(bus, &ia, iicbus_print);
+    ia.ia_intr = &g_sim_tpn;
+    ia.ia_poll = 0;
+    ptp = config_found(bus, &ia, iicbus_print);
     tp = g_last_tp;
+    /* asked now: ihidev turns its own polling off at the first interrupt,
+       so at the end it would say nothing about how it was attached */
+    polled = ptp ? ((struct ihidev_softc *)ptp)->sc_poll : 1;
+    /* the line the reset's response raised, read before anything else */
+    n = g_p.rreads;
+    p_raise();
+    for (t0 = wk_ms(); wk_ms() - t0 < 1000 && g_p.rreads == n; )
+        wk_sleep_ms(2);
     if (tp && g_p.mode == 3 && tp->hw.hw_type == WSMOUSEHW_CLICKPAD &&
         tp->hw.x_max == 1000 && tp->hw.y_max == 600 && tp->resx == 10 &&
         tp->resy == 10)
@@ -987,9 +1330,9 @@ void touchpad_selftest(void)
     if (tp) {
         p_tally_reset();
         p_touch(1, one, 0);
-        p_wait(2, 20);
+        p_wait(1, 20);
         p_touch(1, moved, 0);
-        p_wait(2, 20);
+        p_wait(1, 20);
         p_lift();
         p_wait(1, 30);
         if (g_test.dx == 40 && g_test.dy == -20 && !g_test.presses[0] &&
@@ -998,7 +1341,7 @@ void touchpad_selftest(void)
 
         p_tally_reset();
         p_touch(1, tap, 0);
-        p_wait(2, 20);
+        p_wait(1, 20);
         p_lift();
         p_wait(1, 30);
         if (g_test.presses[0] == 1 && !g_test.presses[1] && !g_test.buttons &&
@@ -1007,7 +1350,7 @@ void touchpad_selftest(void)
 
         p_tally_reset();
         p_touch(2, two, 0);
-        p_wait(2, 20);
+        p_wait(1, 20);
         p_lift();
         p_wait(1, 30);
         if (g_test.presses[1] == 1 && !g_test.presses[0] && !g_test.buttons)
@@ -1015,9 +1358,9 @@ void touchpad_selftest(void)
 
         p_tally_reset();
         p_touch(2, two, 0);
-        p_wait(2, 20);
+        p_wait(1, 20);
         p_touch(2, up6, 0);
-        p_wait(2, 20);
+        p_wait(1, 20);
         p_lift();
         p_wait(1, 30);
         if (g_test.vlines == 2 && !g_test.hlines && g_test.ends == 1 &&
@@ -1027,10 +1370,10 @@ void touchpad_selftest(void)
 
         p_tally_reset();
         p_touch(1, one, 1);
-        p_wait(2, 20);
+        p_wait(1, 20);
         if (g_test.buttons == 1) {
             p_touch(1, one, 0);
-            p_wait(2, 20);
+            p_wait(1, 20);
             if (!g_test.buttons && g_test.presses[0] == 1 &&
                 !g_test.presses[1])
                 bits |= 1u << 11;
@@ -1040,10 +1383,10 @@ void touchpad_selftest(void)
 
         p_tally_reset();
         p_touch(1, corner, 1);
-        p_wait(2, 20);
+        p_wait(1, 20);
         if (g_test.buttons == 2) {
             p_touch(1, corner, 0);
-            p_wait(2, 20);
+            p_wait(1, 20);
             if (!g_test.buttons && g_test.presses[1] == 1 &&
                 !g_test.presses[0])
                 bits |= 1u << 12;
@@ -1051,11 +1394,27 @@ void touchpad_selftest(void)
         p_lift();
         p_wait(1, 30);
     }
+    if (ptp && g_sim_regs[1] && g_ntpints) {
+        volatile uint32_t *r = g_sim_regs[1];
+        struct tpint *ti = &g_tpints[g_ntpints - 1];
+
+        if (!polled &&
+            (r[S_PAD / 4] & 0x00800000) && !(r[S_PAD / 4] & 0x06000000) &&
+            (r[S_IE / 4] & S_BIT) && ti->count == (unsigned)g_p.raises &&
+            !ti->pending)
+            bits |= 1u << 13;
+        else
+            printf("i2c: pad 0x%08x, enable 0x%08x, %u of %d interrupts "
+                   "taken, %s polling\n", r[S_PAD / 4], r[S_IE / 4],
+                   ti->count, g_p.raises,
+                   polled ? "and" : "not");
+    }
 
     g_test_mode = 0;        /* a real touchpad's reports go to the pointer */
 
-    for (n = 0; n < 13; n++)
+    for (n = 0; n < 14; n++)
         if (!(bits & (1u << n))) printf("i2c: %s WRONG\n", what[n]);
-    printf("i2c: selftest %s, %u of 8191, %d mouse report%s\n",
-           bits == 8191 ? "OK" : "WRONG", bits, i, i == 1 ? "" : "s");
+    printf("i2c: selftest %s, %u of 16383, %d mouse report%s, %d "
+           "interrupt%s\n", bits == 16383 ? "OK" : "WRONG", bits, i,
+           i == 1 ? "" : "s", g_p.raises, g_p.raises == 1 ? "" : "s");
 }

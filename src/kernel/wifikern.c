@@ -272,6 +272,18 @@ static void wk_irq_entry(struct regs *r)
         if (g_irqs[i].fn) g_irqs[i].fn();
 }
 
+void wk_irq_level(int irq, int level)
+{
+    uint16_t elcr;
+
+    if (irq < 3 || irq > 15 || irq == 8 || irq == 13) return;
+    elcr = (uint16_t)(inb(0x4D0) | (inb(0x4D1) << 8));
+    if (level) elcr |= (uint16_t)(1u << irq);
+    else       elcr &= (uint16_t)~(1u << irq);
+    outb(0x4D0, (uint8_t)elcr);
+    outb(0x4D1, (uint8_t)(elcr >> 8));
+}
+
 void wk_irq_install(int irq, void (*fn)(void))
 {
     int i;
