@@ -35,6 +35,7 @@
 #define TREES       8
 #define OPENS       32
 #define HDR         64
+#define XFORM       52              /* a transform header */
 #define IO_MAX      65536u
 #define BUF_MAX     (4 + 52 + 4 * HDR + IO_MAX + 4096)
 
@@ -125,6 +126,15 @@ struct conn {
     int      bare;                  /* NTLMSSP with no SPNEGO round it */
     uint32_t idle_since;            /* timer_ms of the last message */
 
+    /* encryption, December 2026: the cipher agreed at negotiate (0 none,
+       1 AES-128-CCM, 2 AES-128-GCM), whether the session is sealed, and
+       whether the request being answered came sealed - which is what
+       says the answer goes sealed too */
+    int      cipher, encrypt, sealed;
+    struct aes_gcm c2s, s2c;        /* ServerIn and ServerOut */
+    uint64_t nonce;
+    uint8_t  nonce_salt[4];
+
     struct { int used, share, access; uint32_t id; } tree[TREES];
     uint32_t next_tree;
     struct open open[OPENS];
@@ -205,6 +215,17 @@ static int64_t unix_of(uint64_t ft)
 
 /* ---- shares --------------------------------------------------------- */
 
+/*
+ * **ENCRYPTION, WHENEVER THE CLIENT CAN**, decided December 2026: a 3.x
+ * client that offers a cipher gets its session sealed, as Windows' own
+ * server does for a share marked to encrypt, and a 2.x one is still
+ * served signed. [network] ShareEncryption in SYSTEM.INI is Require,
+ * which refuses a client that cannot encrypt, or Off; WfW had no such
+ * setting, so it is a key rather than a control in its dialog.
+ */
+enum { ENC_OFF, ENC_PREFER, ENC_REQUIRE };
+static int g_enc = ENC_PREFER;
+
 /* The computer's name and workgroup, WfW's [network] keys in SYSTEM.INI. */
 static void names(void)
 {
@@ -214,6 +235,10 @@ static void names(void)
 
     if (done) return;
     done = 1;
+    profile_get(w16_system_ini(), "network", "ShareEncryption", "Prefer", v,
+                sizeof v);
+    g_enc = up(v[0]) == 'R' ? ENC_REQUIRE : up(v[0]) == 'O' && up(v[1]) == 'F'
+          ? ENC_OFF : ENC_PREFER;
     profile_get(w16_system_ini(), "network", "ComputerName", "MULLION", v, sizeof v);
     for (i = 0; v[i]; i++) v[i] = up(v[i]);
     if (v[0]) scpy(g_name, v, sizeof g_name);
@@ -878,6 +903,15 @@ static void do_negotiate(struct req *q)
     put16(r + 4, best);
     copy(r + 8, g_guid, 16);
     put32(r + 24, 0);
+    names();
+    c->cipher = 0;
+    /* 3.0 and 3.0.2 say they can encrypt with the capability, and the
+       cipher is CCM; 3.1.1 agrees one in a context below */
+    if (g_enc != ENC_OFF && (best == 0x0300 || best == 0x0302)
+        && (c->ccaps & 0x40)) {
+        put32(r + 24, 0x40);
+        c->cipher = 1;
+    }
     put32(r + 28, IO_MAX);
     put32(r + 32, IO_MAX);
     put32(r + 36, IO_MAX);
@@ -925,7 +959,7 @@ static void do_negotiate(struct req *q)
                 }
             off = (off + 8 + dl + 7) & ~7u;
         }
-        (void)ccm; (void)gcm;                   /* encryption: step 3 */
+        if (g_enc != ENC_OFF) c->cipher = gcm ? 2 : ccm ? 1 : 0;
 
         /* ours: SHA-512 and a salt */
         q->rlen = (q->rlen + 7) & ~7u;
@@ -942,6 +976,19 @@ static void do_negotiate(struct req *q)
             put16(x + 12, 1);
             crypto_random(x + 14, 32);
             q->rlen += 8 + 38;
+        }
+        if (c->cipher) {                        /* the cipher chosen */
+            uint8_t *x;
+
+            q->rlen = (q->rlen + 7) & ~7u;
+            x = q->r + q->rlen;
+            put16(x, 2);
+            put16(x + 2, 4);
+            put32(x + 4, 0);
+            put16(x + 8, 1);
+            put16(x + 10, (uint32_t)c->cipher);
+            q->rlen += 8 + 4;
+            put16(r + 6, 2);
         }
     }
 }
@@ -1046,8 +1093,35 @@ authed:
             smb_kdf(c->key, "SMBSigningKey", 14, c->spreauth, 64, c->sign_key);
         else if (c->dialect >= 0x0300)
             smb_kdf(c->key, "SMB2AESCMAC", 12, "SmbSign", 8, c->sign_key);
+        c->encrypt = 0;
+        if (c->cipher) {
+            uint8_t k[16];
+
+            if (c->dialect == 0x0311) {
+                smb_kdf(c->key, "SMBC2SCipherKey", 16, c->spreauth, 64, k);
+                aes_gcm_init(&c->c2s, k, 16);
+                smb_kdf(c->key, "SMBS2CCipherKey", 16, c->spreauth, 64, k);
+                aes_gcm_init(&c->s2c, k, 16);
+            } else {
+                smb_kdf(c->key, "SMB2AESCCM", 11, "ServerIn ", 10, k);
+                aes_gcm_init(&c->c2s, k, 16);
+                smb_kdf(c->key, "SMB2AESCCM", 11, "ServerOut", 10, k);
+                aes_gcm_init(&c->s2c, k, 16);
+            }
+            zero(k, 16);
+            crypto_random(c->nonce_salt, 4);
+            c->nonce = 0;
+            c->encrypt = 1;
+        } else if (g_enc == ENC_REQUIRE) {
+            kprintf("smbsrv: a logon refused, the client cannot encrypt\n");
+            c->authed = 0;
+            fail(q, ST_ACCESS_DENIED);
+            return;
+        }
         q->status = ST_OK;
-        kprintf("smbsrv: a logon, dialect %x\n", c->dialect);
+        kprintf("smbsrv: a logon, dialect %x, %s\n", c->dialect,
+                c->encrypt ? (c->cipher == 2 ? "encrypted with AES-128-GCM"
+                              : "encrypted with AES-128-CCM") : "signed");
     } else {
         fail(q, ST_LOGON_FAILURE);
         return;
@@ -1055,7 +1129,8 @@ authed:
 reply:
     zero(r, 8);
     put16(r, 9);
-    put16(r + 2, 0);
+    /* SESSION_FLAG_ENCRYPT_DATA: everything after this answer sealed */
+    put16(r + 2, c->encrypt && q->status == ST_OK ? 0x0004 : 0);
     put16(r + 4, HDR + 8);
     put16(r + 6, on);
     q->rlen = HDR + 8 + on;
@@ -1782,7 +1857,8 @@ static void do_ioctl(struct req *q)
         put64(r + 16, 0xFFFFFFFFFFFFFFFFull);
         put32(r + 32, HDR + 48);
         put32(r + 36, 24);
-        put32(out, 0);
+        /* the capabilities the negotiate gave, which 3.0 checks here */
+        put32(out, c->cipher && c->dialect < 0x0311 ? 0x40 : 0);
         copy(out + 4, g_guid, 16);
         put16(out + 20, 0x03);
         put16(out + 22, c->dialect);
@@ -1916,7 +1992,14 @@ static void answer(struct conn *c)
         r = c->tx + outat;
 
         /* signed requests are checked once the session has a key */
-        if (c->authed && cmd != 0 && cmd != 1) {
+        /* a session that encrypts takes nothing in the clear */
+        if (c->encrypt && !c->sealed && cmd != 0 && cmd != 1) {
+            c->txlen = 0;
+            kprintf("smbsrv: a request in the clear on an encrypted "
+                    "session refused\n");
+            return;
+        }
+        if (c->authed && cmd != 0 && cmd != 1 && !c->sealed) {
             uint8_t mac[16];
             uint32_t k;
 
@@ -1972,8 +2055,9 @@ static void answer(struct conn *c)
         at += len;
         if (!next) break;
     }
-    /* sign each response of the chain, over its own length */
-    if (c->authed) {
+    /* sign each response of the chain, over its own length - unless it
+       goes sealed, whose tag is the proof */
+    if (c->authed && !c->sealed) {
         uint32_t p = 4;
 
         for (;;) {
@@ -1990,9 +2074,60 @@ static void answer(struct conn *c)
         }
     }
     n = outat - 4;
+    if (c->sealed) {
+        /* In a transform header, the whole chain, sealed with ServerOut:
+           the nonce a counter and a salt, CCM's eleven bytes of it or
+           GCM's twelve, and the header after the tag the AAD. */
+        static uint8_t ct[BUF_MAX];
+        uint8_t t[XFORM];
+
+        zero(t, XFORM);
+        t[0] = 0xFD; t[1] = 'S'; t[2] = 'M'; t[3] = 'B';
+        put64(t + 20, ++c->nonce);
+        copy(t + 28, c->nonce_salt, 4);
+        put32(t + 36, n);
+        put16(t + 42, 1);
+        put64(t + 44, c->session);
+        if (c->cipher == 1) {
+            t[31] = 0;
+            aes_ccm_seal(&c->s2c.aes, t + 20, t + 20, 32, c->tx + 4, n, ct,
+                         t + 4);
+        } else {
+            aes_gcm_seal(&c->s2c, t + 20, t + 20, 32, c->tx + 4, n, ct, t + 4);
+        }
+        copy(c->tx + 4, t, XFORM);
+        copy(c->tx + 4 + XFORM, ct, n);
+        n += XFORM;
+        outat = 4 + n;
+    }
     c->tx[0] = 0; c->tx[1] = (uint8_t)(n >> 16); c->tx[2] = (uint8_t)(n >> 8); c->tx[3] = (uint8_t)n;
     c->txlen = outat;
     c->txsent = 0;
+}
+
+/* A request in a transform header opened in place in c->rx, after its
+   four-byte length: 0, or -1 when it is not this session's or its tag
+   is wrong - which ends the connection. */
+static int unseal(struct conn *c)
+{
+    static uint8_t pt[BUF_MAX];
+    uint32_t n = c->rxlen - 4, ol;
+    uint8_t *t = c->rx + 4;
+
+    if (!c->encrypt || n < XFORM + HDR || get64(t + 44) != c->session
+        || get16(t + 42) != 1 || (ol = get32(t + 36)) != n - XFORM)
+        return -1;
+    if ((c->cipher == 1
+         ? aes_ccm_open(&c->c2s.aes, t + 20, t + 20, 32, t + XFORM, ol, pt,
+                        t + 4)
+         : aes_gcm_open(&c->c2s, t + 20, t + 20, 32, t + XFORM, ol, pt,
+                        t + 4)) != 0)
+        return -1;
+    copy(c->rx + 4, pt, ol);
+    c->rxlen = 4 + ol;
+    c->rx[1] = (uint8_t)(ol >> 16); c->rx[2] = (uint8_t)(ol >> 8);
+    c->rx[3] = (uint8_t)ol;
+    return 0;
 }
 
 static void listen_up(void)
@@ -2094,6 +2229,13 @@ void smbsrv_tick(void)
                 uint32_t rest = c->rxlen - need, j;
 
                 c->rxlen = need;
+                c->sealed = c->rx[4] == 0xFD && c->rx[5] == 'S';
+                if (c->sealed && unseal(c) != 0) {
+                    kprintf("smbsrv: a sealed request that does not open, "
+                            "connection closed\n");
+                    conn_close(c);
+                    continue;
+                }
                 answer(c);
                 for (j = 0; j < rest; j++) c->rx[j] = c->rx[need + j];
                 c->rxlen = rest;
@@ -2109,6 +2251,11 @@ void smbsrv_boot(void)
     uint8_t h[16];
     int i = 0;
 
+    /* a harness may set the encryption policy, over SYSTEM.INI's */
+    names();
+    if (fwcfg_str("opt/mullion/smbenc", v, sizeof v) > 0)
+        g_enc = up(v[0]) == 'R' ? ENC_REQUIRE : up(v[0]) == 'O' ? ENC_OFF
+              : ENC_PREFER;
     if (fwcfg_str("opt/mullion/smbshare", v, sizeof v) <= 0) return;
     name = v;
     while (v[i] && v[i] != ' ') i++;

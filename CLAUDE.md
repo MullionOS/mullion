@@ -3415,9 +3415,13 @@ src/kernel/smbsrv.c   SHARING OUR FOLDERS, 45: an SMB 2.0.2 to 3.1.1 server
                       on 445, signing required, NTLMv2 checked against
                       share passwords - WfW's share-level security -
                       answered from the message loop because the VFS is
-                      the cooperative side's; IPC$'s srvsvc lists shares
+                      the cooperative side's; IPC$'s srvsvc lists shares.
+                      And a 3.x session SEALED since December 2026, GCM
+                      for 3.1.1 and CCM for 3.0 - [network]
+                      ShareEncryption=Require refuses a client that cannot
 tools/smbsrvtest.sh   a self-test boot sharing C:\ and a read-only C:\SUB,
-                      checked by Samba's smbclient in every dialect
+                      checked by Samba's smbclient in every dialect;
+                      ENC=require or ENC=off for the other two policies
 src/kernel/netview.c  NETWORK, 46: the computers on the network and what
                       each shares, in Main - netbrowse.c on a thread of its
                       own, netuse_list_shares for a computer's shares, and
@@ -11396,9 +11400,11 @@ movable entries.
 45. ~~**Sharing our own folders.**~~ Done, December 2026: an SMB 2 and 3
     server (smbsrv.c) behind WfW's Share Directory and Stop Sharing
     Directory, a password per share, kept for startup in SHARES.INI and
-    the password list. Not done: the server's encryption, and discovery
-    so that other computers find this one. See "45: sharing our own
-    folders, an SMB server".
+    the password list. **And since, encryption**: a 3.x client's session
+    sealed, AES-128-GCM for 3.1.1 and AES-128-CCM for 3.0, a 2.x one
+    still signed, Require and Off as SYSTEM.INI keys; Windows 11's client
+    seals with it. Discovery is 46. See "45: sharing our own folders, an
+    SMB server" and "45, continued: the server seals".
 
 46. ~~**Network, and being found.**~~ Done, December 2026, both halves
     decided by the person whose project this is: a Network program in
@@ -11453,6 +11459,11 @@ movable entries.
   The reply offers SPNEGO now, and a bare logon is answered bare.
   **Windows 11 takes `net use \\HOST\SHARE /TCPPORT:N`**, which is how
   this PC's own client is pointed at a guest's forwarded port.
+- **A SESSION SEALED IS NOT SIGNED**: the transform's tag is the proof,
+  so a sealed answer carries no signature and a sealed request's is not
+  checked - and a request in the clear on a sealed session is refused,
+  which ends the connection. 3.0's Validate Negotiate compares the
+  capabilities the negotiate gave, encryption's bit included.
 - **A RESET CONNECTION HAS TO GIVE ITS SLOT BACK**: only an orderly close
   did, so four abandoned ones held every slot and the next client was
   refused at the port. A reset, or a minute without a logon, closes one.

@@ -23813,7 +23813,50 @@ share kept for startup made again once the list was opened.
 Not done: encryption on the server's side, discovery - answering
 WS-Discovery and mDNS, so that other computers' Network views find this
 one - oplocks and leases, change notification, and a run against a real
-Windows client.
+Windows client. (The last three of those were done since: discovery as
+46, a Windows client from 4e3d196, and encryption below.)
+
+## 45, continued: the server seals
+
+December 2026, asked for by the person whose project this is after 46.
+The client could seal since 42; the server now does too, from the same
+pieces - aes.c's GCM and CCM and cmac.c's key derivation.
+
+**Whenever the client can, it is sealed.** A 3.1.1 client that offers a
+cipher in its negotiate context gets AES-128-GCM if it offers that and
+CCM otherwise; a 3.0 or 3.0.2 client that sets the encryption capability
+gets CCM, the only cipher those dialects have. The logon answer carries
+SESSION_FLAG_ENCRYPT_DATA, and from then on every request and answer is
+in a transform header: the nonce a counter and a random salt, eleven
+bytes of it for CCM and twelve for GCM, the header after the tag the
+AAD, ServerIn and ServerOut the two keys. A 2.x client is still served
+signed.
+
+**Policy is a key, not a control.** WfW had no such setting, so it went
+into SYSTEM.INI rather than into the Share As dialog: [network]
+ShareEncryption=Require refuses a logon that cannot seal, Off never
+seals, and anything else is the default above. A harness sets it with
+`opt/mullion/smbenc`.
+
+**A sealed session is not signed.** The tag already proves the message,
+so a sealed answer carries no signature and a sealed request's is not
+checked; a request in the clear on a sealed session is refused, and the
+empty answer ends the connection. 3.0's Validate Negotiate - the ioctl a
+3.0 client sends after its first tree connect - has to report the same
+capabilities as the negotiate, encryption's bit included.
+
+**Checked**: smbsrvtest.sh in every dialect, now asserting how each was
+sealed - 2.0.2 and 2.1 signed, 3.0 and 3.0.2 CCM, 3.1.1 GCM - and
+ENC=require (2.1 refused, 3.1.1 sealed) and ENC=off (3.1.1 signed). And
+Windows 11's own client on the development PC: connected, listed, a
+300 KB file written and read back identical, AES-128-GCM in the guest's
+log. A wrong key in the GCM seal fails 3.1.1, the share list and the RO
+checks, and leaves 3.0 and 3.0.2 - CCM, another path - passing, as
+predicted.
+
+One run before those failed 3.0 and 3.0.2 at the tree connect with
+ACCESS_DENIED, and every run since - five, the same code - has passed;
+it is recorded rather than explained.
 
 ## 46: Network, and being found
 
