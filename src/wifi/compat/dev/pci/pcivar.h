@@ -14,7 +14,10 @@
 struct pci_dev;
 typedef void *pci_chipset_tag_t;
 typedef struct pci_dev *pcitag_t;
-typedef struct { int ih_irq; } pci_intr_handle_t;
+/* A line, or since December 2026 an MSI-X table entry of the device in
+   ih_tag - ih_msix is -1 for a line. */
+typedef struct { int ih_irq; int ih_msix; struct pci_dev *ih_tag; }
+        pci_intr_handle_t;
 
 struct pci_attach_args {
     pci_chipset_tag_t pa_pc;
@@ -43,6 +46,12 @@ int      pci_intr_map_msi(struct pci_attach_args *pa, pci_intr_handle_t *ih);
 int      pci_intr_map_msix(struct pci_attach_args *pa, int vec,
                            pci_intr_handle_t *ih);
 int      pci_intr_map(struct pci_attach_args *pa, pci_intr_handle_t *ih);
+int      pci_intr_msix_count(struct pci_attach_args *pa);
+struct cpu_info;
+void    *pci_intr_establish_cpu(pci_chipset_tag_t pc, pci_intr_handle_t ih,
+                                int level, struct cpu_info *ci,
+                                int (*fn)(void *), void *arg,
+                                const char *name);
 int      pci_set_powerstate(pci_chipset_tag_t pc, pcitag_t tag, int state);
 const char *pci_intr_string(pci_chipset_tag_t pc, pci_intr_handle_t ih);
 void    *pci_intr_establish(pci_chipset_tag_t pc, pci_intr_handle_t ih,

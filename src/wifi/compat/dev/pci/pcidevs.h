@@ -84,4 +84,5 @@
 /* And the wired cards em(4) drives, generated - see tools/mkemids.py. */
 #include "pcidevs_em.h"
 #include "pcidevs_dwiic.h"
+#include "pcidevs_igc.h"
 #endif

@@ -14,6 +14,7 @@
 #include "serial.h"
 #include "vfs.h"
 #include "pci.h"
+#include "msi.h"
 #include "ps2.h"
 #include "idt.h"
 #include "mem.h"
@@ -223,6 +224,16 @@ int wk_pci_irq(void *d)
 
     if (p->irq >= 1 && p->irq <= 15) pci_irq_claim(p);
     return p->irq;
+}
+
+int wk_msix_count(void *d)
+{
+    return msix_count((struct pci_dev *)d);
+}
+
+int wk_msix_setup(void *d, int entry, void (*fn)(void *), void *arg)
+{
+    return msix_setup((struct pci_dev *)d, entry, fn, arg) >= 0 ? 0 : -1;
 }
 
 /* What is holding a line up, when the card's interrupts stopped

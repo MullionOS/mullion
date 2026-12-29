@@ -84,6 +84,11 @@ uint64_t wk_pci_bar(void *dev, int index);
 void     wk_pci_bdf(void *dev, int *bus, int *slot, int *func);
 int      wk_pci_bar_is_io(void *dev, int index);
 int      wk_pci_irq(void *dev);
+
+/* MSI-X (msi.c): how many table entries the device has, 0 for none; and
+   entry ENTRY made to call FN(ARG) - 0, or -1 when it cannot be. */
+int      wk_msix_count(void *dev);
+int      wk_msix_setup(void *dev, int entry, void (*fn)(void *), void *arg);
 void     wk_pci_enable(void *dev);
 void    *wk_mmio(uint64_t phys, uint64_t len);
 

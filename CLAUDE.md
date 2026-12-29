@@ -2923,7 +2923,8 @@ src/boot/boot.S       also: the low trampoline into the high mapping
 src/kernel/virtio_net.c  VIRTIO-NET, 39: the card a virtual machine is
                       given, on the same transport - two queues of 32
                       page buffers, VERSION_1 and MAC and nothing else,
-                      the ISR byte read on every interrupt
+                      the ISR byte read on every interrupt - and since 47
+                      its queues on MSI-X, which is msi.c's test
 src/kernel/virtio_gpu.c  virtio-gpu, 14.5: the first virtio device here,
                       a 2D scanout set once at boot, told each changed
                       rectangle through `fb_set_flush`
@@ -3887,7 +3888,11 @@ src/wifi/wifi.c       autoconf and ifconfig: finds the card, joins what
                       sniffer, `wifimonitor` on the boot line
 src/wifi/wired.c      a WIRED CARD, 38: em(4) found, attached and brought
                       up from net_init when e1000.c took nothing, as
-                      net.c's wired device; its thread runs its timers
+                      net.c's wired device; its thread runs its timers.
+                      And igc(4) since 47, tried after em
+src/kernel/msi.c      MSI-X, 47: eight vectors at 0x50 to the first
+                      processor's local APIC, through isr_common, set up
+                      under smp=off too; msi=off keeps every line
 tools/mkemids.py      the Intel ids em names, out of OpenBSD's pcidevs,
                       into src/wifi/compat/dev/pci/pcidevs_em.h -
                       GENERATED, `python3 tools/mkemids.py PCIDEVS`
@@ -6983,6 +6988,12 @@ the network and what each shares, in 3.1's own parts, a share opened as
 a drive in File Manager. And while a folder is shared, this computer is
 found - Windows' Network view, `\\NAME`, and other Mullions' Network.
 `docs/screenshots/46-network.png`; see "46: Network, and being found".
+
+**AND INTEL'S 2.5 GIGABIT CARDS, ON MSI-X**, as milestone 47: OpenBSD's
+igc(4), byte-identical, for the I225 and I226 on boards from 2019 on,
+over the kernel's first message-signalled interrupts. Not run: QEMU has
+no such card. Realtek's re(4) was not taken - its licence. See "47:
+MSI-X, and Intel's 2.5 gigabit cards".
 
 **AND ANOTHER COMPUTER'S SHARED FOLDERS**, as milestone 42: File
 Manager's Disk menu and toolbar connect `\\COMPUTER\SHARE` as a drive
@@ -11431,7 +11442,25 @@ movable entries.
     and announced again at once. See "46: Network, and being found" and
     "46, continued: naming this computer".
 
+47. **MSI-X, and the wired cards of 2019 on.** December 2026, from the
+    hardware list. MSI-X done (msi.c), proved on virtio-net. igc(4) for
+    Intel's I225 and I226 ported byte-identical over it - never run,
+    QEMU having no such card. **re(4), Realtek's, cannot be taken**:
+    re.c, rtl81x9reg.h and rgephy.c carry Bill Paul's four-clause
+    licence. See "47: MSI-X, and Intel's 2.5 gigabit cards".
+
 ## Gotchas already paid for
+
+### MSI-X and igc, paid for in 47
+
+- **A DEVICE THE EMULATOR LACKS NEEDS ANOTHER DEVICE TO PROVE ITS
+  PLUMBING**: igc has no QEMU model, so MSI-X went into virtio-net first,
+  whose working network is the test of it.
+- **A FIXED HANDLE NOBODY MADE IS ANOTHER OBJECT'S**: 46 gave the Network
+  picture a handle and art and never created it, so Main's Network item
+  drew the arrow cursor. icon_init makes the drawn icons in one loop.
+- **OPENBSD'S re(4) IS FOUR-CLAUSE**, with its PHY driver: check a
+  driver's licence before planning its port.
 
 ### Network and being found, paid for in 46
 

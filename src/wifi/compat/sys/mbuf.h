@@ -25,6 +25,7 @@
 #define M_BCAST     0x0100
 #define M_MCAST     0x0200
 #define M_VLANTAG   0x0020
+#define M_FLOWID    0x4000      /* ph_flowid holds the card's hash */
 #define M_PROTO1    0x0010
 #define M_DONTWAIT  M_NOWAIT
 #define M_WAIT      M_WAITOK

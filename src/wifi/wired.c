@@ -35,7 +35,22 @@ void bsd_poll_wired_intr(void);
 struct ifnet *bsd_wired_ifp(void);
 extern unsigned long g_wired_intr_real, g_wired_intr_polled;
 
-extern const struct cfattach em_ca;
+extern const struct cfattach em_ca, igc_ca;
+
+/*
+ * The wired drivers, asked in turn: em(4) for the 8254x to the I219
+ * inside a 2008-2026 chipset, and since December 2026 igc(4) for the
+ * I225 and I226, 2.5 gigabit, on boards from 2019 on - which has only
+ * MSI-X interrupts, the kernel's msi.c behind the glue.
+ */
+static const struct wired_drv {
+    const char *name;
+    const struct cfattach *ca;
+} DRVS[] = {
+    { "em",  &em_ca },
+    { "igc", &igc_ca },
+};
+static const struct wired_drv *g_drv;
 
 typedef int  (*match_fn)(struct device *, void *, void *);
 typedef void (*attach_fn)(struct device *, struct device *, void *);
@@ -51,7 +66,7 @@ static struct ifnet *g_ifp;
 static void *wired_find(void)
 {
     void *dev;
-    int i;
+    int i, k;
 
     for (i = 0; (dev = wk_pci_at(i)) != NULL; i++) {
         if (wk_pci_vendor(dev) != 0x8086) continue;
@@ -61,7 +76,11 @@ static void *wired_find(void)
         g_pa.pa_id = (pcireg_t)wk_pci_vendor(dev) |
                      (pcireg_t)wk_pci_device(dev) << 16;
         g_pa.pa_class = wk_pci_class(dev);
-        if (((match_fn)em_ca.ca_match)(NULL, NULL, &g_pa)) return dev;
+        for (k = 0; k < (int)(sizeof DRVS / sizeof DRVS[0]); k++)
+            if (((match_fn)DRVS[k].ca->ca_match)(NULL, NULL, &g_pa)) {
+                g_drv = &DRVS[k];
+                return dev;
+            }
     }
     return NULL;
 }
@@ -75,9 +94,9 @@ int wired_attach(void)
     int s;
 
     if (!dev) return -1;
-    self = malloc(em_ca.ca_devsize, M_DEVBUF, M_ZERO | M_NOWAIT);
+    self = malloc(g_drv->ca->ca_devsize, M_DEVBUF, M_ZERO | M_NOWAIT);
     if (!self) return -1;
-    snprintf(self->dv_xname, sizeof self->dv_xname, "em0");
+    snprintf(self->dv_xname, sizeof self->dv_xname, "%s0", g_drv->name);
 
     /* No snoop off, as for a Wi-Fi card - see wifi_attach: a card that
        reads RAM past the cache reads stale descriptors. */
@@ -87,14 +106,14 @@ int wired_attach(void)
 
         if (v & 0x800) {
             wk_pci_write32(dev, cap + 8, (v & 0xffff) & ~0x800u);
-            printf("em0: no snoop was on, now off\n");
+            printf("%s: no snoop was on, now off\n", self->dv_xname);
         }
     }
 
-    printf("em0 at pci, 8086:%04x rev %u", wk_pci_device(dev),
-           wk_pci_revision(dev));
+    printf("%s at pci, 8086:%04x rev %u", self->dv_xname,
+           wk_pci_device(dev), wk_pci_revision(dev));
     bsd_attaching_wired = 1;
-    ((attach_fn)em_ca.ca_attach)(NULL, self, &g_pa);
+    ((attach_fn)g_drv->ca->ca_attach)(NULL, self, &g_pa);
     bsd_run_mountroot();
     bsd_attaching_wired = 0;
 
@@ -102,7 +121,7 @@ int wired_attach(void)
        softc layout is needed in this file. */
     g_ifp = bsd_wired_ifp();
     if (!g_ifp || !g_ifp->if_ioctl) {
-        printf("em0: no interface came up\n");
+        printf("%s: no interface came up\n", self->dv_xname);
         g_ifp = NULL;
         return -1;
     }
@@ -118,8 +137,8 @@ int wired_attach(void)
     s = splnet();
     g_ifp->if_ioctl(g_ifp, SIOCSIFFLAGS, (caddr_t)&ifr);
     splx(s);
-    printf("em0: %s\n", (g_ifp->if_flags & IFF_RUNNING) ? "up"
-                                                       : "did not start");
+    printf("%s: %s\n", self->dv_xname,
+           (g_ifp->if_flags & IFF_RUNNING) ? "up" : "did not start");
     return (g_ifp->if_flags & IFF_RUNNING) ? 0 : -1;
 }
 
@@ -164,5 +183,5 @@ static void wired_main(void *arg)
 /* From wifi_start, once there are threads. */
 void wired_start_thread(void)
 {
-    if (g_ifp) wk_thread("em0", wired_main, NULL);
+    if (g_ifp) wk_thread(g_drv == &DRVS[1] ? "igc0" : "em0", wired_main, NULL);
 }

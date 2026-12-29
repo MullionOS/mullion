@@ -23992,3 +23992,52 @@ MULLION-3456, answered LLMNR and mDNS to that name and kept it on the
 second boot, on the same disks; the applet photographed and a rename
 typed into it, the guest logging the new name; and a full self-test
 boot, 88 OK and APITEST OK, with smbsrvtest still OK.
+
+## 47: MSI-X, and Intel's 2.5 gigabit cards
+
+December 2026, from the hardware list, chosen by the person whose
+project this is as "Realtek and Intel 2.5G": the wired cards in most
+boards from 2018 on.
+
+**The licences first, and they split the item.** OpenBSD's igc(4) is
+BSD-2-Clause and Intel's shared code BSD-3-Clause, em's terms, so it was
+taken byte-identical (if_igc.c 1.34, pcidevs 1.2149 for its ids). Its
+re(4) is not: `re.c`, `rtl81x9reg.h` and the PHY driver `rgephy.c` carry
+Bill Paul's four-clause licence, which this tree has not taken on - the
+rule em's `rgephyreg.h` was written under. A Realtek driver would have
+to be written here.
+
+**igc has only MSI-X**, a vector per queue and one for the link, with no
+fallback to a line - and this kernel had no message-signalled interrupts
+at all; the glue's `pci_intr_map_msix` refused, which is how em fell back
+to its line. So the first half of the milestone is the kernel's:
+`msi.c` writes a device's MSI-X table so each entry sends 0xFEE00000
+with the first processor's APIC id and a vector from 0x50 to 0x57,
+switches MSI-X on and the line off, and the eight vectors go through
+isr_common like the legacy lines - the kernel lock, the reschedule, a
+signal or DOS program's interrupt on the way out - and are acknowledged
+at the local APIC. The first processor's APIC was set up only by
+smp_init, when there are other processors and SMP is on, so
+`smp_msi_target` sets it up itself, LINT0 kept ExtINT for the 8259.
+`msi=off` keeps every device on its line.
+
+**And it is proved on a device QEMU has.** virtio-net's modern transport
+can take its queues' interrupts by MSI-X, so it does, which makes a
+working network the test: under QEMU it went to MSI-X entry 0 at vector
+0x50 and DHCP, a ping and HTTPS all worked, with four processors and
+with one. `msi_selftest` raises a vector on the local APIC itself and
+checks three arrive - one of three with the acknowledgement left out.
+
+**igc over it**: `compat/sys/intrmap.h` gives it one queue, so its two
+vectors are two of the eight; `compat/net/toeplitz.h` its hash key from
+the kernel's generator; the ifnet grew `if_ifqs` and `if_iqs`, which for
+one queue are if_snd and if_rcv; a DMA tag is a pointer, as OpenBSD's.
+The glue keeps a table of wired handlers, polled as em's one was, with
+an MSI-X entry each. wired.c tries em, then igc. em on QEMU's e1000e
+still works through the reworked glue, and the full self-test is
+unchanged. **igc has run zero times**: QEMU has no I225 or I226.
+
+**Found on the way**: Main's Network item drew the arrow cursor. 46 gave
+the Network picture a fixed handle and art and never made the object,
+so the handle went to the next thing made. icon_init now makes every
+drawn icon in one loop over ICON_COUNT.

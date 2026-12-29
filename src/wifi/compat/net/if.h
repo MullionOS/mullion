@@ -68,13 +68,20 @@ struct ifqueue {
     unsigned         ifq_maxlen;
     int              ifq_oactive;
     unsigned         ifq_qdrops;
+    unsigned         ifq_errors;
     struct ifnet    *ifq_if;      /* set by if_attach */
+    void            *ifq_softc;   /* a multi-queue driver's ring */
 };
 
 /* The receive side: em(4) hands what it took to ifiq_input. */
 struct ifiqueue {
     struct ifnet    *ifiq_if;
+    void            *ifiq_softc;
 };
+
+/* A driver's queues, which igc(4) attaches as many of as it has vectors:
+   one here (sys/intrmap.h), so they are if_snd and if_rcv themselves. */
+#define IF_MAX_VECTORS  16
 
 struct ifnet;
 struct sockaddr_dl;
@@ -107,7 +114,23 @@ struct ifnet {
                               struct sockaddr *, struct rtentry *);
     int          (*if_wantedxflags);
     void          *if_mullion;  /* the net_dev this card presents */
+    struct ifqueue  *if_ifq_one[1], **if_ifqs;
+    struct ifiqueue *if_iq_one[1],  **if_iqs;
 };
+
+static inline void if_attach_queues(struct ifnet *ifp, unsigned n)
+{
+    (void)n;                            /* one, by intrmap */
+    ifp->if_ifq_one[0] = &ifp->if_snd;
+    ifp->if_ifqs = ifp->if_ifq_one;
+}
+
+static inline void if_attach_iqueues(struct ifnet *ifp, unsigned n)
+{
+    (void)n;
+    ifp->if_iq_one[0] = &ifp->if_rcv;
+    ifp->if_iqs = ifp->if_iq_one;
+}
 
 /* What a routing socket would have been told on a join. */
 struct if_ieee80211_data {
@@ -163,6 +186,18 @@ unsigned if_rxr_get(struct if_rxring *r, unsigned max);
 #define  if_rxr_needrefill(r)  ((r)->rxr_alive < (r)->rxr_lwm)
 struct if_rxrinfo;
 int      if_rxr_ioctl(struct if_rxrinfo *, const char *, unsigned, struct if_rxring *);
+/* The rings described to an ioctl nothing here sends. */
+struct if_rxring_info {
+    char             ifr_name[16];
+    unsigned         ifr_size;
+    struct if_rxring ifr_info;
+};
+static inline int if_rxr_info_ioctl(struct if_rxrinfo *ifri, unsigned n,
+                                    struct if_rxring_info *r)
+{
+    (void)ifri; (void)n; (void)r;
+    return 0;
+}
 void     intr_barrier(void *cookie);
 int      ifiq_input(struct ifiqueue *q, struct mbuf_list *ml);
 #define  ifq_barrier(q)        do { } while (0)

@@ -3,9 +3,11 @@
 
     python3 tools/mkemids.py PCIDEVS > src/wifi/compat/dev/pci/pcidevs_em.h
     python3 tools/mkemids.py PCIDEVS dwiic > src/wifi/compat/dev/pci/pcidevs_dwiic.h
+    python3 tools/mkemids.py PCIDEVS igc > src/wifi/compat/dev/pci/pcidevs_igc.h
 
 The second form, since milestone 40, is the same question asked of
 dwiic_pci.c - the LPSS I2C controllers a touchpad sits behind.
+And igc, December 2026: Intel's I225 and I226, 2.5 gigabit.
 
 OpenBSD generates its pcidevs.h from sys/dev/pci/pcidevs, the list every
 driver's match table is written against. The whole generated header is
@@ -19,10 +21,11 @@ import re
 import sys
 
 drv = sys.argv[2] if len(sys.argv) > 2 else 'em'
-pat = ('src/wifi/dev/pci/if_em*.[ch]' if drv == 'em'
-       else 'src/wifi/dev/pci/%s*.[ch]' % drv)
+pats = (['src/wifi/dev/pci/if_em*.[ch]'] if drv == 'em'
+        else ['src/wifi/dev/pci/%s*.[ch]' % drv,
+              'src/wifi/dev/pci/if_%s*.[ch]' % drv])
 names = set()
-for f in glob.glob(pat):
+for f in sorted(set(f for p in pats for f in glob.glob(p))):
     names |= set(re.findall(r'PCI_PRODUCT_INTEL_(\w+)', open(f).read()))
 have = set()
 for h in ['src/wifi/compat/dev/pci/pcidevs.h'] + (

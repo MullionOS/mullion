@@ -464,7 +464,9 @@ int  loadfirmware(const char *name, u_char **buf, size_t *len);
 
 typedef int  bus_space_tag_t;
 typedef volatile uint8_t *bus_space_handle_t;
-typedef int  bus_dma_tag_t;
+/* A pointer, as OpenBSD's is - igc(4) stores NULL in one; nothing here
+   reads it, every map being the same identity-mapped memory. */
+typedef struct bus_dma_tag *bus_dma_tag_t;
 
 /*
  * Two spaces: memory, tag 0, where the handle is the registers' address;
@@ -542,6 +544,7 @@ typedef struct bus_dmamap *bus_dmamap_t;
 #define BUS_DMA_READ      0x0010
 #define BUS_DMA_WRITE     0x0020
 #define BUS_DMA_64BIT     0x0040
+#define BUS_DMA_STREAMING 0x0100
 #define BUS_DMASYNC_PREREAD   1
 #define BUS_DMASYNC_POSTREAD  2
 #define BUS_DMASYNC_PREWRITE  4

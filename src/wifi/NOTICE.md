@@ -18,6 +18,8 @@ the decision recorded on 2026-11-19 in `docs/notes/wifi.md`.
 | `compat/sys/queue.h`, `compat/sys/tree.h` | `sys/sys` | BSD and ISC | no |
 | `compat/net/if_media.h`, `compat/net/if_llc.h` | `sys/net` | BSD | an include and forward declarations added at the top |
 | `dev/pci/if_em*` | `sys/dev/pci` | BSD-3-Clause (Intel), and ISC for `if_em_soc.*` | no |
+| `dev/pci/if_igc.c`, `dev/pci/if_igc.h` | `sys/dev/pci`, December 2026 (if_igc.c 1.34, if_igc.h 1.5) | BSD-2-Clause | no |
+| `dev/pci/igc_*` | `sys/dev/pci`, December 2026 | BSD-3-Clause (Intel) | no |
 | `dev/pci/gcu_reg.h`, `dev/pci/gcu_var.h` | `sys/dev/pci` | BSD-3-Clause (Intel) and ISC | no |
 | `dev/ic/dwiic.c`, `dev/ic/dwiicvar.h`, `dev/ic/dwiicreg.h` | `sys/dev/ic` | ISC | no |
 | `dev/pci/dwiic_pci.c`, `dev/pci/lpssreg.h` | `sys/dev/pci` | ISC | no |
@@ -43,6 +45,15 @@ and `compat/dev/wscons/wsconsio.h` are written here from what the
 ported files call. dwiic's PCI ids come from `pcidevs` through
 `tools/mkemids.py` into `compat/dev/pci/pcidevs_dwiic.h`, generated.
 
+The `igc` files are igc(4), Intel's I225 and I226, taken in December
+2026; their ids are `compat/dev/pci/pcidevs_igc.h`, generated the same
+way from pcidevs 1.2149. igc has only MSI-X interrupts, which the glue
+hands to the kernel's `msi.c`; `compat/sys/intrmap.h` gives it one
+queue and `compat/net/toeplitz.h` its hash key. **re(4), Realtek's
+cards, was not taken**: `dev/ic/re.c`, `dev/ic/rtl81x9reg.h` and the
+PHY driver `dev/mii/rgephy.c` carry the four-clause licence this tree
+has not taken on.
+
 "No" means byte-identical to the revision named in the file's own
 `$OpenBSD$` line. So any change this project needs in those files is
 made in the compat headers and in the glue, not in the files.
@@ -61,7 +72,7 @@ made in the compat headers and in the glue, not in the files.
   iwm's calls to `ieee80211_inputm` through the sniffer's logger in
   `wifi.c` - `if_iwm.c` itself is still byte-identical
 - `net80211/ieee80211_nocrypto.c`
-- `wired.c`, which finds, attaches and runs an em(4) card as `wifi.c` does a Wi-Fi one
+- `wired.c`, which finds, attaches and runs an em(4) or igc(4) card as `wifi.c` does a Wi-Fi one
 - `i2cglue.c`, the I2C touchpad's autoconf, OpenBSD's ACPI calls over
   ACPICA, and the wscons stand-in that hands the mouse to ps2.c
 - `compat/dev/acpi/*` and `compat/acpi.h`, the ACPI names dwiic includes,

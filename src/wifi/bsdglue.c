@@ -1707,7 +1707,27 @@ int pci_mapreg_map(struct pci_attach_args *pa, int reg, pcireg_t type,
 }
 
 int pci_intr_map_msi(struct pci_attach_args *pa, pci_intr_handle_t *ih) { return 1; }
-int pci_intr_map_msix(struct pci_attach_args *pa, int v, pci_intr_handle_t *ih) { return 1; }
+
+/*
+ * MSI-X, December 2026 (the kernel's msi.c), for a wired card only - a
+ * Wi-Fi driver is never offered it and keeps its line and the poll. igc
+ * has no other kind of interrupt. A refusal sends a driver that has a
+ * fallback to pci_intr_map, which is what every card did until now.
+ */
+int pci_intr_map_msix(struct pci_attach_args *pa, int v, pci_intr_handle_t *ih)
+{
+    if (!bsd_attaching_wired || v < 0 || v >= wk_msix_count(pa->pa_tag))
+        return 1;
+    ih->ih_irq = -1;
+    ih->ih_msix = v;
+    ih->ih_tag = pa->pa_tag;
+    return 0;
+}
+
+int pci_intr_msix_count(struct pci_attach_args *pa)
+{
+    return bsd_attaching_wired ? wk_msix_count(pa->pa_tag) : 0;
+}
 
 /*
  * A line the firmware never programmed reads 0 or 255, which UEFI firmware
@@ -1717,6 +1737,8 @@ int pci_intr_map_msix(struct pci_attach_args *pa, int v, pci_intr_handle_t *ih) 
  */
 int pci_intr_map(struct pci_attach_args *pa, pci_intr_handle_t *ih)
 {
+    ih->ih_msix = -1;
+    ih->ih_tag = pa->pa_tag;
     ih->ih_irq = wk_pci_irq(pa->pa_tag);
     if (ih->ih_irq <= 0 || ih->ih_irq > 15) {
         printf("no interrupt line (%d), polling only\n", ih->ih_irq);
@@ -1729,7 +1751,8 @@ const char *pci_intr_string(pci_chipset_tag_t pc, pci_intr_handle_t ih)
 {
     static char buf[16];
 
-    snprintf(buf, sizeof buf, "irq %d", ih.ih_irq);
+    if (ih.ih_msix >= 0) snprintf(buf, sizeof buf, "msix %d", ih.ih_msix);
+    else snprintf(buf, sizeof buf, "irq %d", ih.ih_irq);
     return buf;
 }
 
@@ -1766,24 +1789,39 @@ void bsd_poll_intr(void)
     wk_irq_restore(fl);
 }
 
-/* The wired card's handler, kept and polled the same way. */
-static int (*g_wired_intr_fn)(void *);
-static void *g_wired_intr_arg;
+/*
+ * The wired card's handlers, kept and polled the same way - a table
+ * since December 2026, because igc(4) has one per queue and one for the
+ * link, each on an MSI-X entry of its own. Slot 0 is the line's.
+ */
+#define WIRED_INTRS 4
+static struct { int (*fn)(void *); void *arg; } g_wired[WIRED_INTRS];
 unsigned long g_wired_intr_real, g_wired_intr_polled;
 int g_wired_intr_irq = -1;
 
 static void wired_intr_trampoline(void)
 {
-    if (g_wired_intr_fn && g_wired_intr_fn(g_wired_intr_arg))
+    if (g_wired[0].fn && g_wired[0].fn(g_wired[0].arg))
+        g_wired_intr_real++;
+}
+
+/* From msi.c's dispatch: the slot is the argument. */
+static void wired_msix_trampoline(void *slot)
+{
+    int i = (int)(unsigned long)slot;
+
+    if (g_wired[i].fn && g_wired[i].fn(g_wired[i].arg))
         g_wired_intr_real++;
 }
 
 void bsd_poll_wired_intr(void)
 {
     uint64_t fl = wk_irq_save();
+    int i;
 
-    if (g_wired_intr_fn && g_wired_intr_fn(g_wired_intr_arg))
-        g_wired_intr_polled++;
+    for (i = 0; i < WIRED_INTRS; i++)
+        if (g_wired[i].fn && g_wired[i].fn(g_wired[i].arg))
+            g_wired_intr_polled++;
     wk_irq_restore(fl);
 }
 
@@ -1791,9 +1829,21 @@ void *pci_intr_establish(pci_chipset_tag_t pc, pci_intr_handle_t ih,
                          int level, int (*fn)(void *), void *arg,
                          const char *name)
 {
+    if (bsd_attaching_wired && ih.ih_msix >= 0) {
+        int i;
+
+        for (i = 1; i < WIRED_INTRS && g_wired[i].fn; i++) ;
+        if (i == WIRED_INTRS) return NULL;
+        if (wk_msix_setup(ih.ih_tag, ih.ih_msix, wired_msix_trampoline,
+                          (void *)(unsigned long)i) != 0)
+            return NULL;
+        g_wired[i].fn = fn;
+        g_wired[i].arg = arg;
+        return (void *)(unsigned long)(16 + i);
+    }
     if (bsd_attaching_wired) {
-        g_wired_intr_fn = fn;
-        g_wired_intr_arg = arg;
+        g_wired[0].fn = fn;
+        g_wired[0].arg = arg;
         g_wired_intr_irq = ih.ih_irq;
         if (ih.ih_irq >= 0) wk_irq_install(ih.ih_irq, wired_intr_trampoline);
         return (void *)2;
@@ -1805,9 +1855,20 @@ void *pci_intr_establish(pci_chipset_tag_t pc, pci_intr_handle_t ih,
     return (void *)1;
 }
 
+void *pci_intr_establish_cpu(pci_chipset_tag_t pc, pci_intr_handle_t ih,
+                             int level, struct cpu_info *ci,
+                             int (*fn)(void *), void *arg, const char *name)
+{
+    (void)ci;                           /* every message to the first */
+    return pci_intr_establish(pc, ih, level, fn, arg, name);
+}
+
 void pci_intr_disestablish(pci_chipset_tag_t pc, void *cookie)
 {
-    if (cookie == (void *)2) g_wired_intr_fn = NULL;
+    unsigned long c = (unsigned long)cookie;
+
+    if (c == 2) g_wired[0].fn = NULL;
+    else if (c >= 16 && c < 16 + WIRED_INTRS) g_wired[c - 16].fn = NULL;
     else g_intr_fn = NULL;
 }
 
