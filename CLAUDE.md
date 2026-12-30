@@ -10896,10 +10896,12 @@ movable entries.
           client's protected mode, dosdpmi.c is its host with the MS-DOS
           extensions, a real-mode child runs and stays resident, and XMS
           shares the extended memory. Jazz Jackrabbit runs under Borland's
-          RTM, its music on the Sound Blaster; and a 32-bit DJGPP client,
-          Gold Mine Run!, plays with its clock driven by INT 1Ch. See
-          "18.11: a DPMI host in the interpreter, and Jazz Jackrabbit's
-          extender".
+          RTM, its music on the Sound Blaster; a 32-bit DJGPP client,
+          Gold Mine Run!, plays with its clock driven by INT 1Ch; and
+          PMODE/W's, Death Rally, reaches its 640 by 480 menu - CR0's EM
+          writable for Watcom's emulator, and VBE 1.2 for the
+          interpreter. See "18.11: a DPMI host in the interpreter, and
+          Jazz Jackrabbit's extender".
 
 19. **Wi-Fi, then printing.** Decided together in November 2026 by the
     person whose project this is - see the non-goals, which both left.
@@ -15662,6 +15664,20 @@ been consistent with nothing having changed.
   HANDLER**, as a device's interrupt does - DPMI 0.9 says so. Gold Mine
   Run! counts its clock on 1Ch, which our BIOS raises in real mode from
   IRQ 0; without it the stage timer stood at 60 and the game played on.
+- **A DPMI CLIENT MAY WRITE CR0**, because DOS/4GW ran its client at
+  ring 0 and Watcom's runtime counts on it: with no coprocessor it sets
+  EM, and an x87 instruction is then #NM for its emulator. Death Rally,
+  under PMODE/W, ended on MOV CR0 until the interpreter kept MP, EM, TS
+  and NE. A real-mode program never sets EM, so an ESC opcode there still
+  does nothing.
+- **THE INTERPRETER'S MACHINE HAD NO VESA**, only the extender's had
+  (18.9): Death Rally said its adapter was not VBE 1.0 compliant. The
+  same three banked modes, a buffer of their own, and a window function
+  stub at F000:0480 for a real-mode caller.
+- **A CAPTURE THAT STARTS AT THE PROGRAM IS NOT A CAPTURE OF ITS SOUND**:
+  the mix's 30 seconds start when the card does and Death Rally loads for
+  longer than that under TCG, so MIX.WAV was silent while SB.WAV, which
+  starts at the first sample, had the music.
 - **A MENU THAT SAMPLES KEY STATE ONCE A FRAME NEEDS A HELD KEY**: the
   harness's `key@ms`. A quick press and release under TCG read as a
   menu ignoring the keyboard, with the game's IRQ 1 handler being called

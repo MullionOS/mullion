@@ -573,6 +573,18 @@ static void put_rm(struct x86 *c, struct op *o, int sz, uint32_t v)
     else wrn(c, ea(c, o), v, sz);
 }
 
+#define CR0_MP 0x02u
+#define CR0_EM 0x04u
+#define CR0_TS 0x08u
+#define CR0_NE 0x20u
+
+/* CR0 as a program reads it: ET set, as a 386's reset left it with an
+   80387 socket - its EM saying whether one is used - and PE as pm. */
+static uint32_t cr0_now(struct x86 *c)
+{
+    return c->cr0 | 0x10u | (c->pm ? 1u : 0u);
+}
+
 static void bad(struct x86 *c, struct op *o)
 {
     uint32_t i;
@@ -894,22 +906,37 @@ static void page0f(struct x86 *c, struct op *o)
             wr32(c, ea(c, o) + 2, 0);
             return;
         case 4:                                 /* SMSW: a 386; PE as it is */
-            put_rm(c, o, 2, c->pm ? 0x0011 : 0x0010);
+            put_rm(c, o, 2, (uint16_t)cr0_now(c));
             return;
-        case 6:                                 /* LMSW */
-            if (get_rm(c, o, 2) & 1) { bad(c, o); return; }
+        case 6: {                               /* LMSW */
+            uint32_t v = get_rm(c, o, 2);
+            if ((v & 1) && !c->pm) { bad(c, o); return; }
+            c->cr0 = (c->cr0 & ~0x0Eu) | (v & 0x0Eu);
             return;
+        }
         }
         bad(c, o);
         return;
-    case 0x06: return;                          /* CLTS */
+    case 0x06: c->cr0 &= ~CR0_TS; return;      /* CLTS */
     case 0x20:                                  /* MOV r32, CRn */
         modrm(c, o);
-        c->r[o->rm] = o->reg == 0 ? (c->pm ? 0x11u : 0x10u) : 0;
+        c->r[o->rm] = o->reg == 0 ? cr0_now(c) : 0;
         return;
     case 0x22:                                  /* MOV CRn, r32 */
         modrm(c, o);
-        if (o->reg == 0 && (c->r[o->rm] & 1)) { bad(c, o); return; }
+        /*
+         * **A DPMI CLIENT MAY WRITE CR0**, because DOS/4GW ran its client
+         * at ring 0 and Watcom's runtime counts on it: with no
+         * coprocessor it sets EM so its own emulator gets the x87
+         * instructions as #NM. PE stays what pm says - entering protected
+         * mode from real mode is still the extender's business, and a
+         * client clearing it is ignored, as a host ignored it.
+         */
+        if (o->reg == 0) {
+            uint32_t v = c->r[o->rm];
+            if ((v & 1) && !c->pm) { bad(c, o); return; }
+            c->cr0 = v & (CR0_MP | CR0_EM | CR0_TS | CR0_NE);
+        }
         return;
     case 0xA0: pushn(c, c->sr[X86_FS], sz); return;
     case 0xA1: lseg(c, X86_FS, (uint16_t)popn(c, sz)); return;
@@ -1228,7 +1255,9 @@ static void step(struct x86 *c)
         c->ip = ip & c->ipmask;
         return;
     }
-    case 0x9B: return;                          /* WAIT: no coprocessor */
+    case 0x9B:                                  /* WAIT: no coprocessor */
+        if ((c->cr0 & (CR0_MP | CR0_TS)) == (CR0_MP | CR0_TS)) x86_fault(c, 7, 0);
+        return;
     case 0x9C:
         if (o.os == 2) x86_push16(c, (uint16_t)c->fl);
         else push32(c, c->fl & 0x00FCFFFFu);
@@ -1387,7 +1416,11 @@ static void step(struct x86 *c)
     }
     case 0xD8: case 0xD9: case 0xDA: case 0xDB:
     case 0xDC: case 0xDD: case 0xDE: case 0xDF:
-        modrm(c, &o);                           /* no coprocessor */
+        /* No coprocessor: with EM or TS set the instruction is #NM, which
+           is how an emulator gets it; else it does nothing, as on a 386
+           with an empty socket, and FNSTSW leaves its operand alone. */
+        if (c->cr0 & (CR0_EM | CR0_TS)) { x86_fault(c, 7, 0); return; }
+        modrm(c, &o);
         return;
 
     case 0xE0: case 0xE1: case 0xE2: case 0xE3: {

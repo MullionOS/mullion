@@ -392,6 +392,11 @@ uint32_t vga_text_colour(const struct vga *v, int index)
     return rgb(v, attr_dac(v, index));
 }
 
+uint32_t vga_dac_colour(const struct vga *v, int index)
+{
+    return rgb(v, index & 0xFF);
+}
+
 static int lines(const struct vga *v)
 {
     int vde = v->crtc[0x12] | (v->crtc[7] & 0x02) << 7 | (v->crtc[7] & 0x40) << 3;

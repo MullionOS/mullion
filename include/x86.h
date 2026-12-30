@@ -86,6 +86,11 @@ struct x86 {
     int      inhibit;           /* after STI, MOV SS and POP SS           */
     uint64_t count;             /* instructions executed                  */
 
+    /* CR0's MP, EM, TS and NE, which a DPMI client running where DOS/4GW
+       ran it may set - PE is pm's. EM makes an x87 instruction #NM, for
+       the program's own emulator, as a 386 with no coprocessor did. */
+    uint32_t cr0;
+
     /* The last instruction this did not know, for the log. */
     uint16_t bad_cs;
     uint32_t bad_ip;

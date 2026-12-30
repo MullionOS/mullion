@@ -18935,10 +18935,49 @@ AX 7100h and carry, rather than counted. Under TCG the interpreter runs
 the game at a few million instructions a second, slower than the 386DX-33
 it asks for; the clock is the program's own and holds.
 
+### PMODE/W: Death Rally, and a ring the client thought it had
+
+Death Rally's 1996 shareware, from the DOS Games Archive - Apogee's,
+redistributable, fetched for the test and not in the tree - is PMODE/W
+1.24. Its installer ran here and assembled its volumes, then spent the
+rest of an hour unpacking 14 MB through the interpreter under TCG, so
+the game was unpacked on the host instead: the volumes joined, the first
+one's 31-byte header dropped, and the PKZIP archive inside opened. PMODE/W
+asks INT 67h DE00h for VCPI first, is refused, finds the DPMI host and
+enters as a 32-bit client; SETUP found the Sound Blaster at 220h by
+itself and saved.
+
+The game stopped at `0F 22 C0`, MOV CR0,EAX. Dumped where the interpreter
+refused it, the code is Watcom's startup: DPMI 0A00h for DOS/4GW's own
+API, answered by PMODE/W itself, which emulates it; a test that there is
+no coprocessor; then CR0 read, EM set, CR0 written - installing its x87
+emulator, which DOS/4GW allowed because it ran the client at ring 0 - on any
+machine with a coprocessor the branch is never taken. The interpreter keeps MP, EM, TS and NE now, an ESC opcode is #NM while EM or
+TS is set and WAIT while MP and TS are, and PE stays protected mode's own.
+
+Then: "Your VGA-adapter is not fully VESA (VBE 1.0) compliant". The
+extender has had VBE 1.2 since SimCity 2000 (18.9); the interpreter's
+machine had none. It has the same three 256-colour banked modes now -
+640 by 400, 640 by 480 and 800 by 600 - in a half-megabyte buffer of
+their own behind the A0000h window, and since a real-mode program may
+far-call the window function where a protected-mode one uses INT 10h,
+the mode information points at a five-instruction stub that does. Death
+Rally then sets mode 101h and draws its main menu, which takes Enter and
+fades to the next screen; docs/screenshots/18-drally.png is its
+loading screen in the same mode.
+
+Its sound driver plays 64K single-cycle high-speed blocks at 22,222 Hz,
+48h and 91h each time, and the card counted 67 interrupts for 4.4 MB -
+one a block. The card's own capture has the menu music; the mix's was
+silent, because it starts with the program and the game loads for longer
+than its 30 seconds under TCG.
+
 ### What is still open
 
 - A 32-bit client's INT 21h offsets past 64K are read as DX alone.
-- PMODE/W, DOS32A and CauseWay programs have not run. DJGPP has.
+- DOS32A and CauseWay programs have not run; DJGPP and PMODE/W have.
+- Death Rally has been seen to its menu and no further: under TCG a race
+  is minutes of loading away.
 
 ## 19.1: Wi-Fi, and an address read out of the vector table
 

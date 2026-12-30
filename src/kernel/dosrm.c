@@ -454,6 +454,26 @@ int dosrm_full_screen(void) { return g_dosrm_active && g_full && !g_dpmi_active;
 int dosrm_endable(void)     { return g_dosrm_active && !g_dpmi_active; }
 
 static int g_last_w, g_last_h;
+
+/*
+ * **VESA BIOS EXTENSIONS 1.2, BANKED**, the extender's three modes (18.9)
+ * for an interpreted program: Death Rally's menus are 640 by 480 in 256
+ * colours, and it ends with "not fully VESA compliant" without them. The
+ * picture is packed pixels in a buffer of its own, half a megabyte, seen
+ * through the 64K window at A0000h that 4F05h moves - and, because a
+ * real-mode program may far-call the window function rather than INT
+ * 10h, the mode information names a stub that does just that.
+ */
+static const struct { uint16_t mode, w, h; } g_vbe_modes[] = {
+    { 0x100, 640, 400 }, { 0x101, 640, 480 }, { 0x103, 800, 600 },
+};
+#define VBE_NMODES  (int)(sizeof(g_vbe_modes) / sizeof(g_vbe_modes[0]))
+#define VBE_BYTES   0x80000u
+#define VBE_STR_OFF 0x0500u             /* BIOS_SEG: OEM string, mode list */
+#define VBE_WINFN   0x0480u             /* BIOS_SEG: the window function   */
+static int      g_vesa;                 /* the mode, 1 + index, or 0       */
+static uint32_t g_vbank;                /* the window's 64K bank           */
+static uint8_t *g_vbuf;
 static uint32_t g_sb_seen;              /* the card's raises delivered */
 static uint8_t  sb_mem(uint32_t a);
 
@@ -619,6 +639,7 @@ static void io_out(void *ctx, uint16_t port, uint8_t v)
 static uint8_t vid_read(void *ctx, uint32_t a)
 {
     (void)ctx;
+    if (a < 0xB0000 && g_vesa) return g_vbuf[(g_vbank << 16 | (a - 0xA0000)) & (VBE_BYTES - 1)];
     if (a < 0xB0000 && vga_window(g_vga)) return vga_read(g_vga, a - 0xA0000);
     return g_m[a];
 }
@@ -626,6 +647,10 @@ static uint8_t vid_read(void *ctx, uint32_t a)
 static void vid_write(void *ctx, uint32_t a, uint8_t v)
 {
     (void)ctx;
+    if (a < 0xB0000 && g_vesa) {
+        g_vbuf[(g_vbank << 16 | (a - 0xA0000)) & (VBE_BYTES - 1)] = v;
+        return;
+    }
     if (a < 0xB0000) {
         if (vga_window(g_vga)) { vga_write(g_vga, a - 0xA0000, v); go_full(); return; }
         g_m[a] = v;
@@ -893,6 +918,20 @@ static void present(void)
     int w, h;
 
     if (!g_full || sys_cad_showing()) return;
+    if (g_vesa) {
+        int i;
+        w = g_vbe_modes[g_vesa - 1].w;
+        h = g_vbe_modes[g_vesa - 1].h;
+        for (i = 0; i < 256; i++) g_pal[i] = vga_dac_colour(g_vga, i);
+        fb_hold(1);
+        if (w != g_last_w || h != g_last_h) {
+            fb_panel_fill(0);
+            g_last_w = w;
+            g_last_h = h;
+        }
+        fb_panel_blit8(g_vbuf, w, h, g_pal);
+        return;
+    }
     if (vga_text(g_vga)) render_text(&w, &h);
     else vga_render(g_vga, g_m, g_frame, &w, &h, g_pal);
     fb_hold(1);
@@ -1269,6 +1308,7 @@ static void set_mode(int mode)
     int keep = mode & 0x80, i;
     int m = mode & 0x7F;
 
+    g_vesa = 0;
     if (!vga_set_mode(g_vga, m)) {
         refuse(3, "INT 10h video mode not known", (uint32_t)m, 0);
         return;
@@ -1315,6 +1355,101 @@ static void put_pixel(int x, int y, uint8_t c)
             else v->plane[p][o] = (uint8_t)((v->plane[p][o] & ~bit) | ((c >> p) & 1 ? bit : 0));
         }
     }
+}
+
+static void vbe_put16(uint32_t a, uint32_t v) { wb(a, (uint8_t)v); wb(a + 1, (uint8_t)(v >> 8)); }
+
+static int vbe_find(uint16_t mode)
+{
+    int k;
+    for (k = 0; k < VBE_NMODES; k++) if (g_vbe_modes[k].mode == (mode & 0x1FF)) return k;
+    return -1;
+}
+
+static void vbe(void)
+{
+    uint32_t b = g_cpu.base[X86_ES] + DI, i;
+    int k;
+
+    switch (AL) {
+    case 0x00: {                                /* controller information */
+        static const char oem[] = "Mullion VBE";
+        uint32_t s = ((uint32_t)BIOS_SEG << 4) + VBE_STR_OFF;
+        for (i = 0; i < 256; i++) wb(b + i, 0);
+        wb(b, 'V'); wb(b + 1, 'E'); wb(b + 2, 'S'); wb(b + 3, 'A');
+        vbe_put16(b + 4, 0x0102);
+        for (i = 0; oem[i]; i++) g_m[s + i] = (uint8_t)oem[i];
+        g_m[s + i] = 0;
+        vbe_put16(b + 6, VBE_STR_OFF);
+        vbe_put16(b + 8, BIOS_SEG);
+        for (k = 0; k < VBE_NMODES; k++) {
+            g_m[s + 16 + 2 * (uint32_t)k] = (uint8_t)g_vbe_modes[k].mode;
+            g_m[s + 17 + 2 * (uint32_t)k] = (uint8_t)(g_vbe_modes[k].mode >> 8);
+        }
+        g_m[s + 16 + 2 * (uint32_t)k] = 0xFF;
+        g_m[s + 17 + 2 * (uint32_t)k] = 0xFF;
+        vbe_put16(b + 14, VBE_STR_OFF + 16);
+        vbe_put16(b + 16, BIOS_SEG);
+        vbe_put16(b + 18, VBE_BYTES >> 16);     /* in 64K units */
+        set16(X86_AX, 0x004F);
+        return;
+    }
+    case 0x01:                                  /* mode information */
+        if ((k = vbe_find((uint16_t)CX)) < 0) break;
+        for (i = 0; i < 256; i++) wb(b + i, 0);
+        vbe_put16(b + 0, 0x001B);               /* supported, colour, graphics */
+        wb(b + 2, 0x07);                        /* window A: readable, writable */
+        vbe_put16(b + 4, 64);                   /* granularity, KB */
+        vbe_put16(b + 6, 64);                   /* size, KB */
+        vbe_put16(b + 8, 0xA000);
+        vbe_put16(b + 12, VBE_WINFN);
+        vbe_put16(b + 14, BIOS_SEG);
+        vbe_put16(b + 16, g_vbe_modes[k].w);    /* bytes per scan line */
+        vbe_put16(b + 18, g_vbe_modes[k].w);
+        vbe_put16(b + 20, g_vbe_modes[k].h);
+        wb(b + 22, 8); wb(b + 23, 16);
+        wb(b + 24, 1); wb(b + 25, 8); wb(b + 26, 1);
+        wb(b + 27, 4);                          /* packed pixel */
+        wb(b + 29, 0);                          /* one page */
+        wb(b + 30, 1);
+        set16(X86_AX, 0x004F);
+        return;
+    case 0x02:                                  /* set mode */
+        if ((BX & 0x1FF) < 0x100) { set_mode((BX & 0x7F) | (BX & 0x8000 ? 0x80 : 0)); set16(X86_AX, 0x004F); return; }
+        if ((k = vbe_find((uint16_t)BX)) < 0) break;
+        if (!g_vbuf && !(g_vbuf = kalloc(VBE_BYTES))) break;
+        set_mode(0x13);
+        g_vesa = k + 1;
+        g_vbank = 0;
+        if (!(BX & 0x8000)) for (i = 0; i < VBE_BYTES; i++) g_vbuf[i] = 0;
+        g_last_w = g_last_h = 0;
+        kprintf("dosrm: VESA mode %xh, %d by %d\n", (uint32_t)g_vbe_modes[k].mode,
+                g_vbe_modes[k].w, g_vbe_modes[k].h);
+        set16(X86_AX, 0x004F);
+        return;
+    case 0x03:
+        set16(X86_BX, g_vesa ? g_vbe_modes[g_vesa - 1].mode : (uint16_t)g_vga->mode);
+        set16(X86_AX, 0x004F);
+        return;
+    case 0x05:                                  /* window control */
+        if (!g_vesa || (BX & 0xFF) > 1) break;
+        if ((BX & 0xFF) == 1) {                 /* window B is not there */
+            if ((BX >> 8) == 1) set16(X86_DX, 0);
+        } else if ((BX >> 8) == 1) {
+            set16(X86_DX, (uint16_t)g_vbank);
+        } else {
+            if (DX >= (VBE_BYTES >> 16)) break;
+            g_vbank = DX;
+        }
+        set16(X86_AX, 0x004F);
+        return;
+    case 0x08:                                  /* DAC width: six bits */
+        set16(X86_BX, (uint16_t)((BX & 0xFF) | 6u << 8));
+        set16(X86_AX, 0x004F);
+        return;
+    }
+    refuse(7, "VESA function not answered", AX, BX);
+    set16(X86_AX, 0x014F);
 }
 
 static void int10(void)
@@ -1493,7 +1628,8 @@ static void int10(void)
     case 0x1A:
         if (AL == 0) { setlo(X86_AX, 0x1A); set16(X86_BX, 0x0008); }
         return;
-    case 0x1B: case 0x4F: case 0xFE: case 0xEF: case 0xFA: case 0x6F: case 0xCC:
+    case 0x4F: vbe(); return;
+    case 0x1B: case 0xFE: case 0xEF: case 0xFA: case 0x6F: case 0xCC:
         return;                                 /* not here: AX is unchanged */
     }
     refuse(7, "INT 10h not answered", AX, BX);
@@ -2618,6 +2754,12 @@ static void build_bios(void)
     rom(0x0440, irqm, sizeof(irqm));
     for (i = 0x0A; i <= 0x0F; i++) vec(i, BIOS_SEG, 0x0440);
     rom(0x0460, irqs, sizeof(irqs));
+    {
+        /* VESA's window function, for a program that far-calls it:
+           PUSH AX; MOV AX,4F05h; INT 10h; POP AX; RETF. */
+        static const uint8_t winfn[] = { 0x50, 0xB8, 0x05, 0x4F, 0xCD, 0x10, 0x58, 0xCB };
+        rom(VBE_WINFN, winfn, sizeof(winfn));
+    }
     for (i = 0x70; i <= 0x77; i++) vec(i, BIOS_SEG, 0x0460);
 
     /*
@@ -2999,7 +3141,7 @@ int dosrm_run(const char *path, const char *args, const char *cwd,
     g_cpu.trap = trap;
     g_cpu.ack = ack;
 
-    g_full = 0; g_exit = 0; g_ended = 0; g_retcode = 0;
+    g_full = 0; g_exit = 0; g_ended = 0; g_retcode = 0; g_vesa = 0; g_vbank = 0;
     g_irr = g_isr = 0; g_imr = 0xB8; g_base8 = 8; g_icw = 0; g_ocw3 = 0;
     g_irr2 = g_isr2 = 0; g_imr2 = 0xFF; g_icw2 = 0;
     for (i = 0; i < 3; i++) { g_pit_reload[i] = 65536; g_pit_mode[i] = 0x36; g_pit_latched[i] = 0; g_pit_rd[i] = 0; }

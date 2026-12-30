@@ -54,5 +54,7 @@ void vga_render(struct vga *v, const uint8_t *mem, uint8_t *frame,
 void vga_text_geometry(const struct vga *v, int *cols, int *rows,
                        int *cursor, int *cstart, int *cend, int *cheight);
 uint32_t vga_text_colour(const struct vga *v, int index);
+/* DAC entry `index` as 0x00RRGGBB, for a picture drawn outside the planes. */
+uint32_t vga_dac_colour(const struct vga *v, int index);
 
 #endif
