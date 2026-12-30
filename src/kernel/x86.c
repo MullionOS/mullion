@@ -1264,11 +1264,12 @@ static void step(struct x86 *c)
         return;
     case 0x9D: {
         uint32_t wasif = c->fl & IFL;
-        /* What a 386 keeps: IOPL and NT are stored and bit 15 is not,
-           which is how a program tells it from a 286 and an 8086. AC is
-           not stored, which is how it tells it from a 486. */
+        /* What a 386 keeps: NT is stored and bit 15 is not, which is how
+           a program tells it from a 286 and an 8086; IOPL stays 3, see
+           X86_IOPL. AC is not stored, which is how it tells it from a
+           486. */
         v = popn(c, o.os);
-        c->fl = (c->fl & 0xFFFF0000u) | (v & 0x7FD5u) | 2;
+        c->fl = (c->fl & 0xFFFF0000u) | (v & 0x4FD5u) | X86_IOPL | 2;
         if (!wasif && (c->fl & IFL)) c->inhibit = 1;
         return;
     }
@@ -1385,7 +1386,7 @@ static void step(struct x86 *c)
         fl = popn(c, o.os);
         if (lseg(c, X86_CS, cs) != 0) return;
         c->ip = ip & c->ipmask;
-        c->fl = (c->fl & 0xFFFF0000u) | (fl & 0x7FD5u) | 2;
+        c->fl = (c->fl & 0xFFFF0000u) | (fl & 0x4FD5u) | X86_IOPL | 2;
         return;
     }
 
@@ -1616,6 +1617,7 @@ uint32_t x86_run(struct x86 *c, uint32_t n)
     if (!c->memsz) c->memsz = X86_MEM;
     if (!c->ipmask) c->ipmask = 0xFFFF;
     if (!c->spmask) c->spmask = 0xFFFF;
+    c->fl |= X86_IOPL;
     for (i = 0; i < n && !c->stop; i++) {
         if (c->inhibit) {
             c->inhibit = 0;

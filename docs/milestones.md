@@ -18972,10 +18972,44 @@ one a block. The card's own capture has the menu music; the mix's was
 silent, because it starts with the program and the game loads for longer
 than its 30 seconds under TCG.
 
+### DOS/32A: DOOM, and a flag that said where it was
+
+DOS/32 Advanced 9.1.2 is free, open source and carries its own licence;
+its binaries were fetched from a GitHub release for the test and are not
+in the tree. No freely redistributable game ships with it bound in - it
+is what people put in place of DOS4GW.EXE - so the test is what its
+documentation describes: `DOS32A DOOM` at the prompt, its loader taking
+the shareware DOOM's LE out from behind DOS/4GW's stub.
+
+It stopped on its first protected-mode instruction, `2E 0F 01 1E`, LIDT,
+in real mode. Its own source says why: it clears IOPL with a POPF and
+reads the flags back, and if IOPL came back nought it is on a bare
+machine - a program in V86 mode under a host cannot change IOPL - and it
+skips the VCPI and DPMI tests to switch modes itself. The interpreter
+stored IOPL as a 386 in real mode does. That was true of the processor
+it models and false of the machine round it, which offers DPMI and will
+not let a real-mode program set PE. IOPL reads as 3 now, as for a
+program in V86 mode, and no POPF or IRET changes it.
+
+With that it asked INT 67h for VCPI, was refused, found the DPMI host and
+entered as a 32-bit client; opened DOOM.EXE, found the LE behind the
+bound stub's chain, and ran it - DOOM set mode 13h and its 140 Hz timer
+and played its first demo, every instruction interpreted, through
+DOS/32A's own INT 21h and INT 31h paths rather than the extender's.
+docs/screenshots/18-dos32a.png is that demo. The two refusals in its
+tally are FF87h and FF88h, DOS/32A asking whether DOS/32A is already
+resident.
+
+The 286 and 8086 tests that read bits 12 to 15 are unaffected: an 8086 is
+all four set and a 286 none, and 3000h is neither. `tools/x86check.c`
+asserts IOPL stays 3 beside the 386 answer.
+
 ### What is still open
 
 - A 32-bit client's INT 21h offsets past 64K are read as DX alone.
-- DOS32A and CauseWay programs have not run; DJGPP and PMODE/W have.
+- CauseWay programs have not run; DJGPP, PMODE/W and DOS/32A have.
+- DOS/32A's own raw and XMS mode switching is never used here, by design:
+  it is offered a host and takes it.
 - Death Rally has been seen to its menu and no further: under TCG a race
   is minutes of loading away.
 

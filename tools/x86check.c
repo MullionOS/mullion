@@ -541,6 +541,13 @@ static void known(void)
         x86_run(c, 100);
         expect("bits 12-14 stick and 15 does not", c->r[X86_BX] & 0xF000, 0x7000);
     }
+    /* and IOPL cannot be cleared: push 0; popf; pushf; pop bx */
+    {
+        static const uint8_t p[] = { 0x6A, 0x00, 0x9D, 0x9C, 0x5B };
+        c = boot(p, sizeof(p));
+        x86_run(c, 100);
+        expect("IOPL stays 3", c->r[X86_BX] & 0xF000, 0x3000);
+    }
     /* int 21h through the vector table, and iret */
     {
         static const uint8_t p[] = { 0xCD, 0x21, 0x40 };

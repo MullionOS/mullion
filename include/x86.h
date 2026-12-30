@@ -31,6 +31,12 @@ enum { X86_AX, X86_CX, X86_DX, X86_BX, X86_SP, X86_BP, X86_SI, X86_DI };
 #define X86_IF 0x0200u
 #define X86_DF 0x0400u
 #define X86_OF 0x0800u
+/* IOPL reads as 3 and a POPF or IRET does not change it, as for a program
+   in V86 mode under a host - which is what this machine is: it offers DPMI
+   and will not let a real-mode program take the processor into protected
+   mode itself. DOS/32A tells real mode from V86 by whether it can clear
+   IOPL, and in real mode it switches modes on its own. */
+#define X86_IOPL 0x3000u
 
 /* The size of the memory buffer: a megabyte, and the 64K above it that a
    segment of 0xFFFF reaches when A20 is on - plus slack for a word read
