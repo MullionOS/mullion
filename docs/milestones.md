@@ -18779,6 +18779,123 @@ questions each of which a broken parser fails on its own, and the two
 games are the end-to-end check. **And the first two harness runs printed
 nothing**, every keystroke going to Program Manager - see the gotchas.
 
+## 18.11: a DPMI host in the interpreter, and Jazz Jackrabbit's extender
+
+December 2026, chosen by 18.10's tally. Six games were run and two answers
+came back more than once: XMS, which three of them asked for, and a DPMI
+host, which Jazz Jackrabbit needs and ends at once without. Jazz is a
+Borland Pascal protected-mode program; its JAZZ.EXE is a three-kilobyte
+stub that starts Borland's RTM, and RTM is a DOS extender that runs on top
+of a DPMI host and loads the game - an NE file - into protected mode.
+
+### The decision: interpret the client
+
+dpmi.c, 18.3's extender, runs a DOS/4GW game natively because it loads the
+LE itself and owns everything; that program never sees real mode. A DPMI
+client is a real-mode program that switches into protected mode and back,
+and goes back to real mode for every DOS call. Running its protected half
+on the processor would have meant two machines - dosrm.c's PIC, timer,
+VGA and sound card for real mode, and a second set for protected mode -
+with the program's state handed between them at every switch.
+
+So x86.c learned protected mode instead. It is smaller than it sounds: a
+selector load goes through the host's descriptor table and the base,
+limit size and D/B bit are cached as the processor caches them; a 32-bit
+code segment makes 32 bits the default operand and address size and EIP
+32 bits; a 32-bit stack segment makes ESP the stack pointer; and
+interrupts and faults go through the machine's pmint(). There are no
+rings, no limit checks and no paging, because the client is the only
+thing in the machine. LAR, LSL, VERR, VERW and ARPL came with it. Real
+mode is unchanged: tools/x86check.c still compares 396,033 instructions
+with the processor and none differ.
+
+Decision 2 is untouched by this, for the reason "DOS programs" already
+gives for the interpreter: Win16 and a DOS/4GW game still run natively,
+and what is interpreted is a real-mode program's own protected half.
+
+### The host
+
+src/kernel/dosdpmi.c is DPMI 0.9 with 1.0's error codes. Descriptors live
+in an LDT in the machine's own memory, all 8192 of them. DOS memory comes
+from dosrm.c's arena chain and memory past the HMA from a pool in the
+interpreter's buffer, which is 16 MB now. Every protected-mode vector
+starts as a stub in the BIOS segment that reflects to real mode, so a
+client that asks where a vector points can chain to it. Real-mode calls,
+callbacks, the raw switch and exception handlers are all there. A device
+interrupt in real mode goes to the client's protected-mode handler when
+it has one.
+
+XMS is the same memory behind a second front end: INT 2Fh 4300h and
+4310h, an entry point that begins with the short jump HIMEM.SYS had, and
+handles that are blocks of the same pool.
+
+### What RTM needed, one refusal at a time
+
+RTM is a demanding client and each step it took showed a different gap:
+
+- **EXEC of a real-mode child.** The stub EXECs RTM, which the interpreter
+  could not do: a real-mode child gets its own environment and PSP from
+  the arena chain and the parent waits in its INT 21h. The environment is
+  the one the EXEC block names, with the program's path after it.
+- **A parent that is not itself.** RTM refuses to run when its parent's
+  parent names itself, which means "started by the shell". A top-level
+  program named itself; it names a stand-in COMMAND.COM PSP now.
+- **The MS-DOS extensions.** RTM's first words were "Error: no DOS
+  extensions in the DPMI server". It asks INT 2Fh 168Ah for "MS-DOS" and
+  expects INT 21h from protected mode to take selectors, as Windows' host
+  did. Most of that is free here: our DOS reads DS:DX as base plus offset,
+  so when a reflected call goes straight to it the protected-mode bases go
+  with the call. The calls that hand back a segment, or are about vectors,
+  memory, the PSP or the DTA, are answered by the host.
+- **Segments loaded on demand.** RTM writes descriptors marked not present
+  and loads the segment from its 0Bh handler, as Windows loaded a
+  discardable segment. The interpreter raised 0Dh; it raises 0Bh now.
+- **Segment registers reloaded.** A host's INT 31h pushed and popped the
+  segment registers, so a descriptor changed through it is in the
+  register when the call returns. RTM relies on that with ES.
+- **Its own selectors.** RTM sets the limit of the DS it was given at the
+  switch; those four are the client's to change.
+- **DOS's tables.** INT 21h 52h's List of Lists had never been filled in,
+  so RTM walked the arena chain from segment 0; 5D06h had no answer.
+- **Going resident.** RTM finishes with INT 21h 31h and then serves the
+  stub. Staying resident keeps the program's blocks and files and only
+  shrinks its own block, and the DPMI session goes on.
+- **The current PSP.** 51h and 62h answered RTM's own PSP selector after
+  it had gone resident, where it reads the stub's.
+- **The environment selector.** The host converts PSP:2Ch to a selector at
+  the switch, and RTM depends on that for itself - and multiplies the
+  field by sixteen when it reads another program's PSP, which is why the
+  current PSP mattered.
+- **A frame that stays put.** A reflected interrupt left its frame on the
+  client's stack in a real host; RTM's resident real-mode handler switches
+  back into protected mode by itself and IRETs from that stack.
+- **A restartable fault.** The last one: a RETF whose CS was not present
+  had already popped its return address when it faulted, so RTM's retry
+  popped four bytes higher and jumped to selector 8954h. A fault puts ESP
+  back now.
+
+With those, RTM opens JAZZ.EXE, loads its segments on demand and runs it.
+The game says to run SETUP for a sound card, SETUP picks the Sound Blaster
+from BLASTER, and the game plays its menu with music.
+docs/screenshots/18-jazz.png is its Gameplay Options menu.
+
+### XMS, and a move that wrapped
+
+Police Quest 3 had run without XMS; with it, it jumped into its keyboard
+driver's data. Its first move into XMS had gone through the interpreter's
+own memory access, which wraps at a megabyte while A20 is off, so 14C780h
+became 4C780h - the driver. HIMEM.SYS's moves never depended on A20, and
+the host's do not either.
+
+### What is still open
+
+- Jazz's Sound Blaster driver sends DSP commands FFh and 07h, which
+  sb.c does not answer, and its auto-initialised blocks read as one byte
+  long. It plays, and how it sounds needs a real machine.
+- A 32-bit client's INT 21h offsets past 64K are read as DX alone.
+- No 32-bit DPMI client has run; PMODE/W, DOS32A and CauseWay programs
+  would be the test.
+
 ## 19.1: Wi-Fi, and an address read out of the vector table
 
 Decided in November 2026 by the person whose project this is, together

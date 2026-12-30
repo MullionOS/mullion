@@ -19,9 +19,12 @@
  * know raises INT 6, as a 286 and later did, and the machine's handler
  * for it names the bytes - so a program that probes for an instruction by
  * catching the fault still can, and one that needs something missing says
- * what. Protected mode is refused the same way: LMSW and MOV CR0 with PE
- * set, because a program that wants protected mode wants an extender, and
- * 18.3 is that.
+ * what. Entering protected mode is refused the same way: LMSW and MOV CR0
+ * with PE set, because a program that wants protected mode wants an
+ * extender, and 18.3 is that - or, since 18.11, a DPMI host, which is
+ * how a real-mode program's own extender gets there: dosdpmi.c switches
+ * this interpreter into protected mode, and x86_set_seg says what that
+ * changes.
  *
  * Coprocessor instructions are decoded and do nothing, which is what an
  * ESC was on a machine with no 8087: FNSTSW leaves its operand alone, and
@@ -73,6 +76,7 @@ uint8_t x86_rd8(struct x86 *c, uint32_t lin)
 {
     lin &= c->amask;
     if (lin - c->vlo < c->vlen) return c->vread(c->ctx, lin);
+    if (lin >= c->memsz) return 0xFF;           /* nothing there: a floating bus */
     return c->mem[lin];
 }
 
@@ -80,14 +84,15 @@ void x86_wr8(struct x86 *c, uint32_t lin, uint8_t v)
 {
     lin &= c->amask;
     if (lin - c->vlo < c->vlen) { c->vwrite(c->ctx, lin, v); return; }
-    if (rom(lin)) return;
+    if (rom(lin) || lin >= c->memsz) return;
     c->mem[lin] = v;
 }
 
 /* Whether a run of n bytes at lin is ordinary memory with no wrap in it. */
 static int plain(struct x86 *c, uint32_t lin, uint32_t n)
 {
-    if (lin + n - 1 > c->amask) return 0;
+    if (lin + n - 1 > c->amask || lin + n - 1 < lin) return 0;
+    if (lin + n > c->memsz) return 0;
     if (lin + n > c->vlo && lin < c->vlo + c->vlen) return 0;
     return 1;
 }
@@ -135,10 +140,68 @@ static void wrn(struct x86 *c, uint32_t lin, uint32_t v, int sz)
     else wr32(c, lin, v);
 }
 
-void x86_set_seg(struct x86 *c, int s, uint16_t v)
+/*
+ * **PROTECTED MODE IS A SEGMENT LOAD, AND LITTLE ELSE.** A DPMI client's
+ * code is the same instructions with three differences: a selector names
+ * a descriptor rather than a paragraph, which desc() looks up and this
+ * caches as the processor does; a 32-bit code segment makes 32 bits the
+ * default operand and address size and EIP 32 bits; and a 32-bit stack
+ * segment makes ESP the stack pointer. Interrupts and faults go through
+ * the machine's pmint(), which is the DPMI host's. There are no rings,
+ * no limits checked and no paging: the client is the only thing here.
+ */
+int x86_set_seg(struct x86 *c, int s, uint16_t v)
 {
+    uint32_t base = (uint32_t)v << 4, limit;
+    int big = 0;
+    uint8_t acc;
+
+    if (c->pm) {
+        if ((v & 0xFFFC) == 0) {                /* the null selector */
+            if (s == X86_CS || s == X86_SS) return -1;
+            base = 0;
+        } else {
+            int r = c->desc ? c->desc(c->ctx, v, &base, &limit, &big, &acc) : -1;
+            if (r != 0) return r;
+        }
+    }
     c->sr[s] = v;
-    c->base[s] = (uint32_t)v << 4;
+    c->base[s] = base;
+    c->big[s] = (uint8_t)(big != 0);
+    if (s == X86_CS) c->ipmask = big ? 0xFFFFFFFFu : 0xFFFFu;
+    if (s == X86_SS) c->spmask = big ? 0xFFFFFFFFu : 0xFFFFu;
+    return 0;
+}
+
+/*
+ * **A FAULT RESTARTS THE INSTRUCTION**, so it leaves the stack as it was
+ * before it: a RETF whose CS is not present has popped its return address
+ * by then, and Borland's RTM loads the segment and IRETs back to the RETF,
+ * which must pop the same two words again. Every instruction here that
+ * can fault on a segment load either loads first or only moves the stack
+ * before it, so ESP is the one register to put back.
+ */
+void x86_fault(struct x86 *c, int v, uint32_t err)
+{
+    c->ip = c->start;
+    c->r[X86_SP] = c->start_sp;
+    if (c->pm && c->pmint) c->pmint(c->ctx, c, v, X86_FAULT, err);
+    else x86_interrupt(c, (uint8_t)v);
+}
+
+/* A segment load inside an instruction: a selector that is not there is
+   the program's general protection fault, with the selector as its code,
+   and one whose segment is marked not present is the segment-not-present
+   fault - or the stack fault, for SS - which is how a protected-mode
+   program loaded its segments on demand. Borland's RTM does. */
+static int lseg(struct x86 *c, int s, uint16_t v)
+{
+    int r = x86_set_seg(c, s, v);
+    if (r == 0) return 0;
+    if (!c->pm) x86_fault(c, 6, 0);
+    else if (r == 1) x86_fault(c, s == X86_SS ? 12 : 11, (uint32_t)v & 0xFFFC);
+    else x86_fault(c, 13, (uint32_t)v & 0xFFFC);
+    return -1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -167,7 +230,7 @@ static void rset(struct x86 *c, int i, int sz, uint32_t v)
 static uint8_t f8(struct x86 *c)
 {
     uint8_t v = x86_rd8(c, c->base[X86_CS] + c->ip);
-    c->ip = (c->ip + 1) & 0xFFFF;
+    c->ip = (c->ip + 1) & c->ipmask;
     return v;
 }
 
@@ -188,35 +251,44 @@ static uint32_t fimm(struct x86 *c, int sz)
     return sz == 1 ? f8(c) : sz == 2 ? f16(c) : f32(c);
 }
 
+/* SP, or ESP with a 32-bit stack segment. */
+static void sp_set(struct x86 *c, uint32_t v)
+{
+    c->r[X86_SP] = (c->r[X86_SP] & ~c->spmask) | (v & c->spmask);
+}
+
 void x86_push16(struct x86 *c, uint16_t v)
 {
-    uint16_t sp = (uint16_t)(c->r[X86_SP] - 2);
-    rset(c, X86_SP, 2, sp);
+    uint32_t sp = (c->r[X86_SP] - 2) & c->spmask;
+    sp_set(c, sp);
     x86_wr16(c, c->base[X86_SS] + sp, v);
 }
 
 uint16_t x86_pop16(struct x86 *c)
 {
-    uint16_t sp = (uint16_t)c->r[X86_SP];
+    uint32_t sp = c->r[X86_SP] & c->spmask;
     uint16_t v = x86_rd16(c, c->base[X86_SS] + sp);
-    rset(c, X86_SP, 2, (uint16_t)(sp + 2));
+    sp_set(c, sp + 2);
     return v;
 }
 
 static void push32(struct x86 *c, uint32_t v)
 {
-    uint16_t sp = (uint16_t)(c->r[X86_SP] - 4);
-    rset(c, X86_SP, 2, sp);
+    uint32_t sp = (c->r[X86_SP] - 4) & c->spmask;
+    sp_set(c, sp);
     wr32(c, c->base[X86_SS] + sp, v);
 }
 
 static uint32_t pop32(struct x86 *c)
 {
-    uint16_t sp = (uint16_t)c->r[X86_SP];
+    uint32_t sp = c->r[X86_SP] & c->spmask;
     uint32_t v = rd32(c, c->base[X86_SS] + sp);
-    rset(c, X86_SP, 2, (uint16_t)(sp + 4));
+    sp_set(c, sp + 4);
     return v;
 }
+
+void x86_push32(struct x86 *c, uint32_t v) { push32(c, v); }
+uint32_t x86_pop32(struct x86 *c) { return pop32(c); }
 
 static void pushn(struct x86 *c, uint32_t v, int sz)
 {
@@ -231,6 +303,12 @@ static uint32_t popn(struct x86 *c, int sz)
 void x86_interrupt(struct x86 *c, uint8_t v)
 {
     uint32_t vec = (uint32_t)v * 4;
+
+    if (c->pm && c->pmint) {
+        c->pmint(c->ctx, c, v, X86_SOFT, 0);
+        c->halted = 0;
+        return;
+    }
 
     x86_push16(c, (uint16_t)c->fl);
     x86_push16(c, c->sr[X86_CS]);
@@ -502,22 +580,21 @@ static void bad(struct x86 *c, struct op *o)
     c->bad_cs = c->sr[X86_CS];
     c->bad_ip = o->start;
     for (i = 0; i < 4; i++)
-        c->bad[i] = c->mem[(c->base[X86_CS] + ((o->start + i) & 0xFFFF)) & c->amask];
+        c->bad[i] = x86_rd8(c, c->base[X86_CS] + ((o->start + i) & c->ipmask));
     c->bads++;
-    c->ip = o->start;
-    x86_interrupt(c, 6);
+    x86_fault(c, 6, 0);
 }
 
 static void divide_error(struct x86 *c, struct op *o)
 {
-    c->ip = o->start;                           /* 286 and later */
-    x86_interrupt(c, 0);
+    (void)o;
+    x86_fault(c, 0, 0);                         /* 286 and later: at the DIV */
 }
 
 static void jump_rel(struct x86 *c, struct op *o, int32_t d)
 {
-    c->ip = (c->ip + (uint32_t)d) & (o->os == 4 ? 0xFFFFFFFFu : 0xFFFFu);
-    c->ip &= 0xFFFF;                            /* real mode: IP is 16 bits */
+    /* A 16-bit operand truncates EIP; in real mode IP is 16 bits anyway. */
+    c->ip = (c->ip + (uint32_t)d) & (o->os == 4 ? c->ipmask : 0xFFFFu);
 }
 
 /* ------------------------------------------------------------------ */
@@ -772,6 +849,42 @@ static void page0f(struct x86 *c, struct op *o)
         return;
     }
     switch (b) {
+    case 0x00:                                  /* SLDT STR LLDT LTR VERR VERW */
+        modrm(c, o);
+        if (!c->pm) { bad(c, o); return; }
+        if (o->reg < 2) { put_rm(c, o, 2, 0); return; }
+        if (o->reg == 4 || o->reg == 5) {
+            uint32_t base, limit; int big; uint8_t acc;
+            uint16_t sel = (uint16_t)get_rm(c, o, 2);
+            int ok = (sel & 0xFFFC) && c->desc
+                     && c->desc(c->ctx, sel, &base, &limit, &big, &acc) == 0;
+            /* readable is data or readable code; writable is data, RW */
+            if (ok && o->reg == 4) ok = !(acc & 8) || (acc & 2);
+            if (ok && o->reg == 5) ok = !(acc & 8) && (acc & 2);
+            c->fl = (c->fl & ~ZF) | (ok ? ZF : 0);
+            return;
+        }
+        bad(c, o);
+        return;
+    case 0x02: case 0x03: {                     /* LAR LSL */
+        uint32_t base, limit; int big; uint8_t acc;
+        uint16_t sel;
+        modrm(c, o);
+        if (!c->pm) { bad(c, o); return; }
+        sel = (uint16_t)get_rm(c, o, 2);
+        if (!(sel & 0xFFFC) || !c->desc
+            || c->desc(c->ctx, sel, &base, &limit, &big, &acc) != 0) {
+            c->fl &= ~ZF;
+            return;
+        }
+        c->fl |= ZF;
+        if (b == 0x02)
+            rset(c, o->reg, sz, ((uint32_t)acc << 8 | (big ? 0x00400000u : 0)
+                                 | (limit > 0xFFFFF ? 0x00800000u : 0)) & MASK[sz]);
+        else
+            rset(c, o->reg, sz, limit);
+        return;
+    }
     case 0x01:
         modrm(c, o);
         switch (o->reg) {
@@ -780,8 +893,8 @@ static void page0f(struct x86 *c, struct op *o)
             x86_wr16(c, ea(c, o), 0x03FF);
             wr32(c, ea(c, o) + 2, 0);
             return;
-        case 4:                                 /* SMSW: a 386, not in PE */
-            put_rm(c, o, 2, 0x0010);
+        case 4:                                 /* SMSW: a 386; PE as it is */
+            put_rm(c, o, 2, c->pm ? 0x0011 : 0x0010);
             return;
         case 6:                                 /* LMSW */
             if (get_rm(c, o, 2) & 1) { bad(c, o); return; }
@@ -792,16 +905,16 @@ static void page0f(struct x86 *c, struct op *o)
     case 0x06: return;                          /* CLTS */
     case 0x20:                                  /* MOV r32, CRn */
         modrm(c, o);
-        c->r[o->rm] = o->reg == 0 ? 0x10 : 0;
+        c->r[o->rm] = o->reg == 0 ? (c->pm ? 0x11u : 0x10u) : 0;
         return;
     case 0x22:                                  /* MOV CRn, r32 */
         modrm(c, o);
         if (o->reg == 0 && (c->r[o->rm] & 1)) { bad(c, o); return; }
         return;
     case 0xA0: pushn(c, c->sr[X86_FS], sz); return;
-    case 0xA1: x86_set_seg(c, X86_FS, (uint16_t)popn(c, sz)); return;
+    case 0xA1: lseg(c, X86_FS, (uint16_t)popn(c, sz)); return;
     case 0xA8: pushn(c, c->sr[X86_GS], sz); return;
-    case 0xA9: x86_set_seg(c, X86_GS, (uint16_t)popn(c, sz)); return;
+    case 0xA9: lseg(c, X86_GS, (uint16_t)popn(c, sz)); return;
     case 0xA3: modrm(c, o); bitop(c, o, 0, rget(c, o->reg, sz), 1); return;
     case 0xAB: modrm(c, o); bitop(c, o, 1, rget(c, o->reg, sz), 1); return;
     case 0xB3: modrm(c, o); bitop(c, o, 2, rget(c, o->reg, sz), 1); return;
@@ -830,8 +943,8 @@ static void page0f(struct x86 *c, struct op *o)
         modrm(c, o);
         if (o->mod == 3) { bad(c, o); return; }
         lin = ea(c, o);
+        if (lseg(c, s, x86_rd16(c, lin + (uint32_t)sz)) != 0) return;
         rset(c, o->reg, sz, rdn(c, lin, sz));
-        x86_set_seg(c, s, x86_rd16(c, lin + (uint32_t)sz));
         if (s == X86_SS) c->inhibit = 1;
         return;
     }
@@ -870,9 +983,11 @@ static void step(struct x86 *c)
     uint32_t v, a;
     int sz, i;
 
-    o.os = 2; o.as = 2; o.seg = -1; o.rep = 0;
+    o.os = o.as = c->big[X86_CS] ? 4 : 2;      /* a 32-bit code segment's */
+    o.seg = -1; o.rep = 0;
     o.mod = 3; o.reg = 0; o.rm = 0; o.off = 0; o.eseg = X86_DS;
-    o.start = c->ip;
+    o.start = c->start = c->ip;
+    c->start_sp = c->r[X86_SP];
 
     for (i = 0; i < 15; i++) {
         b = f8(c);
@@ -883,8 +998,8 @@ static void step(struct x86 *c)
         case 0x3E: o.seg = X86_DS; continue;
         case 0x64: o.seg = X86_FS; continue;
         case 0x65: o.seg = X86_GS; continue;
-        case 0x66: o.os = 4; continue;
-        case 0x67: o.as = 4; continue;
+        case 0x66: o.os = c->big[X86_CS] ? 2 : 4; continue;
+        case 0x67: o.as = c->big[X86_CS] ? 2 : 4; continue;
         case 0xF0: continue;
         case 0xF2: case 0xF3: o.rep = b; continue;
         }
@@ -914,16 +1029,15 @@ static void step(struct x86 *c)
 
     switch (b) {
     case 0x06: pushn(c, c->sr[X86_ES], o.os); return;
-    case 0x07: x86_set_seg(c, X86_ES, (uint16_t)popn(c, o.os)); return;
+    case 0x07: lseg(c, X86_ES, (uint16_t)popn(c, o.os)); return;
     case 0x0E: pushn(c, c->sr[X86_CS], o.os); return;
     case 0x0F: page0f(c, &o); return;
     case 0x16: pushn(c, c->sr[X86_SS], o.os); return;
     case 0x17:
-        x86_set_seg(c, X86_SS, (uint16_t)popn(c, o.os));
-        c->inhibit = 1;
+        if (lseg(c, X86_SS, (uint16_t)popn(c, o.os)) == 0) c->inhibit = 1;
         return;
     case 0x1E: pushn(c, c->sr[X86_DS], o.os); return;
-    case 0x1F: x86_set_seg(c, X86_DS, (uint16_t)popn(c, o.os)); return;
+    case 0x1F: lseg(c, X86_DS, (uint16_t)popn(c, o.os)); return;
 
     case 0x27: case 0x2F: {                     /* DAA DAS */
         /* DAA drops the first stage's carry when the second does not
@@ -991,6 +1105,18 @@ static void step(struct x86 *c)
             if (i != X86_SP) rset(c, i, o.os, v);
         }
         return;
+    case 0x63:                                  /* ARPL, protected mode's */
+        if (!c->pm) { bad(c, &o); return; }
+        modrm(c, &o);
+        a = get_rm(c, &o, 2);
+        v = rget(c, o.reg, 2);
+        if ((a & 3) < (v & 3)) {
+            put_rm(c, &o, 2, (a & ~3u) | (v & 3));
+            c->fl |= ZF;
+        } else {
+            c->fl &= ~ZF;
+        }
+        return;
     case 0x62: {                                /* BOUND */
         int32_t lo, hi, x;
         modrm(c, &o);
@@ -1004,7 +1130,7 @@ static void step(struct x86 *c)
             hi = (int32_t)rd32(c, ea(c, &o) + 4);
             x = (int32_t)c->r[o.reg];
         }
-        if (x < lo || x > hi) { c->ip = o.start; x86_interrupt(c, 5); }
+        if (x < lo || x > hi) x86_fault(c, 5, 0);
         return;
     }
     case 0x68: pushn(c, fimm(c, o.os), o.os); return;
@@ -1068,8 +1194,8 @@ static void step(struct x86 *c)
     case 0x8E:
         modrm(c, &o);
         if (o.reg > 5 || o.reg == X86_CS) { bad(c, &o); return; }
-        x86_set_seg(c, o.reg, (uint16_t)get_rm(c, &o, 2));
-        if (o.reg == X86_SS) c->inhibit = 1;
+        if (lseg(c, o.reg, (uint16_t)get_rm(c, &o, 2)) == 0 && o.reg == X86_SS)
+            c->inhibit = 1;
         return;
     case 0x8F:
         /* POP r/m: the address is formed after SP has moved. */
@@ -1093,12 +1219,13 @@ static void step(struct x86 *c)
         else c->r[X86_DX] = (c->r[X86_AX] & 0x80000000u) ? 0xFFFFFFFFu : 0;
         return;
     case 0x9A: {                                /* CALL far */
-        uint32_t ip = fimm(c, o.os);
-        uint16_t cs = f16(c);
-        pushn(c, c->sr[X86_CS], o.os);
-        pushn(c, c->ip, o.os);
-        c->ip = ip & 0xFFFF;
-        x86_set_seg(c, X86_CS, cs);
+        uint32_t ip = fimm(c, o.os), oip;
+        uint16_t cs = f16(c), ocs = c->sr[X86_CS];
+        oip = c->ip;
+        if (lseg(c, X86_CS, cs) != 0) return;
+        pushn(c, ocs, o.os);
+        pushn(c, oip, o.os);
+        c->ip = ip & c->ipmask;
         return;
     }
     case 0x9B: return;                          /* WAIT: no coprocessor */
@@ -1161,8 +1288,8 @@ static void step(struct x86 *c)
     }
     case 0xC2: case 0xC3: {
         uint32_t n = b == 0xC2 ? f16(c) : 0;
-        c->ip = popn(c, o.os) & 0xFFFF;
-        rset(c, X86_SP, 2, (uint16_t)(c->r[X86_SP] + n));
+        c->ip = popn(c, o.os) & (o.os == 4 ? c->ipmask : 0xFFFFu);
+        sp_set(c, c->r[X86_SP] + n);
         return;
     }
     case 0xC4: case 0xC5: {                     /* LES LDS */
@@ -1170,8 +1297,9 @@ static void step(struct x86 *c)
         modrm(c, &o);
         if (o.mod == 3) { bad(c, &o); return; }
         lin = ea(c, &o);
+        if (lseg(c, b == 0xC4 ? X86_ES : X86_DS, x86_rd16(c, lin + (uint32_t)o.os)) != 0)
+            return;
         rset(c, o.reg, o.os, rdn(c, lin, o.os));
-        x86_set_seg(c, b == 0xC4 ? X86_ES : X86_DS, x86_rd16(c, lin + (uint32_t)o.os));
         return;
     }
     case 0xC6: case 0xC7:
@@ -1184,28 +1312,28 @@ static void step(struct x86 *c)
         uint8_t lvl = f8(c) & 31;
         uint32_t frame, bp = c->r[X86_BP];
         pushn(c, bp, o.os);
-        frame = c->r[X86_SP] & 0xFFFF;
+        frame = c->r[X86_SP] & c->spmask;
         if (lvl) {
             for (i = 1; i < lvl; i++) {
-                bp = (bp - (uint32_t)o.os) & 0xFFFF;
+                bp = (bp - (uint32_t)o.os) & c->spmask;
                 pushn(c, rdn(c, c->base[X86_SS] + bp, o.os), o.os);
             }
             pushn(c, frame, o.os);
         }
         rset(c, X86_BP, o.os, frame);
-        rset(c, X86_SP, 2, (uint16_t)(c->r[X86_SP] - n));
+        sp_set(c, c->r[X86_SP] - n);
         return;
     }
     case 0xC9:                                  /* LEAVE */
-        rset(c, X86_SP, 2, (uint16_t)c->r[X86_BP]);
+        sp_set(c, c->r[X86_BP]);
         rset(c, X86_BP, o.os, popn(c, o.os));
         return;
     case 0xCA: case 0xCB: {
         uint32_t n = b == 0xCA ? f16(c) : 0;
         uint32_t ip = popn(c, o.os);
-        x86_set_seg(c, X86_CS, (uint16_t)popn(c, o.os));
-        c->ip = ip & 0xFFFF;
-        rset(c, X86_SP, 2, (uint16_t)(c->r[X86_SP] + n));
+        if (lseg(c, X86_CS, (uint16_t)popn(c, o.os)) != 0) return;
+        c->ip = ip & c->ipmask;
+        sp_set(c, c->r[X86_SP] + n);
         return;
     }
     case 0xCC: x86_interrupt(c, 3); return;
@@ -1213,9 +1341,10 @@ static void step(struct x86 *c)
     case 0xCE: if (c->fl & OF) x86_interrupt(c, 4); return;
     case 0xCF: {                                /* IRET */
         uint32_t ip = popn(c, o.os), fl;
-        x86_set_seg(c, X86_CS, (uint16_t)popn(c, o.os));
+        uint16_t cs = (uint16_t)popn(c, o.os);
         fl = popn(c, o.os);
-        c->ip = ip & 0xFFFF;
+        if (lseg(c, X86_CS, cs) != 0) return;
+        c->ip = ip & c->ipmask;
         c->fl = (c->fl & 0xFFFF0000u) | (fl & 0x7FD5u) | 2;
         return;
     }
@@ -1288,8 +1417,8 @@ static void step(struct x86 *c)
     case 0xEA: {
         uint32_t ip = fimm(c, o.os);
         uint16_t cs = f16(c);
-        c->ip = ip & 0xFFFF;
-        x86_set_seg(c, X86_CS, cs);
+        if (lseg(c, X86_CS, cs) != 0) return;
+        c->ip = ip & c->ipmask;
         return;
     }
     case 0xEB: jump_rel(c, &o, (int8_t)f8(c)); return;
@@ -1341,25 +1470,25 @@ static void step(struct x86 *c)
         case 2:
             v = get_rm(c, &o, o.os);
             pushn(c, c->ip, o.os);
-            c->ip = v & 0xFFFF;
+            c->ip = v & (o.os == 4 ? c->ipmask : 0xFFFFu);
             return;
         case 3: case 5: {
-            uint32_t lin, ip;
-            uint16_t cs;
+            uint32_t lin, ip, oip = c->ip;
+            uint16_t cs, ocs = c->sr[X86_CS];
             if (o.mod == 3) { bad(c, &o); return; }
             lin = ea(c, &o);
             ip = rdn(c, lin, o.os);
             cs = x86_rd16(c, lin + (uint32_t)o.os);
+            if (lseg(c, X86_CS, cs) != 0) return;
             if (o.reg == 3) {
-                pushn(c, c->sr[X86_CS], o.os);
-                pushn(c, c->ip, o.os);
+                pushn(c, ocs, o.os);
+                pushn(c, oip, o.os);
             }
-            c->ip = ip & 0xFFFF;
-            x86_set_seg(c, X86_CS, cs);
+            c->ip = ip & c->ipmask;
             return;
         }
         case 4:
-            c->ip = get_rm(c, &o, o.os) & 0xFFFF;
+            c->ip = get_rm(c, &o, o.os) & (o.os == 4 ? c->ipmask : 0xFFFFu);
             return;
         case 6:
             pushn(c, get_rm(c, &o, o.os), o.os);
@@ -1440,12 +1569,22 @@ uint32_t x86_run(struct x86 *c, uint32_t n)
 {
     uint32_t i;
 
+    if (!c->memsz) c->memsz = X86_MEM;
+    if (!c->ipmask) c->ipmask = 0xFFFF;
+    if (!c->spmask) c->spmask = 0xFFFF;
     for (i = 0; i < n && !c->stop; i++) {
         if (c->inhibit) {
             c->inhibit = 0;
         } else if (c->intr && (c->fl & IFL)) {
             int v = c->ack(c->ctx);
-            if (v >= 0) x86_interrupt(c, (uint8_t)v);
+            if (v >= 0) {
+                if (c->pmint && (c->pm || c->rmroute)) {
+                    c->pmint(c->ctx, c, v, X86_HARD, 0);
+                    c->halted = 0;
+                } else {
+                    x86_interrupt(c, (uint8_t)v);
+                }
+            }
         }
         if (c->halted) break;
         step(c);

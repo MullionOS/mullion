@@ -37,14 +37,34 @@ enum { X86_AX, X86_CX, X86_DX, X86_BX, X86_SP, X86_BP, X86_SI, X86_DI };
    at the very last byte. */
 #define X86_MEM (0x110000u + 16)
 
+/* What kind of event pmint() is handed: an INT the program executed, an
+   interrupt from a device, or a fault of the program's own. */
+enum { X86_SOFT, X86_HARD, X86_FAULT };
+
 struct x86 {
     uint32_t r[8];              /* EAX ECX EDX EBX ESP EBP ESI EDI        */
     uint16_t sr[6];             /* ES CS SS DS FS GS                      */
-    uint32_t base[6];           /* sr << 4                                */
+    uint32_t base[6];           /* sr << 4, or the descriptor's base      */
+    uint8_t  big[6];            /* the descriptor's D/B bit               */
     uint32_t ip;
     uint32_t fl;
-    uint8_t *mem;               /* X86_MEM bytes                          */
+    uint8_t *mem;               /* memsz bytes                            */
+    uint32_t memsz;             /* X86_MEM when left at nought            */
     uint32_t amask;             /* 0xFFFFF while A20 is off               */
+    uint32_t ipmask, spmask;    /* 0xFFFF, or all ones for a 32-bit CS/SS */
+
+    /* Protected mode, for a DPMI client - see x86.c. A selector is looked
+       up through desc(), which answers -1 for one that is not there and 1
+       for one marked not present, and
+       an interrupt or fault is the machine's to enter through pmint(). */
+    int      pm;
+    int    (*desc)(void *ctx, uint16_t sel, uint32_t *base, uint32_t *limit,
+                   int *big, uint8_t *acc);
+    void   (*pmint)(void *ctx, struct x86 *c, int v, int kind, uint32_t err);
+    uint32_t start;             /* EIP of the instruction being run       */
+    uint32_t start_sp;          /* and ESP before it                      */
+    int      rmroute;           /* device interrupts in real mode go to
+                                   pmint() as well, for a client's own   */
 
     /* The machine around it. */
     void    *ctx;
@@ -79,7 +99,15 @@ uint32_t x86_run(struct x86 *c, uint32_t n);
 /* Enter vector `v` through the interrupt vector table, as INT does. */
 void x86_interrupt(struct x86 *c, uint8_t v);
 
-void x86_set_seg(struct x86 *c, int s, uint16_t v);
+/* Load a segment register: seg << 4 in real mode, the descriptor in
+   protected mode. Answers what desc() did when it refused - -1 for a
+   selector that is not there, 1 for a segment marked not present - and
+   leaves the register as it was. */
+int x86_set_seg(struct x86 *c, int s, uint16_t v);
+
+/* A fault of the program's own at the instruction being run, which in
+   protected mode is the machine's to enter. */
+void x86_fault(struct x86 *c, int v, uint32_t err);
 
 /* Little-endian access to the buffer, through the video window. */
 uint8_t  x86_rd8(struct x86 *c, uint32_t lin);
@@ -89,6 +117,8 @@ void     x86_wr16(struct x86 *c, uint32_t lin, uint16_t v);
 
 void x86_push16(struct x86 *c, uint16_t v);
 uint16_t x86_pop16(struct x86 *c);
+void x86_push32(struct x86 *c, uint32_t v);
+uint32_t x86_pop32(struct x86 *c);
 
 /* The kernel's own build of this, asked six questions at boot. */
 void x86_selftest(void);

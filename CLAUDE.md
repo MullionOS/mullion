@@ -1509,7 +1509,10 @@ interpreter. Interpreting real-mode DOS costs nothing against that: a
 Win16 program still executes in compatibility mode, an extender's 32-bit
 code still executes in compatibility mode, and the only thing software
 decodes is real-mode 8086 - a mode that does not exist here to be used
-natively in the first place. CLAUDE.md said this before it was decided
+natively in the first place. **And since 18.11 a DPMI client's 16-bit
+protected-mode code too**, which is a real-mode program's own other
+half rather than something running beside it: see "18.11: a DPMI host
+in the interpreter, and Jazz Jackrabbit's extender". CLAUDE.md said this before it was decided
 ("it contradicts decision 2's spirit, though not its letter"), and the
 byproduct framing is what turns that from a reservation into a
 non-issue.
@@ -1680,6 +1683,15 @@ be chosen from now on. And General MIDI: an MPU-401 at 330h into the
 synthesiser midiOut uses, so DOOM's General MIDI score and Police Quest
 3's MT-32 driver both play. See "18.10: a refusal tally, and General MIDI
 through an MPU-401".
+
+**AND A DPMI HOST AND XMS, AS 18.11**, for the programs the tally named.
+x86.c learned protected mode - a segment load and a default size - so a
+real-mode program's DPMI client runs in the same interpreted machine,
+with the MS-DOS extensions that Borland's RTM requires; a real-mode child
+runs under EXEC; and XMS shares the host's extended memory. Jazz
+Jackrabbit starts, its SETUP configures the Sound Blaster, and it plays
+its menu with music; Police Quest 3 and Wolfenstein 3D use XMS. See
+"18.11: a DPMI host in the interpreter, and Jazz Jackrabbit's extender".
 
 **One consequence worth knowing for confinement**: a DOS program can load
 the GDT's ring 3 selectors, which DOOM's startup did by accident on the
@@ -3998,7 +4010,16 @@ src/kernel/x86.c      THE 8086 INTERPRETER, 18.4: a 386 in real mode, with
                       no DOS, screen or VFS in it so the host can build
                       it. An unknown instruction is INT 6; `F1 nn` is a
                       call into the machine. And `x86_selftest`, which
-                      asks the KERNEL's build of it six questions
+                      asks the KERNEL's build of it six questions. Since
+                      18.11 protected mode too, for a DPMI client: a
+                      selector through desc(), a 32-bit CS or SS's
+                      default size, and interrupts and faults through
+                      pmint() - restartable, ESP put back
+src/kernel/dosdpmi.c  THE DPMI HOST, 18.11, for an interpreted program:
+                      DPMI 0.9 with the MS-DOS extensions Borland's RTM
+                      needs, an LDT in the machine's own memory, every
+                      vector a stub that reflects to real mode, and XMS
+                      over the same extended memory
 src/kernel/vga.c      the VGA a real-mode game drives a byte at a time:
                       planes, latches, the four write modes, the CRTC's
                       start and panning, the DAC - no kernel in it either
@@ -6675,6 +6696,12 @@ and "Save parameters and launch DOOM" runs DOOM natively from inside the
 interpreter, quitting back to the prompt. `docs/screenshots/
 18-setup-doom.png`; see "18.8: SETUP's launch, and two keys DOS hands
 over as one".
+
+**AND JAZZ JACKRABBIT**, as of 18.11: a Borland Pascal protected-mode
+game under its own extender, RTM, which a DPMI host in the interpreter
+now runs - its SETUP picks the Sound Blaster and the game plays its menu
+with music. XMS is there too. `docs/screenshots/18-jazz.png`; see
+"18.11: a DPMI host in the interpreter, and Jazz Jackrabbit's extender".
 
 **AND THEY PLAY ON REAL SILICON**, as of 18.9: DOOM, Keen, Wolfenstein 3D,
 Prince of Persia, SimCity 2000, Duke 3D, Police Quest 3 and Blue Force on
@@ -10860,6 +10887,14 @@ movable entries.
           fmsynth.c for both DOS paths: DOOM plays its General MIDI score
           and Police Quest 3 its MT-32 driver's. See "18.10: a refusal
           tally, and General MIDI through an MPU-401".
+    18.11 ~~**A DPMI host, XMS, and EXEC of a real-mode child.**~~ Done,
+          December 2026, chosen from the tally: x86.c interprets a DPMI
+          client's protected mode, dosdpmi.c is its host with the MS-DOS
+          extensions, a real-mode child runs and stays resident, and XMS
+          shares the extended memory. Jazz Jackrabbit runs under Borland's
+          RTM. Its Sound Blaster DSP commands FFh and 07h are not answered
+          yet. See "18.11: a DPMI host in the interpreter, and Jazz
+          Jackrabbit's extender".
 
 19. **Wi-Fi, then printing.** Decided together in November 2026 by the
     person whose project this is - see the non-goals, which both left.
@@ -15581,6 +15616,48 @@ been consistent with nothing having changed.
 - **Ctrl+Alt+Del ASKS BEFORE IT ENDS A DOS PROGRAM**: Enter ends it.
 - **F1 FETCHES ITS OPERAND BEFORE THE TRAP**, so the byte before a stub's
   F1 is three back from IP, not two.
+
+### The DPMI host, paid for in 18.11
+
+- **INTERPRET THE CLIENT, DO NOT RUN IT BESIDE THE INTERPRETER.** A DPMI
+  client switches to real mode for every DOS call, so running its
+  protected half natively would mean two machines and a hand-over each
+  time. In x86.c protected mode is a segment load, a default size and an
+  interrupt path.
+- **A FAULT RESTARTS ITS INSTRUCTION, STACK AND ALL.** A RETF whose CS is
+  not present has popped by then; RTM loads the segment and IRETs back to
+  the RETF, which must pop the same words. ESP is put back at a fault.
+- **A NOT-PRESENT SEGMENT IS 0Bh, NOT 0Dh.** RTM loads its segments on
+  demand from a segment-not-present handler, as Windows did.
+- **A RETURN FROM THE HOST RELOADS THE SEGMENT REGISTERS**, because a
+  host's pops did: RTM puts a selector in ES, sets its base with 0007h
+  and goes on using ES.
+- **THE CLIENT'S CS, DS, SS AND ES ARE ITS OWN TO CHANGE**; 0002h's are
+  not. RTM sets the limit of the DS it was given.
+- **A REFLECTED INTERRUPT'S FRAME STAYS ON THE CLIENT'S STACK**, which a
+  resident real-mode handler that switches back into protected mode by
+  itself counts on.
+- **INT 21h 51h AND 62h ANSWER THE CURRENT PSP**, and 50h takes a selector.
+  RTM serves the program that started it after going resident, and reads
+  that program's PSP.
+- **RTM WILL NOT START WITHOUT THE MS-DOS EXTENSIONS**: INT 2Fh 168Ah
+  "MS-DOS", and INT 21h taking selectors. Here the translation is the
+  address space: our own DOS reads base plus offset, so the bases go with
+  the call.
+- **DOS'S LIST OF LISTS WAS EMPTY**: 52h pointed at nothing, and RTM walks
+  the arena chain from the word before it. And 5D06h, the swappable data
+  area, had no answer.
+- **A TOP-LEVEL PROGRAM'S PARENT IS THE SHELL**, which is its own parent;
+  RTM refuses to run when its parent names itself.
+- **INT 21h 31h KEEPS EVERYTHING BUT SHRINKS THE PSP'S BLOCK**, and keeps
+  the files; RTM's DPMI host data was among what an earlier exit freed.
+- **AN XMS MOVE DOES NOT WRAP AT A MEGABYTE.** With A20 off, Police Quest
+  3's first move into XMS landed on its keyboard driver.
+- **`git checkout FILE` DISCARDS EVERY CHANGE IN IT**, which it did to a
+  day of x86.c; a copy kept before a cleanup is what brought it back.
+- **A heredoc mangled `\n` in C and four quotes in Python again**, and
+  `python -I -` was typed twice more and hung. The Write tool and script
+  files, by name.
 
 ### The first notebook, paid for in 18.9
 

@@ -55,6 +55,7 @@
 #include "sb.h"
 #include "dosmouse.h"
 #include "dpmi.h"
+#include "dosdpmi.h"
 #include "rtc.h"
 #include "font.h"
 #include "sysexit.h"
@@ -67,11 +68,25 @@ static int g_dosrm_trace = 0;
 
 #define BIOS_SEG    0xF000u
 #define DOS_SEG     0x0070u
+/*
+ * **A PROGRAM'S PARENT IS THE SHELL, WHICH IS ITS OWN PARENT.** Under DOS
+ * the program typed at the prompt has COMMAND.COM's PSP at 16h, and only
+ * COMMAND.COM names itself there. Borland's RTM asks exactly that of the
+ * program that started it - its parent's parent must not be that parent -
+ * and refuses to run when the answer looks like a shell, which is what a
+ * top-level program naming itself had made every one here. This is a PSP
+ * standing for COMMAND.COM, in DOS's own memory below the arena chain.
+ */
+#define SHELL_PSP   0x00C0u
+#define SDA_OFF     0x0300u             /* DOS_SEG:0300, the swappable area */
 #define ENV_MCB     0x0100u
 #define ENV_PARAS   0x0040u
 #define MEM_TOP     0xA000u
 #define MAX_FILES   40
 #define TICK_US     1000u               /* the kernel's clock step */
+/* The machine's memory: the first megabyte and the HMA, and past them the
+   extended memory a DPMI client and XMS share - see dosdpmi.c. */
+#define DOS_MEMSZ   (16u * 1024 * 1024)
 
 static struct x86  g_cpu;
 static struct vga *g_vga;
@@ -87,7 +102,8 @@ static int         g_ended;             /* Ctrl+Alt+Del ended it         */
 static uint16_t    g_psp;
 static char        g_cwd[VFS_MAX_PATH];
 static uint32_t    g_dta;
-static uint8_t     g_retcode;
+static uint32_t    g_memsz;
+static uint8_t     g_retcode, g_rettype;
 static int         g_quiet[64];
 
 static struct vfs_file *g_fh[MAX_FILES];
@@ -1115,8 +1131,9 @@ static void close_all(void)
    memory - and NULL when it reaches the video window or past a megabyte. */
 static uint8_t *plain(uint32_t a, uint32_t n)
 {
-    if (a + n > 0xA0000) return 0;
-    return g_m + a;
+    if (a + n <= 0xA0000) return g_m + a;
+    if (a >= 0x100000 && a + n <= g_memsz && a + n >= a) return g_m + a;   /* a DPMI client's */
+    return 0;
 }
 
 static int file_read(struct vfs_file *f, uint32_t a, uint32_t n)
@@ -1518,8 +1535,12 @@ static int dos_char(int take)
     return ch;
 }
 
+static void child_exit(int code, uint16_t keep);
+static int g_nest;
+
 static void terminate(int code)
 {
+    if (g_nest) { child_exit(code, 0); return; }
     g_retcode = (uint8_t)code;
     g_exit = code;
     g_cpu.stop = 1;
@@ -1712,6 +1733,159 @@ static void overlay(const char *path, uint32_t pb, int *err)
     kprintf("dosrm: %s overlaid at %04x, %u bytes, relocated by %04x\n",
             path, (uint32_t)seg, size, (uint32_t)fac);
     *err = 0;
+}
+
+/*
+ * **A REAL-MODE CHILD RUNS IN THIS MACHINE, AS UNDER DOS.** Jazz
+ * Jackrabbit's JAZZ.EXE is a three-kilobyte stub whose whole job is to
+ * EXEC its extender, RTM, and wait for it. The child gets its own
+ * environment and PSP out of the arena chain, its image goes where DOS
+ * would put it, and the parent waits in its INT 21h with everything it
+ * had saved here - its registers, its PSP, its DTA and which files it had
+ * open. When the child ends, its memory and its files go and the parent
+ * takes up where it was, with CF clear and the child's code for 4Dh.
+ */
+static void make_psp(uint16_t psp, uint16_t env, const char *args, uint16_t top);
+static int image(const uint8_t *file, uint32_t len, const char *path,
+                 uint16_t psp, uint16_t block);
+
+#define NEST 4
+static struct parent {
+    uint32_t r[8];
+    uint16_t sr[6];
+    uint32_t ip, fl;
+    uint16_t psp;
+    uint32_t dta;
+    uint8_t  open[MAX_FILES];
+} g_par[NEST];
+
+/* The child's environment: the one the parameter block names, or the
+   parent's, and then the program's own path, as DOS put it after them. */
+static uint16_t child_env(uint32_t pb, const char *path)
+{
+    uint16_t src = rw(pb), env;
+    uint32_t a, n = 0, plen = (uint32_t)slen(path), i;
+
+    if (!src) src = rw(((uint32_t)g_psp << 4) + 0x2C);
+    a = (uint32_t)src << 4;
+    if (src)
+        while (n < 0x8000 && (rb(a + n) || rb(a + n + 1))) n++;
+    if (src) n += 2; else n = 1;
+    env = mcb_alloc((uint16_t)((n + 2 + plen + 1 + 15) / 16), g_psp, 0);
+    if (!env) return 0;
+    for (i = 0; i < n; i++) wb(((uint32_t)env << 4) + i, src ? rb(a + i) : 0);
+    ww(((uint32_t)env << 4) + n, 1);
+    for (i = 0; i <= plen; i++) wb(((uint32_t)env << 4) + n + 2 + i, (uint8_t)path[i]);
+    return env;
+}
+
+static int exec_rm(const char *path, const char *args, uint32_t pb, int *err)
+{
+    struct vfs_dirent e;
+    struct vfs_file *f;
+    struct parent *p;
+    uint8_t *file;
+    uint32_t len;
+    uint16_t env, psp, largest = 0, block;
+    int i;
+
+    if (g_nest >= NEST) { *err = 8; return -1; }
+    if (vfs_stat(path, &e) != 0 || vfs_open(path, &f) != 0) { *err = 2; return -1; }
+    len = e.size;
+    file = kalloc(len ? len : 1);
+    if (!file) { vfs_close(f); *err = 8; return -1; }
+    if (vfs_read(f, file, len) != (int)len) { vfs_close(f); kfree(file); *err = 5; return -1; }
+    vfs_close(f);
+
+    env = child_env(pb, path);
+    if (!env) { kfree(file); *err = 8; return -1; }
+    mcb_alloc(0xFFFF, 1, &largest);
+    psp = largest ? mcb_alloc(largest, 1, 0) : 0;
+    if (!psp) {
+        ww(((uint32_t)(env - 1) << 4) + 1, 0);
+        mcb_merge();
+        kfree(file);
+        *err = 8;
+        return -1;
+    }
+    block = largest;
+
+    p = &g_par[g_nest];
+    for (i = 0; i < 8; i++) p->r[i] = g_cpu.r[i];
+    for (i = 0; i < 6; i++) p->sr[i] = g_cpu.sr[i];
+    p->ip = g_cpu.ip;
+    p->fl = g_cpu.fl;
+    p->psp = g_psp;
+    p->dta = g_dta;
+    for (i = 0; i < MAX_FILES; i++) p->open[i] = g_fh[i] || g_dev[i];
+
+    ww(((uint32_t)(env - 1) << 4) + 1, psp);
+    ww(((uint32_t)(psp - 1) << 4) + 1, psp);
+    make_psp(psp, env, args, (uint16_t)(psp + block));
+    ww(((uint32_t)psp << 4) + 0x16, p->psp);
+    for (i = 0; i < 16; i++) {              /* the two FCBs it was handed */
+        uint32_t f1 = ((uint32_t)rw(pb + 8) << 4) + rw(pb + 6);
+        uint32_t f2 = ((uint32_t)rw(pb + 12) << 4) + rw(pb + 10);
+        wb(((uint32_t)psp << 4) + 0x5C + (uint32_t)i, rb(f1 + (uint32_t)i));
+        wb(((uint32_t)psp << 4) + 0x6C + (uint32_t)i, rb(f2 + (uint32_t)i));
+    }
+    g_psp = psp;
+    g_dta = ((uint32_t)psp << 4) + 0x80;
+    g_nest++;
+    if (image(file, len, path, psp, block) != 0) {
+        kfree(file);
+        child_exit(0xFF, 0);                /* which goes back to the parent */
+        *err = 11;
+        return -1;
+    }
+    kfree(file);
+    kprintf("dosrm: %s runs as a child at %04x, %u KB for it\n", path,
+            (uint32_t)psp, (uint32_t)block / 64);
+    return 0;
+}
+
+static void child_exit(int code, uint16_t keep)
+{
+    struct parent *p = &g_par[g_nest - 1];
+    uint16_t s = ENV_MCB, child = g_psp;
+    int i, n;
+
+    if (dpmih_active() && !keep) dpmih_client_end();   /* a resident one keeps it */
+    for (n = 0; n < 2048; n++) {            /* its memory goes, or most of it */
+        uint32_t a = (uint32_t)s << 4;
+        char k = (char)rb(a);
+        if (k != 'M' && k != 'Z') break;
+        /* staying resident keeps everything it has and shrinks only its
+           own block, as DOS did - RTM's DPMI host data among it */
+        if (rw(a + 1) == child) {
+            if (!keep) {
+                ww(a + 1, 0);
+            } else if (s + 1 == child) {
+                uint16_t largest;
+                mcb_resize(child, keep, &largest);
+                break;
+            }
+        }
+        if (k == 'Z') break;
+        s = (uint16_t)(s + rw(a + 3) + 1);
+    }
+    mcb_merge();
+    for (i = 5; i < MAX_FILES && !keep; i++)    /* and the files it opened */
+        if (!p->open[i] && g_fh[i]) { vfs_close(g_fh[i]); g_fh[i] = 0; g_dev[i] = 0; }
+
+    g_nest--;
+    for (i = 0; i < 8; i++) g_cpu.r[i] = p->r[i];
+    for (i = 0; i < 6; i++) x86_set_seg(&g_cpu, i, p->sr[i]);
+    g_cpu.ip = p->ip;
+    g_cpu.fl = p->fl;
+    g_cpu.halted = 0;
+    g_psp = p->psp;
+    g_dta = p->dta;
+    g_retcode = (uint8_t)code;
+    g_rettype = (uint8_t)(code >> 8);
+    kprintf("dosrm: the child exited with %u%s; back to the parent\n",
+            (uint32_t)(code & 0xFF), keep ? ", staying resident" : "");
+    ok();
 }
 
 static void int21(void)
@@ -1990,10 +2164,10 @@ static void int21(void)
             uint32_t pb = g_cpu.base[X86_ES] + BX;
             char args[128];
             tail_of(((uint32_t)rw(pb + 4) << 4) + rw(pb + 2), args);
-            if (exec_child(path, args, &h) == -2)
-                kprintf("dosrm: EXEC %s refused - a real-mode child, which "
-                        "nothing measured needs\n", path);
-            else if (!h)
+            if (exec_child(path, args, &h) == -2) {
+                h = 0;
+                if (exec_rm(path, args, pb, &h) == 0) return;   /* the child runs */
+            } else if (!h)
                 kprintf("dosrm: the child exited with %u; back to the parent\n",
                         (uint32_t)g_retcode);
         } else if (AL == 3) {
@@ -2014,7 +2188,11 @@ static void int21(void)
         if (h) fail((uint16_t)h); else ok();
         return;
     case 0x4C: terminate(AL); return;
-    case 0x4D: set16(X86_AX, g_retcode); return;
+    case 0x31:                                  /* stay resident */
+        if (g_nest) { child_exit(AL | 0x300, (uint16_t)DX); return; }
+        terminate(AL);
+        return;
+    case 0x4D: set16(X86_AX, (uint32_t)g_rettype << 8 | g_retcode); return;
     case 0x4E: find(1); return;
     case 0x4F: find(0); return;
     case 0x50: g_psp = (uint16_t)BX; return;
@@ -2055,6 +2233,24 @@ static void int21(void)
         return;
     }
     case 0x5C: ok(); return;
+    case 0x5D:
+        /*
+         * 5D06h: DOS's swappable data area, which a DOS extender or a
+         * task switcher saves and puts back round a switch. This DOS
+         * keeps nothing there that matters, so it is a quiet block of
+         * DOS's own memory, its sizes what DOS 5 reported.
+         */
+        if (AL == 0x06) {
+            x86_set_seg(&g_cpu, X86_DS, DOS_SEG);
+            set16(X86_SI, SDA_OFF);
+            set16(X86_CX, 0x0080);
+            set16(X86_DX, 0x0018);
+            ok();
+            return;
+        }
+        refuse(6, "INT 21h not answered", AX, 0);
+        fail(1);
+        return;
     case 0x60: {
         if (!dos_path(g_cpu.base[X86_DS] + SI, path, sizeof(path))) { fail(3); return; }
         for (n = 0; path[n] && n < 127; n++) x86_wr8(&g_cpu, g_cpu.base[X86_ES] + DI + (uint32_t)n, (uint8_t)path[n]);
@@ -2194,7 +2390,7 @@ static void mouse_call(void)
     int i;
 
     if (g_in_cb && timer_ms() - g_cb_ms > 500) g_in_cb = 0;
-    if (g_in_cb || !(g_cpu.fl & X86_IF) || g_isr) return;
+    if (g_in_cb || !(g_cpu.fl & X86_IF) || g_isr || g_cpu.pm) return;
     if (!dosmouse_event(&m) || m.pm) return;
     for (i = 0; i < 8; i++) g_cb.r[i] = g_cpu.r[i];
     for (i = 0; i < 6; i++) { g_cb.sr[i] = g_cpu.sr[i]; g_cb.base[i] = g_cpu.base[i]; }
@@ -2229,10 +2425,13 @@ static void mouse_returned(void)
     g_in_cb = 0;
 }
 
+static void int2f(void);
+
 static void trap(void *ctx, struct x86 *c, uint8_t n)
 {
     (void)ctx;
     (void)c;
+    if (n >= DPMIH_TRAP_LO && n <= DPMIH_TRAP_HI) { dpmih_trap(&g_cpu, n); return; }
     switch (n) {
     case 0x00:
         out("\r\nDivide overflow\r\n", -1);
@@ -2269,6 +2468,7 @@ static void trap(void *ctx, struct x86 *c, uint8_t n)
     case 0x20: terminate(0); return;
     case 0x21: int21(); return;
     case 0x27: terminate(0); return;
+    case 0x2F: int2f(); return;
     case 0xE0: mouse_returned(); return;
     case 0xE1:                  /* a vector nothing is behind, see build_bios */
         refuse(13, "INT not answered, vector and AH",
@@ -2287,6 +2487,46 @@ static void trap(void *ctx, struct x86 *c, uint8_t n)
     }
     refuse(12, "trap not known", n, 0);
 }
+
+/*
+ * INT 2Fh, the multiplex: the DPMI host and XMS are dosdpmi.c's, and the
+ * rest is what a DOS of 1993 with nothing loaded said - no Windows, no
+ * print spooler, a time slice given back to nobody.
+ */
+static void int2f(void)
+{
+    if (dpmih_int2f(&g_cpu)) return;
+    switch (AX) {
+    case 0x1600: setlo(X86_AX, 0); return;      /* no enhanced-mode Windows */
+    case 0x1680: setlo(X86_AX, 0); return;      /* the slice: nobody to give it */
+    case 0x1686: return;                        /* not in protected mode */
+    case 0x4300: return;                        /* no XMS: AL stays as it was */
+    }
+    refuse(14, "INT 2Fh not answered, AX", AX, 0);
+}
+
+/* What DOS lends the DPMI host. */
+static uint16_t dh_alloc(uint16_t paras, uint16_t *largest)
+{
+    return mcb_alloc(paras, g_psp, largest);
+}
+
+static int dh_free(uint16_t seg)
+{
+    if (!mcb_valid(seg)) return 9;
+    ww(((uint32_t)(seg - 1) << 4) + 1, 0);
+    mcb_merge();
+    return 0;
+}
+
+static int dh_resize(uint16_t seg, uint16_t paras, uint16_t *largest)
+{
+    return mcb_resize(seg, paras, largest);
+}
+
+static uint16_t dh_psp(void) { return g_psp; }
+
+static const struct dpmih_dos g_dh = { dh_alloc, dh_free, dh_resize, refuse, terminate, dh_psp };
 
 /* ------------------------------------------------------------------ */
 /* Building the machine                                               */
@@ -2317,7 +2557,7 @@ static void build_bios(void)
         0x50, 0xB0, 0x20, 0xE6, 0xA0, 0xE6, 0x20, 0x58, 0xCF,
     };
     static const uint8_t svc[] = { 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16,
-                                   0x17, 0x1A, 0x20, 0x21, 0x27, 0x33 };
+                                   0x17, 0x1A, 0x20, 0x21, 0x27, 0x2F, 0x33 };
     static const uint8_t cfg[] = { 8, 0, 0xFC, 0x01, 0x00, 0x70, 0, 0, 0, 0 };
     static const char date[] = "01/01/92";
     int i;
@@ -2375,6 +2615,28 @@ static void build_bios(void)
     rom(0x0460, irqs, sizeof(irqs));
     for (i = 0x70; i <= 0x77; i++) vec(i, BIOS_SEG, 0x0460);
 
+    /*
+     * **DOS'S LIST OF LISTS**, which INT 21h 52h has pointed at since 18.4
+     * and nothing had filled in. The word before it is the first arena
+     * block, which is how a DOS extender or a memory map walks DOS's
+     * memory - Borland's RTM does, and walked from segment 0 - then the
+     * drive count, LASTDRIVE and the NUL device's header, as DOS 5 laid
+     * them out. The pointers DOS kept to its own tables are -1: there
+     * are none to point at.
+     */
+    {
+        uint32_t lol = ((uint32_t)DOS_SEG << 4) + 0x40;
+        for (i = 0; i < 0x40; i++) wb(lol + (uint32_t)i, 0xFF);
+        ww(lol - 2, ENV_MCB);
+        ww(lol + 0x10, 512);                    /* the largest sector */
+        wb(lol + 0x20, 3);                      /* block devices */
+        wb(lol + 0x21, 26);                     /* LASTDRIVE=Z */
+        ww(lol + 0x22, 0xFFFF);                 /* NUL: the end of the chain */
+        ww(lol + 0x24, 0xFFFF);
+        ww(lol + 0x26, 0x8004);
+        ww(lol + 0x28, 0); ww(lol + 0x2A, 0);
+        for (i = 0; i < 8; i++) wb(lol + 0x2C + (uint32_t)i, (uint8_t)"NUL     "[i]);
+    }
     rom(0xE6F5, cfg, sizeof(cfg));
     rom(0xFFF5, (const uint8_t *)date, 8);
     g_m[0xFFFFE] = 0xFC;                        /* an AT */
@@ -2439,35 +2701,13 @@ static void make_psp(uint16_t psp, uint16_t env, const char *args, uint16_t top)
     wb(a + 0x81 + (uint32_t)n, 0x0D);
 }
 
-/* MZ or COM, into a block that is all of free memory. */
-static int load(const uint8_t *file, uint32_t len, const char *path, const char *args)
+/* A program's image into its PSP's block, and the registers DOS starts
+   it with: .COM whole at 100h, MZ relocated after the PSP. */
+static int image(const uint8_t *file, uint32_t len, const char *path,
+                 uint16_t psp, uint16_t block)
 {
-    uint16_t env = ENV_MCB + 1, psp, largest, block;
     int exe = len >= 28 && ((file[0] == 'M' && file[1] == 'Z') || (file[0] == 'Z' && file[1] == 'M'));
     uint32_t i;
-
-    /*
-     * **THE ENVIRONMENT IS OWNED BEFORE ANYTHING IS ALLOCATED.** Left free
-     * until the PSP had an owner to give it, `mcb_alloc` merged it with
-     * the free arena behind it and put the PSP at 0101h, ON the
-     * environment - so every program interpreted here had PSP:2Ch naming
-     * its own PSP and no path after its strings. No game read it; PKSFX,
-     * the self-extractor Prince of Persia's demo ships as, looks for its
-     * own file there and asked for "@:.EXE". 8 is DOS's own owner until
-     * the PSP takes it over below.
-     */
-    mcb_set(ENV_MCB, 'M', 8, ENV_PARAS);
-    mcb_set((uint16_t)(ENV_MCB + ENV_PARAS + 1), 'Z', 0,
-            (uint16_t)(MEM_TOP - (ENV_MCB + ENV_PARAS + 1) - 1));
-    psp = mcb_alloc(0xFFFF, 1, &largest);
-    psp = mcb_alloc(largest, 1, 0);
-    if (!psp) return -1;
-    block = largest;
-    ww(((uint32_t)(psp - 1) << 4) + 1, psp);
-    ww(((uint32_t)ENV_MCB << 4) + 1, psp);
-    put_env(env, path);
-    make_psp(psp, env, args, MEM_TOP);
-    g_psp = psp;
 
     for (i = 0; i < 8; i++) g_cpu.r[i] = 0;
     if (!exe) {
@@ -2520,6 +2760,39 @@ static int load(const uint8_t *file, uint32_t len, const char *path, const char 
     }
     g_cpu.fl = 0x0202;
     return 0;
+}
+
+/* MZ or COM, into a block that is all of free memory. */
+static int load(const uint8_t *file, uint32_t len, const char *path, const char *args)
+{
+    uint16_t env = ENV_MCB + 1, psp, largest, block;
+
+    /*
+     * **THE ENVIRONMENT IS OWNED BEFORE ANYTHING IS ALLOCATED.** Left free
+     * until the PSP had an owner to give it, `mcb_alloc` merged it with
+     * the free arena behind it and put the PSP at 0101h, ON the
+     * environment - so every program interpreted here had PSP:2Ch naming
+     * its own PSP and no path after its strings. No game read it; PKSFX,
+     * the self-extractor Prince of Persia's demo ships as, looks for its
+     * own file there and asked for "@:.EXE". 8 is DOS's own owner until
+     * the PSP takes it over below.
+     */
+    mcb_set(ENV_MCB, 'M', 8, ENV_PARAS);
+    mcb_set((uint16_t)(ENV_MCB + ENV_PARAS + 1), 'Z', 0,
+            (uint16_t)(MEM_TOP - (ENV_MCB + ENV_PARAS + 1) - 1));
+    psp = mcb_alloc(0xFFFF, 1, &largest);
+    psp = mcb_alloc(largest, 1, 0);
+    if (!psp) return -1;
+    block = largest;
+    ww(((uint32_t)(psp - 1) << 4) + 1, psp);
+    ww(((uint32_t)ENV_MCB << 4) + 1, psp);
+    put_env(env, path);
+    make_psp(SHELL_PSP, 0, "", MEM_TOP);
+    make_psp(psp, env, args, MEM_TOP);
+    ww(((uint32_t)psp << 4) + 0x16, SHELL_PSP);
+    g_psp = psp;
+
+    return image(file, len, path, psp, block);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2687,7 +2960,9 @@ int dosrm_run(const char *path, const char *args, const char *cwd,
     }
     vfs_close(f);
 
-    g_m = kalloc(X86_MEM);
+    g_memsz = DOS_MEMSZ;
+    g_m = kalloc(g_memsz);
+    if (!g_m) { g_memsz = X86_MEM; g_m = kalloc(g_memsz); }
     g_vga = kalloc(sizeof(struct vga));
     g_frame = kalloc(720 * 480);
     if (!g_m || !g_vga || !g_frame) {
@@ -2708,6 +2983,7 @@ int dosrm_run(const char *path, const char *args, const char *cwd,
         for (i = 0; i < (int)sizeof(g_cpu); i++) p[i] = 0;
     }
     g_cpu.mem = g_m;
+    g_cpu.memsz = g_memsz;
     g_cpu.amask = 0xFFFFF;
     g_cpu.in = io_in;
     g_cpu.out = io_out;
@@ -2752,6 +3028,8 @@ int dosrm_run(const char *path, const char *args, const char *cwd,
         goto done;
     }
     g_dta = ((uint32_t)g_psp << 4) + 0x80;
+    g_nest = 0;
+    dpmih_start(&g_cpu, &g_dh);
 
     g_ms0 = g_win_ms = timer_ms();
     g_cnt0 = 0; g_last_us = 0; g_halt_us = 0; g_idle = 0;
@@ -2785,6 +3063,7 @@ int dosrm_run(const char *path, const char *args, const char *cwd,
         kprintf("dosrm: %u unknown instructions, the last at %04x:%04x (%02x %02x %02x)\n",
                 g_cpu.bads, (uint32_t)g_cpu.bad_cs, g_cpu.bad_ip, g_cpu.bad[0],
                 g_cpu.bad[1], g_cpu.bad[2]);
+    dpmih_stop();
     tally_report();
 
     if (g_full) {
