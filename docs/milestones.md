@@ -18887,11 +18887,26 @@ own memory access, which wraps at a megabyte while A20 is off, so 14C780h
 became 4C780h - the driver. HIMEM.SYS's moves never depended on A20, and
 the host's do not either.
 
+### Jazz's sound, and a block size nobody set
+
+The first run played Jazz's menu at one interrupt per byte. Its driver's
+whole conversation with the DSP is `E1 D1 E1 D1 40 AE 1C FF 07`: the
+version twice, the speaker on, a time constant for 12,195 Hz, and 1Ch -
+auto-initialised playback - followed by FFh and 07h. Those two are a
+length, 2048 bytes, in the shape 14h takes; to a 2.0 DSP they are two
+commands it does not know, and the length 1Ch repeats is the one 48h
+set, which this driver never sends. So it plays with whatever the DSP
+held from its reset, and sb.c held one byte.
+
+The block size after a reset is 2048 now, the length the driver says,
+and an unknown command is ignored as the DSP ignored it, said once in the
+log. Captured from the mixer, the menu is 25 seconds of continuous music
+at a steady level with no sample-to-sample jump that would be a click,
+and the card counted 897 interrupts for 1.84 MB, one a block, each
+acknowledged before the next block ended.
+
 ### What is still open
 
-- Jazz's Sound Blaster driver sends DSP commands FFh and 07h, which
-  sb.c does not answer, and its auto-initialised blocks read as one byte
-  long. It plays, and how it sounds needs a real machine.
 - A 32-bit client's INT 21h offsets past 64K are read as DX alone.
 - No 32-bit DPMI client has run; PMODE/W, DOS32A and CauseWay programs
   would be the test.

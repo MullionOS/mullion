@@ -368,7 +368,11 @@ had been guessed in 9.4:
   off the 8259 rather than off the vector table. A stereo frame is heard
   as the middle of its channels; the DAC holds its last sample between
   blocks; and the speaker is left as it was by a DSP reset, which is a
-  reading of the card's documentation rather than a measurement.
+  reading of the card's documentation rather than a measurement. **And
+  the block size a reset leaves, 2048 bytes**, as of 18.11: Jazz
+  Jackrabbit's driver starts 1Ch without ever sending 48h, so it plays
+  with that value, and 2048 is the length the driver sends after it -
+  a choice, no card on hand having been read.
 - **General MIDI for DOS programs, as of 18.10**: an MPU-401 in UART mode
   at 330h, no interrupt raised, a reset acknowledged even out of UART
   mode as clones did, and the sound the synthesiser's own instruments -
@@ -10892,9 +10896,8 @@ movable entries.
           client's protected mode, dosdpmi.c is its host with the MS-DOS
           extensions, a real-mode child runs and stays resident, and XMS
           shares the extended memory. Jazz Jackrabbit runs under Borland's
-          RTM. Its Sound Blaster DSP commands FFh and 07h are not answered
-          yet. See "18.11: a DPMI host in the interpreter, and Jazz
-          Jackrabbit's extender".
+          RTM, its music on the Sound Blaster. See "18.11: a DPMI host in
+          the interpreter, and Jazz Jackrabbit's extender".
 
 19. **Wi-Fi, then printing.** Decided together in November 2026 by the
     person whose project this is - see the non-goals, which both left.
@@ -15653,6 +15656,11 @@ been consistent with nothing having changed.
   the files; RTM's DPMI host data was among what an earlier exit freed.
 - **AN XMS MOVE DOES NOT WRAP AT A MEGABYTE.** With A20 off, Police Quest
   3's first move into XMS landed on its keyboard driver.
+- **A DSP RESET LEAVES A USABLE BLOCK SIZE, AND AN UNKNOWN COMMAND IS
+  IGNORED.** Jazz's driver sends `1C FF 07`: auto-initialised playback,
+  then a length in 14h's shape that a 2.0 DSP takes as two commands it
+  does not know. With the reset size at one byte the card interrupted
+  twelve thousand times a second.
 - **`git checkout FILE` DISCARDS EVERY CHANGE IN IT**, which it did to a
   day of x86.c; a copy kept before a cleanup is what brought it back.
 - **A heredoc mangled `\n` in C and four quotes in Python again**, and

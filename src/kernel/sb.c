@@ -316,6 +316,17 @@ static int16_t next_source(void)
 static uint32_t g_said_len, g_said_rate, g_said;
 static int      g_said_kind;
 
+/*
+ * **A RESET LEAVES THE BLOCK SIZE AT 2048 BYTES.** Command 48h sets the
+ * length 1Ch and 90h repeat, and Jazz Jackrabbit's driver never sends
+ * it: it sends 1Ch and then FFh 07h, a length in the 14h shape that a
+ * 2.0 DSP takes as two commands it does not know. So what it plays with
+ * is the size the DSP had from its reset, and with that at one byte
+ * the card interrupted twelve thousand times a second. 2048 is what the
+ * driver meant to say, and a choice - no card on hand has been read.
+ */
+#define DEFAULT_BLOCK 0x800
+
 static void start(uint32_t len, int autoinit, int silent, uint8_t mode)
 {
     int kind = silent ? 2 : autoinit;
@@ -400,7 +411,16 @@ static void command(uint8_t v)
     case 0xE8: reply(g_testreg); return;
     case 0xF2: dsp_irq(); return;
     }
-    kprintf("blaster: DSP command 0x%x is not here\n", v);
+    /* The DSP ignores a command it does not know, as a 2.0 did - which
+       is what Jazz Jackrabbit's FFh 07h after 1Ch counts on. Said once
+       a command. */
+    {
+        static uint8_t said[32];
+        if (!(said[v >> 3] & (1u << (v & 7)))) {
+            said[v >> 3] |= (uint8_t)(1u << (v & 7));
+            kprintf("blaster: DSP command 0x%x is not here, ignored\n", v);
+        }
+    }
 }
 
 static void dma_reg(uint16_t *r, uint8_t v)
@@ -424,6 +444,7 @@ int sb_out(uint16_t port, uint8_t v, uint64_t us)
             g_reset = 0;
             g_play = g_auto = g_silent = g_high = 0;
             g_need = 0; g_rdn = g_rdr = 0;
+            g_block = DEFAULT_BLOCK;
             g_irq = 0;
             reply(0xAA);
         }
@@ -620,7 +641,7 @@ static void reset_state(uint64_t us, sb_mem_fn mem)
     for (k = 0; k < 16; k++) g_hole[k].before = 0;
     g_rdn = g_rdr = 0; g_rd_last = 0xFF;
     g_need = g_have = 0; g_testreg = 0;
-    g_rate = 11025; g_block = 1; g_left = 0; g_bytes = 0;
+    g_rate = 11025; g_block = DEFAULT_BLOCK; g_left = 0; g_bytes = 0;
     g_said = g_said_len = g_said_rate = 0; g_said_kind = -1;
     g_hold = 0; g_a = g_b = 0; g_frac = 0;
     g_base_addr = g_base_count = g_cur_addr = g_cur_count = 0;
