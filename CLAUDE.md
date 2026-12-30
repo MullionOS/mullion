@@ -369,6 +369,11 @@ had been guessed in 9.4:
   as the middle of its channels; the DAC holds its last sample between
   blocks; and the speaker is left as it was by a DSP reset, which is a
   reading of the card's documentation rather than a measurement.
+- **General MIDI for DOS programs, as of 18.10**: an MPU-401 in UART mode
+  at 330h, no interrupt raised, a reset acknowledged even out of UART
+  mode as clones did, and the sound the synthesiser's own instruments -
+  so a game's MT-32 driver's patch numbers are played as General MIDI
+  ones, which is the wrong instrument wherever the two maps differ.
 - **An interpreted DOS program's screen, as of 18.4.** The text cell is
   8 by 16 in this project's glyphs: the system font for ASCII and the
   line-drawing, block and shade characters computed, with double lines
@@ -1667,6 +1672,14 @@ being a good instrument. An uncached panel, a slow USB stick and a
 deepest of them: a DOS program's timer interrupts are handed to it only
 when the kernel has control, and DMX mixes on its own. See "18.9: the
 first notebook, and a clock that came too seldom".
+
+**AND A REFUSAL TALLY AND AN MPU-401, AS 18.10.** An interpreted program
+ends with the list of what it asked for and did not get - every port,
+service and vector, counted - which is how the work on this side is to
+be chosen from now on. And General MIDI: an MPU-401 at 330h into the
+synthesiser midiOut uses, so DOOM's General MIDI score and Police Quest
+3's MT-32 driver both play. See "18.10: a refusal tally, and General MIDI
+through an MPU-401".
 
 **One consequence worth knowing for confinement**: a DOS program can load
 the GDT's ring 3 selectors, which DOOM's startup did by accident on the
@@ -4015,6 +4028,11 @@ src/kernel/sb.c       THE SOUND BLASTER 2.0, 18.6: the DSP and channel 1
                       DMA count, the block's interrupt and the mixer are
                       one clock; and a block that ends before the last
                       was acknowledged is still owed its interrupt
+src/kernel/mpu401.c   THE MPU-401, 18.10: a Roland MPU-401 at 330h in UART
+                      mode for both DOS paths, the MIDI bytes parsed -
+                      running status, SysEx, real time - into fmsynth.c,
+                      the General MIDI synthesiser midiOut plays through,
+                      rendered up to each message on the caller's clock
 src/kernel/dosmouse.c THE MOUSE, 18.7: INT 33h for both DOS paths, with
                       no CPU state in it - the caller passes the
                       registers and ps2.c the motion. The position is in
@@ -10833,6 +10851,15 @@ movable entries.
           notebook the crackle is gone. With it, the Mullion boot splash.
           `docs/screenshots/18-splash.png`. See "18.9: the first notebook,
           and a clock that came too seldom".
+    18.10 ~~**A refusal tally, and General MIDI.**~~ Done, December 2026,
+          asked for by the person whose project this is: an interpreted
+          program's refusals counted and listed at its end, the DOS side's
+          sysname.c. Over six games it names XMS three times and the
+          printer port's sound devices once, and shows Jazz Jackrabbit
+          wanting a DPMI host. And an MPU-401 in UART mode at 330h into
+          fmsynth.c for both DOS paths: DOOM plays its General MIDI score
+          and Police Quest 3 its MT-32 driver's. See "18.10: a refusal
+          tally, and General MIDI through an MPU-401".
 
 19. **Wi-Fi, then printing.** Decided together in November 2026 by the
     person whose project this is - see the non-goals, which both left.
@@ -15538,6 +15565,22 @@ been consistent with nothing having changed.
   that no Down had arrived at all.
 - **A heredoc ate `\n` in a Python edit again**, the thirty-ninth time,
   and the edit's assertion is what stopped it. The Edit tool.
+
+### The refusal tally and the MPU-401, paid for in 18.10
+
+- **A VECTOR NOTHING IS BEHIND USED TO RETURN THROUGH A BARE IRET**, so a
+  call to INT 67h or INT 2Fh left no trace. Each has a stub of its own
+  now, the vector's number in the byte before its trap - except INT 1Ch
+  and INT 28h, hooks whose answer IS an IRET: our own IRQ 0 code calls
+  INT 1Ch every tick, and counting it buried a game's real refusals.
+- **A HARNESS THAT CLICKS A FIXED PLACE BREAKS WHEN THE DESKTOP CHANGES**:
+  the Task List and Network items moved the MS-DOS Prompt in Main, and
+  41's desktop double-click turned gamerun's last click into the Task
+  List, which activated Program Manager over the prompt. Every keystroke
+  went to Program Manager and every run printed nothing.
+- **Ctrl+Alt+Del ASKS BEFORE IT ENDS A DOS PROGRAM**: Enter ends it.
+- **F1 FETCHES ITS OPERAND BEFORE THE TRAP**, so the byte before a stub's
+  F1 is three back from IP, not two.
 
 ### The first notebook, paid for in 18.9
 

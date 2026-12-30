@@ -51,6 +51,7 @@
 #include "fb.h"
 #include "snd.h"
 #include "adlib.h"
+#include "mpu401.h"
 #include "sb.h"
 #include "dosmouse.h"
 #include "dpmi.h"
@@ -114,6 +115,72 @@ static void once(int key, const char *what, uint32_t a, uint32_t b)
         g_quiet[key]++;
     }
     kprintf("dosrm: %s 0x%x 0x%x\n", what, a, b);
+}
+
+/*
+ * **THE REFUSAL TALLY**: every distinct thing a program asked this
+ * machine for and did not get - a port nobody answers, a BIOS or DOS
+ * service, a vector nothing is behind, a video mode - counted for the
+ * whole run and printed once when it ends, the most asked first. once()
+ * says the first three of a kind as they happen; this says how much of
+ * each there was, which is what ranks the work. A thing is its kind and
+ * one value: the port, AX, the vector and AH. sysname.c's idea for the
+ * 64-bit side, on this one.
+ */
+#define TALLY_MAX 48
+
+static struct tally {
+    const char *what;
+    uint32_t a, b;                      /* the value, and the first other */
+    uint32_t n;
+} g_tally[TALLY_MAX];
+static int      g_ntally;
+static uint32_t g_tally_lost;           /* refusals past the table */
+
+static void refuse(int key, const char *what, uint32_t a, uint32_t b)
+{
+    int i;
+
+    for (i = 0; i < g_ntally; i++)
+        if (g_tally[i].what == what && g_tally[i].a == a) {
+            g_tally[i].n++;
+            return;
+        }
+    if (g_ntally < TALLY_MAX) {
+        g_tally[g_ntally].what = what;
+        g_tally[g_ntally].a = a;
+        g_tally[g_ntally].b = b;
+        g_tally[g_ntally].n = 1;
+        g_ntally++;
+    } else {
+        g_tally_lost++;
+    }
+    once(key, what, a, b);
+}
+
+static void tally_report(void)
+{
+    int i, j, shown;
+
+    if (!g_ntally) {
+        kprintf("dosrm: it asked for nothing this machine does not answer\n");
+        return;
+    }
+    for (i = 1; i < g_ntally; i++) {            /* most asked first */
+        struct tally t = g_tally[i];
+        for (j = i; j > 0 && g_tally[j - 1].n < t.n; j--)
+            g_tally[j] = g_tally[j - 1];
+        g_tally[j] = t;
+    }
+    kprintf("dosrm: %d thing%s it asked for and did not get, most asked "
+            "first:\n", g_ntally, g_ntally == 1 ? "" : "s");
+    for (i = 0, shown = 0; i < g_ntally && shown < 24; i++, shown++)
+        kprintf("dosrm:   %u x %s 0x%x (first with 0x%x)\n", g_tally[i].n,
+                g_tally[i].what, g_tally[i].a, g_tally[i].b);
+    if (g_ntally > shown)
+        kprintf("dosrm:   and %d more\n", g_ntally - shown);
+    if (g_tally_lost)
+        kprintf("dosrm:   and %u past the table\n", g_tally_lost);
 }
 
 #define AX  (g_cpu.r[X86_AX] & 0xFFFF)
@@ -396,6 +463,7 @@ static uint8_t io_in(void *ctx, uint16_t port)
        OPL's 80 us timer, or a DSP reset's three, with a loop of reads is
        counting on that. */
     if (sb_in(port, &v, vnow())) { g_halt_us++; return v; }
+    if (mpu_in(port, &v, vnow())) { g_halt_us++; return v; }
     switch (port) {
     case 0x20: return g_ocw3 ? g_isr : g_irr;
     case 0x21: return g_imr;
@@ -449,7 +517,7 @@ static uint8_t io_in(void *ctx, uint16_t port)
     }
     v = vga_in(g_vga, port, &okv);
     if (okv) return v;
-    once(0, "IN from port", port, 0);
+    refuse(0, "IN from port", port, 0);
     return 0xFF;
 }
 
@@ -457,6 +525,7 @@ static void io_out(void *ctx, uint16_t port, uint8_t v)
 {
     (void)ctx;
     if (sb_out(port, v, vnow())) { g_halt_us++; return; }
+    if (mpu_out(port, v, vnow())) { g_halt_us++; return; }
     switch (port) {
     case 0x20:
         if (v & 0x10) { g_icw = 1; return; }            /* ICW1 */
@@ -524,7 +593,7 @@ static void io_out(void *ctx, uint16_t port, uint8_t v)
     case 0x201: return;
     }
     if (vga_out(g_vga, port, v)) return;
-    once(2, "OUT to port", port, v);
+    refuse(2, "OUT to port", port, v);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1184,7 +1253,7 @@ static void set_mode(int mode)
     int m = mode & 0x7F;
 
     if (!vga_set_mode(g_vga, m)) {
-        once(3, "INT 10h video mode not known", (uint32_t)m, 0);
+        refuse(3, "INT 10h video mode not known", (uint32_t)m, 0);
         return;
     }
     go_full();
@@ -1255,7 +1324,7 @@ static void int10(void)
         sync_cursor();
         return;
     case 0x06: case 0x07:
-        if (!vga_text(g_vga)) { once(4, "INT 10h scroll in graphics", AH, AL); return; }
+        if (!vga_text(g_vga)) { refuse(4, "INT 10h scroll in graphics", AH, AL); return; }
         go_full();
         scroll(AH == 0x06, AL, BH, CH, CL, DH, DL);
         return;
@@ -1269,7 +1338,7 @@ static void int10(void)
         uint16_t pos = rw(BDA_CURSOR + page * 2);
         uint32_t a = text_base(page) + (uint32_t)((pos >> 8) * cols() + (pos & 0xFF)) * 2;
         go_full();
-        if (!vga_text(g_vga)) { once(5, "INT 10h text in graphics", AH, AL); return; }
+        if (!vga_text(g_vga)) { refuse(5, "INT 10h text in graphics", AH, AL); return; }
         for (i = 0; i < (int)CX && a < 0xC0000; i++, a += 2) {
             wb(a, (uint8_t)AL);
             if (AH == 0x09) wb(a + 1, (uint8_t)BL);
@@ -1329,8 +1398,30 @@ static void int10(void)
                 x86_wr8(&g_cpu, es + (uint32_t)i * 3 + 2, g_vga->dac[BX + i][2]);
             }
             return;
+        /*
+         * The colour pages: the attribute controller's mode bit 7 says
+         * whether the DAC is sixteen pages of sixteen or four of sixtyfour,
+         * and its colour select register which page is shown. Blue Force
+         * asks 1Ah, which the refusal tally named.
+         */
+        case 0x13:
+            if (BL == 0) {
+                if (BH) g_vga->attr[0x10] |= 0x80; else g_vga->attr[0x10] &= ~0x80;
+            } else {
+                g_vga->attr[0x14] = (g_vga->attr[0x10] & 0x80)
+                                    ? (uint8_t)(BH & 0x0F)
+                                    : (uint8_t)((BH & 3) << 2);
+            }
+            return;
+        case 0x18: g_vga->pel_mask = (uint8_t)BL; return;
+        case 0x19: setlo(X86_BX, g_vga->pel_mask); return;
+        case 0x1A:
+            setlo(X86_BX, (g_vga->attr[0x10] >> 7) & 1);
+            sethi(X86_BX, (g_vga->attr[0x10] & 0x80) ? (g_vga->attr[0x14] & 0x0F)
+                                                     : ((g_vga->attr[0x14] >> 2) & 3));
+            return;
         }
-        once(6, "INT 10h AH=10h subfunction", AL, 0);
+        refuse(6, "INT 10h AH=10h subfunction", AL, 0);
         return;
     }
     case 0x11:
@@ -1388,7 +1479,7 @@ static void int10(void)
     case 0x1B: case 0x4F: case 0xFE: case 0xEF: case 0xFA: case 0x6F: case 0xCC:
         return;                                 /* not here: AX is unchanged */
     }
-    once(7, "INT 10h not answered", AX, BX);
+    refuse(7, "INT 10h not answered", AX, BX);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1542,10 +1633,12 @@ static int exec_child(const char *path, const char *args, int *err)
 
     adlib_stop();
     sb_stop();
+    mpu_stop();
     code = dpmi_run(path, args + n, g_cwd, g_out, g_out_ctx);
 
     adlib_start(vnow());
     sb_start(vnow(), sb_mem);
+    mpu_start(vnow());
     g_sb_seen = 0;
     dosmouse_start();
     g_last_w = g_last_h = 0;                /* the screen is the parent's again */
@@ -1843,7 +1936,7 @@ static void int21(void)
         case 0x09: set16(X86_DX, 0); ok(); return;     /* local */
         case 0x0E: setlo(X86_AX, 0); ok(); return;
         }
-        once(8, "INT 21h AH=44h subfunction", AL, BX);
+        refuse(8, "INT 21h AH=44h subfunction", AL, BX);
         fail(1);
         return;
     case 0x45: case 0x46:
@@ -1859,7 +1952,7 @@ static void int21(void)
             ok();
             return;
         }
-        once(9, "INT 21h dup of a file handle", BX, CX);
+        refuse(9, "INT 21h dup of a file handle", BX, CX);
         fail(4);
         return;
     case 0x47: {
@@ -1988,7 +2081,7 @@ static void int21(void)
         return;
     }
     }
-    once(10, "INT 21h not answered", AX, BX);
+    refuse(10, "INT 21h not answered", AX, BX);
     fail(1);
 }
 
@@ -2046,7 +2139,7 @@ static void int16(void)
     case 0x03: return;
     case 0x05: kb_store((uint16_t)CX); setlo(X86_AX, 0); return;
     }
-    once(11, "INT 16h not answered", AX, 0);
+    refuse(11, "INT 16h not answered", AX, 0);
 }
 
 static void int1a(void)
@@ -2177,6 +2270,11 @@ static void trap(void *ctx, struct x86 *c, uint8_t n)
     case 0x21: int21(); return;
     case 0x27: terminate(0); return;
     case 0xE0: mouse_returned(); return;
+    case 0xE1:                  /* a vector nothing is behind, see build_bios */
+        refuse(13, "INT not answered, vector and AH",
+               (uint32_t)rb(g_cpu.base[X86_CS] + ((g_cpu.ip - 3) & 0xFFFF)) << 8
+               | AH, AX);
+        return;
     case 0x33: {
         struct dosmouse_regs m = { (uint16_t)AX, (uint16_t)BX, (uint16_t)CX,
                                    (uint16_t)DX, 0, 0,
@@ -2187,7 +2285,7 @@ static void trap(void *ctx, struct x86 *c, uint8_t n)
         return;
     }
     }
-    once(12, "trap not known", n, 0);
+    refuse(12, "trap not known", n, 0);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2227,7 +2325,23 @@ static void build_bios(void)
 
     for (i = 0; i < 0x10000; i++) g_m[(BIOS_SEG << 4) + (uint32_t)i] = 0;
     g_m[(BIOS_SEG << 4)] = 0xCF;                /* F000:0000 IRET */
-    for (i = 0; i < 256; i++) vec(i, BIOS_SEG, 0x0000);
+    /*
+     * Every vector nothing else claims is a stub of its own at 0x1000 +
+     * 4n - the vector's number, then F1 E1, the trap that counts it, then
+     * IRET - so that a call to INT 67h or INT 2Fh, which used to return
+     * through a bare IRET and leave no trace, says what it was. The trap
+     * reads the number back from the byte before the F1. It answers nothing,
+     * as the IRET did. INT 1Ch and INT 28h stay the bare IRET: they are
+     * hooks - the timer's, which the IRQ 0 code below calls every tick,
+     * and DOS's idle - whose answer IS an IRET, and counting them buried
+     * a game's real refusals under a hundred calls of our own.
+     */
+    for (i = 0; i < 256; i++) {
+        if (i == 0x1C || i == 0x28) { vec(i, BIOS_SEG, 0x0000); continue; }
+        s[0] = (uint8_t)i; s[1] = 0xF1; s[2] = 0xE1; s[3] = 0xCF;
+        rom((uint16_t)(0x1000 + i * 4), s, 4);
+        vec(i, BIOS_SEG, (uint16_t)(0x1000 + i * 4 + 1));
+    }
 
     /* A service stub per vector: STI; F1 nn; IRET. */
     for (i = 0; i < (int)sizeof(svc); i++) {
@@ -2469,6 +2583,7 @@ static void events(void)
     spk_pump();
     adlib_pump(vnow());
     sb_pump(vnow());
+    mpu_pump(vnow());
     mouse_call();
     /* The 8259 is edge-triggered and the card's line stays up until the
        program reads 22Eh, so a raise is an edge - and the IRQ is 5 unless
@@ -2611,6 +2726,8 @@ int dosrm_run(const char *path, const char *args, const char *cwd,
     g_kqh = g_kqt = 0; g_kb_obf = 0; g_e0 = 0;
     g_line_len = 0; g_waiting = 0; g_dos_scan = -1;
     for (i = 0; i < 64; i++) g_quiet[i] = 0;
+    g_ntally = 0;
+    g_tally_lost = 0;
     for (i = 0; i < MAX_FILES; i++) { g_fh[i] = 0; g_dev[i] = 0; }
     scpy(g_cwd, cwd, sizeof(g_cwd));
     g_spk = 0; g_spk_acc = 0; g_spk_phase = 0; g_spk_ms = timer_ms();
@@ -2648,6 +2765,7 @@ int dosrm_run(const char *path, const char *args, const char *cwd,
 
     adlib_start(vnow());
     sb_start(vnow(), sb_mem);
+    mpu_start(vnow());
     dosmouse_start();
     g_sb_seen = 0;
     g_dosrm_active = 1;
@@ -2667,6 +2785,7 @@ int dosrm_run(const char *path, const char *args, const char *cwd,
         kprintf("dosrm: %u unknown instructions, the last at %04x:%04x (%02x %02x %02x)\n",
                 g_cpu.bads, (uint32_t)g_cpu.bad_cs, g_cpu.bad_ip, g_cpu.bad[0],
                 g_cpu.bad[1], g_cpu.bad[2]);
+    tally_report();
 
     if (g_full) {
         g_full = 0;
@@ -2679,6 +2798,7 @@ done:
     if (g_spk) { snd_close(g_spk); g_spk = 0; }
     adlib_stop();
     sb_stop();
+    mpu_stop();
     dosmouse_stop();
     if (g_m) kfree(g_m);
     if (g_vga) kfree(g_vga);

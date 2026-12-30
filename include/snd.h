@@ -44,9 +44,12 @@
  *
  * It is 3 + 1 + WAVE_DEVS now, which is what can be open at once, and
  * costs nothing until a stream is opened: the table is a small struct
- * apiece and the 64KB ring is allocated by snd_open.
+ * apiece and the 64KB ring is allocated by snd_open. **And a DOS program
+ * brings four more** - the speaker, the AdLib, the Sound Blaster and,
+ * since the MPU-401, a MIDI synthesiser - beside the four USER keeps for
+ * ever, so it is twelve.
  */
-#define SND_STREAMS    8
+#define SND_STREAMS    12
 
 /* Frames per period, and how many periods the hardware cycles through.
    A period is the unit of "the card has finished with this, refill it";

@@ -56,6 +56,7 @@
 #include "fb.h"
 #include "snd.h"
 #include "adlib.h"
+#include "mpu401.h"
 #include "sb.h"
 #include "dosmouse.h"
 #include "vga.h"
@@ -1467,6 +1468,7 @@ static uint8_t sb_mem(uint32_t a)
 static void out8(uint16_t port, uint8_t v)
 {
     if (sb_out(port, v, adlib_clock())) return;
+    if (mpu_out(port, v, adlib_clock())) return;
     switch (port) {
     case 0x20:
         if ((v & 0xE0) == 0x20 || (v & 0xE0) == 0x60) { g_eois++; sb_eoi(); }
@@ -1515,6 +1517,7 @@ static uint8_t in8(uint16_t port)
     uint8_t sbv;
 
     if (sb_in(port, &sbv, adlib_clock())) return sbv;
+    if (mpu_in(port, &sbv, adlib_clock())) return sbv;
     switch (port) {
     case 0x20: return 0;
     case 0x21: return g_pic_mask;
@@ -1928,6 +1931,7 @@ static void tick(void)
 
     sb_pump(adlib_clock());
     adlib_pump(adlib_clock());
+    mpu_pump(adlib_clock());
 
     if (!g_hooked[8]) { g_irq0_ms = now; return; }
     g_irq0_acc += (now - g_irq0_ms) * pit_hz();
@@ -2170,6 +2174,7 @@ void dpmi_irq_ring0(void)
     if (!g_in_dos) return;
     sb_pump(adlib_clock());
     adlib_pump(adlib_clock());
+    mpu_pump(adlib_clock());
 }
 void dpmi_end(void)     { g_end_asked = 1; g_refill = 1; }
 void dpmi_repaint(void) { g_refill = 1; }
@@ -2501,6 +2506,7 @@ int dpmi_run(const char *path, const char *args, const char *cwd,
     g_kbh = g_kbt = 0; g_kb_cur = 0; g_nframes = 0;
     adlib_start(adlib_clock());
     sb_start(adlib_clock(), sb_mem);
+    mpu_start(adlib_clock());
     dosmouse_start();
     g_sb_seen = 0;
     for (i = 0; i < 8; i++) g_seq[i] = 0;
@@ -2569,6 +2575,7 @@ done:
     sb_stop();
     dosmouse_stop();
     adlib_stop();
+    mpu_stop();
     close_all();
     for (i = 0; i < g_nsels; i++) ldt_free(g_sels[i]);
     g_nsels = 0;

@@ -18717,6 +18717,68 @@ which 16.41 recorded as that number.
   the user's idea and not started.
 - **Not run under KVM** - this WSL has had no SVM since October.
 
+## 18.10: a refusal tally, and General MIDI through an MPU-401
+
+Asked for by the person whose project this is, December 2026: make the
+games that do not go through the extender run better. The first thing
+was an instrument rather than a feature, because what to build next
+should be what the programs ask for.
+
+**The tally** is sysname.c's idea on the interpreter's side. Every thing
+a program asked this machine for and did not get - a port nobody
+answers, a BIOS or DOS service, a vector nothing is behind, a video
+mode - is counted by its kind and one value for the whole run, and
+printed when the program ends, the most asked first. The once() lines
+that said the first three of each as they happened stay; the tally says
+how much there was. A vector with nothing behind it had returned
+through a bare IRET and left no trace, so each has a stub of its own,
+the vector's number in the byte before its trap - but INT 1Ch and INT
+28h, hooks whose answer is the IRET.
+
+### What six programs asked for
+
+    Commander Keen 1     nothing
+    Prince of Persia     nothing
+    Wolfenstein 3D       the three printer ports - a Sound Source or a
+                           Covox - and XMS
+    Police Quest 3       XMS
+    Blue Force           INT 10h AX=101Ah, the colour page; answered now,
+                           with 1013h, 1018h and 1019h beside it
+    Jazz Jackrabbit      a DPMI host and XMS, and quits at once without
+                           them: a protected-mode program
+
+So XMS is the commonest absence, and the first program that does not run
+at all wants a DPMI host - a generic one, for any extender that is a
+DPMI client, beside the DOS/4GW LE loader.
+
+**General MIDI** came next, as an MPU-401 at 330h in UART mode
+(`mpu401.c`): the status port's two active-low bits, FFh's reset and
+3Fh's UART mode acknowledged with FEh, and every byte in UART mode MIDI,
+parsed - running status, a SysEx skipped, a real-time byte let through
+inside a message - into fmsynth.c, the synthesiser midiOut has played
+through since milestone 29. It is a card beside adlib.c and built the
+same way: the caller's clock, rendering up to each message, a mixer
+stream of its own. Both DOS paths call it. The mixer has twelve streams
+now, a DOS program bringing four.
+
+### Checked
+
+    mpu401 self-test           1023 of 1023: the empty status, a reset's
+                                 acknowledgement, UART mode, none in UART
+                                 mode, a note-on, running status, a SysEx,
+                                 a real-time byte, one-byte messages, a
+                                 reset silencing every note
+    full self-test             90 OK, APITEST OK
+    DOOM, General MIDI at 330h UART mode, 1158 notes in 140 s, RMS 560 to
+                                 760 - through the extender
+    Police Quest 3, MT-32      UART mode, 2247 notes in 150 s - through
+      driver                     the interpreter
+
+No fault was run against the card: its self-test is ten separate
+questions each of which a broken parser fails on its own, and the two
+games are the end-to-end check. **And the first two harness runs printed
+nothing**, every keystroke going to Program Manager - see the gotchas.
+
 ## 19.1: Wi-Fi, and an address read out of the vector table
 
 Decided in November 2026 by the person whose project this is, together
