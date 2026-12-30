@@ -19004,12 +19004,42 @@ The 286 and 8086 tests that read bits 12 to 15 are unaffected: an 8086 is
 all four set and a 286 none, and 3000h is neither. `tools/x86check.c`
 asserts IOPL stays 3 beside the 386 answer.
 
+### CauseWay: DOOM again, and the other half of the same question
+
+CauseWay 4.05, public domain, is in the Open Watcom installation the
+build already uses - `cw32.exe`, the loader that runs a program named on
+its command line - so nothing was fetched for it. `CW32 DOOM` stopped as
+DOS/32A had, on LGDT in real mode, and its source says why in a different
+way: it asks for DPMI, VCPI and real mode all three, and PREFERS real
+mode, which it takes from SMSW's PE bit being clear. IOPL it never
+looks at. So the interpreter had answered "bare machine" twice, once in
+each place an extender of the era asked. SMSW and MOV from CR0 report PE
+set in real mode now, as for a program in V86 mode under a host - the
+same fact X86_IOPL states - and a write that tries to set it is still
+refused.
+
+With that CauseWay entered the DPMI host as a 32-bit client, opened
+DOOM.EXE - and said "CauseWay error 11 : DOS reported an error or corrupt
+file found." That is its true answer, and real DOS would have got the
+same: its loader follows only an MZ whose relocation offset is 40h to
+its new header, skips any other MZ by its length, and accepts LE, LX and
+its own 3P - and DOOM.EXE has DOS/4GW's "BW" chain after the stub.
+Rebinding is how a program is moved to another extender, so the inner
+Watcom image - the MZ whose e_lfanew lands on the LE, which le.c already
+finds - was cut out on the host; its offsets are relative to itself, so
+it stands alone. `CW32 DOOMCW.EXE` loaded it, and DOOM played its demo
+under CauseWay's INT 21h and DOS/4G API emulation, interpreted.
+docs/screenshots/18-causeway.png is that.
+
+The CauseWay run's tally is one line, the refused VCPI question.
+
 ### What is still open
 
 - A 32-bit client's INT 21h offsets past 64K are read as DX alone.
-- CauseWay programs have not run; DJGPP, PMODE/W and DOS/32A have.
-- DOS/32A's own raw and XMS mode switching is never used here, by design:
-  it is offered a host and takes it.
+- No game that ships bound to DOS/32A or CauseWay has been run; DOOM
+  under each is the test, as their documentation describes.
+- The extenders' own raw and XMS mode switching is never used here, by
+  design: they are offered a host and take it.
 - Death Rally has been seen to its menu and no further: under TCG a race
   is minutes of loading away.
 

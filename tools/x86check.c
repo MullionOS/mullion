@@ -541,6 +541,13 @@ static void known(void)
         x86_run(c, 100);
         expect("bits 12-14 stick and 15 does not", c->r[X86_BX] & 0xF000, 0x7000);
     }
+    /* and real mode reads as V86 under a host: smsw ax has PE set */
+    {
+        static const uint8_t p[] = { 0x0F, 0x01, 0xE0 };
+        c = boot(p, sizeof(p));
+        x86_run(c, 100);
+        expect("SMSW says PE", c->r[X86_AX] & 1, 1);
+    }
     /* and IOPL cannot be cleared: push 0; popf; pushf; pop bx */
     {
         static const uint8_t p[] = { 0x6A, 0x00, 0x9D, 0x9C, 0x5B };

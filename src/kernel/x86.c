@@ -579,10 +579,14 @@ static void put_rm(struct x86 *c, struct op *o, int sz, uint32_t v)
 #define CR0_NE 0x20u
 
 /* CR0 as a program reads it: ET set, as a 386's reset left it with an
-   80387 socket - its EM saying whether one is used - and PE as pm. */
+   80387 socket - its EM saying whether one is used - and PE set in real
+   mode as well, as for a program in V86 mode under a host, which is what
+   X86_IOPL says too. CauseWay takes PE clear to mean a bare machine and
+   switches modes itself, never asking for the DPMI this machine offers;
+   a raw switch could not work here anyway. */
 static uint32_t cr0_now(struct x86 *c)
 {
-    return c->cr0 | 0x10u | (c->pm ? 1u : 0u);
+    return c->cr0 | 0x10u | 1u;
 }
 
 static void bad(struct x86 *c, struct op *o)
@@ -905,7 +909,7 @@ static void page0f(struct x86 *c, struct op *o)
             x86_wr16(c, ea(c, o), 0x03FF);
             wr32(c, ea(c, o) + 2, 0);
             return;
-        case 4:                                 /* SMSW: a 386; PE as it is */
+        case 4:                                 /* SMSW: a 386; PE set */
             put_rm(c, o, 2, (uint16_t)cr0_now(c));
             return;
         case 6: {                               /* LMSW */

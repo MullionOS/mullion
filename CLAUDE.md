@@ -10900,9 +10900,10 @@ movable entries.
           Gold Mine Run!, plays with its clock driven by INT 1Ch; and
           PMODE/W's, Death Rally, reaches its 640 by 480 menu - CR0's EM
           writable for Watcom's emulator, and VBE 1.2 for the
-          interpreter; and DOS/32A runs DOOM's demo once IOPL reads as
-          3, which tells it a host is there. See "18.11: a DPMI host in
-          the interpreter, and Jazz Jackrabbit's extender".
+          interpreter; and DOS/32A and CauseWay run DOOM's demo once
+          IOPL reads as 3 and SMSW's PE as set, which tell each a host is
+          there. See "18.11: a DPMI host in the interpreter, and Jazz
+          Jackrabbit's extender".
 
 19. **Wi-Fi, then printing.** Decided together in November 2026 by the
     person whose project this is - see the non-goals, which both left.
@@ -15680,6 +15681,13 @@ been consistent with nothing having changed.
   and switches to protected mode itself, never asking for DPMI. The
   interpreter stored it as a real-mode 386 does, which was true of the
   processor and false of the machine; it reads 3 now, as in V86 mode.
+- **AND SMSW IS THE OTHER WAY TO ASK**, which CauseWay uses: PE clear
+  means real mode, which it prefers to DPMI. Both now say V86. An
+  extender's own source is the quickest way to learn which it asks -
+  DOS/32A's and CauseWay's are both open.
+- **CauseWay CANNOT LOAD A DOS/4GW-BOUND PROGRAM**: its loader knows MZ,
+  LE, LX and 3P, not the "BW" chain, and its error 11 is the true
+  answer. The inner image le.c finds stands alone and is what to give it.
 - **A CAPTURE THAT STARTS AT THE PROGRAM IS NOT A CAPTURE OF ITS SOUND**:
   the mix's 30 seconds start when the card does and Death Rally loads for
   longer than that under TCG, so MIX.WAV was silent while SB.WAV, which
