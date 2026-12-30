@@ -1337,7 +1337,18 @@ static void step(struct x86 *c)
         return;
     }
     case 0xCC: x86_interrupt(c, 3); return;
-    case 0xCD: v = f8(c); x86_interrupt(c, (uint8_t)v); return;
+    case 0xCD:
+        v = f8(c);
+        /* DPMI 0.9 hands three software interrupts raised in real mode
+           to a protected-mode handler as it does a device's: 1Ch, the
+           BIOS's timer tick, and 23h and 24h, DOS's Ctrl+C and critical
+           error. The host says whether one is hooked. */
+        if (!c->pm && c->rmroute && c->pmint && (v == 0x1C || v == 0x23 || v == 0x24)) {
+            c->pmint(c->ctx, c, v, X86_SOFT, 0);
+            return;
+        }
+        x86_interrupt(c, (uint8_t)v);
+        return;
     case 0xCE: if (c->fl & OF) x86_interrupt(c, 4); return;
     case 0xCF: {                                /* IRET */
         uint32_t ip = popn(c, o.os), fl;

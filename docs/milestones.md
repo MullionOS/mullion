@@ -18905,11 +18905,40 @@ at a steady level with no sample-to-sample jump that would be a click,
 and the card counted 897 interrupts for 1.84 MB, one a block, each
 acknowledged before the next block ended.
 
+### A 32-bit client: Gold Mine Run!
+
+Everything on hand that was 32-bit was DOS/4GW, which 18.3 runs natively
+and so never asks this host anything. Gold Mine Run!, a 2023 arcade
+platformer for DOS by usebox.net - MIT code, CC BY-NC-SA assets, fetched
+for the test and not in the tree - is a DJGPP program, whose stub asks
+INT 2Fh 1687h for a host before it would load the CWSDPMI.EXE beside it.
+It found ours and entered as a 32-bit client, flat CS, DS and SS, and ran
+first time: its attract screens, mode 13h, libmikmod on the Sound Blaster
+at 22,222 Hz.
+
+Two things stood between that and a game. The menu ignored the keys, and
+the probe said its IRQ 1 handler was being called all along - it samples
+key state once a frame and QEMU's press and release fell between two; a
+held key, the harness's `key@ms`, started a game. And the stage clock
+stood at 60: the game counts it on INT 1Ch, which our BIOS raises in real
+mode from IRQ 0, and DPMI 0.9 says a host passes 1Ch, 23h and 24h raised
+in real mode to a hooked protected-mode handler as it passes a device's.
+x86.c's INT instruction asks the host about those three now. Shown both
+ways: without it the miner scores, dies and respawns under TIME 60; with
+it the clock counts down to 21 over the same play.
+
+What it asks for and does not get is one call, DPMI 0507h, page
+attributes - DPMI 1.0's, which DJGPP tries for a guard page under null
+pointers and goes without on a 0.9 host. The long-name probes 71A0h and
+716Ch, which DJGPP makes at startup, are answered as DOS 6 answered them,
+AX 7100h and carry, rather than counted. Under TCG the interpreter runs
+the game at a few million instructions a second, slower than the 386DX-33
+it asks for; the clock is the program's own and holds.
+
 ### What is still open
 
 - A 32-bit client's INT 21h offsets past 64K are read as DX alone.
-- No 32-bit DPMI client has run; PMODE/W, DOS32A and CauseWay programs
-  would be the test.
+- PMODE/W, DOS32A and CauseWay programs have not run. DJGPP has.
 
 ## 19.1: Wi-Fi, and an address read out of the vector table
 

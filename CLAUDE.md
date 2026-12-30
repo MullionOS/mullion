@@ -10896,8 +10896,10 @@ movable entries.
           client's protected mode, dosdpmi.c is its host with the MS-DOS
           extensions, a real-mode child runs and stays resident, and XMS
           shares the extended memory. Jazz Jackrabbit runs under Borland's
-          RTM, its music on the Sound Blaster. See "18.11: a DPMI host in
-          the interpreter, and Jazz Jackrabbit's extender".
+          RTM, its music on the Sound Blaster; and a 32-bit DJGPP client,
+          Gold Mine Run!, plays with its clock driven by INT 1Ch. See
+          "18.11: a DPMI host in the interpreter, and Jazz Jackrabbit's
+          extender".
 
 19. **Wi-Fi, then printing.** Decided together in November 2026 by the
     person whose project this is - see the non-goals, which both left.
@@ -15656,6 +15658,14 @@ been consistent with nothing having changed.
   the files; RTM's DPMI host data was among what an earlier exit freed.
 - **AN XMS MOVE DOES NOT WRAP AT A MEGABYTE.** With A20 off, Police Quest
   3's first move into XMS landed on its keyboard driver.
+- **INT 1Ch, 23h AND 24h RAISED IN REAL MODE GO TO A HOOKED PROTECTED-MODE
+  HANDLER**, as a device's interrupt does - DPMI 0.9 says so. Gold Mine
+  Run! counts its clock on 1Ch, which our BIOS raises in real mode from
+  IRQ 0; without it the stage timer stood at 60 and the game played on.
+- **A MENU THAT SAMPLES KEY STATE ONCE A FRAME NEEDS A HELD KEY**: the
+  harness's `key@ms`. A quick press and release under TCG read as a
+  menu ignoring the keyboard, with the game's IRQ 1 handler being called
+  all along.
 - **A DSP RESET LEAVES A USABLE BLOCK SIZE, AND AN UNKNOWN COMMAND IS
   IGNORED.** Jazz's driver sends `1C FF 07`: auto-initialised playback,
   then a length in 14h's shape that a 2.0 DSP takes as two commands it

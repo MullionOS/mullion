@@ -2259,6 +2259,11 @@ static void int21(void)
         return;
     }
     case 0x63: case 0x65: fail(1); return;
+    /* The long-name functions are Windows 95's. DOS 6 answers 71h as it
+       answers any function it does not have, AL nought and carry set, and
+       AX 7100h is how a program - a DJGPP one asks at startup - learns
+       there are no long names here. An answer rather than a refusal. */
+    case 0x71: fail(0x7100); return;
     case 0x66: set16(X86_BX, 437); set16(X86_DX, 437); ok(); return;
     case 0x67: case 0x68: case 0x6A: ok(); return;
     case 0x6C: {
