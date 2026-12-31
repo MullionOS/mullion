@@ -2232,6 +2232,80 @@ static void child_exit(int code, uint16_t keep)
     ok();
 }
 
+/*
+ * **INT 21h 29h, A FILE NAME INTO AN FCB**, which a launcher uses to fill
+ * the two FCBs an EXEC hands its child - One Must Fall 2097's OMF.EXE
+ * does, before it runs SETUP. DS:SI the text, ES:DI the FCB; AL's bits say
+ * to skip leading separators and to keep the drive, the name or the
+ * extension when the text has none. AL comes back 1 when there was a
+ * wildcard, FFh for a drive that is not there, and SI past the name.
+ */
+static int fcb_term(int ch)
+{
+    return ch <= ' ' || ch == ':' || ch == '.' || ch == ';' || ch == ','
+        || ch == '=' || ch == '+' || ch == '<' || ch == '>' || ch == '|'
+        || ch == '/' || ch == '"' || ch == '[' || ch == ']';
+}
+
+static int fcb_field(uint32_t *src, uint32_t dst, int width, int keep)
+{
+    int n = 0, wild = 0, ch = rb(*src);
+
+    if (fcb_term(ch) && keep) return 0;
+    while (!fcb_term(ch = rb(*src))) {
+        if (n < width) {
+            if (ch == '*') {
+                while (n < width) wb(dst + (uint32_t)n++, '?');
+                wild = 1;
+            } else {
+                if (ch == '?') wild = 1;
+                if (ch >= 'a' && ch <= 'z') ch -= 32;
+                wb(dst + (uint32_t)n++, (uint8_t)ch);
+            }
+        }
+        (*src)++;
+    }
+    while (n < width) wb(dst + (uint32_t)n++, ' ');
+    return wild;
+}
+
+static void parse_fcb(void)
+{
+    uint32_t base = g_cpu.base[X86_DS], src = base + OSI;
+    uint32_t fcb = g_cpu.base[X86_ES] + ODI;
+    int flags = AL, wild = 0, ch;
+
+    setlo(X86_AX, 0);
+    if (flags & 1) {
+        while (rb(src) == ' ' || rb(src) == '\t') src++;
+        ch = rb(src);
+        if (ch == ':' || ch == '.' || ch == ';' || ch == ',' || ch == '='
+            || ch == '+')
+            src++;
+    }
+    while (rb(src) == ' ' || rb(src) == '\t') src++;
+    ch = rb(src);
+    if (ch >= 'a' && ch <= 'z') ch -= 32;
+    if (ch >= 'A' && ch <= 'Z' && rb(src + 1) == ':') {
+        if (!vfs_by_letter((char)ch)) setlo(X86_AX, 0xFF);
+        wb(fcb, (uint8_t)(ch - 'A' + 1));
+        src += 2;
+    } else if (!(flags & 2)) {
+        wb(fcb, 0);
+    }
+    wild |= fcb_field(&src, fcb + 1, 8, flags & 4);
+    if (rb(src) == '.') {
+        src++;
+        wild |= fcb_field(&src, fcb + 9, 3, 0);
+    } else if (!(flags & 8)) {
+        int i;
+        for (i = 0; i < 3; i++) wb(fcb + 9 + (uint32_t)i, ' ');
+    }
+    if (AL != 0xFF && wild) setlo(X86_AX, 1);
+    if (g_off32) g_cpu.r[X86_SI] = src - base;
+    else set16(X86_SI, (src - base) & 0xFFFF);
+}
+
 static void int21(void)
 {
     char path[VFS_MAX_PATH], path2[VFS_MAX_PATH];
@@ -2304,6 +2378,7 @@ static void int21(void)
         kprintf("dosrm: vector 0x%x set to %04x:%04x\n", AL,
                 (uint32_t)g_cpu.sr[X86_DS], DX);
         return;
+    case 0x29: parse_fcb(); return;
     case 0x2A: case 0x2C: {
         struct rtc_time t;
         int cs = rtc_now_cs(&t);
@@ -2537,7 +2612,12 @@ static void int21(void)
             kprintf("dosrm: EXEC %s with AL=%u refused\n", path, AL);
             h = 1;
         }
-        if (h) fail((uint16_t)h); else ok();
+        if (h) {
+            kprintf("dosrm: EXEC %s failed with error %d\n", path, h);
+            fail((uint16_t)h);
+        } else {
+            ok();
+        }
         return;
     case 0x4C: terminate(AL); return;
     case 0x31:                                  /* stay resident */
@@ -3146,9 +3226,15 @@ static void build_bios(void)
      * hooks - the timer's, which the IRQ 0 code below calls every tick,
      * and DOS's idle - whose answer IS an IRET, and counting them buried
      * a game's real refusals under a hundred calls of our own.
+     *
+     * **AND 60h TO 66h ARE NOUGHT**, the user vectors DOS left empty for
+     * a program to take: a driver looks for one that is 0000:0000 or an
+     * IRET to hook, and One Must Fall 2097's sound loader found every one
+     * taken by a stub and said so.
      */
     for (i = 0; i < 256; i++) {
         if (i == 0x1C || i == 0x28) { vec(i, BIOS_SEG, 0x0000); continue; }
+        if (i >= 0x60 && i <= 0x66) { vec(i, 0, 0); continue; }
         s[0] = (uint8_t)i; s[1] = 0xF1; s[2] = 0xE1; s[3] = 0xCF;
         rom((uint16_t)(0x1000 + i * 4), s, 4);
         vec(i, BIOS_SEG, (uint16_t)(0x1000 + i * 4 + 1));
@@ -3330,6 +3416,25 @@ static int image(const uint8_t *file, uint32_t len, const char *path,
                     (size + 15) / 16 + minalloc + 0x10, (uint32_t)block);
             return -2;
         }
+        /*
+         * **A PROGRAM GETS ITS IMAGE AND e_maxalloc, NOT ALL OF MEMORY.**
+         * DOS allocated the larger of the minimum and what was free up to
+         * the maximum, and left the rest for the children - which is how a
+         * small launcher EXECs with nothing shrunk: One Must Fall 2097's
+         * OMF.EXE asks for 188 paragraphs more and runs SETUP.EXE in what
+         * is left. A maximum of nought is a load into the top, which keeps
+         * the whole block, as does FFFFh.
+         */
+        {
+            uint32_t maxalloc = (uint32_t)file[0x0C] | (uint32_t)file[0x0D] << 8;
+            uint32_t want = (size + 15) / 16 + 0x10 + maxalloc;
+            uint16_t lg;
+
+            if (maxalloc && want < block && mcb_resize(psp, (uint16_t)want, &lg) == 0) {
+                block = (uint16_t)want;
+                ww(((uint32_t)psp << 4) + 2, (uint16_t)(psp + block));
+            }
+        }
         for (i = 0; i < size; i++) wb(((uint32_t)loadseg << 4) + i, file[hdr + i]);
         for (i = 0; i < nrel; i++) {
             uint32_t r = relo + i * 4, at;
@@ -3484,7 +3589,8 @@ static void idle(void)
 
 static void run(void)
 {
-    uint64_t last_log = 0;
+    uint64_t last_log = 0, slow_count = 0;
+    DWORD slow_ms = timer_ms();
 
     while (!g_cpu.stop) {
         uint32_t n;
@@ -3502,6 +3608,24 @@ static void run(void)
             if (!g_cpu.intr) idle();
         }
         (void)n;
+        /*
+         * And one every ten seconds that the program is mostly waiting -
+         * under a million instructions, where a program running under the
+         * DPMI host makes sixteen - which the count above never reaches:
+         * a program that has stopped says where it stopped.
+         */
+        if (timer_ms() - slow_ms >= 10000) {
+            if (g_cpu.count - slow_count < 1000000ull)
+                kprintf("dosrm: at %04x:%08x%s, %u instructions in ten seconds, "
+                        "interrupts %s, timer %u Hz\n",
+                        (uint32_t)g_cpu.sr[X86_CS], g_cpu.ip,
+                        g_cpu.pm ? " in protected mode" : "",
+                        (uint32_t)(g_cpu.count - slow_count),
+                        (g_cpu.fl & X86_IF) ? "on" : "off",
+                        1193182u / g_pit_reload[0]);
+            slow_ms = timer_ms();
+            slow_count = g_cpu.count;
+        }
         if (g_cpu.count - last_log >= 40000000ull) {
             last_log = g_cpu.count;
             kprintf("dosrm: at %04x:%04x, %u instructions a millisecond, timer %u Hz\n",

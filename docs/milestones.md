@@ -19373,6 +19373,96 @@ The version check asks for 3.02.
   acknowledgement. Worth having once the notebook can say whether DOOM's
   timing survives the move.
 
+
+## 18.16: six more games, and the batch files that start them
+
+Every game on hand asked for nothing by 18.15, so with the owner's
+leave six more shareware ones were fetched from the Internet Archive and
+measured: Commander Keen 4, Jill of the Jungle, Hocus Pocus, Duke Nukem
+1, Epic Pinball and One Must Fall 2097. Keen 4 and Hocus Pocus came as
+self-extracting archives, ARJ and LHA, and were unpacked BY the
+interpreter - the extractor run at the MS-DOS Prompt, its files read
+back off the test disk - which is a check of DOS's file writing nothing
+earlier made.
+
+What they found was mostly not the interpreter.
+
+### The batch language
+
+**JILL.BAT is the game's launcher**, and it runs a setup program and then
+`if not errorlevel 1 jjfileb %1 %2 %3`. The prompt had had batch files
+since 18.1 and none of the language: no IF, no GOTO, no %1, no ERRORLEVEL.
+So Jill's setup ran, and the game after it was "Bad command or file
+name". It is DOS 6's language now:
+
+- **%0 to %9** the arguments, split where COMMAND.COM split them -
+  spaces, commas, semicolons and equals signs - and SHIFT moving them;
+  **%NAME%** the environment, nothing when it is not set; **%%** one
+  percent sign, which is what leaves a FOR's variable for FOR.
+- **IF [NOT] ERRORLEVEL n**, true for a code of n or more, the code being
+  the last program's exit code; **IF [NOT] EXIST**, wildcards and the
+  DIR\NUL test for a directory included; **IF [NOT] a==b**.
+- **GOTO** a label, eight characters compared; **CALL** to run a batch
+  file and come back; **FOR %v IN (set) DO**, a word with wildcards being
+  every file it matches; **PAUSE**; **ECHO.** for an empty line.
+- **A batch file run from a batch file without CALL takes its place**, as
+  COMMAND.COM had it - which is what JILL.BAT relies on: JJFILEA.BAT runs
+  JJFILEB.BAT, which the setup program wrote a moment earlier.
+
+### A program gets its image and e_maxalloc
+
+**One Must Fall 2097's OMF.EXE is a four-kilobyte launcher that EXECs
+SETUP.EXE without shrinking itself**, and SETUP failed for want of memory
+while OMF.EXE said the file was missing. The loader had given every
+program all 634 KB; DOS gave it its image and the header's maximum
+allocation, and OMF.EXE's is 188 paragraphs. Honoured, it keeps 7 KB and
+SETUP runs as its child - and SETUP's game EXECs FILE0001.EXE, which
+EXECs DOS4GW.EXE itself, the real extender, which enters protected mode
+through 18.11's host. Three levels of child, and the first time a real
+DOS/4GW binary rather than this kernel has been the extender here.
+
+### Smaller things
+
+- **INT 21h 29h**, a file name parsed into an FCB, which OMF.EXE uses to
+  fill its child's FCBs.
+- **Vectors 60h to 66h are nought**, the user vectors DOS left empty:
+  OMF's sound loader looks for a free one and found every one a tally
+  stub.
+- **INT 33h 15h to 17h**, the driver's state saved and put back, kept in
+  the driver two deep - the buffer is only a size.
+- **EXEC says why it failed**, with DOS's error number, and **a program
+  that is mostly waiting says where it is** every ten seconds, which the
+  forty-million-instruction line never reached.
+
+### What they do now
+
+    Commander Keen 4    its menu; asks for nothing
+    Jill of the Jungle  setup, then the game's configuration screen; nothing
+    Duke Nukem 1        plays its demo; nothing
+    Epic Pinball        its table, with Sound Blaster music; nothing
+    Hocus Pocus         asks for SETUP first, as it should; nothing
+    One Must Fall 2097  SETUP's menu, then its DOS/4GW game, still loading
+                        after four minutes at a million instructions a
+                        second through the interpreted host
+
+`docs/screenshots/18-jill.png`, `18-duke1.png` and `18-epic.png` are three
+of them.
+
+### Checked
+
+A batch file built for it - an ERRORLEVEL from a five-byte .COM that
+exits with 7, EXIST, a comparison, CALL with arguments and SHIFT, FOR over
+a wildcard, GOTO and a chain - prints `BATTEST abcdefgh done` and never
+reaches the line after the chain. OMF.EXE's SETUP fails with error 8
+without the e_maxalloc rule and runs with it.
+
+### What is still open
+
+- One Must Fall's game, which is a speed question about the interpreted
+  DPMI path rather than a missing piece.
+- Menus that read their keys once a frame still need a held key under an
+  emulator; Keen 4's did.
+
 ## 19.1: Wi-Fi, and an address read out of the vector table
 
 Decided in November 2026 by the person whose project this is, together

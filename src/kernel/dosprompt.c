@@ -28,6 +28,12 @@
  * that refuses only what cannot be written at all - NTFS, a CD, an image
  * - and the Windows directory on a disk that is not ours, and says which
  * after "Access denied". DOS_WRITES is the one line that reverses it.
+ *
+ * **AND BATCH FILES HAVE THEIR LANGUAGE**, as of 18.16: %0 to %9 and
+ * SHIFT, %NAME%, IF ERRORLEVEL, EXIST and ==, GOTO, CALL, FOR, PAUSE,
+ * ECHO. and a batch run from a batch without CALL taking its place - DOS
+ * 6's, from the documentation, because a game's launcher is a batch file
+ * that runs its setup and then tests the code it ended with.
  */
 #include "user.h"
 #include "window.h"
@@ -65,6 +71,24 @@
 
 enum { ASK_NONE, ASK_DATE, ASK_TIME, ASK_DELALL };
 
+/*
+ * One batch file being run: its text, where the next line starts, and
+ * its arguments as %0 to %9 see them after SHIFT. Four deep, which is
+ * CALL's nesting; a batch that runs another without CALL hands over to
+ * it in the same frame, as COMMAND.COM did.
+ */
+#define BAT_MAX   4
+#define BAT_TEXT  8192
+#define BAT_ARGS  16
+#define ARG_LEN   64
+
+struct batch {
+    char text[BAT_TEXT];
+    int  n, pos;
+    char arg[BAT_ARGS][ARG_LEN];
+    int  argc, shift;
+};
+
 struct con {
     HWND hwnd;
     char cell[ROWS][COLS];
@@ -80,6 +104,12 @@ struct con {
     char askarg[PATH_MAX_];
     int  noblank;                   /* CLS: the prompt goes at the top */
     int  depth;                     /* batch nesting */
+    struct batch bat[BAT_MAX];
+    int  calling;                   /* CALL: run a batch nested */
+    char chain[PATH_MAX_];          /* a batch run from a batch, no CALL */
+    char chain_args[LINE_MAX + 1];
+    int  errorlevel;                /* the last program's exit code */
+    int  pausing;                   /* PAUSE waits for a key */
 
     /* A program the window was opened to run (dosprompt_run), run when
        DP_RUN arrives, and whether the window closes when it ends. */
@@ -451,6 +481,26 @@ static void cmd_echo(struct con *c, char *a)
 }
 
 static void cmd_rem(struct con *c, char *a) { (void)c; (void)a; }
+
+static void cmd_pause(struct con *c, char *a)
+{
+    MSG m;
+
+    (void)a;
+    puts_(c, "Press a key when ready . . .");
+    refresh(c);
+    c->pausing = 1;
+    while (c->pausing && c->hwnd && IsWindow(c->hwnd)) {
+        if (!GetMessage(&m, 0, 0, 0)) {
+            PostQuitMessage((int)m.wParam);
+            break;
+        }
+        TranslateMessage(&m);
+        DispatchMessage(&m);
+    }
+    c->pausing = 0;
+    if (c->hwnd && IsWindow(c->hwnd)) putch(c, '\n');
+}
 
 static void cmd_cd(struct con *c, char *a)
 {
@@ -845,6 +895,9 @@ static void cmd_help(struct con *c, char *a)
     (void)a;
     puts_(c,
         "\nATTRIB       Shows or changes a file's attributes: +R -R +A -A ...\n"
+        "CALL, GOTO, IF, FOR, PAUSE, SHIFT\n"
+        "             Run a batch file's lines conditionally, in loops,\n"
+        "             and from other batch files.\n"
         "CD or CHDIR  Shows or changes the current directory.\n"
         "CLS          Clears the screen.\n"
         "COPY         Copies files.\n"
@@ -1276,50 +1329,338 @@ static void run_exe(struct con *c, const char *path, const char *args)
         char dir[PATH_MAX_];
 
         cur_dir(c, dir, (int)sizeof(dir));
-        if (dpmi_run(path, args, dir, dos_out, c) == -2)
-            dosrm_run(path, args, dir, dos_out, c);
+        int code = dpmi_run(path, args, dir, dos_out, c);
+
+        if (code == -2) code = dosrm_run(path, args, dir, dos_out, c);
+        if (code >= 0) c->errorlevel = code & 0xFF;
         if (c->cx) putch(c, '\n');
     }
 }
 
-static void run_batch(struct con *c, const char *path)
+/* A batch file's text and arguments into a frame; 0 if it cannot be read. */
+static int bat_load(struct con *c, struct batch *b, const char *path,
+                    const char *name, const char *args)
 {
-    static char text[8192];
     struct vfs_file *f;
-    int n, i = 0;
+    int n;
 
-    if (c->depth >= 4) { puts_(c, "Batch files nested too deeply\n"); return; }
-    if (vfs_open(path, &f) != 0) { puts_(c, "Batch file missing\n"); return; }
-    n = vfs_read(f, text, sizeof(text) - 1);
+    if (vfs_open(path, &f) != 0) { puts_(c, "Batch file missing\n"); return 0; }
+    n = vfs_read(f, b->text, BAT_TEXT - 1);
     vfs_close(f);
     if (n < 0) n = 0;
-    text[n] = 0;
-    c->depth++;
+    b->text[n] = 0;
+    b->n = n;
+    b->pos = 0;
+    b->shift = 0;
+    b->argc = 1;
+    scopy(b->arg[0], name, ARG_LEN);
+    /* the delimiters COMMAND.COM split a batch file's arguments at */
+    while (*args && b->argc < BAT_ARGS) {
+        int k = 0;
+        while (*args == ' ' || *args == '\t' || *args == ',' || *args == ';'
+               || *args == '=')
+            args++;
+        if (!*args) break;
+        while (*args && *args != ' ' && *args != '\t' && *args != ','
+               && *args != ';' && *args != '=') {
+            if (k < ARG_LEN - 1) b->arg[b->argc][k++] = *args;
+            args++;
+        }
+        b->arg[b->argc++][k] = 0;
+    }
+    return 1;
+}
 
-    while (i < n && c->hwnd) {
-        char line[LINE_MAX + 1], *s;
+/*
+ * A line as COMMAND.COM saw it before running it: %0 to %9 the batch's
+ * arguments after SHIFT, %% one percent sign - which is what leaves a
+ * FOR's %v for FOR - and %NAME% the environment's value, nothing if it is
+ * not set. A percent sign with nothing after it that means one stays.
+ */
+static void bat_expand(struct con *c, struct batch *b, const char *in,
+                       char *out, int max)
+{
+    int n = 0;
+
+    while (*in && n < max - 1) {
+        if (*in != '%') { out[n++] = *in++; continue; }
+        if (in[1] == '%') { out[n++] = '%'; in += 2; continue; }
+        if (in[1] >= '0' && in[1] <= '9') {
+            int i = in[1] - '0' + b->shift;
+            const char *v = i < b->argc ? b->arg[i] : "";
+            while (*v && n < max - 1) out[n++] = *v++;
+            in += 2;
+            continue;
+        }
+        {
+            const char *e = in + 1;
+            char name[ENV_LEN];
+            int k = 0;
+
+            while (*e && *e != '%' && *e != ' ' && k < ENV_LEN - 1)
+                name[k++] = *e++;
+            name[k] = 0;
+            if (*e == '%' && k) {
+                const char *v = env_get(c, name);
+                while (v && *v && n < max - 1) out[n++] = *v++;
+                in = e + 1;
+                continue;
+            }
+        }
+        out[n++] = *in++;
+    }
+    out[n] = 0;
+}
+
+static void run_batch(struct con *c, const char *path, const char *name,
+                      const char *args)
+{
+    struct batch *b;
+    int was_calling = c->calling;
+
+    if (c->depth >= BAT_MAX) { puts_(c, "Batch files nested too deeply\n"); return; }
+    b = &c->bat[c->depth];
+    if (!bat_load(c, b, path, name, args)) return;
+    c->depth++;
+    c->calling = 0;
+    c->chain[0] = 0;
+
+    while (c->hwnd && IsWindow(c->hwnd)) {
+        char raw[LINE_MAX + 1], line[2 * LINE_MAX + 1], *s;
         int k = 0, quiet = 0;
 
-        while (i < n && text[i] != '\n' && text[i] != 0x1A) {
-            if (text[i] != '\r' && k < LINE_MAX) line[k++] = text[i];
-            i++;
+        /* a batch run from this one without CALL takes this one's place */
+        if (c->chain[0]) {
+            char path2[PATH_MAX_], args2[LINE_MAX + 1], name2[ARG_LEN];
+            int j, base = 0;
+
+            scopy(path2, c->chain, (int)sizeof(path2));
+            scopy(args2, c->chain_args, (int)sizeof(args2));
+            for (j = 0; path2[j]; j++)
+                if (path2[j] == '\\' || path2[j] == ':') base = j + 1;
+            scopy(name2, path2 + base, (int)sizeof(name2));
+            c->chain[0] = 0;
+            if (!bat_load(c, b, path2, name2, args2)) break;
         }
-        if (i < n && text[i] == 0x1A) n = i;
-        i++;
-        line[k] = 0;
-        s = skipsp(line);
+        if (b->pos >= b->n) break;
+
+        while (b->pos < b->n && b->text[b->pos] != '\n'
+               && b->text[b->pos] != 0x1A) {
+            if (b->text[b->pos] != '\r' && k < LINE_MAX)
+                raw[k++] = b->text[b->pos];
+            b->pos++;
+        }
+        if (b->pos < b->n && b->text[b->pos] == 0x1A) b->n = b->pos;
+        b->pos++;
+        raw[k] = 0;
+        s = skipsp(raw);
         if (*s == '@') { quiet = 1; s++; }
         if (!*s || *s == ':') continue;
+        bat_expand(c, b, s, line, LINE_MAX + 1);
         if (c->echo && !quiet) {
             show_prompt(c);
-            puts_(c, s);
+            puts_(c, line);
             putch(c, '\n');
         }
-        exec_line(c, s);
-        if (!IsWindow(c->hwnd)) return;
+        exec_line(c, line);
     }
+    if (!c->hwnd || !IsWindow(c->hwnd)) return;
     c->depth--;
+    c->calling = was_calling;
+    c->chain[0] = 0;
     if (!c->depth) c->echo = 1;
+}
+
+/*
+ * GOTO: the line after the label, searched from the top. A label is the
+ * word after the colon, and DOS compared eight characters of it.
+ */
+static void cmd_goto(struct con *c, char *a)
+{
+    struct batch *b;
+    int i = 0, k;
+
+    if (!c->depth) return;
+    b = &c->bat[c->depth - 1];
+    if (*a == ':') a++;
+    for (k = 0; a[k] && a[k] != ' ' && a[k] != '\t'; k++) ;
+    if (k > 8) k = 8;
+    while (i < b->n) {
+        int j = i, m = 0;
+
+        while (j < b->n && (b->text[j] == ' ' || b->text[j] == '\t')) j++;
+        if (j < b->n && b->text[j] == ':') {
+            j++;
+            while (j + m < b->n && b->text[j + m] != ' '
+                   && b->text[j + m] != '\t' && b->text[j + m] != '\r'
+                   && b->text[j + m] != '\n')
+                m++;
+            if (m > 8) m = 8;
+            if (k && m == k && inieq(b->text + j, a, k)) {
+                while (j < b->n && b->text[j] != '\n') j++;
+                b->pos = j + 1;
+                return;
+            }
+        }
+        while (i < b->n && b->text[i] != '\n') i++;
+        i++;
+    }
+    puts_(c, "No such label in the batch file\n");
+    b->pos = b->n;
+}
+
+static void cmd_shift(struct con *c, char *a)
+{
+    (void)a;
+    if (c->depth) c->bat[c->depth - 1].shift++;
+}
+
+static void cmd_call(struct con *c, char *a)
+{
+    int was = c->calling;
+
+    c->calling = 1;
+    exec_line(c, a);
+    c->calling = was;
+}
+
+/* The next word of a command line, which the caller may keep. */
+static char *next_word(char *s, char *w, int max)
+{
+    int k = 0;
+
+    s = skipsp(s);
+    while (*s && *s != ' ' && *s != '\t') {
+        if (k < max - 1) w[k++] = *s;
+        s++;
+    }
+    w[k] = 0;
+    return skipsp(s);
+}
+
+static int has_wild(const char *s)
+{
+    for (; *s; s++) if (*s == '*' || *s == '?') return 1;
+    return 0;
+}
+
+/* Whether a file - or, with wildcards, any file - is there; NUL in a
+   directory is the directory, which is how a batch asked about one. */
+static int exist(struct con *c, const char *arg)
+{
+    char full[PATH_MAX_], dir[PATH_MAX_], name[PATH_MAX_];
+    static char names[2][16];
+
+    if (!resolve(c, arg, full, (int)sizeof(full))) return 0;
+    split(full, dir, name);
+    if (sieq(name, "NUL")) return is_dir(dir);
+    if (has_wild(name)) return matches(dir, name, names, 1) > 0;
+    return is_file(full);
+}
+
+/*
+ * IF [NOT] ERRORLEVEL n, IF [NOT] EXIST file, IF [NOT] a==b - the three
+ * forms DOS 6 had. ERRORLEVEL n is true for a code of n or more.
+ */
+static void cmd_if(struct con *c, char *a)
+{
+    char w[PATH_MAX_];
+    char *rest;
+    int not_ = 0, yes;
+
+    rest = next_word(a, w, (int)sizeof(w));
+    if (sieq(w, "NOT")) { not_ = 1; a = rest; rest = next_word(a, w, (int)sizeof(w)); }
+    if (sieq(w, "ERRORLEVEL")) {
+        int v = 0;
+        rest = next_word(rest, w, (int)sizeof(w));
+        for (char *p = w; *p >= '0' && *p <= '9'; p++) v = v * 10 + (*p - '0');
+        yes = c->errorlevel >= v;
+    } else if (sieq(w, "EXIST")) {
+        rest = next_word(rest, w, (int)sizeof(w));
+        yes = exist(c, w);
+    } else {
+        /* a==b: either side may be empty, and neither has a space in it */
+        char *eq = a, *l;
+        char left[PATH_MAX_], right[PATH_MAX_];
+        int k = 0;
+
+        a = skipsp(a);
+        while (*eq && !(eq[0] == '=' && eq[1] == '=')) eq++;
+        if (!*eq) { puts_(c, "Syntax error\n"); return; }
+        for (l = a; l < eq && k < PATH_MAX_ - 1; l++) left[k++] = *l;
+        while (k && (left[k - 1] == ' ' || left[k - 1] == '\t')) k--;
+        left[k] = 0;
+        rest = next_word(eq + 2, right, (int)sizeof(right));
+        yes = slen(left) == slen(right);
+        for (k = 0; yes && left[k]; k++) if (left[k] != right[k]) yes = 0;
+    }
+    if (yes != not_ && *rest) exec_line(c, rest);
+}
+
+/*
+ * FOR %v IN (set) DO command: the command once for each word of the
+ * set, a word with wildcards being every file it matches. In a batch
+ * file the variable is written %%v and arrives here as %v.
+ */
+static void cmd_for(struct con *c, char *a)
+{
+    char var[8], w[PATH_MAX_], set[LINE_MAX + 1], cmd[LINE_MAX + 1];
+    char *p, *q;
+    int k = 0;
+
+    a = next_word(a, var, (int)sizeof(var));
+    if (var[0] != '%' || !var[1] || var[2]) { puts_(c, "Syntax error\n"); return; }
+    a = next_word(a, w, (int)sizeof(w));
+    if (!sieq(w, "IN") || *a != '(') { puts_(c, "Syntax error\n"); return; }
+    p = a + 1;
+    while (*p && *p != ')' && k < LINE_MAX) set[k++] = *p++;
+    set[k] = 0;
+    if (*p != ')') { puts_(c, "Syntax error\n"); return; }
+    q = next_word(p + 1, w, (int)sizeof(w));
+    if (!sieq(w, "DO") || !*q) { puts_(c, "Syntax error\n"); return; }
+    scopy(cmd, q, (int)sizeof(cmd));
+
+    p = set;
+    while (*p && c->hwnd && IsWindow(c->hwnd)) {
+        static char names[64][16];
+        char item[PATH_MAX_];
+        int n = 1, i, j;
+
+        p = next_word(p, item, (int)sizeof(item));
+        if (!item[0]) break;
+        if (has_wild(item)) {
+            char full[PATH_MAX_], dir[PATH_MAX_], name[PATH_MAX_];
+            if (!resolve(c, item, full, (int)sizeof(full))) continue;
+            split(full, dir, name);
+            n = matches(dir, name, names, 64);
+        }
+        for (i = 0; i < n; i++) {
+            char one[PATH_MAX_], line[LINE_MAX + 1];
+            int m = 0;
+
+            if (has_wild(item)) {
+                /* the matched name after whatever path the word had */
+                int base = 0;
+                for (j = 0; item[j]; j++)
+                    if (item[j] == '\\' || item[j] == ':') base = j + 1;
+                scopy(one, item, base + 1);
+                scat(one, names[i], (int)sizeof(one));
+            } else {
+                scopy(one, item, (int)sizeof(one));
+            }
+            for (j = 0; cmd[j] && m < LINE_MAX; ) {
+                if (cmd[j] == '%' && cmd[j + 1] == var[1]) {
+                    const char *v = one;
+                    while (*v && m < LINE_MAX) line[m++] = *v++;
+                    j += 2;
+                } else {
+                    line[m++] = cmd[j++];
+                }
+            }
+            line[m] = 0;
+            exec_line(c, line);
+        }
+    }
 }
 
 /* ---- the interpreter --------------------------------------------------- */
@@ -1449,15 +1790,18 @@ typedef void (*cmd_fn)(struct con *c, char *args);
 
 static const struct { const char *name; cmd_fn fn; } CMDS[] = {
     { "ATTRIB", cmd_attrib },
+    { "CALL", cmd_call },
     { "CD", cmd_cd },     { "CHDIR", cmd_cd },  { "CLS", cmd_cls },
     { "COPY", cmd_copy }, { "DATE", cmd_date }, { "DEL", cmd_del },
     { "DIR", cmd_dir },   { "ECHO", cmd_echo }, { "ERASE", cmd_del },
-    { "EXIT", cmd_exit }, { "HELP", cmd_help }, { "MD", cmd_md },
+    { "EXIT", cmd_exit }, { "FOR", cmd_for },   { "GOTO", cmd_goto },
+    { "HELP", cmd_help }, { "IF", cmd_if },     { "MD", cmd_md },
     { "IMGMOUNT", cmd_imgmount },
     { "MKDIR", cmd_md },  { "NET", cmd_net },
-    { "PATH", cmd_path }, { "PROMPT", cmd_prompt },
+    { "PATH", cmd_path }, { "PAUSE", cmd_pause }, { "PROMPT", cmd_prompt },
     { "RD", cmd_rd },     { "REM", cmd_rem },   { "REN", cmd_ren },
     { "RENAME", cmd_ren },{ "RMDIR", cmd_rd },  { "SET", cmd_set },
+    { "SHIFT", cmd_shift },
     { "TIME", cmd_time }, { "TYPE", cmd_type }, { "VER", cmd_ver },
     { "VOL", cmd_vol },
 };
@@ -1489,6 +1833,13 @@ static void exec_line(struct con *c, char *line)
     args = skipsp(s + n);
 
     if (n == 2 && word[1] == ':') { cmd_drive(c, word[0]); return; }
+    if (n >= 5 && inieq(word, "ECHO", 4) && word[4] == '.') {
+        puts_(c, word + 5);
+        if (word[5] && *args) putch(c, ' ');
+        puts_(c, args);
+        putch(c, '\n');
+        return;
+    }
 
     for (i = 0; i < (int)(sizeof(CMDS) / sizeof(CMDS[0])); i++)
         if (sieq(word, CMDS[i].name)) {
@@ -1498,8 +1849,16 @@ static void exec_line(struct con *c, char *line)
 
     if (find_program(c, word, path, (int)sizeof(path))) {
         int k = slen(path);
-        if (k > 4 && sieq(path + k - 4, ".BAT")) run_batch(c, path);
-        else run_exe(c, path, args);
+        if (k > 4 && sieq(path + k - 4, ".BAT")) {
+            if (c->depth && !c->calling) {
+                scopy(c->chain, path, (int)sizeof(c->chain));
+                scopy(c->chain_args, args, (int)sizeof(c->chain_args));
+            } else {
+                run_batch(c, path, word, args);
+            }
+        } else {
+            run_exe(c, path, args);
+        }
         return;
     }
     puts_(c, "Bad command or file name\n");
@@ -1607,6 +1966,7 @@ static LRESULT con_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
     case WM_CHAR:
         if (!c) break;
+        if (c->pausing) { c->pausing = 0; return 0; }
         if (wp == '\r') enter(c);
         else if (wp == '\b') {
             if (c->len > 0) {
@@ -1647,7 +2007,7 @@ static LRESULT con_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             int k = slen(c->run_path);
 
             if (k > 4 && sieq(c->run_path + k - 4, ".BAT"))
-                run_batch(c, c->run_path);
+                run_batch(c, c->run_path, c->run_path, c->run_args);
             else
                 run_exe(c, c->run_path, c->run_args);
             c->run_path[0] = 0;

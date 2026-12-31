@@ -345,7 +345,9 @@ had been guessed in 9.4:
   background colour** on the 3.1 documentation's word rather than a
   capture's, the capture's border and canvas being the same white.
 - **The MS-DOS Prompt, as of 18.1**, all of it: no capture of 3.1's
-  windowed DOS box is on hand. The window is 640 by 400 of client, 80 by
+  windowed DOS box is on hand. Its batch language, as of 18.16, is DOS
+  6's from the documentation, and PAUSE's line and GOTO's missing label
+  are in this project's words. The window is 640 by 400 of client, 80 by
   25 of our 8 by 16 cells in light grey on black, with no sizing border
   and no maximise box. The banner, VER and HELP's list are this
   project's words; DIR's columns are DOS 6's from the documentation,
@@ -10961,6 +10963,16 @@ movable entries.
           18.9's timing for DOOM stands; DOOM now plays a Pro's stereo.
           The SB16 is left for silicon. See "18.15: a Sound Blaster Pro,
           and stereo".
+    18.16 ~~**Six more games, and the batch files that start them.**~~
+          Done, December 2026: Keen 4, Jill of the Jungle, Hocus Pocus,
+          Duke Nukem 1, Epic Pinball and One Must Fall 2097 measured. The
+          prompt has DOS 6's batch language - %1, IF, GOTO, CALL, FOR,
+          SHIFT, PAUSE, ERRORLEVEL and chaining - which Jill's launcher
+          needs; a program gets its image and e_maxalloc rather than all
+          of memory, which lets One Must Fall's launcher EXEC its SETUP
+          and the real DOS4GW.EXE run under 18.11's host; INT 21h 29h,
+          null user vectors and INT 33h 15h-17h. See "18.16: six more
+          games, and the batch files that start them".
 
 19. **Wi-Fi, then printing.** Decided together in November 2026 by the
     person whose project this is - see the non-goals, which both left.
@@ -15804,6 +15816,28 @@ been consistent with nothing having changed.
   byte is heard until the Sound Source's first pulse.
 - **EMS MAPPED BY COPYING NEEDS ONE PAGE IN ONE PLACE**, and a move that
   names the frame has to be read as the page mapped there.
+
+### Six more games, paid for in 18.16
+
+- **A GAME'S LAUNCHER IS OFTEN A BATCH FILE**, and the prompt ran batch
+  files with none of their language: Jill's setup ran and its game was
+  "Bad command or file name". The prompt is as much the DOS machine as
+  the interpreter is.
+- **DOS GAVE A PROGRAM ITS IMAGE AND e_maxalloc**, not all of memory, and
+  a launcher that EXECs without shrinking counts on it. A child that
+  fails for memory may be reported by its parent as missing.
+- **AN EXEC THAT FAILS MUST SAY WHY IN THE LOG**: OMF.EXE's message named
+  the file, not the error.
+- **A PROGRAM THAT HAS STOPPED PRINTED NOTHING**: the forty-million line
+  never comes from a halted one, so a ten-second line does - under a
+  million instructions, because a program under the interpreted DPMI host
+  runs at sixteen million in ten seconds, and a first threshold of forty
+  fired for every one and pushed the regression's own lines off its tail.
+- **A VARIABLE IN `wsl.exe -- bash -c` CAN VANISH SILENTLY** and take a
+  wait with it, which read as a run that hung. Script files, by name.
+- **TWO QEMUS ON ONE TEST DISK**: a rebuild and a boot started while a
+  background batch of games was running, and its results were thrown
+  away. Wait for a background run, or stop it, before the next.
 
 ### The Sound Blaster Pro, paid for in 18.15
 

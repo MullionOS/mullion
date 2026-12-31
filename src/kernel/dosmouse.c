@@ -48,6 +48,7 @@ static uint16_t g_hmask, g_hpend, g_hsel;   /* the event handler: 0Ch    */
 static uint32_t g_hoff;
 static int      g_hpm;
 static uint32_t g_gen;                  /* moves and shows, for a redraw */
+static int      g_nsaved;               /* 16h's saved states          */
 
 /*
  * **THE POINTER, DRAWN OVER THE PICTURE AND NEVER INTO IT.** A 1993 driver
@@ -155,6 +156,7 @@ void dosmouse_start(void)
 
     g_reset = 0;
     g_buttons = 0;
+    g_nsaved = 0;
     g_calls = g_moves = g_handed = g_seen = 0;
     g_last_x = g_last_y = -1;
     for (i = 0; i < 32; i++) g_asked[i] = 0;
@@ -244,6 +246,49 @@ static void asked(int fn, const char *what)
 
 static int32_t sorted_min(int32_t a, int32_t b) { return a < b ? a : b; }
 static int32_t sorted_max(int32_t a, int32_t b) { return a < b ? b : a; }
+
+/*
+ * **15h, 16h AND 17h: THE DRIVER'S STATE, SAVED AND PUT BACK** - which a
+ * program does around a child that will reset the mouse; One Must Fall
+ * 2097 asks the size first. The buffer is the caller's and what is in it
+ * was the driver's business, so the state is kept here instead, two deep,
+ * and the buffer is only a size to allocate.
+ */
+struct mstate {
+    int32_t minx, maxx, miny, maxy, x, y, rx, ry, ex_l, ex_t, ex_r, ex_b;
+    int cursor, ex_on, hotx, hoty, hpm;
+    uint16_t hmask, hsel, page, tscreen, tcursor, sens[3], and_[16], xor_[16];
+    uint32_t hoff;
+};
+static struct mstate g_saved[2];
+
+static void state_save(struct mstate *m)
+{
+    int i;
+    m->minx = g_minx; m->maxx = g_maxx; m->miny = g_miny; m->maxy = g_maxy;
+    m->x = g_x; m->y = g_y; m->rx = g_rx; m->ry = g_ry;
+    m->ex_l = g_ex_l; m->ex_t = g_ex_t; m->ex_r = g_ex_r; m->ex_b = g_ex_b;
+    m->cursor = g_cursor; m->ex_on = g_ex_on; m->hotx = g_hotx; m->hoty = g_hoty;
+    m->hpm = g_hpm; m->hmask = g_hmask; m->hsel = g_hsel; m->hoff = g_hoff;
+    m->page = g_page; m->tscreen = g_tscreen; m->tcursor = g_tcursor;
+    for (i = 0; i < 3; i++) m->sens[i] = g_sens[i];
+    for (i = 0; i < 16; i++) { m->and_[i] = g_and[i]; m->xor_[i] = g_xor[i]; }
+}
+
+static void state_load(const struct mstate *m)
+{
+    int i;
+    g_minx = m->minx; g_maxx = m->maxx; g_miny = m->miny; g_maxy = m->maxy;
+    g_x = m->x; g_y = m->y; g_rx = m->rx; g_ry = m->ry;
+    g_ex_l = m->ex_l; g_ex_t = m->ex_t; g_ex_r = m->ex_r; g_ex_b = m->ex_b;
+    g_cursor = m->cursor; g_ex_on = m->ex_on; g_hotx = m->hotx; g_hoty = m->hoty;
+    g_hpm = m->hpm; g_hmask = m->hmask; g_hsel = m->hsel; g_hoff = m->hoff;
+    g_hpend = 0;
+    g_page = m->page; g_tscreen = m->tscreen; g_tcursor = m->tcursor;
+    for (i = 0; i < 3; i++) g_sens[i] = m->sens[i];
+    for (i = 0; i < 16; i++) { g_and[i] = m->and_[i]; g_xor[i] = m->xor_[i]; }
+    g_gen++;
+}
 
 void dosmouse_int33(struct dosmouse_regs *r)
 {
@@ -371,6 +416,16 @@ void dosmouse_int33(struct dosmouse_regs *r)
     case 0x1B:
         asked(fn, 0);
         r->bx = g_sens[0]; r->cx = g_sens[1]; r->dx = g_sens[2];
+        break;
+    case 0x15: asked(fn, 0); r->bx = (uint16_t)sizeof(struct mstate); break;
+    case 0x16:
+        asked(fn, 0);
+        if (g_nsaved == 2) g_saved[0] = g_saved[1];
+        state_save(&g_saved[g_nsaved == 2 ? 1 : g_nsaved++]);
+        break;
+    case 0x17:
+        asked(fn, 0);
+        if (g_nsaved) state_load(&g_saved[--g_nsaved]);
         break;
     case 0x1D: asked(fn, 0); g_page = r->bx; break;
     case 0x1E: asked(fn, 0); r->bx = g_page; break;
