@@ -4073,7 +4073,8 @@ src/kernel/mpu401.c   THE MPU-401, 18.10: a Roland MPU-401 at 330h in UART
 src/dos/*.S           DOS programs checked by hand at the prompt, 18.12:
                       dpmioff, a 32-bit DPMI client's INT 21h past 64K,
                       gfxtext, BIOS text and the pointer in three modes,
-                      and emstest, the EMS driver (18.13) - `make dostests`
+                      emstest, the EMS driver (18.13), and cdtest, MSCDEX
+                      over a mounted ISO (18.14) - `make dostests`
 src/kernel/lpt.c      THE PRINTER PORT'S SOUND, 18.13: a Disney Sound
                       Source on LPT1 and a Covox until the first pulse,
                       a card for both DOS paths - its FIFO drained on the
@@ -10946,6 +10947,12 @@ movable entries.
           frame at E000h mapped by copying, which Wolfenstein uses for
           2.6 MB (`src/dos/emstest.S` exits 0). See "18.13: the printer
           port's sound, and EMS".
+    18.14 ~~**MSCDEX.**~~ Done, December 2026: INT 2Fh AH=15h and the
+          MSCD001 driver's requests over the ISOs IMGMOUNT already puts
+          on drives as CDs - sectors by number and by Red Book address,
+          the IOCTL questions, one data track and no audio.
+          `src/dos/cdtest.S` exits 0. See "18.14: MSCDEX, over the CDs
+          the VFS already had".
 
 19. **Wi-Fi, then printing.** Decided together in November 2026 by the
     person whose project this is - see the non-goals, which both left.

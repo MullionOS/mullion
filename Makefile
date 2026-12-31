@@ -651,7 +651,7 @@ build/%.com: src/dos/%.S | build
 	as --32 -o build/$*.o $<
 	ld -m elf_i386 -Ttext 0x100 -e _start --oformat binary -o $@ build/$*.o
 
-dostests: build/dpmioff.com build/gfxtext.com build/emstest.com
+dostests: build/dpmioff.com build/gfxtext.com build/emstest.com build/cdtest.com
 
 # Milestone 8: the same job done by a toolchain that has never heard of us.
 # No C runtime, because the startup code would want a real KERNEL; the entry

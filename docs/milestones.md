@@ -19268,6 +19268,51 @@ at 48 kHz. Every value worked out on paper.
   sound comes out short of its pushes. On a machine that keeps up the two
   are one.
 
+
+## 18.14: MSCDEX, over the CDs the VFS already had
+
+A CD game asks for MSCDEX before it opens anything. In DOS a CD-ROM drive
+was two programs: a device driver, and MSCDEX, which gave the drive a
+letter through the network redirector and answered INT 2Fh AH=15h.
+
+**The letters were already here.** Since milestone 21 IMGMOUNT puts an
+ISO on a drive as a CD, its mount's kind VFS_KIND_CDROM, and DOS's file
+calls read it like any volume. So MSCDEX is the questions alone, in
+dosrm.c beside the other INT 2Fh answers:
+
+- 1500h, 1501h, 150Bh, 150Ch and 150Dh: how many drives, which letters,
+  whether a drive is one, the driver's header, version 2.21.
+- 1502h to 1504h: the copyright, abstract and bibliographic file names
+  out of the primary volume descriptor.
+- 1505h and 1508h: the volume descriptors in order, and any sector by
+  number, 2048 bytes each from the mount's block device.
+- 1510h: a request to the driver - IOCTL input (the header's address,
+  the head, the audio channels, the device's status, the sector size, the
+  volume's size, whether the disc changed, the audio disc and track, the
+  Q channel and the audio status), IOCTL output, open, close, READ LONG
+  by sector or by Red Book address, prefetch, seek and the audio commands.
+
+**An image has no audio tracks**, so the disc says it has one track, a
+data track, and a play does nothing. The driver, MSCD001, has a header at
+F000:0700, and a program that calls its strategy and interrupt entries
+itself, as some did, is answered the same way. INT 21h 4409h calls a CD
+drive remote, which is what MSCDEX's redirector made it.
+
+### Checked
+
+`src/dos/cdtest.S` runs with an ISO mounted by IMGMOUNT: MSCDEX and its
+first drive, the drive a CD, the version, the primary volume descriptor
+read three ways - 1505h, 1508h and READ LONG at 00:02:16 through 1510h -
+the volume's size by IOCTL, HELLO.TXT through DOS, the drive remote by
+4409h, and an IOCTL sent through the driver's own entries. It exits 0.
+With the Red Book conversion taken out it exits 7, which is the READ
+LONG.
+
+### What is still open
+
+- No CD game is on hand to run. CD audio - Red Book tracks in a .CUE and
+  .BIN - is not done: an ISO has none.
+
 ## 19.1: Wi-Fi, and an address read out of the vector table
 
 Decided in November 2026 by the person whose project this is, together

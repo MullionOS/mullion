@@ -206,6 +206,14 @@ static void tally_report(void)
 #define DX  (g_cpu.r[X86_DX] & 0xFFFF)
 #define SI  (g_cpu.r[X86_SI] & 0xFFFF)
 #define DI  (g_cpu.r[X86_DI] & 0xFFFF)
+/* MSCDEX's CD drives, which INT 21h and the driver's entries ask about
+   before mscdex() is defined. */
+#define CD_MAX      8
+static int  cd_drives(char *out);
+static struct vfs_mount *cd_at(int drive);
+static void cd_request(struct vfs_mount *m, uint32_t a);
+static uint32_t g_cd_req;               /* the strategy's ES:BX           */
+
 /* An offset in a DOS or BIOS call: sixteen bits, or 32 for a 32-bit DPMI
    client's own call - dpmih_dos_off32, asked as the call arrives. */
 static int g_off32;
@@ -2443,7 +2451,15 @@ static void int21(void)
         case 0x06: setlo(X86_AX, 0xFF); ok(); return;
         case 0x07: setlo(X86_AX, 0xFF); ok(); return;
         case 0x08: set16(X86_AX, 1); ok(); return;     /* not removable */
-        case 0x09: set16(X86_DX, 0); ok(); return;     /* local */
+        case 0x09: {                    /* local - or a CD, which MSCDEX
+                                           gave as a network drive */
+            char d[CD_MAX];
+            int n = cd_drives(d), k, drv = BL ? (int)BL - 1 : g_cwd[0] - 'A';
+            set16(X86_DX, 0);
+            for (k = 0; k < n; k++) if (d[k] - 'A' == drv) set16(X86_DX, 0x1000);
+            ok();
+            return;
+        }
         case 0x0E: setlo(X86_AX, 0); ok(); return;
         }
         refuse(8, "INT 21h AH=44h subfunction", AL, BX);
@@ -2834,6 +2850,15 @@ static void trap(void *ctx, struct x86 *c, uint8_t n)
     case 0x27: terminate(0); return;
     case 0x2F: int2f(); return;
     case 0xE0: mouse_returned(); return;
+    case 0xE2:                  /* MSCD001's strategy: keep ES:BX */
+        g_cd_req = g_cpu.base[X86_ES] + BX;
+        return;
+    case 0xE3: {                /* and its interrupt: the request kept */
+        char d[CD_MAX];
+        int n = cd_drives(d), u = g_cd_req ? rb(g_cd_req + 1) : 0;
+        if (g_cd_req) cd_request(u < n ? cd_at(d[u] - 'A') : 0, g_cd_req);
+        return;
+    }
     case 0xE1:                  /* a vector nothing is behind, see build_bios */
         refuse(13, "INT not answered, vector and AH",
                (uint32_t)rb(g_cpu.base[X86_CS] + ((g_cpu.ip - 3) & 0xFFFF)) << 8
@@ -2848,9 +2873,200 @@ static void trap(void *ctx, struct x86 *c, uint8_t n)
  * rest is what a DOS of 1993 with nothing loaded said - no Windows, no
  * print spooler, a time slice given back to nobody.
  */
+
+/*
+ * **MSCDEX, OVER THE CDs THE VFS ALREADY HAS.** A CD-ROM drive in DOS
+ * was a device driver - MSCD001 here - and MSCDEX, which gave it a drive
+ * letter through the network redirector and answered INT 2Fh AH=15h. The
+ * letters are already here: IMGMOUNT puts an ISO on D: as a CD, and DOS's
+ * file calls read it like any volume. What a CD program adds is asking
+ * whether MSCDEX is there and which drives are its, reading sectors by
+ * number - the volume descriptor first - and sending the driver requests:
+ * IOCTL questions, READ LONG and the audio commands. An image has no audio
+ * tracks, so the disc says it has one track, data, and a play does
+ * nothing. The driver's header is at F000:0700, and a program that calls
+ * its strategy and interrupt entries directly is answered the same way.
+ */
+#define CD_HDR      0x0700u             /* BIOS_SEG: MSCD001's header     */
+#define CD_STRAT    0x0712u             /* F1 E2 RETF                      */
+#define CD_INTR     0x0716u             /* F1 E3 RETF                      */
+static uint32_t g_cd_reads, g_cd_ioctls;
+
+static int cd_drives(char *out)
+{
+    int n = 0;
+    char l;
+    for (l = 'A'; l <= 'Z' && n < CD_MAX; l++) {
+        struct vfs_mount *m = vfs_by_letter(l);
+        if (m && m->kind == VFS_KIND_CDROM && m->dev) out[n++] = l;
+    }
+    return n;
+}
+
+static struct vfs_mount *cd_at(int drive)       /* 0 = A: */
+{
+    struct vfs_mount *m;
+    if (drive < 0 || drive > 25) return 0;
+    m = vfs_by_letter((char)('A' + drive));
+    return m && m->kind == VFS_KIND_CDROM && m->dev ? m : 0;
+}
+
+static uint8_t g_cd_sec[2048];
+
+/* count 2048-byte sectors from sector to the machine's linear address. */
+static int cd_read(struct vfs_mount *m, uint32_t sector, uint32_t count, uint32_t to)
+{
+    uint32_t i, k;
+    for (i = 0; i < count; i++) {
+        if (blk_read(m->dev, (uint64_t)(sector + i) * 4, 4, g_cd_sec) != 0) return -1;
+        for (k = 0; k < 2048; k++) wb(to + i * 2048 + k, g_cd_sec[k]);
+    }
+    g_cd_reads += count;
+    return 0;
+}
+
+static uint32_t cd_sectors(struct vfs_mount *m) { return (uint32_t)(m->dev->sectors / 4); }
+
+static uint32_t far_at(uint32_t a) { return ((uint32_t)rw(a + 2) << 4) + rw(a); }
+
+/* A Red Book address, frame-second-minute, as a sector: 75 frames a
+   second and the first 150 frames before sector 0. */
+static uint32_t msf_sector(uint32_t v)
+{
+    return ((v >> 16) & 0xFF) * 4500 + ((v >> 8) & 0xFF) * 75 + (v & 0xFF) - 150;
+}
+
+static uint32_t sector_msf(uint32_t s)
+{
+    s += 150;
+    return (s / 4500) << 16 | (s / 75 % 60) << 8 | (s % 75);
+}
+
+/* One request to MSCD001, in the header at linear a. */
+static void cd_request(struct vfs_mount *m, uint32_t a)
+{
+    uint8_t cmd = rb(a + 2);
+    uint16_t status = 0x0100;           /* done */
+
+    if (!m) { ww(a + 3, 0x8102); return; }     /* not ready */
+    switch (cmd) {
+    case 3: {                                   /* IOCTL input */
+        uint32_t cb = far_at(a + 0x0E);
+        g_cd_ioctls++;
+        switch (rb(cb)) {
+        case 0: ww(cb + 1, CD_HDR); ww(cb + 3, BIOS_SEG); break;
+        case 1: wb(cb + 1, 0); ww(cb + 2, 0); ww(cb + 4, 0); break;
+        case 4: wb(cb + 1, 0); wb(cb + 2, 0xFF); wb(cb + 3, 1); wb(cb + 4, 0xFF);
+                wb(cb + 5, 2); wb(cb + 6, 0); wb(cb + 7, 3); wb(cb + 8, 0); break;
+        case 6: ww(cb + 1, 0x0202); ww(cb + 3, 0); break;   /* unlocked, HSG+RB */
+        case 7: wb(cb + 1, 0); ww(cb + 2, 2048); break;
+        case 8: ww(cb + 1, (uint16_t)cd_sectors(m)); ww(cb + 3, (uint16_t)(cd_sectors(m) >> 16)); break;
+        case 9: wb(cb + 1, 1); break;                       /* not changed */
+        case 10: {
+            uint32_t lo = sector_msf(cd_sectors(m));
+            wb(cb + 1, 1); wb(cb + 2, 1);
+            ww(cb + 3, (uint16_t)lo); ww(cb + 5, (uint16_t)(lo >> 16));
+            break;
+        }
+        case 11: {
+            uint32_t st = sector_msf(0);
+            ww(cb + 2, (uint16_t)st); ww(cb + 4, (uint16_t)(st >> 16));
+            wb(cb + 6, 0x41);                                /* data */
+            break;
+        }
+        case 12: { int k; for (k = 1; k < 11; k++) wb(cb + (uint32_t)k, 0); break; }
+        case 15: { int k; for (k = 1; k < 11; k++) wb(cb + (uint32_t)k, 0); break; }
+        default:
+            refuse(15, "CD IOCTL input code not answered", rb(cb), 0);
+            status = 0x8103;
+        }
+        break;
+    }
+    case 12: case 13: case 14:                  /* IOCTL output, open, close */
+    case 130: case 131: case 133: case 136:     /* prefetch, seek, stop, resume */
+        break;
+    case 132:                                   /* play audio: there is none */
+        break;
+    case 128: {                                 /* READ LONG */
+        uint32_t to = far_at(a + 0x0E), n = rw(a + 0x12);
+        uint32_t s = (uint32_t)rw(a + 0x14) | (uint32_t)rw(a + 0x16) << 16;
+        if (rb(a + 0x0D) == 1) s = msf_sector(s);
+        if (rb(a + 0x18) != 0 || s + n > cd_sectors(m) || cd_read(m, s, n, to)) status = 0x8108;
+        break;
+    }
+    default:
+        refuse(15, "CD driver request not answered", cmd, 0);
+        status = 0x8103;
+    }
+    ww(a + 3, status);
+}
+
+/* INT 2Fh AH=15h. */
+static void mscdex(void)
+{
+    char d[CD_MAX];
+    int n = cd_drives(d), i;
+    uint32_t es_bx = g_cpu.base[X86_ES] + BX;
+
+    switch (AL) {
+    case 0x00:
+        set16(X86_BX, (uint32_t)n);
+        if (n) set16(X86_CX, (uint32_t)(d[0] - 'A'));
+        return;
+    case 0x01:
+        for (i = 0; i < n; i++) {
+            wb(es_bx + (uint32_t)i * 5, (uint8_t)i);
+            ww(es_bx + (uint32_t)i * 5 + 1, CD_HDR);
+            ww(es_bx + (uint32_t)i * 5 + 3, BIOS_SEG);
+        }
+        return;
+    case 0x02: case 0x03: case 0x04: {          /* the PVD's file names */
+        struct vfs_mount *m = cd_at(CX);
+        static const uint16_t at[3] = { 702, 739, 776 };
+        int k;
+        if (!m) { set16(X86_AX, 15); sflag(X86_CF, 1); return; }
+        if (blk_read(m->dev, 16 * 4, 4, g_cd_sec) != 0) { set16(X86_AX, 21); sflag(X86_CF, 1); return; }
+        for (k = 0; k < 37; k++) wb(es_bx + (uint32_t)k, g_cd_sec[at[AL - 2] + k]);
+        wb(es_bx + 37, 0);
+        sflag(X86_CF, 0);
+        return;
+    }
+    case 0x05: {                                /* read the VTOC */
+        struct vfs_mount *m = cd_at(CX);
+        if (!m) { set16(X86_AX, 15); sflag(X86_CF, 1); return; }
+        if (cd_read(m, 16 + DX, 1, es_bx)) { set16(X86_AX, 21); sflag(X86_CF, 1); return; }
+        set16(X86_AX, rb(es_bx) == 0xFF ? 0xFF : rb(es_bx));
+        sflag(X86_CF, 0);
+        return;
+    }
+    case 0x08: {                                /* absolute read */
+        struct vfs_mount *m = cd_at(CX);
+        uint32_t s = (uint32_t)SI << 16 | DI;
+        if (!m) { set16(X86_AX, 15); sflag(X86_CF, 1); return; }
+        if (s + DX > cd_sectors(m) || cd_read(m, s, DX, es_bx)) { set16(X86_AX, 21); sflag(X86_CF, 1); return; }
+        sflag(X86_CF, 0);
+        return;
+    }
+    case 0x09: set16(X86_AX, 21); sflag(X86_CF, 1); return;     /* write */
+    case 0x0B:
+        set16(X86_AX, cd_at(CX) ? 0x5AD8 : 0);
+        set16(X86_BX, 0xADAD);
+        return;
+    case 0x0C: set16(X86_BX, 0x0215); return;  /* 2.21 */
+    case 0x0D:
+        for (i = 0; i < n; i++) wb(es_bx + (uint32_t)i, (uint8_t)(d[i] - 'A'));
+        return;
+    case 0x10:
+        cd_request(cd_at(CX), es_bx);
+        return;
+    }
+    refuse(14, "INT 2Fh not answered, AX", AX, 0);
+}
+
 static void int2f(void)
 {
     if (dpmih_int2f(&g_cpu)) return;
+    if (AH == 0x15) { mscdex(); return; }
     switch (AX) {
     case 0x1600: setlo(X86_AX, 0); return;      /* no enhanced-mode Windows */
     case 0x1680: setlo(X86_AX, 0); return;      /* the slice: nobody to give it */
@@ -2960,6 +3176,18 @@ static void build_bios(void)
     vec(0x06, BIOS_SEG, 0x0304);
     s[1] = 0xE0;                                /* a mouse handler's return */
     rom(0x0308, s, 2);
+    {                                           /* MSCD001, see mscdex() */
+        static const uint8_t hdr[22] = {
+            0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0xC8,
+            (uint8_t)CD_STRAT, (uint8_t)(CD_STRAT >> 8),
+            (uint8_t)CD_INTR, (uint8_t)(CD_INTR >> 8),
+            'M', 'S', 'C', 'D', '0', '0', '1', ' ', 0, 0, 0, 1 };
+        static const uint8_t st[] = { 0xF1, 0xE2, 0xCB }, in[] = { 0xF1, 0xE3, 0xCB };
+        rom(CD_HDR, hdr, sizeof(hdr));
+        rom(CD_STRAT, st, sizeof(st));
+        rom(CD_INTR, in, sizeof(in));
+        g_cd_req = 0;
+    }
 
     rom(0x0400, irq0, sizeof(irq0));
     vec(0x08, BIOS_SEG, 0x0400);
