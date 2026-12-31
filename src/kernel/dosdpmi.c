@@ -98,6 +98,7 @@
 #define T_XMS   0xDC
 #define T_EXC   0xDD
 #define T_VENDOR 0xDE
+#define T_EMS   0xD8
 
 #define FL_ARITH 0x08D5u                /* CF PF AF ZF SF OF               */
 
@@ -1380,6 +1381,364 @@ static void int31_(void)
 }
 
 /* ------------------------------------------------------------------ */
+/* EMS                                                                */
+/* ------------------------------------------------------------------ */
+
+/*
+ * **EMS, THE SAME MEMORY A THIRD TIME.** LIM 4.0's expanded memory is
+ * pages of sixteen kilobytes a program maps, four at a time, into a page
+ * frame below a megabyte - here 64K at E000h. A handle's pages are one
+ * block of the pool XMS and DPMI draw on, and a page is MAPPED BY COPYING:
+ * the frame holds the live copy of whatever is mapped there, written back
+ * to its block when another page takes its place. A board did it with
+ * registers; a program cannot tell the difference except by mapping one
+ * page twice at once, which this unmaps first. The driver is found the
+ * two ways programs looked: the name EMMXXXX0 ten bytes into INT 67h's
+ * segment, and a device of that name opened through DOS.
+ */
+#define EMS_SEG     0xF202u             /* its header: name at +0Ah       */
+#define EMS_ENTRY   0x0012u             /* INT 67h: F1 D8 IRET            */
+#define EMS_FRAME   0xE0000u
+#define EMS_PAGE    0x4000u
+#define NEMS        64
+
+static int  g_ems_blk[NEMS];            /* a handle's block, -1 for none  */
+static int  g_ems_pages[NEMS];          /* and its pages                  */
+static char g_ems_name[NEMS][8];
+static uint8_t g_ems_used[NEMS];
+static struct { int h, lp; } g_map[4];
+static struct { int h, lp; } g_saved[NEMS][4];
+static uint8_t g_has_saved[NEMS];
+static uint32_t g_ems_maps, g_ems_max;
+
+int dpmih_ems(void) { return g_c && g_c->memsz >= XMEM_LO + 0x100000u; }
+
+static uint32_t ems_page_at(int h, int lp)
+{
+    return g_blk[g_ems_blk[h]].at + (uint32_t)lp * EMS_PAGE;
+}
+
+static void ems_copy(uint32_t to, uint32_t from)
+{
+    uint32_t k;
+    for (k = 0; k < EMS_PAGE; k++) g_c->mem[to + k] = g_c->mem[from + k];
+}
+
+static void ems_out(int p)                  /* the frame back to its block */
+{
+    if (g_map[p].h) ems_copy(ems_page_at(g_map[p].h, g_map[p].lp), EMS_FRAME + (uint32_t)p * EMS_PAGE);
+    g_map[p].h = 0;
+}
+
+static void ems_in(int p, int h, int lp)
+{
+    int q;
+    ems_out(p);
+    if (!h) return;
+    for (q = 0; q < 4; q++)                 /* one page in one place      */
+        if (g_map[q].h == h && g_map[q].lp == lp) ems_out(q);
+    ems_copy(EMS_FRAME + (uint32_t)p * EMS_PAGE, ems_page_at(h, lp));
+    g_map[p].h = h;
+    g_map[p].lp = lp;
+    g_ems_maps++;
+}
+
+static int ems_handle(int h)
+{
+    return h > 0 && h < NEMS && g_ems_used[h] ? h : 0;
+}
+
+static uint32_t ems_free_pages(void)
+{
+    uint32_t total, big = largest_free(&total);
+    return big / EMS_PAGE;
+}
+
+static uint32_t ems_used_pages(void)
+{
+    uint32_t n = 0;
+    int h;
+    for (h = 1; h < NEMS; h++) if (g_ems_used[h]) n += (uint32_t)g_ems_pages[h];
+    return n;
+}
+
+static void ems_ret(uint8_t ah) { g_c->r[X86_AX] = (g_c->r[X86_AX] & ~0xFF00u) | (uint32_t)ah << 8; }
+
+/* Map logical page lp of h (FFFFh unmaps) at physical page p. */
+static uint8_t ems_map(int p, int h, uint16_t lp)
+{
+    if (p < 0 || p > 3) return 0x8B;
+    if (lp == 0xFFFF) { ems_out(p); return 0; }
+    if (!ems_handle(h)) return 0x83;
+    if (lp >= g_ems_pages[h]) return 0x8A;
+    ems_in(p, h, lp);
+    return 0;
+}
+
+static int ems_alloc(uint32_t pages, int zero_ok)
+{
+    int h, b = -1;
+    if (!pages && !zero_ok) return -0x89;
+    if (pages > ems_free_pages()) return pages > ems_free_pages() + ems_used_pages() ? -0x87 : -0x88;
+    for (h = 1; h < NEMS && g_ems_used[h]; h++) ;
+    if (h == NEMS) return -0x85;
+    if (pages) {
+        b = blk_alloc(pages * EMS_PAGE, 4);
+        if (b < 0) return -0x88;
+        zero(g_blk[b].at, pages * EMS_PAGE);
+    }
+    g_ems_used[h] = 1;
+    g_ems_blk[h] = b;
+    g_ems_pages[h] = (int)pages;
+    g_has_saved[h] = 0;
+    for (b = 0; b < 8; b++) g_ems_name[h][b] = 0;
+    if (ems_used_pages() > g_ems_max) g_ems_max = ems_used_pages();
+    return h;
+}
+
+static void ems_free(int h)
+{
+    int p;
+    for (p = 0; p < 4; p++) if (g_map[p].h == h) g_map[p].h = 0;
+    if (g_ems_blk[h] >= 0) g_blk[g_ems_blk[h]].used = 0;
+    g_ems_used[h] = 0;
+}
+
+/* A linear address 57h names, a conventional one or a handle's: the
+   frame's addresses go to the page mapped there, the copy that counts
+   once ems_out has run. */
+static uint32_t ems_where(uint8_t type, uint16_t h, uint16_t off, uint16_t segpg, uint32_t n, int *ok)
+{
+    *ok = 1;
+    if (!type) {
+        uint32_t a = ((uint32_t)segpg << 4) + off;
+        if (a >= EMS_FRAME && a < EMS_FRAME + 4 * EMS_PAGE) {
+            int p = (int)((a - EMS_FRAME) / EMS_PAGE);
+            if (g_map[p].h) return ems_page_at(g_map[p].h, g_map[p].lp) + (a - EMS_FRAME) % EMS_PAGE;
+        }
+        return a;
+    }
+    if (!ems_handle(h)) { *ok = -0x83; return 0; }
+    if (off >= EMS_PAGE || (uint32_t)segpg * EMS_PAGE + off + n > (uint32_t)g_ems_pages[h] * EMS_PAGE) {
+        *ok = -0x93;
+        return 0;
+    }
+    return ems_page_at(h, segpg) + off;
+}
+
+static void ems(void)
+{
+    uint8_t ah = AH(), al = AL();
+    int h = (int)W(X86_DX), i, p;
+    uint32_t es_di = g_c->base[X86_ES] + EX(X86_DI);
+    uint32_t ds_si = g_c->base[X86_DS] + EX(X86_SI);
+
+    switch (ah) {
+    case 0x40: ems_ret(0); return;                          /* status       */
+    case 0x41: SW(X86_BX, EMS_FRAME >> 4); ems_ret(0); return;
+    case 0x42:
+        SW(X86_BX, ems_free_pages());
+        SW(X86_DX, ems_free_pages() + ems_used_pages());
+        ems_ret(0);
+        return;
+    case 0x43: case 0x5A:
+        h = ems_alloc(W(X86_BX), ah == 0x5A);
+        if (h < 0) { ems_ret((uint8_t)-h); return; }
+        SW(X86_DX, (uint32_t)h);
+        ems_ret(0);
+        return;
+    case 0x44: ems_ret(ems_map(al, h, W(X86_BX))); return;
+    case 0x45:
+        if (!ems_handle(h)) { ems_ret(0x83); return; }
+        if (g_has_saved[h]) { ems_ret(0x86); return; }
+        ems_free(h);
+        ems_ret(0);
+        return;
+    case 0x46: g_c->r[X86_AX] = (g_c->r[X86_AX] & ~0xFFFFu) | 0x0040; return;
+    case 0x47:
+        if (!ems_handle(h)) { ems_ret(0x83); return; }
+        if (g_has_saved[h]) { ems_ret(0x8D); return; }
+        for (p = 0; p < 4; p++) { g_saved[h][p].h = g_map[p].h; g_saved[h][p].lp = g_map[p].lp; }
+        g_has_saved[h] = 1;
+        ems_ret(0);
+        return;
+    case 0x48:
+        if (!ems_handle(h)) { ems_ret(0x83); return; }
+        if (!g_has_saved[h]) { ems_ret(0x8E); return; }
+        for (p = 0; p < 4; p++) ems_in(p, ems_handle(g_saved[h][p].h), g_saved[h][p].lp);
+        g_has_saved[h] = 0;
+        ems_ret(0);
+        return;
+    case 0x4B:
+        for (h = 1, i = 1; h < NEMS; h++) if (g_ems_used[h]) i++;
+        SW(X86_BX, (uint32_t)i);
+        ems_ret(0);
+        return;
+    case 0x4C:
+        if (h && !ems_handle(h)) { ems_ret(0x83); return; }
+        SW(X86_BX, h ? (uint32_t)g_ems_pages[h] : 0);
+        ems_ret(0);
+        return;
+    case 0x4D:
+        ww(es_di, 0); ww(es_di + 2, 0);
+        for (h = 1, i = 1; h < NEMS; h++)
+            if (g_ems_used[h]) {
+                ww(es_di + (uint32_t)i * 4, (uint16_t)h);
+                ww(es_di + (uint32_t)i * 4 + 2, (uint16_t)g_ems_pages[h]);
+                i++;
+            }
+        SW(X86_BX, (uint32_t)i);
+        ems_ret(0);
+        return;
+    case 0x4E: case 0x4F:                   /* the whole map: 16 bytes   */
+        if (ah == 0x4F) {
+            if (al == 2) { SW(X86_AX, (W(X86_AX) & 0xFF00) | 16); ems_ret(0); return; }
+            ems_ret(0x84);
+            return;
+        }
+        if (al == 3) { g_c->r[X86_AX] = (g_c->r[X86_AX] & ~0xFFFFu) | 16; return; }
+        if (al == 0 || al == 2)
+            for (p = 0; p < 4; p++) {
+                ww(es_di + (uint32_t)p * 4, (uint16_t)g_map[p].h);
+                ww(es_di + (uint32_t)p * 4 + 2, (uint16_t)g_map[p].lp);
+            }
+        if (al == 1 || al == 2) {
+            uint32_t src = al == 2 ? ds_si : ds_si;
+            int hh[4], lp[4];
+            for (p = 0; p < 4; p++) {
+                hh[p] = rw(src + (uint32_t)p * 4);
+                lp[p] = rw(src + (uint32_t)p * 4 + 2);
+            }
+            for (p = 0; p < 4; p++) ems_in(p, ems_handle(hh[p]), lp[p]);
+        }
+        ems_ret(al <= 3 ? 0 : 0x8F);
+        return;
+    case 0x50: {                            /* map several               */
+        int n = (int)W(X86_CX);
+        for (i = 0; i < n; i++) {
+            uint16_t lp = rw(ds_si + (uint32_t)i * 4), pp = rw(ds_si + (uint32_t)i * 4 + 2);
+            uint8_t r;
+            p = al ? (int)((((uint32_t)pp << 4) - EMS_FRAME) / EMS_PAGE) : pp;
+            if (al && (((uint32_t)pp << 4) < EMS_FRAME || (((uint32_t)pp << 4) - EMS_FRAME) % EMS_PAGE)) {
+                ems_ret(0x8B);
+                return;
+            }
+            r = ems_map(p, h, lp);
+            if (r) { ems_ret(r); return; }
+        }
+        ems_ret(0);
+        return;
+    }
+    case 0x51: {                            /* reallocate                */
+        uint32_t n = W(X86_BX);
+        if (!ems_handle(h)) { ems_ret(0x83); return; }
+        for (p = 0; p < 4; p++)
+            if (g_map[p].h == h) { if ((uint32_t)g_map[p].lp >= n) g_map[p].h = 0; else ems_out(p); }
+        if (!n) {
+            if (g_ems_blk[h] >= 0) g_blk[g_ems_blk[h]].used = 0;
+            g_ems_blk[h] = -1;
+        } else if (g_ems_blk[h] < 0) {
+            int b = blk_alloc(n * EMS_PAGE, 4);
+            if (b < 0) { ems_ret(0x88); return; }
+            zero(g_blk[b].at, n * EMS_PAGE);
+            g_ems_blk[h] = b;
+        } else if (blk_resize(g_ems_blk[h], n * EMS_PAGE)) {
+            ems_ret(0x88);
+            return;
+        }
+        g_ems_pages[h] = (int)n;
+        if (ems_used_pages() > g_ems_max) g_ems_max = ems_used_pages();
+        for (p = 0; p < 4; p++)             /* moved: map the frame again */
+            if (g_map[p].h == h) { g_map[p].h = 0; ems_in(p, h, g_map[p].lp); }
+        SW(X86_BX, n);
+        ems_ret(0);
+        return;
+    }
+    case 0x52:
+        if (!ems_handle(h)) { ems_ret(0x83); return; }
+        if (al == 0) { g_c->r[X86_AX] &= ~0xFFu; ems_ret(0); return; }
+        if (al == 1) { ems_ret(W(X86_BX) & 0xFF ? 0x91 : 0); return; }
+        if (al == 2) { g_c->r[X86_AX] &= ~0xFFu; ems_ret(0); return; }
+        ems_ret(0x8F);
+        return;
+    case 0x53:
+        if (!ems_handle(h)) { ems_ret(0x83); return; }
+        for (i = 0; i < 8; i++) {
+            if (al == 0) wb(es_di + (uint32_t)i, (uint8_t)g_ems_name[h][i]);
+            else g_ems_name[h][i] = (char)rb(ds_si + (uint32_t)i);
+        }
+        ems_ret(al <= 1 ? 0 : 0x8F);
+        return;
+    case 0x54:
+        if (al == 0) {
+            for (h = 1, i = 0; h < NEMS; h++)
+                if (g_ems_used[h]) {
+                    int k;
+                    ww(es_di + (uint32_t)i * 10, (uint16_t)h);
+                    for (k = 0; k < 8; k++) wb(es_di + (uint32_t)i * 10 + 2 + (uint32_t)k, (uint8_t)g_ems_name[h][k]);
+                    i++;
+                }
+            g_c->r[X86_AX] = (g_c->r[X86_AX] & ~0xFFFFu) | (uint32_t)i;
+            return;
+        }
+        if (al == 1) {
+            for (h = 1; h < NEMS; h++) {
+                int k, same = g_ems_used[h];
+                for (k = 0; k < 8 && same; k++) same = g_ems_name[h][k] == (char)rb(ds_si + (uint32_t)k);
+                if (same) { SW(X86_DX, (uint32_t)h); ems_ret(0); return; }
+            }
+            ems_ret(0xA0);
+            return;
+        }
+        if (al == 2) { SW(X86_BX, NEMS - 1); ems_ret(0); return; }
+        ems_ret(0x8F);
+        return;
+    case 0x57: {                            /* move or exchange a region */
+        uint32_t n = rd(ds_si), s, d, k;
+        int ok1, ok2;
+        for (p = 0; p < 4; p++) if (g_map[p].h) ems_copy(ems_page_at(g_map[p].h, g_map[p].lp), EMS_FRAME + (uint32_t)p * EMS_PAGE);
+        s = ems_where(rb(ds_si + 4), rw(ds_si + 5), rw(ds_si + 7), rw(ds_si + 9), n, &ok1);
+        d = ems_where(rb(ds_si + 11), rw(ds_si + 12), rw(ds_si + 14), rw(ds_si + 16), n, &ok2);
+        if (ok1 < 0 || ok2 < 0) { ems_ret((uint8_t)-(ok1 < 0 ? ok1 : ok2)); return; }
+        if (al == 0) {
+            if (s < d && d < s + n) for (k = n; k > 0; k--) g_c->mem[d + k - 1] = g_c->mem[s + k - 1];
+            else for (k = 0; k < n; k++) g_c->mem[d + k] = g_c->mem[s + k];
+        } else {
+            for (k = 0; k < n; k++) {
+                uint8_t t = g_c->mem[d + k];
+                g_c->mem[d + k] = g_c->mem[s + k];
+                g_c->mem[s + k] = t;
+            }
+        }
+        for (p = 0; p < 4; p++) if (g_map[p].h) ems_copy(EMS_FRAME + (uint32_t)p * EMS_PAGE, ems_page_at(g_map[p].h, g_map[p].lp));
+        ems_ret(0);
+        return;
+    }
+    case 0x58:
+        if (al == 0)
+            for (p = 0; p < 4; p++) {
+                ww(es_di + (uint32_t)p * 4, (uint16_t)((EMS_FRAME + (uint32_t)p * EMS_PAGE) >> 4));
+                ww(es_di + (uint32_t)p * 4 + 2, (uint16_t)p);
+            }
+        SW(X86_CX, 4);
+        ems_ret(al <= 1 ? 0 : 0x8F);
+        return;
+    case 0x59:
+        if (al == 0) {
+            ww(es_di, EMS_PAGE >> 4); ww(es_di + 2, 0); ww(es_di + 4, 16);
+            ww(es_di + 6, 0); ww(es_di + 8, 0);
+        } else {
+            SW(X86_BX, ems_free_pages());
+            SW(X86_DX, ems_free_pages() + ems_used_pages());
+        }
+        ems_ret(0);
+        return;
+    }
+    say(17, "EMS function not answered, AX", g_c->r[X86_AX] & 0xFFFF, W(X86_BX));
+    ems_ret(0x84);
+}
+
+/* ------------------------------------------------------------------ */
 /* XMS                                                                */
 /* ------------------------------------------------------------------ */
 
@@ -1568,6 +1927,7 @@ void dpmih_trap(struct x86 *c, uint8_t n)
     case T_RAWPM:  raw_to_rm(); return;
     case T_RAWRM:  raw_to_pm(); return;
     case T_XMS:    xms(); return;
+    case T_EMS:    ems(); return;
     case T_VENDOR: vendor_call(); return;
     case T_IRQRET:
         if (!g_depth || g_save[g_depth - 1].kind != K_RMIRQ) {
@@ -1640,6 +2000,20 @@ void dpmih_start(struct x86 *c, const struct dpmih_dos *dos)
     rom(RM_RAW, raw_s, 2);
     rom(RM_SAVE, retf, 1);
     rom(RM_XMS, xms_s, sizeof(xms_s));
+    {                                       /* the EMS driver's header    */
+        static const uint8_t hdr[18] = {
+            0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00,
+            'E', 'M', 'M', 'X', 'X', 'X', 'X', '0' };
+        static const uint8_t ent[] = { 0xF1, T_EMS, 0xCF };
+        int h, p;
+        rom((EMS_SEG - ROM_SEG) << 4, hdr, sizeof(hdr));
+        rom(((EMS_SEG - ROM_SEG) << 4) + EMS_ENTRY, ent, sizeof(ent));
+        ww(0x67 * 4, EMS_ENTRY);
+        ww(0x67 * 4 + 2, EMS_SEG);
+        for (h = 0; h < NEMS; h++) g_ems_used[h] = 0;
+        for (p = 0; p < 4; p++) g_map[p].h = 0;
+        g_ems_maps = g_ems_max = 0;
+    }
     for (i = 0; i < NCB; i++) {
         s[0] = 0xF1; s[1] = T_CB; s[2] = 0xCB; s[3] = 0;
         rom(RM_CB + (uint32_t)i * 4, s, 4);
@@ -1686,6 +2060,8 @@ void dpmih_stop(void)
         kprintf("dpmih: the client made %u mode switches, %u real-mode calls "
                 "and %u reflected interrupts; %d memory blocks left\n",
                 g_switches, g_calls, g_reflects, used);
+    if (g_ems_maps)
+        kprintf("dpmih: EMS: %u pages mapped, %u at most allocated\n", g_ems_maps, g_ems_max);
     if (g_c) {
         g_c->rmroute = 0;
         g_c->pm = 0;

@@ -41,6 +41,9 @@ void dpmih_trap(struct x86 *c, uint8_t n);
 /* Whether a DPMI client is running, for the log. */
 int  dpmih_active(void);
 
+/* Whether there is an EMS driver: the device EMMXXXX0 opens. */
+int  dpmih_ems(void);
+
 /* Whether a DOS or BIOS call whose frame says CS:IP came from a 32-bit
    client with its own bases, and so takes 32-bit offsets. */
 int  dpmih_dos_off32(uint16_t cs, uint16_t ip);

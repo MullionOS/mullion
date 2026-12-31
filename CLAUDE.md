@@ -373,6 +373,11 @@ had been guessed in 9.4:
   Jackrabbit's driver starts 1Ch without ever sending 48h, so it plays
   with that value, and 2048 is the length the driver sends after it -
   a choice, no card on hand having been read.
+- **The printer port's sound, as of 18.13**: a Disney Sound Source on
+  LPT1 at 378h playing its FIFO at 7000 Hz, the documentation's "about
+  seven kilohertz"; the same port heard as a Covox until the first pulse;
+  the DAC at full scale. And **EMS**: the page frame at E000h, pages
+  mapped by copying, 64 handles.
 - **General MIDI for DOS programs, as of 18.10**: an MPU-401 in UART mode
   at 330h, no interrupt raised, a reset acknowledged even out of UART
   mode as clones did, and the sound the synthesiser's own instruments -
@@ -4029,7 +4034,8 @@ src/kernel/dosdpmi.c  THE DPMI HOST, 18.11, for an interpreted program:
                       DPMI 0.9 with the MS-DOS extensions Borland's RTM
                       needs, an LDT in the machine's own memory, every
                       vector a stub that reflects to real mode, and XMS
-                      over the same extended memory
+                      over the same extended memory - and since 18.13 EMS
+                      too, a page frame at E000h mapped by copying
 src/kernel/vga.c      the VGA a real-mode game drives a byte at a time:
                       planes, latches, the four write modes, the CRTC's
                       start and panning, the DAC - no kernel in it either
@@ -4064,10 +4070,14 @@ src/kernel/mpu401.c   THE MPU-401, 18.10: a Roland MPU-401 at 330h in UART
                       running status, SysEx, real time - into fmsynth.c,
                       the General MIDI synthesiser midiOut plays through,
                       rendered up to each message on the caller's clock
-src/dos/*.S           two DOS programs checked by hand at the prompt, 18.12:
+src/dos/*.S           DOS programs checked by hand at the prompt, 18.12:
                       dpmioff, a 32-bit DPMI client's INT 21h past 64K,
-                      and gfxtext, BIOS text and the pointer in three
-                      modes - `make dostests`
+                      gfxtext, BIOS text and the pointer in three modes,
+                      and emstest, the EMS driver (18.13) - `make dostests`
+src/kernel/lpt.c      THE PRINTER PORT'S SOUND, 18.13: a Disney Sound
+                      Source on LPT1 and a Covox until the first pulse,
+                      a card for both DOS paths - its FIFO drained on the
+                      program's clock, cpu_us, its samples on the wall's
 tools/mkfont8.py      the eight-by-eight font a 200-line graphics mode's
                       text is drawn in, art; font8_data.c is GENERATED,
                       `make font8`
@@ -10928,6 +10938,14 @@ movable entries.
           mode 13h's default sixteen colours, wrong since 18.4.
           docs/screenshots/18-gfxtext-13h.png; see "18.12: the pointer,
           text in a graphics mode, and offsets past 64K".
+    18.13 ~~**The printer port's sound, and EMS.**~~ Done, December
+          2026: a Disney Sound Source on LPT1, heard as a Covox until it
+          is strobed (`lpt.c`), its FIFO draining on the program's own
+          clock - Wolfenstein 3D's detection passes and its digitised
+          sound plays through it; and LIM 4.0 EMS in `dosdpmi.c`, a page
+          frame at E000h mapped by copying, which Wolfenstein uses for
+          2.6 MB (`src/dos/emstest.S` exits 0). See "18.13: the printer
+          port's sound, and EMS".
 
 19. **Wi-Fi, then printing.** Decided together in November 2026 by the
     person whose project this is - see the non-goals, which both left.
@@ -15753,6 +15771,24 @@ been consistent with nothing having changed.
   first one written here did.
 - **FOLDING A SIXTEEN-ROW FONT TO EIGHT IS NOT A FONT**: B and 8 came out
   one shape. Lines and blocks fold well; letters need art.
+
+### The printer port and EMS, paid for in 18.13
+
+- **A DEVICE A PROGRAM RACES RUNS ON THE PROGRAM'S CLOCK.** The
+  interpreter's clock follows the wall where the interpreter is slower
+  than real time, and under TCG 485 instructions took 3.8 ms of it - in
+  which a seven-kilohertz FIFO drained twenty-six bytes, and Wolfenstein
+  3D decided there was no Sound Source. Its FIFO drains on `cpu_us`,
+  instructions at the measured rate never ahead of the wall; its sound
+  still goes out on the wall's.
+- **A COUNTER BEFORE A THEORY.** Three runs went on "the keys never
+  reached the game" and "the config is wrong" before two probes - status
+  reads after detection, and the FIFO count at each - said detection had
+  failed and by how much.
+- **ONE PORT CAN BE TWO DEVICES WHEN NO PROGRAM USES BOTH**: the Covox's
+  byte is heard until the Sound Source's first pulse.
+- **EMS MAPPED BY COPYING NEEDS ONE PAGE IN ONE PLACE**, and a move that
+  names the frame has to be read as the page mapped there.
 
 ### The first notebook, paid for in 18.9
 

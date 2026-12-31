@@ -19165,6 +19165,109 @@ docs/screenshots/18-gfxtext-13h.png, 18-gfxtext-12h.png and
 - AH=08h reads no character back from a graphics screen.
 - 18h's alternate handlers are still accepted and never called.
 
+
+## 18.13: the printer port's sound, and EMS
+
+Two more from the measured list, December 2026. Wolfenstein 3D's six
+remaining refusals were the same three ports at three addresses - an OUT
+to the control port, an IN from the status port, at 3BCh, 378h and 278h -
+which is a program looking for a Disney Sound Source on LPT1 to LPT3. And
+its "open EMMXXXX0 refused", in every run since 18.4, is the same program
+looking for an EMS driver.
+
+### The Sound Source, read off the program that uses it
+
+id Software's published Wolfenstein 3D source gives the whole protocol,
+detection included: data at the port, status at +1 with bit 6 meaning the
+sixteen-byte FIFO is full, control at +2, and a pulse of 0Ch then 04h on
+the control port pushing the data lines into the FIFO. To find the card
+the program powers it on, waits four of its ticks, finds bit 6 clear,
+pushes thirty-two bytes and finds it set. Its 700 Hz timer then keeps
+pushing while bit 6 is clear. The card plays the FIFO at about seven
+kilohertz by itself.
+
+`lpt.c` is that card on LPT1, a CARD on adlib.c's terms. LPT2's and
+LPT3's places answer as a floating bus, as on a machine with one port,
+and the BIOS data area says LPT1 is at 378h. **The data lines are a
+Covox until the first pulse**: a program that only writes bytes, at its
+own rate from its timer, is heard byte by byte from the instant of each
+OUT. A program written for one device never does what the other needs,
+so one port serves both.
+
+### The FIFO that drained in a millisecond
+
+The first runs found the card every time and Wolfenstein used it never.
+Two probes said why. Its detection's second status read saw the FIFO
+holding one byte, not sixteen. And between the two reads the interpreter
+had run **485 instructions in 3.8 ms of its clock**.
+
+That clock is instructions within a step of the kernel's and the wall
+clock at each new step. Under TCG the interpreter manages two thousand
+instructions a millisecond, so the clock follows the wall - and a
+seven-kilohertz FIFO empties twenty-six bytes in 3.8 ms. On the machine
+the program was written for, 485 instructions take tens of microseconds.
+
+So the card has **two clocks**. Samples go out on the wall's, which is
+what the mixer plays at. The FIFO drains on the program's - its
+instructions at the measured rate, summed over the steps and never ahead
+of the wall, `cpu_us` in dosrm.c - and only at the pump, once a step, so
+a burst of accesses between steps sees it stand still. Where the
+interpreter keeps up, the two clocks agree. Draining at the pump alone
+was tried first and was not enough: the loop spanned several steps.
+
+With a config that chooses the Sound Source, Wolfenstein then pushed
+25,775 bytes and the card played 25,758 - about 3.7 seconds of its
+digitised sound over a game started from the menu with the pistol fired.
+
+### EMS
+
+LIM 4.0, in `dosdpmi.c`, because its pages come from the same pool as
+XMS and DPMI: a handle is one block, a page sixteen kilobytes. The page
+frame is 64K at E000h, and **a page is mapped by copying**: the frame
+holds the live copy of what is mapped there and writes it back to its
+block when another page takes its place. A board did it with registers,
+and a program cannot tell except by mapping one page at two places at
+once, which this unmaps first. A 57h move writes the frame back first,
+reads a frame address as the page mapped there, and reloads the frame
+after.
+
+The driver is found both ways programs looked: the name EMMXXXX0 ten
+bytes into INT 67h's segment - a device header at F202:0000 with the
+entry at offset 12h - and a device of that name opened through DOS. The
+functions are 40h to 59h less 55h and 56h, map-and-jump, which nothing
+measured asks for. VCPI's DE00h answers that it is not here.
+
+Wolfenstein 3D allocated 166 pages, 2.6 MB, and mapped about five
+hundred times in a run. `src/dos/emstest.S` checks the driver from a
+program's side - found both ways, eight pages, two mapped in turn at one
+physical page with their bytes kept, 50h, a 57h move found through the
+frame, a reallocation keeping its data, the end of a handle refused, and
+a free - and exits 0.
+
+### Checked
+
+`lpt_selftest`, eight bits: the FIFO empty at power-on, full after
+thirty-two pushes with sixteen past it, the first byte before the first
+pulse the only one heard as a Covox, sixteen ticks to drain it with its
+last byte held, empty again, and a Covox's bytes held from their instants
+at 48 kHz. Every value worked out on paper.
+
+### What is chosen
+
+- The Sound Source plays at 7000 Hz, the documentation's "about seven
+  kilohertz".
+- One port, at 378h; the Covox heard until the first pulse.
+- The DAC at full scale, as the Sound Blaster's eight bits are.
+- The EMS frame at E000h, sixty-four pages of handles, and the copy.
+
+### What is still open
+
+- No program on hand plays through a Covox.
+- The Sound Source's FIFO drains on the program's clock while the sound
+  goes out on the wall's, so under an emulator slower than real time its
+  sound comes out short of its pushes. On a machine that keeps up the two
+  are one.
+
 ## 19.1: Wi-Fi, and an address read out of the vector table
 
 Decided in November 2026 by the person whose project this is, together

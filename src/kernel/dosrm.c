@@ -52,6 +52,7 @@
 #include "snd.h"
 #include "adlib.h"
 #include "mpu401.h"
+#include "lpt.h"
 #include "sb.h"
 #include "dosmouse.h"
 #include "dpmi.h"
@@ -278,6 +279,7 @@ static DWORD    g_ms0, g_win_ms;
 static uint64_t g_cnt0, g_last_us, g_halt_us;
 static uint32_t g_ipms = 2000;
 static int      g_idle;
+static uint64_t g_cpu_acc;              /* the program's own clock: steps  */
 
 /* Microseconds since the program started, from the instruction count. */
 static uint64_t vnow(void)
@@ -300,6 +302,20 @@ static uint64_t vnow(void)
     return t;
 }
 
+/*
+ * The program's own time: its instructions at the measured rate, summed
+ * over the steps and never ahead of vnow. Where the interpreter keeps up
+ * the two agree; under an emulator, where it does not, this is the time a
+ * program polling a device in a tight loop would have seen on the machine
+ * it was written for. lpt.c drains the Sound Source's FIFO by it.
+ */
+static uint64_t cpu_us(void)
+{
+    uint64_t t = g_cpu_acc + (g_cpu.count - g_cnt0) * 1000 / g_ipms;
+    uint64_t w = vnow();
+    return t < w ? t : w;
+}
+
 /* A new step of the kernel's clock: what the last one ran says how fast
    this one will. A step with an idle in it says nothing about speed. */
 static void reanchor(void)
@@ -308,6 +324,7 @@ static void reanchor(void)
     uint32_t el;
 
     if (now == g_win_ms) return;
+    g_cpu_acc = cpu_us();
     el = (uint32_t)(now - g_win_ms);
     if (!g_idle && el && el < 100) {
         uint64_t rate = (g_cpu.count - g_cnt0) / el;
@@ -507,6 +524,7 @@ static uint8_t io_in(void *ctx, uint16_t port)
        counting on that. */
     if (sb_in(port, &v, vnow())) { g_halt_us++; return v; }
     if (mpu_in(port, &v, vnow())) { g_halt_us++; return v; }
+    if (lpt_in(port, &v, vnow())) { g_halt_us++; return v; }
     switch (port) {
     case 0x20: return g_ocw3 ? g_isr : g_irr;
     case 0x21: return g_imr;
@@ -569,6 +587,7 @@ static void io_out(void *ctx, uint16_t port, uint8_t v)
     (void)ctx;
     if (sb_out(port, v, vnow())) { g_halt_us++; return; }
     if (mpu_out(port, v, vnow())) { g_halt_us++; return; }
+    if (lpt_out(port, v, vnow())) { g_halt_us++; return; }
     switch (port) {
     case 0x20:
         if (v & 0x10) { g_icw = 1; return; }            /* ICW1 */
@@ -1308,6 +1327,8 @@ static int device_of(const char *path)
     if (nm[0] == 'N' && nm[1] == 'U' && nm[2] == 'L' && !nm[3]) return 2;
     if ((nm[0] == 'P' && nm[1] == 'R' && nm[2] == 'N' && !nm[3])
         || (nm[0] == 'A' && nm[1] == 'U' && nm[2] == 'X' && !nm[3])) return 2;
+    if (dpmih_ems() && nm[0] == 'E' && nm[1] == 'M' && nm[2] == 'M' && nm[3] == 'X'
+        && nm[4] == 'X' && nm[5] == 'X' && nm[6] == 'X' && nm[7] == '0' && !nm[8]) return 2;
     return 0;
 }
 
@@ -1968,11 +1989,13 @@ static int exec_child(const char *path, const char *args, int *err)
     adlib_stop();
     sb_stop();
     mpu_stop();
+    lpt_stop();
     code = dpmi_run(path, args + n, g_cwd, g_out, g_out_ctx);
 
     adlib_start(vnow());
     sb_start(vnow(), sb_mem);
     mpu_start(vnow());
+    lpt_start(vnow());
     g_sb_seen = 0;
     dosmouse_start();
     g_last_w = g_last_h = 0;                /* the screen is the parent's again */
@@ -2981,7 +3004,9 @@ static void build_bios(void)
 
     /* The BIOS data area. */
     for (i = 0; i < 0x100; i++) g_m[0x400 + (uint32_t)i] = 0;
-    ww(0x410, 0x0020);                          /* 80-column colour, no FPU */
+    ww(0x410, 0x4020);                          /* 80-column colour, no FPU,
+                                                   one printer port */
+    ww(0x408, 0x378);                           /* LPT1, where lpt.c is */
     ww(0x413, 640);
     ww(0x41A, 0x1E);
     ww(0x41C, 0x1E);
@@ -3197,6 +3222,7 @@ static void events(void)
     adlib_pump(vnow());
     sb_pump(vnow());
     mpu_pump(vnow());
+    lpt_pump(vnow(), cpu_us());
     mouse_call();
     /* The 8259 is edge-triggered and the card's line stays up until the
        program reads 22Eh, so a raise is an edge - and the IRQ is 5 unless
@@ -3372,7 +3398,7 @@ int dosrm_run(const char *path, const char *args, const char *cwd,
     dpmih_start(&g_cpu, &g_dh);
 
     g_ms0 = g_win_ms = timer_ms();
-    g_cnt0 = 0; g_last_us = 0; g_halt_us = 0; g_idle = 0;
+    g_cnt0 = 0; g_last_us = 0; g_halt_us = 0; g_idle = 0; g_cpu_acc = 0;
     g_in_cb = 0; g_cb_calls = 0;
     g_pit_epoch = 0;
     g_pit_next = pit_period_us();
@@ -3384,6 +3410,7 @@ int dosrm_run(const char *path, const char *args, const char *cwd,
     adlib_start(vnow());
     sb_start(vnow(), sb_mem);
     mpu_start(vnow());
+    lpt_start(vnow());
     dosmouse_start();
     g_sb_seen = 0;
     g_dosrm_active = 1;
@@ -3418,6 +3445,7 @@ done:
     adlib_stop();
     sb_stop();
     mpu_stop();
+    lpt_stop();
     dosmouse_stop();
     if (g_m) kfree(g_m);
     if (g_vga) kfree(g_vga);

@@ -96,6 +96,7 @@
 #include "opl.h"
 #include "sb.h"
 #include "mpu401.h"
+#include "lpt.h"
 #include "dosmouse.h"
 #include "pci.h"
 #include "snd.h"
@@ -1606,6 +1607,7 @@ void kmain(uint32_t magic, uint32_t mbi_addr)
         opl_selftest();
         sb_selftest();
         mpu_selftest();
+        lpt_selftest();
         dosmouse_selftest();
         kbd_selftest();
         scrolldc_selftest();
