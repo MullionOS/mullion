@@ -19463,6 +19463,69 @@ without the e_maxalloc rule and runs with it.
 - Menus that read their keys once a frame still need a held key under an
   emulator; Keen 4's did.
 
+
+## 18.17: where an interpreted program's time goes
+
+One Must Fall 2097's DOS/4GW game, run by the real DOS4GW.EXE under
+18.11's host since 18.16, sat on a black screen for minutes, and the
+question asked of it was whether the interpreter was slow in protected
+mode. **Measured before anything was changed**, with the processor's
+cycle counter round each part of the interpreted machine and a line when
+the program ended:
+
+    One Must Fall, DOS/4GW     interpreter 73%, presenting 23%
+    DOOM under DOS/32A         interpreter 72%, sound 13%, presenting 8%
+    Wolfenstein 3D, real mode  interpreter 85%, presenting 9%
+
+Port I/O, the VGA model, the BIOS and DOS traps and waiting were a few
+per cent between them. So the interpreter is most of the time - about
+2,000 host cycles a guest instruction under QEMU's TCG for One Must
+Fall, 1,100 for Wolfenstein.
+
+**And then the same interpreter on the host**, `tools/x86bench.sh`: two
+loops shaped like a game's inner ones, a table read through an index, a
+multiply and a store, as 16-bit and as 32-bit code. **About 14 ns a guest
+instruction, 70 million a second, and 32-bit code barely dearer than
+16-bit** - twice a fast 486 on the machine this runs on. The slowness
+under the emulator is the emulator's: TCG runs the kernel twenty-five to
+forty times slower than silicon, and this WSL has had no KVM since
+October.
+
+**A NEGATIVE RESULT, KEPT.** The obvious candidate was the fetch - every
+opcode, immediate and displacement byte through x86_rd8's address mask,
+video window and end of memory - so one check per instruction that the
+next sixteen bytes were plain memory, and direct reads after it, was
+tried. The benchmark said 14.1 ns where it had said 13.7: the compiler
+already inlines the fetch, and the time is spread thin across decoding,
+flags and register access. What would make it faster is a different
+design - lazy flags, threaded dispatch, a translation cache - which a
+CPU already twice a 486's speed does not need. It was taken out.
+
+**What was worth doing is the screen.** A frame goes to the panel at
+every retrace, seventy a second, and most of them are the frame before:
+One Must Fall's loading screen is black, and a game that draws more
+slowly than the retrace shows each frame several times. So the finished
+frame - pointer and palette included - is compared with the last one
+shown, a read of RAM, and the blit is skipped when they agree, but never
+for longer than a second, so that a panel the Ctrl+Alt+Del screen or the
+log drew on comes back. On a notebook that blit is a scaled write to
+uncached memory; under QEMU it was a quarter of the time.
+
+    One Must Fall    presenting 23% to 11%, 15% more instructions run
+                     in the same time; 1,504 frames shown, 25,622 not
+    Wolfenstein 3D   presenting 9% to 3%, 10% more instructions
+    DOOM, DOS/32A    315 frames shown, 9,065 not
+
+What is left of presenting is rendering the frame to compare it. Skipping
+that too wants every route into video memory to say it wrote - DOS
+reading a file straight into A000h among them - and a route missed shows
+a stale screen, so it is not done.
+
+### Still open
+
+- One Must Fall's game, which on silicon should be no slower than the
+  rest. A notebook run would say.
+
 ## 19.1: Wi-Fi, and an address read out of the vector table
 
 Decided in November 2026 by the person whose project this is, together

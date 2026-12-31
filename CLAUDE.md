@@ -4049,6 +4049,9 @@ src/kernel/dosrm.c    the machine round the interpreter: the vector
                       the 8259, 8254, keyboard controller and speaker,
                       and time counted in instructions and kept to the
                       clock
+tools/x86bench.c      x86.c's speed on the host, nanoseconds a guest
+                      instruction over a 16-bit and a 32-bit loop -
+                      tools/x86bench.sh. A measurement, not a check
 tools/x86check.c      x86.c against the PROCESSOR: every arithmetic
                       instruction run interpreted and natively, results
                       and SDM-defined flags compared, plus known answers
@@ -4758,6 +4761,10 @@ sh tools/x86check.sh
                 # raises one, and known answers for addressing, strings,
                 # the stack and every Jcc. Run after any change to
                 # x86.c; the boot's `x86: selftest` asks only six things.
+sh tools/x86bench.sh [ROUNDS]
+                # how fast x86.c interprets, on the host: about 14 ns a
+                # guest instruction, 16-bit and 32-bit alike, as of 18.17.
+                # Run before and after any change meant to speed it up.
 sh tools/oplcheck.sh
                 # src/kernel/opl.c built 32-bit on the host and measured:
                 # 170 notes counted in zero crossings, 63 levels, four
@@ -10973,6 +10980,14 @@ movable entries.
           and the real DOS4GW.EXE run under 18.11's host; INT 21h 29h,
           null user vectors and INT 33h 15h-17h. See "18.16: six more
           games, and the batch files that start them".
+    18.17 ~~**Where an interpreted program's time goes.**~~ Done,
+          December 2026: measured by the cycle counter, the interpreter
+          is 73-85% of the time and presenting most of the rest; on the
+          host it runs 70 million instructions a second
+          (`tools/x86bench.sh`), so QEMU is what is slow. A faster fetch
+          gained nothing and was taken out; a frame that has not changed
+          is no longer put on the panel. See "18.17: where an interpreted
+          program's time goes".
 
 19. **Wi-Fi, then printing.** Decided together in November 2026 by the
     person whose project this is - see the non-goals, which both left.
@@ -15816,6 +15831,22 @@ been consistent with nothing having changed.
   byte is heard until the Sound Source's first pulse.
 - **EMS MAPPED BY COPYING NEEDS ONE PAGE IN ONE PLACE**, and a move that
   names the frame has to be read as the page mapped there.
+
+### Where the time goes, paid for in 18.17
+
+- **TIME THE PARTS BEFORE SPEEDING ANY UP.** The question was "is the
+  interpreter slow in protected mode", and the cycle counter said the
+  interpreter was the same speed in both and a quarter of One Must Fall's
+  time was presenting an unchanged black frame.
+- **MEASURE UNDER THE EMULATOR AND ON THE HOST, AND DIVIDE.** 2,000
+  cycles a guest instruction under TCG is 14 ns natively: the slowness
+  was QEMU's, which a test loop with no KVM hides.
+- **AN OBVIOUS OPTIMISATION THE COMPILER HAS ALREADY MADE GAINS NOTHING**:
+  the checked fetch, inlined, was not the cost. A benchmark run before
+  and after is what said so, in one minute.
+- **DON'T REDRAW WHAT HAS NOT CHANGED, BUT COMPARE THE RESULT RATHER THAN
+  TRACK THE WRITERS** - every route into video memory would have to say
+  so, and the one missed is a frozen screen.
 
 ### Six more games, paid for in 18.16
 

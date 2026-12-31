@@ -94,6 +94,11 @@ static struct vga *g_vga;
 static uint8_t    *g_m;
 static uint8_t    *g_frame;             /* 720 by 480 palette indices    */
 static uint32_t    g_pal[256];
+static uint8_t    *g_shown;             /* the frame last put on the panel */
+static uint32_t    g_shown_pal[256];
+static int         g_shown_w, g_shown_h;
+static DWORD       g_shown_ms;
+static uint32_t    g_blits, g_skips;
 
 static dpmi_out_fn g_out;
 static void       *g_out_ctx;
@@ -1096,6 +1101,45 @@ static DWORD g_present_ms;
 static uint64_t g_present_rf;
 static uint32_t g_present_gen;          /* the pointer, as last presented */
 
+/*
+ * **A FRAME THAT HAS NOT CHANGED IS NOT PUT ON THE PANEL AGAIN.** A frame
+ * goes out at every retrace, seventy a second, and One Must Fall 2097 sat
+ * on a black screen while it loaded with a quarter of the machine's time
+ * going into blitting the same black frame - measured by the cycle counter.
+ * On a notebook that is a scaled write to uncached memory each time. So
+ * the finished frame, pointer and palette included, is compared with the
+ * last one shown, which is a read of RAM, and the blit is skipped when they
+ * agree - but never for longer than a second, so that a panel something
+ * else drew on, the Ctrl+Alt+Del screen or the log, comes back.
+ */
+static void blit(const uint8_t *pix, int w, int h)
+{
+    int i, n = w * h;
+
+    if (g_shown && w == g_shown_w && h == g_shown_h
+        && timer_ms() - g_shown_ms < 1000) {
+        for (i = 0; i < 256 && g_pal[i] == g_shown_pal[i]; i++) ;
+        if (i == 256) {
+            const uint32_t *a = (const uint32_t *)pix, *b = (const uint32_t *)g_shown;
+            int k, words = n / 4;
+            for (k = 0; k < words && a[k] == b[k]; k++) ;
+            if (k == words) {
+                for (k = words * 4; k < n && pix[k] == g_shown[k]; k++) ;
+                if (k == n) { g_skips++; return; }
+            }
+        }
+    }
+    fb_panel_blit8(pix, w, h, g_pal);
+    g_blits++;
+    if (g_shown && n <= 720 * 480) {
+        for (i = 0; i < n; i++) g_shown[i] = pix[i];
+        for (i = 0; i < 256; i++) g_shown_pal[i] = g_pal[i];
+        g_shown_w = w;
+        g_shown_h = h;
+        g_shown_ms = timer_ms();
+    }
+}
+
 static void present(void)
 {
     int w, h;
@@ -1111,9 +1155,10 @@ static void present(void)
             fb_panel_fill(0);
             g_last_w = w;
             g_last_h = h;
+            g_shown_w = 0;
         }
         dosmouse_draw(g_vbuf, w, h, 0x0F);
-        fb_panel_blit8(g_vbuf, w, h, g_pal);
+        blit(g_vbuf, w, h);
         dosmouse_undraw();
         return;
     }
@@ -1129,8 +1174,9 @@ static void present(void)
         fb_panel_fill(0);
         g_last_w = w;
         g_last_h = h;
+        g_shown_w = 0;
     }
-    fb_panel_blit8(g_frame, w, h, g_pal);
+    blit(g_frame, w, h);
     dosmouse_undraw();
 }
 
@@ -3683,6 +3729,9 @@ int dosrm_run(const char *path, const char *args, const char *cwd,
     if (!g_m) { g_memsz = X86_MEM; g_m = kalloc(g_memsz); }
     g_vga = kalloc(sizeof(struct vga));
     g_frame = kalloc(720 * 480);
+    g_shown = kalloc(720 * 480);
+    g_shown_w = g_shown_h = 0;
+    g_blits = g_skips = 0;
     if (!g_m || !g_vga || !g_frame) {
         out("Not enough memory for an MS-DOS program.\r\n", -1);
         goto done;
@@ -3802,6 +3851,11 @@ done:
     if (g_m) kfree(g_m);
     if (g_vga) kfree(g_vga);
     if (g_frame) kfree(g_frame);
+    if (g_shown) kfree(g_shown);
+    g_shown = 0;
+    if (g_blits + g_skips)
+        kprintf("dosrm: %u frames put on the panel, %u unchanged and not\n",
+                g_blits, g_skips);
     if (file) kfree(file);
     g_m = 0; g_vga = 0; g_frame = 0;
     g_out = 0;
