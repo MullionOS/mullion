@@ -4,8 +4,14 @@
 #include "types.h"
 
 /*
- * A Sound Blaster 2.0 at 220h, and channel 1 of the 8237 it plays
- * through.
+ * A Sound Blaster Pro 2 at 220h - a Sound Blaster 2.0 until 18.15 - and
+ * channel 1 of the 8237 it plays through. Its mixer is at 224h and 225h,
+ * its FM chip at 220h and 221h as well as 228h and 388h, and its output a
+ * stereo stream: register 0Eh's bit 1 makes an 8-bit transfer's bytes
+ * alternate left and right, at half the time constant's rate in frames.
+ * DSP 3.02, BLASTER T4. The 16-bit transfers of an SB16 are not here,
+ * deliberately: they would move DOOM's sound off channel 1, where all of
+ * 18.9's timing is.
  *
  * The card is three things and only one of them is here. Its FM half is
  * an OPL2 at 228h and 229h, which is adlib.c's chip at two more ports;

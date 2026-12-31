@@ -2413,7 +2413,7 @@ static void put_env(uint8_t *env, const char *path)
     /* BLASTER is how a game of the era found the card without probing:
        base, IRQ, DMA channel and type 3, a Sound Blaster 2.0. */
     static const char vars[] = "COMSPEC=C:\\COMMAND.COM\0"
-                               "BLASTER=A220 I5 D1 T3\0\0";
+                               "BLASTER=A220 I5 D1 T4\0\0";
     const char *sys = vfs_system_dir();
     int i, n = 0;
 

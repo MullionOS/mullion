@@ -54,6 +54,8 @@ static uint64_t  g_t0, g_done;          /* output samples since the start */
 /* The DSP. */
 static int       g_reset, g_spk, g_play, g_auto, g_silent, g_high;
 static int       g_stereo, g_signed;     /* the SB16 forms' mode byte */
+static int       g_prost;               /* stereo by the Pro's mixer: the
+                                           rate counts bytes, not frames */
 static int       g_irq;
 static uint32_t  g_raises;
 static uint8_t   g_rd[8], g_rd_last;
@@ -61,7 +63,31 @@ static int       g_rdn, g_rdr;
 static uint8_t   g_cmd, g_args[4], g_testreg;
 static int       g_need, g_have;
 static uint32_t  g_rate, g_block, g_left, g_bytes;
-static int16_t   g_hold;                /* what the DAC is holding        */
+static int16_t   g_hold, g_holdr;       /* what the DAC is holding        */
+
+/*
+ * **THE MIXER, AS AN SB PRO HAD IT**, at 224h and 225h: an index and a
+ * value. Its volumes are kept and read back and change nothing - the
+ * mixer's own levels are this kernel's - and register 0Eh's bit 1 is
+ * what makes an 8-bit transfer stereo, its bytes alternating left and
+ * right. A reset, register 00h, puts the levels back to what a card came
+ * up with.
+ */
+static uint8_t   g_mix[256], g_mixidx;
+
+static void mix_reset(void)
+{
+    int i;
+    for (i = 0; i < 256; i++) g_mix[i] = 0;
+    g_mix[0x04] = 0x99;                 /* voice                          */
+    g_mix[0x0A] = 0x00;                 /* microphone                     */
+    g_mix[0x0C] = 0x00;                 /* input                          */
+    g_mix[0x0E] = 0x00;                 /* output: mono, filter in        */
+    g_mix[0x22] = 0x99;                 /* master                         */
+    g_mix[0x26] = 0x99;                 /* FM                             */
+    g_mix[0x28] = 0x00;                 /* CD                             */
+    g_mix[0x2E] = 0x00;                 /* line                           */
+}
 
 /* Channel 1 of the 8237. */
 static uint16_t  g_base_addr, g_base_count, g_cur_addr, g_cur_count;
@@ -71,7 +97,8 @@ static uint16_t  g_latch;                /* the 16 bits a read is giving */
 
 /* The output. */
 static struct snd_stream *g_snd;
-static int16_t   g_a, g_b;               /* the samples either side       */
+static int16_t   g_a, g_b;               /* the samples either side, left */
+static int16_t   g_ar, g_br;             /*                          right */
 static uint32_t  g_frac;                 /* 16.16, between g_a and g_b    */
 static int       g_test;                 /* the self-check: no mixer      */
 static int16_t  *g_sink;                 /* a capture, or the self-check  */
@@ -291,23 +318,27 @@ static int fetch_one(int *smp)
     return 1;
 }
 
-/* The DSP's next sample: a frame by DMA, a byte of a silence block, or
-   whatever the DAC was left holding. A stereo frame is heard as the
-   middle of its two channels, the mixer stream being mono. */
-static int16_t next_source(void)
+/* The DSP's next frame: by DMA, a byte of a silence block, or whatever
+   the DAC was left holding. A stereo frame is two bytes, left first; a
+   mono one is heard in both channels. */
+static void next_source(int16_t *l, int16_t *r)
 {
     int a, b;
 
-    if (!g_play) return g_hold;
+    *l = g_hold; *r = g_holdr;
+    if (!g_play) return;
     if (g_silent) {
-        g_hold = 0;
+        g_hold = g_holdr = 0;
+        *l = *r = 0;
         if (--g_left == 0) block_end();
-        return 0;
+        return;
     }
-    if (!fetch_one(&a)) return g_hold;
-    if (g_stereo && g_play && fetch_one(&b)) a = (a + b) / 2;
+    if (!fetch_one(&a)) return;
+    b = a;
+    if (g_stereo && g_play && !fetch_one(&b)) b = a;
     g_hold = (int16_t)(a << 8);
-    return g_hold;
+    g_holdr = (int16_t)(b << 8);
+    *l = g_hold; *r = g_holdr;
 }
 
 /* Each new shape of transfer once, which is what says how a driver uses
@@ -335,7 +366,11 @@ static void start(uint32_t len, int autoinit, int silent, uint8_t mode)
     /* what an auto-initialised block repeats is the length it started
        with, whichever command set it */
     if (autoinit) g_block = g_left;
-    g_stereo = (mode & 0x20) != 0;
+    /* An SB16 form says stereo in its mode byte, with its rate in frames;
+       the Pro's 8-bit commands take it from the mixer, with the time
+       constant counting bytes - so its frames come at half the rate. */
+    g_stereo = (mode & 0x20) != 0 || (!mode && (g_mix[0x0E] & 0x02));
+    g_prost = !(mode & 0x20) && g_stereo;
     g_signed = (mode & 0x10) != 0;
     g_auto = autoinit;
     g_silent = silent;
@@ -407,7 +442,7 @@ static void command(uint8_t v)
     case 0xD3: g_spk = 0; return;
     case 0xD8: reply(g_spk ? 0xFF : 0x00); return;
     case 0xDA: case 0xD9: g_auto = 0; return;       /* end after this block */
-    case 0xE1: reply(2); reply(1); return;          /* DSP 2.01 */
+    case 0xE1: reply(3); reply(2); return;          /* DSP 3.02: a Pro 2 */
     case 0xE8: reply(g_testreg); return;
     case 0xF2: dsp_irq(); return;
     }
@@ -432,8 +467,19 @@ static void dma_reg(uint16_t *r, uint8_t v)
 
 int sb_out(uint16_t port, uint8_t v, uint64_t us)
 {
-    if (port == 0x388 || port == 0x389 || port == SB_BASE + 8 || port == SB_BASE + 9) {
+    /* The FM chip at 388h, at 228h as on every card, and at 220h as on a
+       Pro; 222h and 223h are an OPL3's second bank, which this OPL2 has
+       not got. */
+    if (port == 0x388 || port == 0x389 || port == SB_BASE + 8 || port == SB_BASE + 9
+        || port == SB_BASE || port == SB_BASE + 1) {
         adlib_out(port, v, us);
+        return 1;
+    }
+    if (port == SB_BASE + 2 || port == SB_BASE + 3) return 1;
+    if (port == SB_BASE + 4) { g_mixidx = v; return 1; }
+    if (port == SB_BASE + 5) {
+        if (g_mixidx == 0x00) mix_reset();
+        else g_mix[g_mixidx] = v;
         return 1;
     }
     sb_pump(us);
@@ -455,11 +501,9 @@ int sb_out(uint16_t port, uint8_t v, uint64_t us)
            a reset leaves it. */
         if (!(g_high && g_play)) command(v);
         return 1;
-    case SB_BASE + 0x0: case SB_BASE + 0x1: case SB_BASE + 0x2:
-    case SB_BASE + 0x3: case SB_BASE + 0x4: case SB_BASE + 0x5:
     case SB_BASE + 0x7: case SB_BASE + 0xA: case SB_BASE + 0xB:
     case SB_BASE + 0xD: case SB_BASE + 0xE: case SB_BASE + 0xF:
-        return 1;                               /* no mixer on a 2.0 */
+        return 1;
 
     /* The 8237's channel 1. */
     case 0x02: dma_reg(&g_base_addr, v); g_cur_addr = g_base_addr; return 1;
@@ -481,10 +525,14 @@ int sb_out(uint16_t port, uint8_t v, uint64_t us)
 
 int sb_in(uint16_t port, uint8_t *v, uint64_t us)
 {
-    if (port == 0x388 || port == 0x389 || port == SB_BASE + 8 || port == SB_BASE + 9) {
+    if (port == 0x388 || port == 0x389 || port == SB_BASE + 8 || port == SB_BASE + 9
+        || port == SB_BASE || port == SB_BASE + 1) {
         *v = adlib_in(port, us);
         return 1;
     }
+    if (port == SB_BASE + 2 || port == SB_BASE + 3) { *v = 0xFF; return 1; }
+    if (port == SB_BASE + 4) { *v = g_mixidx; return 1; }
+    if (port == SB_BASE + 5) { *v = g_mix[g_mixidx]; return 1; }
     sb_pump(us);
     switch (port) {
     case SB_BASE + 0xA:
@@ -497,8 +545,6 @@ int sb_in(uint16_t port, uint8_t *v, uint64_t us)
         dsp_ack();
         *v = (uint8_t)(g_rdr < g_rdn ? 0x80 : 0x00);
         return 1;
-    case SB_BASE + 0x0: case SB_BASE + 0x1: case SB_BASE + 0x2:
-    case SB_BASE + 0x3: case SB_BASE + 0x4: case SB_BASE + 0x5:
     case SB_BASE + 0x6: case SB_BASE + 0x7: case SB_BASE + 0xB:
     case SB_BASE + 0xD: case SB_BASE + 0xF:
         *v = 0xFF;
@@ -536,14 +582,20 @@ int sb_in(uint16_t port, uint8_t *v, uint64_t us)
     return 0;
 }
 
+/* k stereo frames. A capture, and the self-check, keep the middle of
+   each - except g_tl and g_tr, the self-check's last frame. */
+static int16_t g_tl, g_tr;
+
 static void out_put(const int16_t *s, uint32_t k)
 {
     uint32_t i;
 
     if (g_snd) snd_write(g_snd, s, k);
+    if (k) { g_tl = s[2 * k - 2]; g_tr = s[2 * k - 1]; }
     /* a capture starts at the first sample, not at the program's start */
     if (!g_snd && !g_test) return;
-    for (i = 0; i < k && g_sink && g_sinkn < g_sinkmax; i++) g_sink[g_sinkn++] = s[i];
+    for (i = 0; i < k && g_sink && g_sinkn < g_sinkmax; i++)
+        g_sink[g_sinkn++] = (int16_t)(((int)s[2 * i] + s[2 * i + 1]) / 2);
 }
 
 /* The source moves on by the samples the output has passed - unless a
@@ -559,14 +611,15 @@ static int src_advance(void)
         }
         g_frac -= 0x10000;
         g_a = g_b;
-        g_b = next_source();
+        g_ar = g_br;
+        next_source(&g_b, &g_br);
     }
     return 1;
 }
 
 void sb_pump(uint64_t us)
 {
-    static int16_t buf[CHUNK];
+    static int16_t buf[2 * CHUNK];
     uint64_t want, n;
     uint32_t step, k = 0;
 
@@ -593,22 +646,25 @@ void sb_pump(uint64_t us)
        to be played at speed. */
     if (n > OUT_RATE / 2) n = CHUNK;
     /* Nothing playing, nothing heard yet: there is nothing to keep in step. */
-    if (!g_play && !g_snd && !g_sink && !g_hold) return;
+    if (!g_play && !g_snd && !g_sink && !g_hold && !g_holdr) return;
 
-    if (!g_snd && !g_test && g_spk && (g_play || g_hold) && snd_available()) {
-        static const int16_t z[256];
+    if (!g_snd && !g_test && g_spk && (g_play || g_hold || g_holdr) && snd_available()) {
+        static const int16_t z[512];
         int i;
-        g_snd = snd_open(OUT_RATE, 1);
+        g_snd = snd_open(OUT_RATE, 2);
         snd_cushion(g_snd, CUSHION);
         for (i = 0; g_snd && i < CUSHION / 256; i++) snd_write(g_snd, z, 256);
         if (g_snd) kprintf("blaster: the first sample, at %u Hz\n", g_rate);
     }
 
-    step = (uint32_t)(((uint64_t)g_rate << 16) / OUT_RATE);
+    step = (uint32_t)(((uint64_t)(g_prost ? g_rate / 2 : g_rate) << 16) / OUT_RATE);
     if (!src_advance()) { g_done -= n; return; }    /* still waiting */
     while (n--) {
         int v = g_a + (int)(((int64_t)(g_b - g_a) * g_frac) >> 16);
-        buf[k++] = (int16_t)(g_spk ? v : 0);
+        int vr = g_ar + (int)(((int64_t)(g_br - g_ar) * g_frac) >> 16);
+        buf[2 * k] = (int16_t)(g_spk ? v : 0);
+        buf[2 * k + 1] = (int16_t)(g_spk ? vr : 0);
+        k++;
         g_frac += step;
         if (!src_advance()) {           /* what is left is owed, not lost */
             g_done -= n;
@@ -629,7 +685,8 @@ static void reset_state(uint64_t us, sb_mem_fn mem)
     g_mem = mem;
     g_t0 = us; g_done = 0;
     g_reset = g_spk = g_play = g_auto = g_silent = g_high = 0;
-    g_stereo = g_signed = 0;
+    g_stereo = g_signed = g_prost = 0;
+    mix_reset(); g_mixidx = 0;
     g_irq = 0; g_raises = 0; g_late = 0; g_burst = 0;
     g_stall = 0; g_stalls = 0;
     g_cstall = 0; g_tracks = 0; g_blk_reads = 0; g_count_reads = 0;
@@ -643,7 +700,7 @@ static void reset_state(uint64_t us, sb_mem_fn mem)
     g_need = g_have = 0; g_testreg = 0;
     g_rate = 11025; g_block = DEFAULT_BLOCK; g_left = 0; g_bytes = 0;
     g_said = g_said_len = g_said_rate = 0; g_said_kind = -1;
-    g_hold = 0; g_a = g_b = 0; g_frac = 0;
+    g_hold = g_holdr = 0; g_a = g_b = g_ar = g_br = 0; g_frac = 0;
     g_base_addr = g_base_count = g_cur_addr = g_cur_count = 0;
     g_page = 0; g_mode = 0; g_mask = 1; g_status = 0; g_ff = 0;
     g_snd = 0;
@@ -782,11 +839,11 @@ void sb_selftest(void)
     if ((a & 0x80) && b == 0xAA && !(r(SB_BASE + 0xE) & 0x80)) score |= 1;
     bits |= 1;
 
-    /* 2. The version, 2.01, and the inverter. */
+    /* 2. The version, 3.02, and the inverter. */
     dsp(0xE1);
     a = r(SB_BASE + 0xA); b = r(SB_BASE + 0xA);
     dsp(0xE0); dsp(0x5A);
-    if (a == 2 && b == 1 && r(SB_BASE + 0xA) == 0xA5) score |= 2;
+    if (a == 3 && b == 2 && r(SB_BASE + 0xA) == 0xA5) score |= 2;
     bits |= 2;
 
     /* 3. A single-cycle block of 1111 bytes at 11111 Hz is 100 ms: no
@@ -858,7 +915,7 @@ void sb_selftest(void)
     to_ms(10);
     dsp(0xE1);
     b = r(SB_BASE + 0xA);
-    if (!a && b == 2 && sb_irq_pending() && sb_bytes_played() == 50) score |= 128;
+    if (!a && b == 3 && sb_irq_pending() && sb_bytes_played() == 50) score |= 128;
     bits |= 128;
 
     /* 9. What reaches the mixer: a byte of C0h through the speaker is
@@ -989,6 +1046,39 @@ void sb_selftest(void)
             score |= 32768;
     }
     bits |= 32768;
+
+    /* 16. The Pro's mixer: a value read back, and a reset putting the
+           master level back and stereo off. */
+    g_tus = 0; reset_state(0, tmem); g_on = 1;
+    w(SB_BASE + 4, 0x22); w(SB_BASE + 5, 0x55);
+    w(SB_BASE + 4, 0x0E); w(SB_BASE + 5, 0x02);
+    a = r(SB_BASE + 5);
+    w(SB_BASE + 4, 0x00); w(SB_BASE + 5, 0x00);
+    w(SB_BASE + 4, 0x22);
+    b = r(SB_BASE + 5);
+    w(SB_BASE + 4, 0x0E);
+    if (a == 0x02 && b == 0x99 && r(SB_BASE + 5) == 0x00) score |= 65536;
+    bits |= 65536;
+
+    /* 17. Stereo by the mixer: bytes alternating C0h and 40h are 16384
+           on the left and -16384 on the right, and a time constant for
+           20000 bytes a second plays 10000 frames - 2000 bytes in 100 ms,
+           one interrupt at the end and none at 99. */
+    g_tus = 0; reset_state(0, tmem); g_on = 1;
+    for (i = 0; i < 2000; i += 2) { g_tmem[i] = 0xC0; g_tmem[i + 1] = 0x40; }
+    g_sinkn = 0; g_sinkmax = 0;
+    dma_setup(0, 2000, 0x49);
+    dsp(0xD1);
+    w(SB_BASE + 4, 0x0E); w(SB_BASE + 5, 0x02);
+    dsp(0x40); dsp(206);                        /* 256 - 1000000/20000 */
+    dsp(0x14); dsp(0xCF); dsp(0x07);           /* 2000 */
+    to_ms(50);
+    a = (uint8_t)(g_tl == 16384 && g_tr == -16384);
+    to_ms(99);
+    b = (uint8_t)sb_irq_pending();
+    to_ms(101);
+    if (a && !b && sb_irq_pending() && sb_bytes_played() == 2000) score |= 131072;
+    bits |= 131072;
 
     g_on = 0; g_sink = 0; g_sinkmax = 0; g_sinkn = 0; g_test = 0;
     for (i = 0; i < (int)sizeof(g_tmem); i++) g_tmem[i] = 0;

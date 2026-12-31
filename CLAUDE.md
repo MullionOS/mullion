@@ -361,12 +361,14 @@ had been guessed in 9.4:
   this size can do with it rather than what a 1993 monitor did; 3.1 ran a
   graphics-mode DOS program full screen and so does this. The retrace bit
   toggles every other read rather than at 70 Hz. And the card is a Sound
-  Blaster 2.0 at 220h, IRQ 5 unless the program hooked 7 alone, DMA 1 -
+  Blaster 2.0 at 220h - **a Pro 2 as of 18.15**, its mixer's levels kept
+  and not heard - IRQ 5 unless the program hooked 7 alone, DMA 1 -
   the commonest of the era's settings rather than anything measured.
   **As of 18.6 the interpreter has the same card**, and there the IRQ is
   7 when the program unmasks 7 and not 5, which is the same rule read
-  off the 8259 rather than off the vector table. A stereo frame is heard
-  as the middle of its channels; the DAC holds its last sample between
+  off the 8259 rather than off the vector table. ~~A stereo frame is
+  heard as the middle of its channels~~ - in stereo since 18.15; the DAC
+  holds its last sample between
   blocks; and the speaker is left as it was by a DSP reset, which is a
   reading of the card's documentation rather than a measurement. **And
   the block size a reset leaves, 2048 bytes**, as of 18.11: Jazz
@@ -10953,6 +10955,12 @@ movable entries.
           the IOCTL questions, one data track and no audio.
           `src/dos/cdtest.S` exits 0. See "18.14: MSCDEX, over the CDs
           the VFS already had".
+    18.15 ~~**A Sound Blaster Pro, and stereo.**~~ Done, December 2026:
+          DSP 3.02, the mixer at 224h with 0Eh's stereo bit, a stereo
+          output stream, FM at 220h too, BLASTER T4 - on channel 1, so
+          18.9's timing for DOOM stands; DOOM now plays a Pro's stereo.
+          The SB16 is left for silicon. See "18.15: a Sound Blaster Pro,
+          and stereo".
 
 19. **Wi-Fi, then printing.** Decided together in November 2026 by the
     person whose project this is - see the non-goals, which both left.
@@ -15796,6 +15804,18 @@ been consistent with nothing having changed.
   byte is heard until the Sound Source's first pulse.
 - **EMS MAPPED BY COPYING NEEDS ONE PAGE IN ONE PLACE**, and a move that
   names the frame has to be read as the page mapped there.
+
+### The Sound Blaster Pro, paid for in 18.15
+
+- **CHOOSE A CARD BY THE TIMING IT KEEPS.** An SB16 would move DOOM's
+  sound to channel 5, out from under every wait 18.9 put on channel 1
+  for the notebook; a Pro is channel 1 with a mixer, and gives the
+  stereo without moving anything.
+- **A PRO'S TIME CONSTANT COUNTS BYTES**, so a stereo transfer's frames
+  come at half of it; an SB16 form's rate already counts frames.
+- **A HARNESS THAT FILTERS FOR ONE SUBSYSTEM'S PREFIX SHOWS NOTHING OF
+  ANOTHER'S**: game.sh passes on interpreter and host lines, and a run
+  of the extender's DOOM through it said nothing about the card.
 
 ### The first notebook, paid for in 18.9
 

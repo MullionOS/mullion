@@ -3254,7 +3254,7 @@ static void put_env(uint16_t seg, const char *path)
 {
     static const char vars[] = "COMSPEC=C:\\COMMAND.COM\0"
                                "PROMPT=$P$G\0"
-                               "BLASTER=A220 I5 D1 T3\0\0";
+                               "BLASTER=A220 I5 D1 T4\0\0";
     const char *sys = vfs_system_dir();
     uint32_t a = (uint32_t)seg << 4;
     int i, n = 0;

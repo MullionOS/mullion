@@ -19313,6 +19313,66 @@ LONG.
 - No CD game is on hand to run. CD audio - Red Book tracks in a .CUE and
   .BIN - is not done: an ISO has none.
 
+
+## 18.15: a Sound Blaster Pro, and stereo
+
+The card has been a Sound Blaster 2.0 since 18.3: mono, and a stereo
+frame - which Descent's SB16 commands ask for - heard as the middle of its
+two channels. A Sound Blaster Pro was the common upgrade, and what it adds
+is the part a listener notices: stereo.
+
+**Why the Pro and not the SB16.** An SB16's sixteen-bit sound comes by
+DMA channel 5 through the second 8237, and a program that finds one moves
+to it - DOOM's DMX among them. Everything 18.9 did to stop DOOM's sound
+crackling on the first notebook - the waits at block ends, the count a
+program reads, the end of interrupt that releases them - is channel 1's.
+A Pro is channel 1 with a mixer, so DOOM gains stereo and keeps every one
+of those, and nothing here can recheck them on silicon today.
+
+What changed:
+
+- **DSP 3.02**, and BLASTER says T4.
+- **The mixer** at 224h and 225h: an index and a value. Its volumes are
+  kept and read back and change nothing, the mixer's levels being this
+  kernel's; register 00h resets them to what a card came up with; and
+  register 0Eh's bit 1 makes an 8-bit transfer stereo.
+- **A Pro's stereo counts bytes**: the time constant gives bytes a second,
+  so frames come at half of it. An SB16 form's rate, from 41h, is frames,
+  as before.
+- **The output is a stereo stream**, both channels interpolated; a mono
+  transfer is heard in both. The capture and the self-check keep the
+  middle, so every check written for the mono card still holds.
+- **The FM chip at 220h and 221h** as well as 228h and 388h, as a Pro had
+  it; 222h and 223h, an OPL3's second bank, take writes and answer
+  nothing, this being an OPL2.
+
+DOOM now asks for a Pro's stereo: high-speed auto-initialised blocks of
+256 bytes at 22,222 bytes a second - 11,111 frames, the same 11.5 ms
+blocks as before - 86.8 interrupts a second, no block late, the timer at
+140 Hz, and every wait at a block's end released by the handler's end of
+interrupt. Wolfenstein 3D's mono blocks are unchanged.
+
+### Checked
+
+`sb_selftest` grows two bits, eighteen in all: the mixer read back and
+reset, and bytes alternating C0h and 40h heard as 16384 on the left and
+-16384 on the right, with a time constant for 20,000 bytes a second
+playing 2,000 bytes in 100 ms and interrupting at the end, not at 99.
+The version check asks for 3.02.
+
+### What is chosen
+
+- The mixer's levels at a reset: voice, master and FM 99h, the rest
+  nought - and none of them heard.
+- DMX's FAh, a command a Pro does not have, is ignored as any unknown
+  one is.
+
+### What is still open
+
+- The SB16: sixteen-bit sound on channel 5, its mixer and the 22Fh
+  acknowledgement. Worth having once the notebook can say whether DOOM's
+  timing survives the move.
+
 ## 19.1: Wi-Fi, and an address read out of the vector table
 
 Decided in November 2026 by the person whose project this is, together
