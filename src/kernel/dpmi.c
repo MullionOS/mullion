@@ -943,10 +943,14 @@ static int      g_cur_sp;
    hands the previous one back in ES:EDX. */
 static void mouse33(struct regs *r, int pm)
 {
-    struct dosmouse_regs m = { AX(r), BX(r), CX(r), DX(r), 0, 0,
-                               (uint16_t)r->es, pm ? E32(r->rdx) : DX(r), pm };
+    struct dosmouse_regs m = { AX(r), BX(r), CX(r), DX(r),
+                               (uint16_t)r->rsi, (uint16_t)r->rdi,
+                               (uint16_t)r->es, pm ? E32(r->rdx) : DX(r), pm, 0 };
     int fn = AX(r);
 
+    if (fn == 0x09)                     /* the shape, at ES:DX */
+        m.shape = pm ? ptr((uint16_t)r->es, E32(r->rdx), 64)
+                     : g_mem + ((uint32_t)(uint16_t)r->es << 4) + DX(r);
     dosmouse_int33(&m);
     set16(&r->rax, m.ax); set16(&r->rbx, m.bx);
     set16(&r->rcx, m.cx); set16(&r->rdx, m.dx);
@@ -1246,8 +1250,11 @@ static void present(void)
     if (!g_graphics || sys_cad_showing()) return;
     if (g_refill) { fb_panel_fill(0); g_refill = 0; }
     if (g_vesa) {
+        dosmouse_draw(g_planes, g_vbe_modes[g_vesa - 1].w,
+                      g_vbe_modes[g_vesa - 1].h, 0x0F);
         fb_panel_blit8(g_planes, g_vbe_modes[g_vesa - 1].w,
                        g_vbe_modes[g_vesa - 1].h, g_pal);
+        dosmouse_undraw();
         return;
     }
     if (planar()) {
@@ -1268,7 +1275,9 @@ static void present(void)
     } else {
         for (x = 0; x < 320 * 200; x++) g_frame[x] = g_mem[0xA0000 + x];
     }
+    dosmouse_draw(g_frame, 320, 200, 0x0F);
     fb_panel_blit8(g_frame, 320, 200, g_pal);
+    dosmouse_undraw();
 }
 
 /* Mode 13h or text, from INT 10h AH=00h. */

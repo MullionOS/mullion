@@ -156,10 +156,27 @@ static struct save {
     int      pm;
     uint32_t aux;                       /* a structure's linear address    */
     uint32_t hsp;                       /* the host stack before it        */
+    uint8_t  off32;                     /* a 32-bit client's bases went    */
 } g_save[DEPTH];
 static int g_depth;
 
 int dpmih_active(void) { return g_on; }
+
+/*
+ * **A 32-BIT CLIENT'S OFFSETS ARE 32 BITS**, as the MS-DOS extensions gave
+ * one: DS:EDX rather than DS:DX. True only for the call reflect_as made
+ * itself with the client's bases - the frame the vector stub sees is the
+ * host's return - so a real-mode handler that calls DOS while the client
+ * waits, and DJGPP's calls through 0300h with real-mode segments, still
+ * have sixteen-bit offsets.
+ */
+int dpmih_dos_off32(uint16_t cs, uint16_t ip)
+{
+    const struct save *s;
+    if (!g_on || g_depth <= 0) return 0;
+    s = &g_save[g_depth - 1];
+    return s->kind == K_REFLECT && s->off32 && cs == ROM_SEG && ip == RM_RET;
+}
 
 /* ------------------------------------------------------------------ */
 /* Small things                                                       */
@@ -604,6 +621,7 @@ static void reflect_as(int v, int dos)
     s = push_save(K_REFLECT);
     if (!s) return;
     s->aux = (uint32_t)dos;
+    s->off32 = 0;
     to_rm();
     seg(X86_DS, g_hostseg);
     seg(X86_ES, g_hostseg);
@@ -620,6 +638,7 @@ static void reflect_as(int v, int dos)
     if (dos && (vs == ROM_SEG || vs == 0x0070)) {
         g_c->base[X86_DS] = s->base[X86_DS];
         g_c->base[X86_ES] = s->base[X86_ES];
+        s->off32 = (uint8_t)g_c32;
     }
     seg(X86_FS, 0);
     seg(X86_GS, 0);

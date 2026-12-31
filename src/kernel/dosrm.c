@@ -205,6 +205,13 @@ static void tally_report(void)
 #define DX  (g_cpu.r[X86_DX] & 0xFFFF)
 #define SI  (g_cpu.r[X86_SI] & 0xFFFF)
 #define DI  (g_cpu.r[X86_DI] & 0xFFFF)
+/* An offset in a DOS or BIOS call: sixteen bits, or 32 for a 32-bit DPMI
+   client's own call - dpmih_dos_off32, asked as the call arrives. */
+static int g_off32;
+#define ODX (g_off32 ? g_cpu.r[X86_DX] : DX)
+#define OSI (g_off32 ? g_cpu.r[X86_SI] : SI)
+#define ODI (g_off32 ? g_cpu.r[X86_DI] : DI)
+#define OBX (g_off32 ? g_cpu.r[X86_BX] : BX)
 #define AH  ((g_cpu.r[X86_AX] >> 8) & 0xFF)
 #define AL  (g_cpu.r[X86_AX] & 0xFF)
 #define BH  ((g_cpu.r[X86_BX] >> 8) & 0xFF)
@@ -722,7 +729,13 @@ static void scroll(int up, int n, int attr, int r0, int c0, int r1, int c1)
     }
 }
 
-static void tty(uint8_t ch, int page)
+static void gtext(int col, int row, uint8_t ch, uint8_t colour);
+extern const uint8_t g_font8[95][8];   /* tools/mkfont8.py */
+static void gscroll(int up, int n, uint8_t colour, int r0, int c0, int r1, int c1);
+
+/* A character at the cursor and the cursor moved on; in a graphics mode
+   drawn in colour, which is what AH=0Eh's BL is there. */
+static void tty(uint8_t ch, int page, uint8_t colour)
 {
     uint16_t pos = rw(BDA_CURSOR + page * 2);
     int r = pos >> 8, c = pos & 0xFF;
@@ -734,15 +747,15 @@ static void tty(uint8_t ch, int page)
     case 10: r++; break;
     case 13: c = 0; break;
     default:
-        if (vga_text(g_vga)) {
-            wb(b + (uint32_t)(r * cols() + c) * 2, ch);
-        }
+        if (vga_text(g_vga)) wb(b + (uint32_t)(r * cols() + c) * 2, ch);
+        else gtext(c, r, ch, colour);
         c++;
     }
     if (c >= cols()) { c = 0; r++; }
     if (r >= rows()) {
         int attr = g_m[b + (uint32_t)((rows() - 1) * cols()) * 2 + 1];
         if (vga_text(g_vga)) scroll(1, 1, attr ? attr : 7, 0, 0, rows() - 1, cols() - 1);
+        else gscroll(1, 1, 0, 0, 0, rows() - 1, cols() - 1);
         r = rows() - 1;
     }
     set_cursor(page, r, c);
@@ -755,7 +768,7 @@ static void out(const char *s, int n)
     int i;
     if (n < 0) n = slen(s);
     for (i = 0; i < n; i++) serial_putc(s[i]);
-    if (g_full) { for (i = 0; i < n; i++) tty((uint8_t)s[i], rb(BDA_PAGE)); }
+    if (g_full) { for (i = 0; i < n; i++) tty((uint8_t)s[i], rb(BDA_PAGE), 7); }
     else if (g_out) g_out(g_out_ctx, s, n);
 }
 
@@ -874,6 +887,145 @@ static void glyph(uint8_t ch, uint8_t *g)
     }
 }
 
+/*
+ * **TEXT IN A GRAPHICS MODE**, as the BIOS drew it: the character's
+ * glyph at its cell, its set pixels in the colour asked for and the rest
+ * nought - or, with bit 7 of the colour in a sixteen-colour, CGA or
+ * monochrome mode, its set pixels XORed and the rest left alone. A cell
+ * is eight wide, and eight, fourteen or sixteen high by the mode's lines,
+ * which is what INT 10h AH=00h puts at 0485h. Printable ASCII in an
+ * eight-row cell is tools/mkfont8.py's font, drawn here because the
+ * BIOS's own is IBM's; everything else is the text screen's sixteen-row
+ * glyph, a shorter cell taking each of its rows as the OR of the rows it
+ * covers so that a line is never lost.
+ */
+static void gfx_size(int *w, int *h)
+{
+    int m = g_vga->mode;
+
+    if (g_vesa) { *w = g_vbe_modes[g_vesa - 1].w; *h = g_vbe_modes[g_vesa - 1].h; return; }
+    *w = m == 4 || m == 5 || m == 0x0D || m == 0x13 ? 320 : 640;
+    *h = m == 0x0F || m == 0x10 ? 350 : m == 0x11 || m == 0x12 ? 480 : 200;
+}
+
+static uint8_t gpx_mask(void)
+{
+    int m = g_vga->mode;
+    if (g_vesa || m == 0x13) return 0xFF;
+    if (m == 4 || m == 5) return 0x03;
+    if (m == 6 || m == 0x0F || m == 0x11) return 0x01;
+    return 0x0F;
+}
+
+static uint8_t gpx_get(int x, int y)
+{
+    struct vga *v = g_vga;
+    int w, h, p;
+    uint8_t c = 0;
+
+    gfx_size(&w, &h);
+    if (x < 0 || y < 0 || x >= w || y >= h) return 0;
+    if (g_vesa) return g_vbuf[((uint32_t)y * (uint32_t)w + (uint32_t)x) & (VBE_BYTES - 1)];
+    if (v->mode == 0x13) {
+        uint32_t a = (uint32_t)y * 320 + (uint32_t)x;
+        return v->plane[a & 3][a >> 2];
+    }
+    if (vga_cga(v)) {
+        uint32_t a = 0xB8000u + (uint32_t)(y & 1) * 0x2000 + (uint32_t)(y >> 1) * 80;
+        if (v->mode == 6) return (uint8_t)(g_m[a + (uint32_t)(x >> 3)] >> (7 - (x & 7)) & 1);
+        return (uint8_t)(g_m[a + (uint32_t)(x >> 2)] >> (6 - 2 * (x & 3)) & 3);
+    }
+    {
+        uint32_t o = (uint32_t)y * (v->crtc[0x13] * 2u) + (uint32_t)(x >> 3);
+        for (p = 0; p < 4; p++)
+            if (v->plane[p][o & 0xFFFF] & (0x80 >> (x & 7))) c |= (uint8_t)(1 << p);
+    }
+    return c;
+}
+
+static void gpx_set(int x, int y, uint8_t c)
+{
+    struct vga *v = g_vga;
+    int w, h, p;
+
+    gfx_size(&w, &h);
+    if (x < 0 || y < 0 || x >= w || y >= h) return;
+    if (g_vesa) { g_vbuf[((uint32_t)y * (uint32_t)w + (uint32_t)x) & (VBE_BYTES - 1)] = c; return; }
+    if (v->mode == 0x13) {
+        uint32_t a = (uint32_t)y * 320 + (uint32_t)x;
+        v->plane[a & 3][a >> 2] = c;
+        return;
+    }
+    if (vga_cga(v)) {
+        uint32_t a = 0xB8000u + (uint32_t)(y & 1) * 0x2000 + (uint32_t)(y >> 1) * 80;
+        if (v->mode == 6) {
+            uint8_t bit = (uint8_t)(0x80 >> (x & 7));
+            a += (uint32_t)(x >> 3);
+            g_m[a] = (uint8_t)((g_m[a] & ~bit) | (c & 1 ? bit : 0));
+        } else {
+            int sh = 6 - 2 * (x & 3);
+            a += (uint32_t)(x >> 2);
+            g_m[a] = (uint8_t)((g_m[a] & ~(3 << sh)) | (c & 3) << sh);
+        }
+        return;
+    }
+    {
+        uint32_t o = ((uint32_t)y * (v->crtc[0x13] * 2u) + (uint32_t)(x >> 3)) & 0xFFFF;
+        uint8_t bit = (uint8_t)(0x80 >> (x & 7));
+        for (p = 0; p < 4; p++)
+            v->plane[p][o] = (uint8_t)((v->plane[p][o] & ~bit) | ((c >> p) & 1 ? bit : 0));
+    }
+}
+
+static int cell_h(void)
+{
+    int h = rw(0x485);
+    return h == 8 || h == 14 || h == 16 ? h : 8;
+}
+
+static void gtext(int col, int row, uint8_t ch, uint8_t colour)
+{
+    uint8_t g[16], mask = gpx_mask();
+    int chh = cell_h(), y, x, k;
+    int xor_ = mask != 0xFF && (colour & 0x80);
+    uint8_t c = (uint8_t)(colour & mask);
+
+    glyph(ch, g);
+    for (y = 0; y < chh; y++) {
+        uint8_t bits = 0;
+        if (chh == 8 && ch >= 0x20 && ch <= 0x7E) bits = g_font8[ch - 0x20][y];
+        else for (k = y * 16 / chh; k < (y + 1) * 16 / chh; k++) bits |= g[k];
+        for (x = 0; x < 8; x++) {
+            int px = col * 8 + x, py = row * chh + y;
+            if (bits & (0x80 >> x)) gpx_set(px, py, xor_ ? (uint8_t)(gpx_get(px, py) ^ c) : c);
+            else if (!xor_) gpx_set(px, py, 0);
+        }
+    }
+    go_full();
+}
+
+/* AH=06h and 07h in a graphics mode: whole cells of pixels moved, the
+   rows left behind filled with colour. */
+static void gscroll(int up, int n, uint8_t colour, int r0, int c0, int r1, int c1)
+{
+    int chh = cell_h(), w = cols(), r, x, h;
+    uint8_t c = (uint8_t)(colour & gpx_mask());
+
+    if (r1 >= rows()) r1 = rows() - 1;
+    if (c1 >= w) c1 = w - 1;
+    if (r0 > r1 || c0 > c1) return;
+    h = (r1 - r0 + 1) * chh;
+    n *= chh;
+    if (n <= 0 || n > h) n = h;
+    for (r = 0; r < h; r++) {
+        int dst = up ? r0 * chh + r : (r1 + 1) * chh - 1 - r;
+        int src = up ? dst + n : dst - n;
+        for (x = c0 * 8; x < (c1 + 1) * 8; x++)
+            gpx_set(x, dst, r < h - n ? gpx_get(x, src) : c);
+    }
+    go_full();
+}
+
 static void render_text(int *w, int *h)
 {
     int cw, rw_, cur, cs, ce, chh, r, c, y, x;
@@ -890,7 +1042,10 @@ static void render_text(int *w, int *h)
         for (c = 0; c < cw; c++) {
             uint32_t a = b + (uint32_t)(r * cw + c) * 2;
             uint8_t ch = g_m[a], at = g_m[a + 1];
-            int fg = at & 15, bg = (at >> 4) & 15;
+            int fg, bg;
+            dosmouse_text(cw, c, r, &ch, &at);
+            fg = at & 15;
+            bg = (at >> 4) & 15;
             if (blink) {
                 bg &= 7;
                 if ((at & 0x80) && phase) fg = bg;
@@ -912,6 +1067,7 @@ static void render_text(int *w, int *h)
 
 static DWORD g_present_ms;
 static uint64_t g_present_rf;
+static uint32_t g_present_gen;          /* the pointer, as last presented */
 
 static void present(void)
 {
@@ -929,11 +1085,18 @@ static void present(void)
             g_last_w = w;
             g_last_h = h;
         }
+        dosmouse_draw(g_vbuf, w, h, 0x0F);
         fb_panel_blit8(g_vbuf, w, h, g_pal);
+        dosmouse_undraw();
         return;
     }
     if (vga_text(g_vga)) render_text(&w, &h);
-    else vga_render(g_vga, g_m, g_frame, &w, &h, g_pal);
+    else {
+        int m = g_vga->mode;
+        vga_render(g_vga, g_m, g_frame, &w, &h, g_pal);
+        dosmouse_draw(g_frame, w, h,
+                      m == 4 || m == 5 ? 3 : m == 6 || m == 0x0F || m == 0x11 ? 1 : 0x0F);
+    }
     fb_hold(1);
     if (w != g_last_w || h != g_last_h) {
         fb_panel_fill(0);
@@ -941,6 +1104,7 @@ static void present(void)
         g_last_h = h;
     }
     fb_panel_blit8(g_frame, w, h, g_pal);
+    dosmouse_undraw();
 }
 
 static void go_full(void)
@@ -1328,9 +1492,15 @@ static void set_mode(int mode)
         if (!keep)
             for (i = 0; i < 0x8000; i += 2) { wb(text_base(0) + (uint32_t)i, ' '); wb(text_base(0) + (uint32_t)i + 1, 7); }
     } else {
+        /* What the BIOS put there for a graphics mode: forty columns at
+           320 pixels and eighty at 640, and a cell of eight lines, fourteen
+           at 350 and sixteen at 480 - thirty rows of them. */
+        int w, h;
+        gfx_size(&w, &h);
+        ww(BDA_COLS, (uint16_t)(w / 8));
         ww(BDA_PAGESZ, 0);
-        wb(BDA_ROWS, 24);
-        ww(0x485, 8);
+        wb(BDA_ROWS, (uint8_t)(h / (h == 350 ? 14 : h == 480 ? 16 : 8) - 1));
+        ww(0x485, (uint16_t)(h == 350 ? 14 : h == 480 ? 16 : 8));
         if (vga_cga(g_vga) && !keep)
             for (i = 0; i < 0x4000; i++) wb(0xB8000u + (uint32_t)i, 0);
     }
@@ -1368,7 +1538,7 @@ static int vbe_find(uint16_t mode)
 
 static void vbe(void)
 {
-    uint32_t b = g_cpu.base[X86_ES] + DI, i;
+    uint32_t b = g_cpu.base[X86_ES] + ODI, i;
     int k;
 
     switch (AL) {
@@ -1476,8 +1646,8 @@ static void int10(void)
         sync_cursor();
         return;
     case 0x06: case 0x07:
-        if (!vga_text(g_vga)) { refuse(4, "INT 10h scroll in graphics", AH, AL); return; }
         go_full();
+        if (!vga_text(g_vga)) { gscroll(AH == 0x06, AL, (uint8_t)BH, CH, CL, DH, DL); return; }
         scroll(AH == 0x06, AL, BH, CH, CL, DH, DL);
         return;
     case 0x08: {
@@ -1490,7 +1660,11 @@ static void int10(void)
         uint16_t pos = rw(BDA_CURSOR + page * 2);
         uint32_t a = text_base(page) + (uint32_t)((pos >> 8) * cols() + (pos & 0xFF)) * 2;
         go_full();
-        if (!vga_text(g_vga)) { refuse(5, "INT 10h text in graphics", AH, AL); return; }
+        if (!vga_text(g_vga)) {                 /* BL is the colour in both */
+            for (i = 0; i < (int)CX && (pos & 0xFF) + i < cols(); i++)
+                gtext((pos & 0xFF) + i, pos >> 8, (uint8_t)AL, (uint8_t)BL);
+            return;
+        }
         for (i = 0; i < (int)CX && a < 0xC0000; i++, a += 2) {
             wb(a, (uint8_t)AL);
             if (AH == 0x09) wb(a + 1, (uint8_t)BL);
@@ -1506,7 +1680,7 @@ static void int10(void)
     case 0x0D: setlo(X86_AX, 0); return;
     case 0x0E:
         if (!g_full) { char ch = (char)AL; if (g_out) g_out(g_out_ctx, &ch, 1); return; }
-        tty((uint8_t)AL, rb(BDA_PAGE));
+        tty((uint8_t)AL, rb(BDA_PAGE), (uint8_t)BL);
         return;
     case 0x0F:
         setlo(X86_AX, g_vga->mode ? (uint32_t)g_vga->mode : 3);
@@ -1514,7 +1688,7 @@ static void int10(void)
         sethi(X86_BX, rb(BDA_PAGE));
         return;
     case 0x10: {
-        uint32_t es = g_cpu.base[X86_ES] + DX;
+        uint32_t es = g_cpu.base[X86_ES] + ODX;
         switch (AL) {
         case 0x00: g_vga->attr[BL & 0x1F] = (uint8_t)BH; return;
         case 0x01: g_vga->attr[0x11] = (uint8_t)BH; return;
@@ -1594,7 +1768,7 @@ static void int10(void)
         }
         return;
     case 0x13: {
-        uint32_t s = g_cpu.base[X86_ES] + (g_cpu.r[X86_BP] & 0xFFFF);
+        uint32_t s = g_cpu.base[X86_ES] + (g_off32 ? g_cpu.r[X86_BP] : (g_cpu.r[X86_BP] & 0xFFFF));
         int attr = BL, k;
         if (!g_full) {
             for (k = 0; k < (int)CX; k++) {
@@ -1614,8 +1788,11 @@ static void int10(void)
                 wb(a, ch);
                 wb(a + 1, (uint8_t)attr);
                 ch = 0;
+            } else if (ch >= 0x20) {
+                gtext(pos & 0xFF, pos >> 8, ch, (uint8_t)attr);
+                ch = 0;
             }
-            if (ch) tty(ch, page);
+            if (ch) tty(ch, page, (uint8_t)attr);
             else {
                 int c = (pos & 0xFF) + 1, r = pos >> 8;
                 if (c >= cols()) { c = 0; r++; }
@@ -1691,7 +1868,7 @@ static void find(int first)
     if (first) {
         char full[VFS_MAX_PATH];
         int sl = -1;
-        if (!dos_path(g_cpu.base[X86_DS] + DX, full, sizeof(full))) { fail(3); return; }
+        if (!dos_path(g_cpu.base[X86_DS] + ODX, full, sizeof(full))) { fail(3); return; }
         for (k = 0; full[k]; k++) if (full[k] == '\\') sl = k;
         if (sl < 0) { fail(3); return; }
         scpy(g_find_pat, full + sl + 1, sizeof(g_find_pat));
@@ -1726,7 +1903,7 @@ static void open_file(int create, int mode)
     struct vfs_file *f;
     int n, h, dev;
 
-    if (!dos_path(g_cpu.base[X86_DS] + DX, path, sizeof(path))) { fail(3); return; }
+    if (!dos_path(g_cpu.base[X86_DS] + ODX, path, sizeof(path))) { fail(3); return; }
     dev = device_of(path);
     if (dev) {
         h = new_handle(0, dev);
@@ -2027,7 +2204,7 @@ static void child_exit(int code, uint16_t keep)
 static void int21(void)
 {
     char path[VFS_MAX_PATH], path2[VFS_MAX_PATH];
-    uint32_t ds_dx = g_cpu.base[X86_DS] + DX;
+    uint32_t ds_dx = g_cpu.base[X86_DS] + ODX;
     struct vfs_file *f;
     uint16_t code;
     int n, h;
@@ -2266,7 +2443,7 @@ static void int21(void)
         fail(4);
         return;
     case 0x47: {
-        uint32_t a = g_cpu.base[X86_DS] + SI;
+        uint32_t a = g_cpu.base[X86_DS] + OSI;
         const char *d = g_cwd + 3;
         for (n = 0; d[n] && n < 63; n++) x86_wr8(&g_cpu, a + (uint32_t)n, (uint8_t)d[n]);
         x86_wr8(&g_cpu, a + (uint32_t)n, 0);
@@ -2297,7 +2474,7 @@ static void int21(void)
     case 0x4B:
         dos_path(ds_dx, path, sizeof(path));
         if (AL == 0) {
-            uint32_t pb = g_cpu.base[X86_ES] + BX;
+            uint32_t pb = g_cpu.base[X86_ES] + OBX;
             char args[128];
             tail_of(((uint32_t)rw(pb + 4) << 4) + rw(pb + 2), args);
             if (exec_child(path, args, &h) == -2) {
@@ -2311,7 +2488,7 @@ static void int21(void)
             tail_of(((uint32_t)g_psp << 4) + 0x80, args);
             n = exec_child(path, args, &h);
             if (n == -2) {
-                overlay(path, g_cpu.base[X86_ES] + BX, &h);
+                overlay(path, g_cpu.base[X86_ES] + OBX, &h);
             } else if (!h) {
                 kprintf("dosrm: %s ran in the caller's place and exited with %d\n",
                         path, n);
@@ -2340,7 +2517,7 @@ static void int21(void)
     case 0x54: setlo(X86_AX, 0); return;
     case 0x56:
         if (!dos_path(ds_dx, path, sizeof(path))
-            || !dos_path(g_cpu.base[X86_ES] + DI, path2, sizeof(path2))
+            || !dos_path(g_cpu.base[X86_ES] + ODI, path2, sizeof(path2))
             || vfs_rename(path, path2) != 0) { fail(5); return; }
         ok();
         return;
@@ -2388,9 +2565,9 @@ static void int21(void)
         fail(1);
         return;
     case 0x60: {
-        if (!dos_path(g_cpu.base[X86_DS] + SI, path, sizeof(path))) { fail(3); return; }
-        for (n = 0; path[n] && n < 127; n++) x86_wr8(&g_cpu, g_cpu.base[X86_ES] + DI + (uint32_t)n, (uint8_t)path[n]);
-        x86_wr8(&g_cpu, g_cpu.base[X86_ES] + DI + (uint32_t)n, 0);
+        if (!dos_path(g_cpu.base[X86_DS] + OSI, path, sizeof(path))) { fail(3); return; }
+        for (n = 0; path[n] && n < 127; n++) x86_wr8(&g_cpu, g_cpu.base[X86_ES] + ODI + (uint32_t)n, (uint8_t)path[n]);
+        x86_wr8(&g_cpu, g_cpu.base[X86_ES] + ODI + (uint32_t)n, 0);
         ok();
         return;
     }
@@ -2407,9 +2584,9 @@ static void int21(void)
         struct vfs_dirent e;
         int exists, act = DX;
         uint32_t save = g_cpu.r[X86_DX];
-        if (!dos_path(g_cpu.base[X86_DS] + SI, path, sizeof(path))) { fail(3); return; }
+        if (!dos_path(g_cpu.base[X86_DS] + OSI, path, sizeof(path))) { fail(3); return; }
         exists = vfs_stat(path, &e) == 0;
-        set16(X86_DX, SI);
+        if (g_off32) g_cpu.r[X86_DX] = g_cpu.r[X86_SI]; else set16(X86_DX, SI);
         if (exists && (act & 0x0F) == 1) { open_file(0, BL); set16(X86_CX, 1); }
         else if (exists && (act & 0x0F) == 2) { open_file(1, BL); set16(X86_CX, 3); }
         else if (!exists && (act & 0xF0) == 0x10) { open_file(1, BL); set16(X86_CX, 2); }
@@ -2568,6 +2745,25 @@ static void mouse_returned(void)
 
 static void int2f(void);
 
+/* INT 33h: dosmouse.c, with 09h's shape read out of ES:DX here. */
+static void int33(void)
+{
+    struct dosmouse_regs m = { (uint16_t)AX, (uint16_t)BX, (uint16_t)CX,
+                               (uint16_t)DX, (uint16_t)SI, (uint16_t)DI,
+                               (uint16_t)g_cpu.sr[X86_ES], (uint16_t)DX, 0, 0 };
+    uint8_t shape[64];
+    int i;
+
+    if (AX == 0x09) {
+        uint32_t a = g_cpu.base[X86_ES] + ODX;
+        for (i = 0; i < 64; i++) shape[i] = rb(a + (uint32_t)i);
+        m.shape = shape;
+    }
+    dosmouse_int33(&m);
+    set16(X86_AX, m.ax); set16(X86_BX, m.bx);
+    set16(X86_CX, m.cx); set16(X86_DX, m.dx);
+}
+
 static void trap(void *ctx, struct x86 *c, uint8_t n)
 {
     (void)ctx;
@@ -2597,7 +2793,12 @@ static void trap(void *ctx, struct x86 *c, uint8_t n)
         return;
     }
     case 0x09: bios_key(AL); return;
-    case 0x10: int10(); return;
+    case 0x10: case 0x21: case 0x33:
+        g_off32 = dpmih_dos_off32(rw(g_cpu.base[X86_SS] + (g_cpu.r[X86_SP] & 0xFFFF) + 2),
+                                  rw(g_cpu.base[X86_SS] + (g_cpu.r[X86_SP] & 0xFFFF)));
+        if (n == 0x10) int10(); else if (n == 0x21) int21(); else int33();
+        g_off32 = 0;
+        return;
     case 0x11: set16(X86_AX, rw(0x410)); return;
     case 0x12: set16(X86_AX, rw(0x413)); return;
     case 0x13: sethi(X86_AX, 0x01); sflag(X86_CF, 1); return;
@@ -2607,7 +2808,6 @@ static void trap(void *ctx, struct x86 *c, uint8_t n)
     case 0x17: sethi(X86_AX, 0x30); return;
     case 0x1A: int1a(); return;
     case 0x20: terminate(0); return;
-    case 0x21: int21(); return;
     case 0x27: terminate(0); return;
     case 0x2F: int2f(); return;
     case 0xE0: mouse_returned(); return;
@@ -2616,15 +2816,6 @@ static void trap(void *ctx, struct x86 *c, uint8_t n)
                (uint32_t)rb(g_cpu.base[X86_CS] + ((g_cpu.ip - 3) & 0xFFFF)) << 8
                | AH, AX);
         return;
-    case 0x33: {
-        struct dosmouse_regs m = { (uint16_t)AX, (uint16_t)BX, (uint16_t)CX,
-                                   (uint16_t)DX, 0, 0,
-                                   (uint16_t)g_cpu.sr[X86_ES], (uint16_t)DX, 0 };
-        dosmouse_int33(&m);
-        set16(X86_AX, m.ax); set16(X86_BX, m.bx);
-        set16(X86_CX, m.cx); set16(X86_DX, m.dx);
-        return;
-    }
     }
     refuse(12, "trap not known", n, 0);
 }
@@ -2994,9 +3185,11 @@ static void events(void)
      */
     {
         uint64_t rf = (now + 14286u - 13108u) / 14286u;
-        if (g_full && (rf != g_present_rf || timer_ms() - g_present_ms >= 50)) {
+        if (g_full && (rf != g_present_rf || timer_ms() - g_present_ms >= 50
+                       || dosmouse_gen() != g_present_gen)) {
             g_present_rf = rf;
             g_present_ms = timer_ms();
+            g_present_gen = dosmouse_gen();
             present();
         }
     }

@@ -19035,13 +19035,135 @@ The CauseWay run's tally is one line, the refused VCPI question.
 
 ### What is still open
 
-- A 32-bit client's INT 21h offsets past 64K are read as DX alone.
+- ~~A 32-bit client's INT 21h offsets past 64K are read as DX alone.~~
+  Done in 18.12.
 - No game that ships bound to DOS/32A or CauseWay has been run; DOOM
   under each is the test, as their documentation describes.
 - The extenders' own raw and XMS mode switching is never used here, by
   design: they are offered a host and take it.
 - Death Rally has been seen to its menu and no further: under TCG a race
   is minutes of loading away.
+
+
+## 18.12: the pointer, text in a graphics mode, and offsets past 64K
+
+Three things left over from the DOS work, taken in December 2026 in the
+order they were cheapest - a fault in the host 18.11 had just built,
+then the two gaps every early-nineties program that is not a game shows
+at once: a mouse you can move and not see, and a graphics screen whose
+prompts and status lines never appear.
+
+### A 32-bit client's offsets
+
+18.11's host passes a protected-mode caller's segment bases down with
+the call, so that dosrm.c's DOS reads DS:DX where it is. **It read DX**,
+sixteen bits, where a 32-bit client under the MS-DOS extensions hands
+DOS a 32-bit offset - DS:EDX, DS:ESI, ES:EDI, ES:BX. A buffer past 64K
+into its data was read in the wrong place: the same low sixteen bits, at
+the bottom of the segment.
+
+`dpmih_dos_off32` says whether a call takes 32-bit offsets, and it is
+narrow on purpose. It is true only when the frame the vector's stub sees
+is the host's own return - which is what reflect_as pushes - and the
+reflection carried a 32-bit client's bases. A real-mode handler that
+calls DOS while the client waits, and DJGPP's calls through 0300h with
+real-mode segments and whatever is in the top halves of its registers,
+still get sixteen bits. dosrm.c reads it as each INT 10h, 21h and 33h
+arrives and spells an offset `ODX`, `OSI`, `ODI` and `OBX`. Counts stay
+sixteen bits, which is DOS's contract.
+
+Nothing that had run needed it: DJGPP translates through 0300h itself,
+and DOS/32A, PMODE/W and CauseWay hook INT 21h in protected mode and
+translate there. So it was measured with a program written for it,
+`src/dos/dpmioff.S`: it enters the host as a 32-bit client, puts a
+128K block under a selector, fills the first 64K with 55h, and creates,
+writes, reads back and deletes a file through a name at 10400h and
+buffers at 10000h and 10800h. It exits 0. **With the function forced to
+answer no it exits 9**, the create refused for a name read at 0400h -
+`UUUU...`, the 55h fill.
+
+Writing it found the oldest mistake in assembly twice: a step number
+loaded into AL before AX was tested, once for 1687h's answer and once
+for 0000h's selector. A probe at 0007h said the selector was 6.
+
+### The pointer
+
+dosmouse.c has kept the pointer's position, its show count and its
+handlers since 18.7 and drawn nothing. **It is drawn now, over the frame
+as it goes to the panel and taken off again** - never into the
+program's video memory, where a 1993 driver put it with a save-under.
+That is decision 10's test passing: nobody looking at the screen can
+tell, a program that forgets to hide the pointer before drawing cannot
+leave a trail, and one that reads the screen back reads its own pixels.
+`dosmouse_draw` keeps what was under it and `dosmouse_undraw` puts it
+back, which lets the same two calls work over the interpreter's frame
+and over a VESA buffer the program owns.
+
+The pixel rule is the driver's: AND with the screen mask, XOR with the
+cursor mask, one bit to a pixel. 09h sets the two sixteen-word masks and
+a hotspot - read out of ES:DX by whichever DOS path made the call, since
+dosmouse.c has no CPU state - and 0Ah the two words a text cell is
+ANDed and XORed with. 10h hides the pointer inside an area until 01h.
+The default shape is an arrow drawn in the file as art. The screen is
+presented when the pointer moves, as well as at the retrace.
+
+### Text in a graphics mode
+
+INT 10h AH=09h, 0Ah, 0Eh and 13h wrote nothing in a graphics mode, and
+06h and 07h were refused. They draw now, as the BIOS did: the glyph at
+its cell, set pixels in the colour asked for and the rest nought - or,
+with bit 7 in a sixteen-colour, CGA or monochrome mode, set pixels XORed
+and the rest left alone. A scroll moves whole cells of pixels. A mode
+set now puts forty columns at 320 pixels and eighty at 640 in the BIOS
+data area, and a cell of eight, fourteen or sixteen lines - it had put
+the CRTC's character clocks there, eighty for mode 13h.
+
+**The eight-row cell needed a font.** Folding the sixteen-row glyphs to
+eight by ORing pairs of rows was tried first and read as mush - a B and
+an 8 the same. The BIOS's own eight-row font is IBM's, so
+`tools/mkfont8.py` is one drawn here, printable ASCII as art on
+mkfont.py's terms, generating `src/kernel/font8_data.c`. The line,
+block and shade characters are still the text screen's, folded, which
+keeps a line a line. Fourteen and sixteen rows use the sixteen-row
+glyphs.
+
+### The palette the photograph found
+
+The first picture of mode 13h drew yellow, light red and white all as
+the same pink. **Mode 13h's default palette had been wrong since 18.4**:
+its first sixteen entries were copied through the attribute palette,
+whose values name entries up to 3Fh - which the colour wheel above had
+just written over. They are computed now, the CGA colours with brown's
+half green. Wolfenstein 3D's sign-on screen, drawn before it sets a
+palette, used them.
+
+### Checked
+
+`dosmouse_selftest` grows five bits, 23 in all: the arrow's tip black
+and its inside nought XOR 0Fh on a frame of colour 7, everything put
+back, nothing drawn while hidden, a program's own shape at its hotspot,
+and a text cell's attribute inverted. `src/dos/gfxtext.S` writes a line
+through 0Eh in yellow, one through DOS, a red row through 09h and an
+XORed one, and shows the pointer - in modes 13h, 12h and 3.
+docs/screenshots/18-gfxtext-13h.png, 18-gfxtext-12h.png and
+18-mouse-text.png are those. `make dostests` builds both programs.
+
+### What is chosen
+
+- A cursor-mask bit XORs 0Fh in a 256-colour mode, so the white arrow is
+  colour 15 rather than 255, the default palette's black.
+- In a 320-wide mode one mask bit is one pixel; the virtual 640 is
+  halved for the position.
+- 0Ah's hardware cursor is drawn as the software one.
+- DOS's own output in a graphics mode is colour 7.
+- The eight-row font and the arrow are this project's.
+
+### What is still open
+
+- The extender's own INT 10h writes no text in a graphics mode; a
+  DOS/4GW game draws its own, which is what every one measured does.
+- AH=08h reads no character back from a graphics screen.
+- 18h's alternate handlers are still accepted and never called.
 
 ## 19.1: Wi-Fi, and an address read out of the vector table
 

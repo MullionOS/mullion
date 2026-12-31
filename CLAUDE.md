@@ -386,7 +386,10 @@ had been guessed in 9.4:
   retrace at 412 and 413, each line blanking for its last fifth - for
   every mode, rather than the CRTC registers the program set. The BIOS's
   default 256-colour wheel is computed from its documented step values.
-  Text drawn by the BIOS in a graphics mode is not drawn at all.
+  **Text in a graphics mode, as of 18.12**: an eight-row cell's ASCII
+  is `tools/mkfont8.py`'s font, drawn here; fourteen and sixteen rows
+  and every other character are the text screen's glyphs, folded by OR;
+  DOS's own output is colour 7.
 - **The AdLib's sound, as of 18.5**, in the parts its manual does not
   settle. The pitch, the 0.75 dB total level, the key scaling, the
   waveforms, both LFOs and the timers are arithmetic `tools/oplcheck.c`
@@ -401,8 +404,11 @@ had been guessed in 9.4:
 - **The DOS mouse, as of 18.7.** The ratio is the documented default -
   8 mickeys per 8 pixels across, 16 down - and a mickey is one count of
   whatever the host's mouse sends, which is not a measurement of a 1993
-  mouse. The cursor is not drawn and an event handler is never called;
-  version 6.26 and two buttons are what 24h and 00h answer, chosen.
+  mouse. Version 6.26 and two buttons are what 24h and 00h answer,
+  chosen. **And as of 18.12 the pointer**: drawn over the frame rather
+  than into video memory, its default arrow ours, a cursor-mask bit
+  XORing 0Fh in 256 colours, one mask bit a pixel in a 320-wide mode,
+  and 0Ah's hardware cursor drawn as the software one.
 - **The film window, as of milestone 32**: an overlapped window whose
   client area is the picture's size and whose caption is the file's
   name, shown at play, hidden rather than closed by its close box, and
@@ -4058,13 +4064,22 @@ src/kernel/mpu401.c   THE MPU-401, 18.10: a Roland MPU-401 at 330h in UART
                       running status, SysEx, real time - into fmsynth.c,
                       the General MIDI synthesiser midiOut plays through,
                       rendered up to each message on the caller's clock
+src/dos/*.S           two DOS programs checked by hand at the prompt, 18.12:
+                      dpmioff, a 32-bit DPMI client's INT 21h past 64K,
+                      and gfxtext, BIOS text and the pointer in three
+                      modes - `make dostests`
+tools/mkfont8.py      the eight-by-eight font a 200-line graphics mode's
+                      text is drawn in, art; font8_data.c is GENERATED,
+                      `make font8`
 src/kernel/dosmouse.c THE MOUSE, 18.7: INT 33h for both DOS paths, with
                       no CPU state in it - the caller passes the
                       registers and ps2.c the motion. The position is in
                       the driver's virtual grid, moved by mickeys through
                       the documented default ratio; each function says so
                       the first time it is asked, which is how the
-                      extender games' computed calls were measured
+                      extender games' computed calls were measured.
+                      Since 18.12 the pointer: put on the frame as it
+                      goes to the panel and taken off after
 tools/oplcheck.c      opl.c against arithmetic and the YM3812 manual:
                       pitch over blocks and multipliers, level, waves,
                       key scaling, envelope times, LFOs and timers
@@ -10904,6 +10919,15 @@ movable entries.
           IOPL reads as 3 and SMSW's PE as set, which tell each a host is
           there. See "18.11: a DPMI host in the interpreter, and Jazz
           Jackrabbit's extender".
+    18.12 ~~**The pointer, text in a graphics mode, and offsets past
+          64K.**~~ Done, December 2026: a 32-bit client's INT 21h reads
+          EDX, ESI, EDI and EBX (`src/dos/dpmioff.S` exits 0, and 9 with
+          the fix off); INT 33h's pointer drawn over the frame with 09h's
+          and 0Ah's masks; INT 10h's text and scrolling in every graphics
+          mode, with an 8x8 font drawn here (`tools/mkfont8.py`); and
+          mode 13h's default sixteen colours, wrong since 18.4.
+          docs/screenshots/18-gfxtext-13h.png; see "18.12: the pointer,
+          text in a graphics mode, and offsets past 64K".
 
 19. **Wi-Fi, then printing.** Decided together in November 2026 by the
     person whose project this is - see the non-goals, which both left.
@@ -15706,6 +15730,29 @@ been consistent with nothing having changed.
 - **A heredoc mangled `\n` in C and four quotes in Python again**, and
   `python -I -` was typed twice more and hung. The Write tool and script
   files, by name.
+
+### The pointer and graphics text, paid for in 18.12
+
+- **A 32-BIT OFFSET IS ASKED FOR, NEVER ASSUMED.** Only a call the host
+  reflected with a 32-bit client's own bases takes DS:EDX; the frame on
+  the stack says which, `dpmih_dos_off32`. A real-mode handler calling
+  DOS meanwhile, or DJGPP's 0300h with junk in EDX's top half, would
+  read the wrong memory with every offset widened.
+- **A TEST IN ASSEMBLY SETS ITS EXIT CODE AFTER THE TEST, AND AFTER THE
+  STORE**: `movb $n, %al` before `testw %ax` or before `movw %ax, sel`
+  is the bug, twice in one program. A probe at the host said the
+  selector was 6.
+- **DRAW THE POINTER ON THE WAY TO THE PANEL**, with what was under it
+  kept and put back after the blit: one pair of calls works over our
+  frame and over a VESA buffer the program owns, and nothing the program
+  reads back has a pointer in it.
+- **A DEFAULT PALETTE BUILT IN TWO PASSES CAN READ ITS OWN SECOND
+  PASS.** Mode 13h's sixteen colours were copied through the attribute
+  palette from entries the wheel had just overwritten. Only a program
+  drawing in the default palette with the low colours shows it, and the
+  first one written here did.
+- **FOLDING A SIXTEEN-ROW FONT TO EIGHT IS NOT A FONT**: B and 8 came out
+  one shape. Lines and blocks fold well; letters need art.
 
 ### The first notebook, paid for in 18.9
 

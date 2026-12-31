@@ -347,11 +347,17 @@ int vga_set_mode(struct vga *v, int mode)
                     for (p = 0; p < 3; p++) v->dac[32 + band * 24 + h][p] = (uint8_t)ch[p];
                 }
         }
+        /*
+         * The sixteen CGA colours, worked out rather than copied through
+         * the attribute palette - which names entries up to 3Fh, the
+         * wheel above having just written over them, so yellow, light red
+         * and white came out the wheel's pinks until December 2026.
+         */
         for (i = 0; i < 16; i++) {
-            int a = v->attr[i];
-            v->dac[i][0] = v->dac[a][0];
-            v->dac[i][1] = v->dac[a][1];
-            v->dac[i][2] = v->dac[a][2];
+            int hi = (i & 8) ? 21 : 0;
+            v->dac[i][0] = (uint8_t)((i & 4 ? 42 : 0) + hi);
+            v->dac[i][1] = (uint8_t)(i == 6 ? 21 : (i & 2 ? 42 : 0) + hi);
+            v->dac[i][2] = (uint8_t)((i & 1 ? 42 : 0) + hi);
         }
         {
             static const uint8_t grey[16] = {

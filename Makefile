@@ -256,7 +256,7 @@ OBJS := build/boot.o build/main.o build/serial.o build/screenlog.o build/fb.o
 OBJS += build/version.o
 OBJS += build/splash.o build/splash_data.o build/fwcfg.o build/lzexpand.o build/ver.o
 OBJS += build/isr.o build/idt.o build/timer.o build/ps2.o
-OBJS += build/event.o build/cursor.o build/wm.o build/font.o build/font_data.o
+OBJS += build/event.o build/cursor.o build/wm.o build/font.o build/font_data.o build/font8_data.o
 OBJS += build/cpu.o build/elf.o build/uproc.o build/vma.o build/ustack.o build/futex.o
 OBJS += build/syscall.o build/syscall_s.o
 OBJS += build/mem.o build/vm.o build/addrspace.o build/kalloc.o build/gdiobj.o build/dc.o
@@ -643,6 +643,15 @@ build/hello.exe: build/hello.bin tools/mkexe.py
 	python3 tools/mkexe.py build/hello.bin build/hello16.sym build/hello.exe
 
 hello: build/hello.exe
+
+# Two DOS programs that check the interpreter, run by hand at the MS-DOS
+# Prompt: a 32-bit DPMI client's INT 21h with offsets past 64K, and BIOS
+# text and the mouse pointer in graphics modes. `make dostests`.
+build/%.com: src/dos/%.S | build
+	as --32 -o build/$*.o $<
+	ld -m elf_i386 -Ttext 0x100 -e _start --oformat binary -o $@ build/$*.o
+
+dostests: build/dpmioff.com build/gfxtext.com
 
 # Milestone 8: the same job done by a toolchain that has never heard of us.
 # No C runtime, because the startup code would want a real KERNEL; the entry
@@ -1527,6 +1536,9 @@ fmbank:
 font:
 	python3 tools/mkfont.py src/kernel/font_data.c
 
+font8:
+	python3 tools/mkfont8.py src/kernel/font8_data.c
+
 thunks:
 	python3 tools/mkthunk.py spec/*.spec
 	python3 tools/mkthunk32.py spec32/*.spec > src/kernel/thunk32_gen.c
@@ -1594,4 +1606,4 @@ clean:
 # plainly declares.
 -include $(OBJS:.o=.d)
 
-.PHONY: test-grow iv3tab hinttest t1test fmglyph pmglyph helps wav opltab win16names all iso img test-img test-report release testbuild devbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks stubs icons splash hello watcom clean
+.PHONY: dostests font8 test-grow iv3tab hinttest t1test fmglyph pmglyph helps wav opltab win16names all iso img test-img test-report release testbuild devbuild test-update disks test-storage run run-headless test-input test-kvm debug tools test-ne font thunks stubs icons splash hello watcom clean

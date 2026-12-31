@@ -47,6 +47,64 @@ static int32_t  g_last_x = -1, g_last_y = -1;
 static uint16_t g_hmask, g_hpend, g_hsel;   /* the event handler: 0Ch    */
 static uint32_t g_hoff;
 static int      g_hpm;
+static uint32_t g_gen;                  /* moves and shows, for a redraw */
+
+/*
+ * **THE POINTER, DRAWN OVER THE PICTURE AND NEVER INTO IT.** A 1993 driver
+ * wrote its pointer into video memory with a save-under, which is why a
+ * program hid it with 02h before drawing and showed it with 01h after.
+ * Here it is put on the frame as it goes to the panel and taken off
+ * again, so a program that forgets to hide it cannot leave a trail and
+ * one that reads the screen back reads its own pixels. The rule a pixel
+ * follows is the driver's: AND with the screen mask, XOR with the cursor
+ * mask, a bit at a time - 09h's two sixteen-word masks in a graphics mode
+ * and 0Ah's two words over a character and its attribute in text.
+ *
+ * The default shape is an arrow drawn here: '#' is black, '.' white and
+ * a space leaves the screen alone. Its hotspot is the tip.
+ */
+static const char *const g_arrow[16] = {
+    "#               ",
+    "##              ",
+    "#.#             ",
+    "#..#            ",
+    "#...#           ",
+    "#....#          ",
+    "#.....#         ",
+    "#......#        ",
+    "#.......#       ",
+    "#........#      ",
+    "#.....#####     ",
+    "#..#..#         ",
+    "#.# #..#        ",
+    "##  #..#        ",
+    "#    #..#       ",
+    "      ##        ",
+};
+static uint16_t g_and[16], g_xor[16];   /* 09h's masks, bit 15 the left  */
+static int      g_hotx, g_hoty;
+static uint16_t g_tscreen = 0x77FF, g_tcursor = 0x7700;   /* 0Ah's     */
+static int      g_ex_on;                /* 10h's area, until 01h         */
+static int32_t  g_ex_l, g_ex_t, g_ex_r, g_ex_b;
+
+static void default_shape(void)
+{
+    int r, c;
+
+    for (r = 0; r < 16; r++) {
+        uint16_t a = 0, x = 0;
+        for (c = 0; c < 16; c++) {
+            char p = g_arrow[r][c];
+            a = (uint16_t)(a << 1 | (p == ' '));
+            x = (uint16_t)(x << 1 | (p == '.'));
+        }
+        g_and[r] = a;
+        g_xor[r] = x;
+    }
+    g_hotx = g_hoty = 0;
+    g_tscreen = 0x77FF;
+    g_tcursor = 0x7700;
+}
 
 static int text_mode(int m) { return m <= 3 || m == 7; }
 
@@ -80,6 +138,9 @@ static void reset_state(void)
     g_mick_x = g_mick_y = 0;
     g_cursor = -1;
     g_page = 0;
+    g_ex_on = 0;
+    default_shape();
+    g_gen++;
     g_hmask = g_hpend = 0;                      /* a reset removes it */
     for (i = 0; i < 3; i++) {
         g_press_n[i] = g_rel_n[i] = 0;
@@ -150,6 +211,7 @@ void dosmouse_motion(int dx, int dy, int buttons)
     g_x += g_fx / g_rx; g_fx %= g_rx;
     g_y += g_fy / g_ry; g_fy %= g_ry;
     clamp();
+    if (dx || dy) g_gen++;
 
     changed = (g_buttons ^ buttons) & 7;
     report_x(&x, &y);
@@ -199,10 +261,12 @@ void dosmouse_int33(struct dosmouse_regs *r)
         r->ax = 0xFFFF;
         r->bx = 2;
         break;
-    case 0x01: asked(fn, "the pointer is not drawn here");
+    case 0x01: asked(fn, 0);
         if (g_cursor < 0) g_cursor++;
+        g_ex_on = 0;
+        g_gen++;
         break;
-    case 0x02: asked(fn, 0); g_cursor--; break;
+    case 0x02: asked(fn, 0); g_cursor--; g_gen++; break;
     case 0x03:
         asked(fn, 0);
         report_x(&x, &y);
@@ -217,6 +281,7 @@ void dosmouse_int33(struct dosmouse_regs *r)
         g_x = (int16_t)r->cx; g_y = (int16_t)r->dx;
         g_fx = g_fy = 0;
         clamp();
+        g_gen++;
         break;
     case 0x05: case 0x06:
         asked(fn, 0);
@@ -238,8 +303,27 @@ void dosmouse_int33(struct dosmouse_regs *r)
         clamp();
         break;
     }
-    case 0x09: asked(fn, "a graphics cursor shape, not drawn"); break;
-    case 0x0A: asked(fn, "a text cursor, not drawn"); break;
+    case 0x09:                                  /* graphics shape */
+        asked(fn, r->shape ? 0 : "a shape its caller could not read");
+        if (r->shape) {
+            int i;
+            for (i = 0; i < 16; i++) {
+                g_and[i] = (uint16_t)(r->shape[i * 2] | r->shape[i * 2 + 1] << 8);
+                g_xor[i] = (uint16_t)(r->shape[32 + i * 2] | r->shape[33 + i * 2] << 8);
+            }
+            g_hotx = (int16_t)r->bx;
+            g_hoty = (int16_t)r->cx;
+            g_gen++;
+        }
+        break;
+    case 0x0A:                                  /* text cursor */
+        /* BX 0 is the software cursor, its two masks; BX 1 asks for the
+           hardware one, which here is the attribute inverted as well. */
+        asked(fn, r->bx ? "the hardware text cursor, drawn as the software one" : 0);
+        if (r->bx == 0) { g_tscreen = r->cx; g_tcursor = r->dx; }
+        else { g_tscreen = 0x77FF; g_tcursor = 0x7700; }
+        g_gen++;
+        break;
     case 0x0B:
         asked(fn, 0);
         r->cx = (uint16_t)g_mick_x;
@@ -270,7 +354,16 @@ void dosmouse_int33(struct dosmouse_regs *r)
         if (r->cx) g_rx = r->cx;
         if (r->dx) g_ry = r->dx;
         break;
-    case 0x10: case 0x13: asked(fn, 0); break;
+    case 0x10:                                  /* hide inside an area */
+        asked(fn, 0);
+        g_ex_l = sorted_min((int16_t)r->cx, (int16_t)r->si);
+        g_ex_r = sorted_max((int16_t)r->cx, (int16_t)r->si);
+        g_ex_t = sorted_min((int16_t)r->dx, (int16_t)r->di);
+        g_ex_b = sorted_max((int16_t)r->dx, (int16_t)r->di);
+        g_ex_on = 1;
+        g_gen++;
+        break;
+    case 0x13: asked(fn, 0); break;
     case 0x1A:
         asked(fn, 0);
         g_sens[0] = r->bx; g_sens[1] = r->cx; g_sens[2] = r->dx;
@@ -291,6 +384,83 @@ void dosmouse_int33(struct dosmouse_regs *r)
         break;
     }
     irq_restore(f);
+}
+
+uint32_t dosmouse_gen(void) { return g_gen; }
+
+static int shown(void)
+{
+    if (g_cursor < 0 || !g_reset) return 0;
+    if (g_ex_on && g_x >= g_ex_l && g_x <= g_ex_r && g_y >= g_ex_t && g_y <= g_ex_b)
+        return 0;
+    return 1;
+}
+
+int dosmouse_text(int cols, int col, int row, uint8_t *ch, uint8_t *at)
+{
+    uint16_t cell;
+
+    if (!shown() || cols <= 0) return 0;
+    if (col != g_x * cols / 640 || row != g_y / 8) return 0;
+    cell = (uint16_t)(*at << 8 | *ch);
+    cell = (uint16_t)((cell & g_tscreen) ^ g_tcursor);
+    *ch = (uint8_t)cell;
+    *at = (uint8_t)(cell >> 8);
+    return 1;
+}
+
+/* What is under the pointer while it is on a frame. */
+static uint8_t  g_under[16 * 16];
+static uint8_t *g_under_frame;
+static int      g_under_x, g_under_y, g_under_w, g_under_h;
+
+void dosmouse_draw(uint8_t *frame, int w, int h, uint8_t colour)
+{
+    int px, py, r, c;
+
+    g_under_frame = 0;
+    if (!shown() || !frame || w <= 0 || h <= 0) return;
+    px = w < 640 ? (int)(g_x * w / 640) : (int)g_x;
+    py = (int)g_y;
+    px -= g_hotx;
+    py -= g_hoty;
+    g_under_frame = frame;
+    g_under_x = px;
+    g_under_y = py;
+    g_under_w = w;
+    for (r = 0; r < 16; r++) {
+        int y = py + r;
+        if (y < 0 || y >= h) continue;
+        for (c = 0; c < 16; c++) {
+            int x = px + c;
+            uint8_t *p, v;
+            if (x < 0 || x >= w) continue;
+            p = frame + y * w + x;
+            g_under[r * 16 + c] = *p;
+            v = *p;
+            if (!(g_and[r] & (0x8000 >> c))) v = 0;
+            if (g_xor[r] & (0x8000 >> c)) v ^= colour;
+            *p = v;
+        }
+    }
+    g_under_h = h;
+}
+
+void dosmouse_undraw(void)
+{
+    int r, c;
+
+    if (!g_under_frame) return;
+    for (r = 0; r < 16; r++) {
+        int y = g_under_y + r;
+        if (y < 0 || y >= g_under_h) continue;
+        for (c = 0; c < 16; c++) {
+            int x = g_under_x + c;
+            if (x < 0 || x >= g_under_w) continue;
+            g_under_frame[y * g_under_w + x] = g_under[r * 16 + c];
+        }
+    }
+    g_under_frame = 0;
 }
 
 /*
@@ -329,7 +499,7 @@ void dosmouse_selftest(void)
     int score = 0, bits = 0;
 
 #define CALL(a, b, c, d) (r.ax = (a), r.bx = (b), r.cx = (c), r.dx = (d), \
-                          r.si = r.di = 0, dosmouse_int33(&r))
+                          r.si = r.di = 0, r.shape = 0, dosmouse_int33(&r))
 #define CHECK(cond) do { if (cond) score |= 1 << bits; bits++; } while (0)
 
     dosmouse_start();
@@ -401,6 +571,52 @@ void dosmouse_selftest(void)
 
     CALL(0x24, 0, 0, 0);                        /* 17: version             */
     CHECK(r.bx == 0x0626);
+
+    {
+        /* The pointer on a 320 by 200 frame of colour 7, at virtual
+           (100, 50) - pixel (50, 50): the arrow's tip black, the white
+           inside nought XOR 0Fh, a clear pixel untouched, and all of it
+           put back. */
+        static uint8_t fr[320 * 200];
+        static const uint8_t sh[64] = {
+            0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+            0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+            0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+            0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+            0x00, 0x80,                         /* row 0: the left pixel */
+        };
+        uint8_t ch = 'A', at = 0x07;
+        int i, back = 1;
+
+        for (i = 0; i < 320 * 200; i++) fr[i] = 7;
+        dosmouse_mode(0x13);
+        CALL(0, 0, 0, 0);
+        CALL(1, 0, 0, 0);
+        CALL(4, 0, 100, 50);
+        dosmouse_draw(fr, 320, 200, 0x0F);      /* 18: the arrow's pixels  */
+        CHECK(fr[50 * 320 + 50] == 0 && fr[52 * 320 + 51] == 15
+              && fr[50 * 320 + 60] == 7);
+        dosmouse_undraw();                      /* 19: and put back        */
+        for (i = 0; i < 320 * 200; i++) if (fr[i] != 7) back = 0;
+        CHECK(back);
+        CALL(2, 0, 0, 0);                       /* 20: hidden, not drawn   */
+        dosmouse_draw(fr, 320, 200, 0x0F);
+        CHECK(fr[50 * 320 + 50] == 7);
+        dosmouse_undraw();
+        CALL(1, 0, 0, 0);                       /* 21: a program's shape,  */
+        r.ax = 9; r.bx = 2; r.cx = 3; r.dx = 0; /*     hotspot (2, 3)      */
+        r.si = r.di = 0; r.shape = sh;
+        dosmouse_int33(&r);
+        dosmouse_draw(fr, 320, 200, 0x0F);
+        CHECK(fr[47 * 320 + 48] == (7 ^ 15) && fr[50 * 320 + 50] == 7);
+        dosmouse_undraw();
+        dosmouse_mode(3);                       /* 22: text, the attribute */
+        CALL(0, 0, 0, 0);                       /*     inverted            */
+        CALL(1, 0, 0, 0);
+        CALL(4, 0, 80, 16);
+        CHECK(dosmouse_text(80, 10, 2, &ch, &at) && ch == 'A' && at == 0x70
+              && !dosmouse_text(80, 11, 2, &ch, &at));
+    }
 
     dosmouse_start();
     kprintf("dosmouse: selftest %s, %d of %d\n",

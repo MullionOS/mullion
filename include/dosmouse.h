@@ -20,9 +20,13 @@
  * site each, so theirs are recorded at run time - the first time each
  * function is asked for, it says so.
  *
- * NOT DONE, and each is said when a program asks: the cursor is never
- * drawn, so 01h and 02h keep the count and nothing more; and the
- * alternate handlers of 18h are accepted and never called.
+ * **THE POINTER IS DRAWN (December 2026)**, over the frame as it goes to
+ * the panel and taken off after - dosmouse_draw and dosmouse_undraw in a
+ * graphics mode, dosmouse_text over each cell in text - with 09h's and
+ * 0Ah's masks, 10h's area, and 01h and 02h's count.
+ *
+ * NOT DONE, and said when a program asks: the alternate handlers of 18h
+ * are accepted and never called.
  *
  * **AN EVENT HANDLER IS CALLED (18.9).** SimCity 2000 installs one with
  * 0Ch and 14h and draws its own pointer from what it is told, so with the
@@ -38,6 +42,8 @@ struct dosmouse_regs {
     uint16_t es;                    /* a handler: 0Ch and 14h in and out */
     uint32_t off;                   /* its offset, all of EDX in pm      */
     int      pm;                    /* the caller is in protected mode   */
+    const uint8_t *shape;           /* 09h: ES:DX's 64 bytes, read by the
+                                       caller, or 0 when it could not    */
 };
 
 /* What an installed handler is owed, if anything, as the registers it is
@@ -62,6 +68,21 @@ void dosmouse_motion(int dx, int dy, int buttons);
 
 /* INT 33h with these registers. */
 void dosmouse_int33(struct dosmouse_regs *r);
+
+/* Bumped whenever what the pointer looks like or where it is changes,
+   so a frame can be presented for it. */
+uint32_t dosmouse_gen(void);
+
+/* Text: the cell at col, row of a cols-wide screen, changed in place if
+   the pointer is on it. Non-zero when it was. */
+int  dosmouse_text(int cols, int col, int row, uint8_t *ch, uint8_t *at);
+
+/* Graphics: the pointer put on an 8-bit frame w by h - colour is what a
+   cursor-mask bit XORs, 0Fh for sixteen or 256 colours, 3 for CGA's
+   four, 1 for two - and what was under it kept, which dosmouse_undraw
+   puts back once the frame has gone to the panel. */
+void dosmouse_draw(uint8_t *frame, int w, int h, uint8_t colour);
+void dosmouse_undraw(void);
 
 void dosmouse_selftest(void);
 
