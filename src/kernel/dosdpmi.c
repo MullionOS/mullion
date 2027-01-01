@@ -420,6 +420,33 @@ static int blk_resize(int i, uint32_t n)
     return 0;
 }
 
+/*
+ * **EXTENDED MEMORY LENT TO A NATIVE CHILD (18.18)**, as a DOS extender
+ * under DOS took its memory from XMS: the largest free stretch, marked
+ * used until it comes back, so that XMS and the host's own blocks keep
+ * out of it meanwhile.
+ */
+int dpmih_ext_lend(uint32_t *at, uint32_t *size)
+{
+    uint32_t n;
+    int i;
+
+    if (!g_c) return 0;
+    n = largest_free(0) & ~4095u;
+    if (n < 0x400000u) return 0;
+    i = blk_alloc(n, 0);
+    if (i < 0) return 0;
+    g_blk[i].locks = 1;
+    *at = g_blk[i].at;
+    *size = g_blk[i].size;
+    return i + 1;
+}
+
+void dpmih_ext_return(int h)
+{
+    if (h > 0 && h <= NBLK) g_blk[h - 1].used = 0;
+}
+
 static int blk_of(uint32_t handle, int xms)
 {
     int i = (int)handle - 1;

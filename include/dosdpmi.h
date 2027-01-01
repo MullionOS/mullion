@@ -38,6 +38,11 @@ int  dpmih_int2f(struct x86 *c);
 /* One of the host's own traps, in either mode. */
 void dpmih_trap(struct x86 *c, uint8_t n);
 
+/* Extended memory lent to a native child and given back - see
+   dpmi_host. A handle, or 0 with none to lend. */
+int  dpmih_ext_lend(uint32_t *at, uint32_t *size);
+void dpmih_ext_return(int h);
+
 /* Whether a DPMI client is running, for the log. */
 int  dpmih_active(void);
 

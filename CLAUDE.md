@@ -6744,6 +6744,12 @@ now runs - its SETUP picks the Sound Blaster and the game plays its menu
 with music. XMS is there too. `docs/screenshots/18-jazz.png`; see
 "18.11: a DPMI host in the interpreter, and Jazz Jackrabbit's extender".
 
+**AND ONE MUST FALL 2097, NATIVELY**, as of 18.18: its launcher's
+resident music driver serves the game, which runs on our extender on
+the launcher's own memory, with real-mode calls interpreted.
+`docs/screenshots/18-omf.png`; see "18.18: a native child on its
+parent's machine".
+
 **AND THEY PLAY ON REAL SILICON**, as of 18.9: DOOM, Keen, Wolfenstein 3D,
 Prince of Persia, SimCity 2000, Duke 3D, Police Quest 3 and Blue Force on
 the Sandy Bridge notebook, with sound that no longer crackles - the
@@ -10988,6 +10994,17 @@ movable entries.
           gained nothing and was taken out; a frame that has not changed
           is no longer put on the panel. See "18.17: where an interpreted
           program's time goes".
+    18.18 ~~**A native child on its parent's machine.**~~ Done, January
+          2027: One Must Fall 2097's launcher starts `DOS4GW.EXE
+          MASTER.DAT`, and DOS/4GW's loader naming a program is now
+          answered by running the program natively. A child of an
+          interpreted program runs on the parent's memory, as DOS/4GW did
+          on DOS: conventional memory is its first megabyte, lent XMS its
+          heap, its PSP a block of DOS's; DPMI 0300h to 0302h, and an IRQ
+          left to a driver of the parent's, run in the interpreter. The
+          game's resident music driver plays, and it reaches its pilot
+          screen natively. See "18.18: a native child on its parent's
+          machine".
 
 19. **Wi-Fi, then printing.** Decided together in November 2026 by the
     person whose project this is - see the non-goals, which both left.
@@ -15831,6 +15848,26 @@ been consistent with nothing having changed.
   byte is heard until the Sound Source's first pulse.
 - **EMS MAPPED BY COPYING NEEDS ONE PAGE IN ONE PLACE**, and a move that
   names the frame has to be read as the page mapped there.
+
+### A child on its parent's machine, paid for in 18.18
+
+- **A LAUNCHER CAN LEAVE A DRIVER RESIDENT FOR ITS CHILD**: One Must
+  Fall's keeps its music driver in its own image, INT 60h and the timer
+  hooked, and passes the address of its interface on the command line.
+  A child with memory of its own read zeros there and called INT 0.
+- **SO A NATIVE CHILD RUNS ON THE PARENT'S MEMORY**, which is what
+  DOS/4GW did: its linear 0 is the interpreter's, its heap comes from
+  XMS, and real-mode code goes back to the interpreter - the whole
+  machine, not a copy of the part that seemed to matter.
+- **A NESTED INTERPRETER RUN SAVES THE WHOLE CPU STRUCTURE**, because
+  dosrm's handlers read the global `g_cpu`; it is safe inside a trap only
+  because an F1 instruction ends its step at once.
+- **A VECTOR AT 0000:0000 IS NOT HOOKED**: 60h to 66h are nought, and
+  reflecting an IRQ through one would jump to address zero.
+- **AN IRQ IS EITHER CHAINED TO OR LEFT ALONE**: a program's handler
+  that chains to the default reaches the parent's driver through a HLT
+  stub; one the program never hooked is given straight to it. Both end
+  with this side's EOI, the driver having acknowledged the parent's 8259.
 
 ### Where the time goes, paid for in 18.17
 

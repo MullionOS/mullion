@@ -19526,6 +19526,80 @@ a stale screen, so it is not done.
 - One Must Fall's game, which on silicon should be no slower than the
   rest. A notebook run would say.
 
+## 18.18: a native child on its parent's machine
+
+18.17 left One Must Fall 2097's game unverified, interpreted at a
+millionth of the speed because its launcher, FILE0001.EXE, starts it as
+`DOS4GW.EXE master.dat MASI 44968` - the extender as a file, with its
+program as an argument - and the interpreter ran the real DOS/4GW under
+18.11's host.
+
+### DOS/4GW's loader, answered
+
+**Be the extender rather than run theirs**, which 18.3 said of a bound
+program, applies to the loader as well. A file that is an MZ with no LE
+behind it and Rational's name in its first kilobyte is DOS/4GW's
+loader, and its first argument is the program, found as the loader
+finds it: beside the current directory, with .EXE added when there is
+no extension. MASTER.DAT is an ordinary MZ with an LE at its e_lfanew.
+
+It ran at once, natively: mode 13h, the intro - and then "Music load
+error #25965, loading music file menu.psm", and the game exited with
+10.
+
+### What MASI 44968 was
+
+A probe on DPMI 0300h said the game simulated INT 0 with every register
+nought, from one place, and never allocated DOS memory or opened a
+driver file. The launcher's own log lines said the rest: it read
+SOUNDCRD.INF, hooked INT 60h and the timer, reprogrammed the timer, and
+only then started the game. **MASI's core is resident in the launcher**,
+and 44968 is the address of its interface in the first megabyte - which
+the game reads to find the interrupt to call. A native child had a
+first megabyte of its own, all zeros: INT 0.
+
+### The child on the parent's machine
+
+So a native child of an interpreted program now runs on the parent's
+memory, the way DOS/4GW ran on DOS, rather than on a region of its own:
+
+- the interpreter's memory is below 4 GB and page-aligned, 16 MB, and
+  is the child's address space whole - linear 0 is the parent's 0;
+- the program and its heap go into the largest free stretch of XMS,
+  lent by the host for the child's life (`dpmih_ext_lend`);
+- its environment, PSP, stubs and a real-mode stack are one block of
+  DOS's memory, and DPMI 0100h and 0101h are DOS's own allocation,
+  owned by the child's PSP and freed when it ends;
+- DPMI 0200h and 0201h read and write the parent's vector table;
+- DPMI 0300h, 0301h and 0302h run in the interpreter, the whole
+  50-byte block in and out, a real-mode stack given when SS:SP is
+  nought - except INT 10h and INT 33h, whose screen and pointer are the
+  child's;
+- an IRQ the child's handler chains to the default reaches the parent's
+  handler through a HLT stub per IRQ, and one the child never hooked is
+  given to the parent's handler directly - when the parent hooked it,
+  not our BIOS, DOS or nought.
+
+The interpreter runs nested inside the child's trap: `g_cpu` is saved
+whole, pointed at the call with a return into `F1 E4` at F000:030C, run
+until that trap, and put back. That is safe inside dosrm's own INT 21h
+because an F1 instruction ends its step the moment its trap returns. The
+cards are played on the child's clock meanwhile, `vnow` answering
+`adlib_clock`.
+
+### What it did
+
+The launcher's INT 8 handler at 0328:0144 is given the game's timer
+through the chain, MASI loads MDRV004R.MUS and MDRV000R.MUS through the
+parent's DOS, plays the Sound Blaster at 31250 Hz in stereo, loads
+MENU.PSM and SOUNDS.DAT, and the game goes through its menus to the pilot
+screen with its music, natively (`docs/screenshots/18-omf.png`).
+
+**A parent that holds all of conventional memory lends nothing**, and
+its child runs on a region of its own as before, which the log says:
+DOOM's SETUP is given the whole of it by DOS, and "Save parameters and
+launch DOOM" still plays DOOM that way.
+
 ## 19.1: Wi-Fi, and an address read out of the vector table
 
 Decided in November 2026 by the person whose project this is, together

@@ -91,7 +91,7 @@ static int g_dosrm_trace = 0;
 
 static struct x86  g_cpu;
 static struct vga *g_vga;
-static uint8_t    *g_m;
+static uint8_t    *g_m, *g_m_raw;
 static uint8_t    *g_frame;             /* 720 by 480 palette indices    */
 static uint32_t    g_pal[256];
 static uint8_t    *g_shown;             /* the frame last put on the panel */
@@ -295,8 +295,13 @@ static int      g_idle;
 static uint64_t g_cpu_acc;              /* the program's own clock: steps  */
 
 /* Microseconds since the program started, from the instruction count. */
+static volatile uint8_t g_nested;        /* a native child is running */
+
 static uint64_t vnow(void)
 {
+    /* A native child's real-mode code plays the cards on the clock the
+       child started them on. */
+    if (g_nested) return adlib_clock();
     uint64_t d = (g_cpu.count - g_cnt0) * 1000 / g_ipms;
     uint64_t t;
 
@@ -508,6 +513,7 @@ static const struct { uint16_t mode, w, h; } g_vbe_modes[] = {
 #define VBE_BYTES   0x80000u
 #define VBE_STR_OFF 0x0500u             /* BIOS_SEG: OEM string, mode list */
 #define VBE_WINFN   0x0480u             /* BIOS_SEG: the window function   */
+#define RM_RET_OFF  0x030Cu             /* BIOS_SEG: F1 E4, see hx_rm      */
 static int      g_vesa;                 /* the mode, 1 + index, or 0       */
 static uint32_t g_vbank;                /* the window's 64K bank           */
 static uint8_t *g_vbuf;
@@ -2032,19 +2038,170 @@ static void tail_of(uint32_t tail, char *args)
     args[n] = 0;
 }
 
+/*
+ * **AND THE CHILD RUNS ON THIS MACHINE (18.18)**, the way DOS/4GW ran on
+ * DOS. One Must Fall 2097's launcher keeps its music driver resident
+ * - INT 60h and the timer hooked - and starts the game with the address
+ * of its interface on the command line; a child given a region of its
+ * own found nothing there and said "Music load error". So a child is
+ * lent this machine's memory as its address space: conventional memory
+ * is its first megabyte, extended memory the largest free stretch, and
+ * its PSP and environment a block of DOS's. Real-mode code it asks for -
+ * DPMI 0300h to 0302h, and an interrupt it leaves to a driver of ours -
+ * runs here, on this interpreter, between the child's instructions.
+ */
+static int g_rm_done;
+static uint16_t g_host_owner, g_host_seg;
+
+static uint16_t hx_alloc(uint16_t paras, uint16_t *largest)
+{
+    return mcb_alloc(paras, g_host_owner, largest);
+}
+
+static int hx_free(uint16_t seg)
+{
+    if (!mcb_valid(seg)) return 9;
+    ww(((uint32_t)(seg - 1) << 4) + 1, 0);
+    mcb_merge();
+    return 0;
+}
+
+/* A vector a program put in: not our BIOS's, not DOS's, not nought. */
+static int hx_hooked(uint8_t v)
+{
+    uint16_t off = rw((uint32_t)v * 4), seg = rw((uint32_t)v * 4 + 2);
+    return seg != BIOS_SEG && seg != DOS_SEG && (seg | off) != 0;
+}
+
+static int no_ack(void *ctx) { (void)ctx; return -1; }
+
+static uint32_t rd32(const uint8_t *b) { return (uint32_t)b[0] | (uint32_t)b[1] << 8
+                                             | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24; }
+static uint16_t rd16(const uint8_t *b) { return (uint16_t)(b[0] | b[1] << 8); }
+
+static void hx_rm(int kind, uint8_t vec, uint8_t *b)
+{
+    static uint32_t calls;
+    struct x86 save = g_cpu;
+    uint16_t cs, ip, ss, sp, fl;
+    uint64_t n = 0;
+    int k;
+
+    g_cpu.pm = 0;
+    for (k = 0; k < 6; k++) g_cpu.big[k] = 0;
+    g_cpu.ipmask = g_cpu.spmask = 0xFFFF;
+    g_cpu.r[X86_DI] = rd32(b + 0);  g_cpu.r[X86_SI] = rd32(b + 4);
+    g_cpu.r[X86_BP] = rd32(b + 8);  g_cpu.r[X86_BX] = rd32(b + 16);
+    g_cpu.r[X86_DX] = rd32(b + 20); g_cpu.r[X86_CX] = rd32(b + 24);
+    g_cpu.r[X86_AX] = rd32(b + 28);
+    fl = rd16(b + 32);
+    x86_set_seg(&g_cpu, X86_ES, rd16(b + 34));
+    x86_set_seg(&g_cpu, X86_DS, rd16(b + 36));
+    x86_set_seg(&g_cpu, X86_FS, rd16(b + 38));
+    x86_set_seg(&g_cpu, X86_GS, rd16(b + 40));
+    ss = rd16(b + 48); sp = rd16(b + 46);
+    if (!ss && !sp) { ss = (uint16_t)(g_host_seg + 0x110); sp = 0x500; }
+    x86_set_seg(&g_cpu, X86_SS, ss);
+    g_cpu.r[X86_SP] = sp;
+    if (kind == 0) {
+        ip = rw((uint32_t)vec * 4);
+        cs = rw((uint32_t)vec * 4 + 2);
+    } else {
+        ip = rd16(b + 42);
+        cs = rd16(b + 44);
+    }
+    if (kind != 1) x86_push16(&g_cpu, fl);
+    x86_push16(&g_cpu, BIOS_SEG);
+    x86_push16(&g_cpu, RM_RET_OFF);
+    g_cpu.fl = (kind == 1 ? fl : fl & ~0x0300u) | 0x0002u;
+    x86_set_seg(&g_cpu, X86_CS, cs);
+    g_cpu.ip = ip;
+    g_cpu.intr = 0;
+    g_cpu.ack = no_ack;
+    g_cpu.halted = 0;
+    g_cpu.stop = 0;
+    g_rm_done = 0;
+    while (!g_rm_done && n < 50000000ull) {
+        n += x86_run(&g_cpu, 4096);
+        if (g_cpu.halted || (g_cpu.stop && !g_rm_done)) break;
+    }
+    if (!g_rm_done)
+        kprintf("dosrm: a native child's real-mode call to %04x:%04x did not return "
+                "(%s)\n", (uint32_t)cs, (uint32_t)ip,
+                g_cpu.halted ? "halted" : g_cpu.stop ? "stopped" : "50 million instructions");
+    if (!calls++)
+        kprintf("dosrm: a native child's first real-mode %s, %04x:%04x\n",
+                kind == 0 ? "interrupt" : "far call", (uint32_t)cs, (uint32_t)ip);
+    for (k = 0; k < 4; k++) {
+        b[0 + k]  = (uint8_t)(g_cpu.r[X86_DI] >> (8 * k));
+        b[4 + k]  = (uint8_t)(g_cpu.r[X86_SI] >> (8 * k));
+        b[8 + k]  = (uint8_t)(g_cpu.r[X86_BP] >> (8 * k));
+        b[16 + k] = (uint8_t)(g_cpu.r[X86_BX] >> (8 * k));
+        b[20 + k] = (uint8_t)(g_cpu.r[X86_DX] >> (8 * k));
+        b[24 + k] = (uint8_t)(g_cpu.r[X86_CX] >> (8 * k));
+        b[28 + k] = (uint8_t)(g_cpu.r[X86_AX] >> (8 * k));
+    }
+    b[32] = (uint8_t)g_cpu.fl; b[33] = (uint8_t)(g_cpu.fl >> 8);
+    b[34] = (uint8_t)g_cpu.sr[X86_ES]; b[35] = (uint8_t)(g_cpu.sr[X86_ES] >> 8);
+    b[36] = (uint8_t)g_cpu.sr[X86_DS]; b[37] = (uint8_t)(g_cpu.sr[X86_DS] >> 8);
+    b[38] = (uint8_t)g_cpu.sr[X86_FS]; b[39] = (uint8_t)(g_cpu.sr[X86_FS] >> 8);
+    b[40] = (uint8_t)g_cpu.sr[X86_GS]; b[41] = (uint8_t)(g_cpu.sr[X86_GS] >> 8);
+    g_cpu = save;
+}
+
 /* The child's exit code, -2 for a real-mode file, or -1. */
 static int exec_child(const char *path, const char *args, int *err)
 {
-    int n, code;
+    struct dpmi_host h;
+    uint16_t largest = 0;
+    int n, code, lent = 0;
 
     for (n = 0; args[n] == ' '; n++) ;
     kprintf("dosrm: EXEC %s%s%s\n", path, args[n] ? " " : "", args + n);
+
+    h.mem = g_m;
+    h.memsz = g_memsz;
+    h.pit_div = (uint16_t)g_pit_reload[0];
+    h.dos_alloc = hx_alloc;
+    h.dos_free = hx_free;
+    h.rm = hx_rm;
+    h.hooked = hx_hooked;
+    g_host_seg = mcb_alloc(0x160, 8, &largest);
+    if (g_host_seg) {
+        g_host_owner = (uint16_t)(g_host_seg + 0x100);
+        ww(((uint32_t)(g_host_seg - 1) << 4) + 1, g_host_owner);
+        h.seg = g_host_seg;
+        for (code = 0; code < 0x1600; code++) wb(((uint32_t)g_host_seg << 4) + (uint32_t)code, 0);
+        lent = dpmih_ext_lend(&h.ext_at, &h.ext_size);
+    }
+
+    if (!lent)
+        kprintf("dosrm: %s, so the child runs on a region of its own\n",
+                g_host_seg ? "no extended memory to lend" : "no conventional memory for the child");
 
     adlib_stop();
     sb_stop();
     mpu_stop();
     lpt_stop();
-    code = dpmi_run(path, args + n, g_cwd, g_out, g_out_ctx);
+    g_nested = 1;
+    code = dpmi_run_on(path, args + n, g_cwd, g_out, g_out_ctx, lent ? &h : 0);
+    g_nested = 0;
+    if (lent) dpmih_ext_return(lent);
+    if (g_host_seg) {
+        /* what the child had of DOS's memory goes with it */
+        uint16_t sg = ENV_MCB;
+        int k;
+        for (k = 0; k < 2048; k++) {
+            uint32_t a = (uint32_t)sg << 4;
+            char kd = (char)rb(a);
+            if (kd != 'M' && kd != 'Z') break;
+            if (rw(a + 1) == g_host_owner) ww(a + 1, 0);
+            if (kd == 'Z') break;
+            sg = (uint16_t)(sg + rw(a + 3) + 1);
+        }
+        mcb_merge();
+        g_host_seg = 0;
+    }
 
     adlib_start(vnow());
     sb_start(vnow(), sb_mem);
@@ -2976,6 +3133,7 @@ static void trap(void *ctx, struct x86 *c, uint8_t n)
     case 0x27: terminate(0); return;
     case 0x2F: int2f(); return;
     case 0xE0: mouse_returned(); return;
+    case 0xE4: g_rm_done = 1; g_cpu.stop = 1; return;
     case 0xE2:                  /* MSCD001's strategy: keep ES:BX */
         g_cd_req = g_cpu.base[X86_ES] + BX;
         return;
@@ -3308,6 +3466,8 @@ static void build_bios(void)
     vec(0x06, BIOS_SEG, 0x0304);
     s[1] = 0xE0;                                /* a mouse handler's return */
     rom(0x0308, s, 2);
+    s[1] = 0xE4;                                /* a native child's call's */
+    rom(RM_RET_OFF, s, 2);
     {                                           /* MSCD001, see mscdex() */
         static const uint8_t hdr[22] = {
             0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0xC8,
@@ -3724,9 +3884,15 @@ int dosrm_run(const char *path, const char *args, const char *cwd,
     }
     vfs_close(f);
 
+    /*
+     * **BELOW 4 GB AND ON A PAGE**, since 18.18: a native child runs on
+     * this memory as its address space, through selectors whose base is
+     * 32 bits.
+     */
     g_memsz = DOS_MEMSZ;
-    g_m = kalloc(g_memsz);
-    if (!g_m) { g_memsz = X86_MEM; g_m = kalloc(g_memsz); }
+    g_m_raw = kalloc_low(g_memsz + 4096);
+    if (!g_m_raw) { g_memsz = X86_MEM; g_m_raw = kalloc_low(g_memsz + 4096); }
+    g_m = g_m_raw ? (uint8_t *)(((uint64_t)g_m_raw + 4095) & ~4095ull) : 0;
     g_vga = kalloc(sizeof(struct vga));
     g_frame = kalloc(720 * 480);
     g_shown = kalloc(720 * 480);
@@ -3848,7 +4014,8 @@ done:
     mpu_stop();
     lpt_stop();
     dosmouse_stop();
-    if (g_m) kfree(g_m);
+    if (g_m_raw) kfree(g_m_raw);
+    g_m_raw = 0;
     if (g_vga) kfree(g_vga);
     if (g_frame) kfree(g_frame);
     if (g_shown) kfree(g_shown);

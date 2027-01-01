@@ -84,6 +84,19 @@ static uint8_t   *g_mem;                /* the region, program address 0 */
 static uint32_t   g_base;               /* the same, as a linear address */
 static uint16_t   g_cs, g_ds, g_psp_sel, g_env_sel;
 static uint32_t   g_heap, g_dos_next;
+/*
+ * **ON THE PARENT'S MACHINE, WHEN THERE IS ONE (18.18).** A child of an
+ * interpreted program runs on that program's memory, as DOS/4GW ran on
+ * DOS: its first megabyte is the parent's conventional memory, its heap
+ * is extended memory the parent lends, and real-mode code is the
+ * parent's to run. Standalone, these are the region's own constants.
+ */
+static const struct dpmi_host *g_host;
+static uint32_t   g_region = REGION;    /* the program's address space   */
+static uint32_t   g_top = REGION;       /* where the heap stops          */
+static uint32_t   g_prog_at = PROG_AT;
+static uint32_t   g_psp_para = PSP_PARA, g_env_para = ENV_PARA;
+static uint32_t   g_stub = 0x500;       /* the stubs below, in the region */
 static struct vfs_file *g_fh[MAX_FILES];
 static char       g_cwd[VFS_MAX_PATH];
 static uint32_t   g_dta;                /* program address               */
@@ -138,7 +151,7 @@ static void once(int key, const char *what, uint32_t a, uint32_t b)
 /* A program address range, as a kernel pointer, or NULL if it runs off. */
 static uint8_t *at(uint32_t a, uint32_t n)
 {
-    if ((uint64_t)a + n > REGION) return 0;
+    if ((uint64_t)a + n > g_region) return 0;
     return g_mem + a;
 }
 
@@ -203,7 +216,7 @@ static int dos_path(uint32_t a, char *outp, int max)
     int i, n = 0;
 
     if (!s) return 0;
-    for (i = 0; i < VFS_MAX_PATH - 1 && a + i < REGION && s[i]; i++)
+    for (i = 0; i < VFS_MAX_PATH - 1 && a + i < g_region && s[i]; i++)
         name[i] = upc((char)s[i] == '/' ? '\\' : (char)s[i]);
     name[i] = 0;
     if (!name[0]) return 0;
@@ -249,7 +262,7 @@ static void close_all(void)
 
 static uint32_t heap_free(void)
 {
-    return REGION > g_heap ? REGION - g_heap : 0;
+    return g_top > g_heap ? g_top - g_heap : 0;
 }
 
 /* DPMI 0501h: from the top of the heap, which never comes back down -
@@ -288,7 +301,7 @@ static uint16_t new_sel(uint32_t pbase, uint32_t bytes, int code)
     uint16_t s;
 
     if (g_nsels >= MAX_SELS) return 0;
-    if ((uint64_t)pbase + bytes > REGION) bytes = REGION - pbase;
+    if ((uint64_t)pbase + bytes > g_region) bytes = g_region - pbase;
     s = ldt_alloc_desc();
     if (!s) return 0;
     if (ldt_set_desc(s, g_base + pbase, bytes ? bytes : 1, code) != 0) {
@@ -552,8 +565,8 @@ static void int21(struct regs *r)
             ret_err(r, 9);
             return;
         }
-        if (want > REGION) {
-            set32(&r->rbx, REGION >> 4);
+        if (want > g_top) {
+            set32(&r->rbx, g_top >> 4);
             ret_err(r, 8);
             return;
         }
@@ -700,8 +713,8 @@ static void int31(struct regs *r)
         uint32_t lim = ldt_limit(BX(r)) + 1;
         if (ours(BX(r)) < 0 || base == 0xFFFFFFFFu) { ret_err(r, 0x8022); return; }
         if (AX(r) == 0x0007) base = v; else lim = v + 1;
-        if (base >= REGION) { ret_err(r, 0x8025); return; }
-        if ((uint64_t)base + lim > REGION) lim = REGION - base;
+        if (base >= g_region) { ret_err(r, 0x8025); return; }
+        if ((uint64_t)base + lim > g_region) lim = g_region - base;
         ldt_set_desc(BX(r), g_base + base, lim, 0);
         return;
     }
@@ -721,6 +734,15 @@ static void int31(struct regs *r)
     case 0x0100: {                                  /* DOS memory */
         uint32_t bytes = (uint32_t)BX(r) << 4;
         uint32_t a = (g_dos_next + 15) & ~15u;
+        if (g_host) {                           /* the parent's DOS's */
+            uint16_t largest = 0, seg = g_host->dos_alloc((uint16_t)BX(r), &largest);
+            if (!seg) { set16(&r->rbx, largest); ret_err(r, 8); return; }
+            sel = new_sel((uint32_t)seg << 4, bytes ? bytes : 16, 0);
+            if (!sel) { g_host->dos_free(seg); ret_err(r, 8); return; }
+            set16(&r->rax, seg);
+            set16(&r->rdx, sel);
+            return;
+        }
         if (a + bytes > DOSMEM_HI) {
             set16(&r->rbx, (uint16_t)((DOSMEM_HI - a) >> 4));
             ret_err(r, 8);
@@ -734,16 +756,32 @@ static void int31(struct regs *r)
         return;
     }
     case 0x0101:
+        if (g_host && ours(DX(r)) >= 0) {
+            uint32_t b0 = ldt_base(DX(r)) - g_base;
+            if (b0 < 0xA0000 && !(b0 & 15)) g_host->dos_free((uint16_t)(b0 >> 4));
+        }
         if ((i = ours(DX(r))) >= 0) {
             ldt_free(DX(r));
             g_sels[i] = g_sels[--g_nsels];
         }
         return;
     case 0x0200:
+        if (g_host) {                           /* the parent's own table */
+            uint32_t v = (uint32_t)BL(r) * 4;
+            set16(&r->rcx, (uint16_t)(g_mem[v + 2] | g_mem[v + 3] << 8));
+            set16(&r->rdx, (uint16_t)(g_mem[v] | g_mem[v + 1] << 8));
+            return;
+        }
         set16(&r->rcx, (uint16_t)(g_rmvec[BL(r)] >> 16));
         set16(&r->rdx, (uint16_t)g_rmvec[BL(r)]);
         return;
     case 0x0201:
+        if (g_host) {
+            uint32_t v = (uint32_t)BL(r) * 4;
+            g_mem[v] = (uint8_t)DX(r); g_mem[v + 1] = (uint8_t)(DX(r) >> 8);
+            g_mem[v + 2] = (uint8_t)CX(r); g_mem[v + 3] = (uint8_t)(CX(r) >> 8);
+            return;
+        }
         g_rmvec[BL(r)] = (uint32_t)CX(r) << 16 | DX(r);
         return;
     case 0x0202:
@@ -785,6 +823,18 @@ static void int31(struct regs *r)
         t.rflags = (uint64_t)(b[32] | b[33] << 8);
         t.es = (uint64_t)(b[34] | b[35] << 8);
 #undef RD32
+        if (g_host && (AX(r) != 0x0300 || (BL(r) != 0x10 && BL(r) != 0x33))) {
+            /*
+             * **ON A PARENT'S MACHINE REAL MODE IS REAL**: a far call, or
+             * an interrupt through the parent's own table - a driver it
+             * left resident, its DOS, its BIOS - runs in its interpreter
+             * with the whole block, CS:IP and SS:SP included. Video and
+             * the mouse stay this side's, whose screen and pointer they
+             * are.
+             */
+            g_host->rm(AX(r) - 0x0300, BL(r), b);
+            return;
+        }
         if (AX(r) != 0x0300) {
             once(13, "DPMI real-mode far call", AX(r), 0);
         } else if (BL(r) == 0x10) {
@@ -866,7 +916,7 @@ static void int31(struct regs *r)
          */
         if (!p) { ret_err(r, 0x8021); return; }
         {
-            uint32_t pg = fr >> 12, tot = REGION >> 12;
+            uint32_t pg = fr >> 12, tot = g_region >> 12;
             uint32_t f[9] = { fr, pg, pg, tot, tot, pg, tot, pg, 0 };
             for (k = 0; k < 48; k++) p[k] = 0xFF;
             for (k = 0; k < 36; k++) p[k] = (uint8_t)(f[k / 4] >> (8 * (k % 4)));
@@ -1112,10 +1162,12 @@ static void fault(struct regs *r, const char *why)
  * did and is how the virtual PIC learns the handler finished; for any
  * other vector, a bare IRETD.
  */
-#define STUB_IRQ   0x0500u
-#define STUB_IRET  0x0510u
-#define STUB_RET   0x0520u              /* HLT: a chain of handlers is done */
-#define STUB_CB    0x0530u              /* HLT: a mouse event handler is done */
+#define STUB_IRQ   (g_stub + 0x00u)
+#define STUB_IRET  (g_stub + 0x10u)
+#define STUB_RET   (g_stub + 0x20u)     /* HLT: a chain of handlers is done */
+#define STUB_CB    (g_stub + 0x30u)     /* HLT: a mouse event handler is done */
+#define STUB_REFL  (g_stub + 0x40u)     /* on a parent's machine, 16 bytes
+                                           per IRQ: HLT, then STUB_IRQ's EOI */
 
 /* The virtual 8259 and 8254, and what has been asked of them. */
 static uint8_t  g_pic_mask;
@@ -2029,7 +2081,8 @@ static int mouse_call(struct regs *r)
     if (!(p = ptr((uint16_t)r->ss3, sp, 8))) return 0;
     g_cb_saved = *r;
     g_cb_vif = g_vif;
-    p[0] = (uint8_t)STUB_CB; p[1] = (uint8_t)(STUB_CB >> 8); p[2] = 0; p[3] = 0;
+    p[0] = (uint8_t)STUB_CB; p[1] = (uint8_t)(STUB_CB >> 8);
+    p[2] = (uint8_t)(STUB_CB >> 16); p[3] = 0;
     p[4] = (uint8_t)g_cs; p[5] = (uint8_t)(g_cs >> 8); p[6] = 0; p[7] = 0;
     r->rsp3 = sp;
     r->rax = m.ax; r->rbx = m.bx; r->rcx = m.cx; r->rdx = m.dx;
@@ -2044,6 +2097,26 @@ static int mouse_call(struct regs *r)
         kprintf("dpmi: the mouse event handler at %04x:%08x first called\n",
                 (uint32_t)m.es, m.off);
     return 1;
+}
+
+/*
+ * An interrupt run by the parent's real-mode handler for it: a zeroed
+ * register block, so that the handler gets the parent's stack.
+ */
+static uint32_t g_reflected;
+
+static void reflect(uint8_t v)
+{
+    uint8_t b[50];
+    int k;
+
+    for (k = 0; k < 50; k++) b[k] = 0;
+    b[32] = 0x02;
+    g_host->rm(0, v, b);
+    if (!g_reflected++)
+        kprintf("dpmi: IRQ vector 0x%x first given to the parent's handler at %04x:%04x\n",
+                (uint32_t)v, (uint32_t)(g_mem[v * 4 + 2] | g_mem[v * 4 + 3] << 8),
+                (uint32_t)(g_mem[v * 4] | g_mem[v * 4 + 1] << 8));
 }
 
 static void deliver(struct regs *r)
@@ -2084,6 +2157,26 @@ static void deliver(struct regs *r)
     if (g_nframes) g_n_live++;
     else if (!g_vif) g_n_cli++;
     if (!g_vif || g_nframes || !mine((uint16_t)r->cs)) return;
+
+    /* On a parent's machine, an interrupt the program left alone that a
+       driver of the parent's hooked goes to that driver. */
+    if (g_host) {
+        int n = 0;
+        while (n++ < 3 && g_irq0_pend && !g_hooked[8] && !(g_pic_mask & 1)
+               && g_host->hooked(8)) {
+            g_irq0_pend--;
+            g_delivered[0]++;
+            reflect(8);
+        }
+        if (sb_irq_raises() != g_sb_seen && !g_hooked[8 + sb_irq()]
+            && !(g_pic_mask & (1 << sb_irq())) && g_host->hooked((uint8_t)(8 + sb_irq()))) {
+            g_sb_seen++;
+            g_delivered[sb_irq()]++;
+            reflect((uint8_t)(8 + sb_irq()));
+            g_eois++;
+            sb_eoi();
+        }
+    }
 
     /* In the PIC's priority order, the timer first. */
     if (g_irq0_pend && g_hooked[8] && !(g_pic_mask & 1)) {
@@ -2309,6 +2402,21 @@ int dpmi_trap(struct regs *r)
         deliver(r);
         return 1;
     }
+    if (r->int_no == 13 && r->err_code == 0 && (uint16_t)r->cs == g_cs && g_host
+        && E32(r->rip) >= STUB_REFL && E32(r->rip) < STUB_REFL + 128
+        && !((E32(r->rip) - STUB_REFL) & 15)) {
+        /*
+         * **A HANDLER CHAINING TO THE DEFAULT, ON A PARENT'S MACHINE**,
+         * reaches what the parent's vector table says - a driver it left
+         * resident - as DOS/4GW reflected an interrupt to real mode. Then
+         * the stub's own EOI, which the real-mode handler gave the
+         * parent's 8259 rather than this one.
+         */
+        uint8_t v = (uint8_t)(8 + (E32(r->rip) - STUB_REFL) / 16);
+        if (g_host->hooked(v)) reflect(v);
+        r->rip = E32(r->rip) + 1;
+        return 1;
+    }
     if (r->int_no == 13 && r->err_code == 0 && (uint16_t)r->cs == g_cs
         && E32(r->rip) == STUB_RET) {
         chain_returned(r);
@@ -2428,9 +2536,74 @@ static void put_env(uint8_t *env, const char *path)
     env[n] = 0;
 }
 
+/*
+ * **DOS/4GW'S OWN LOADER, NAMING A PROGRAM, IS ANSWERED BY RUNNING THE
+ * PROGRAM.** One Must Fall 2097's launcher starts `DOS4GW.EXE MASTER.DAT`,
+ * the extender as a file with its program as an argument, rather than a
+ * program bound to it - so the interpreter ran the real DOS/4GW under
+ * its DPMI host at a millionth of the speed. The answer is the one 18.3
+ * gave a bound program: be the extender rather than run theirs. A file
+ * that is an MZ with no LE behind it and Rational's name in its first
+ * kilobyte is the loader, and its first argument is the program, found
+ * as the loader finds it - beside the current directory, .EXE if it has
+ * no extension of its own.
+ */
+static int is_dos4g_loader(const uint8_t *f, uint32_t len)
+{
+    uint32_t i, end = len < 1024 ? len : 1024;
+
+    if (len < 64 || f[0] != 'M' || f[1] != 'Z') return 0;
+    for (i = 0; i + 6 <= end; i++)
+        if (f[i] == 'D' && f[i + 1] == 'O' && f[i + 2] == 'S' && f[i + 3] == '/'
+            && f[i + 4] == '4' && f[i + 5] == 'G')
+            return 1;
+    return 0;
+}
+
+/* The loader's argument as a path, and where the rest of the tail starts. */
+static int loader_target(const char *args, const char *cwd, char *out, int max,
+                         const char **rest)
+{
+    char name[80];
+    int n = 0, k = 0, dot = 0, i;
+
+    while (*args == ' ') args++;
+    while (args[n] && args[n] != ' ' && n < (int)sizeof(name) - 5) {
+        char ch = args[n];
+        if (ch == '.') dot = 1;
+        if (ch == '\\' || ch == '/' || ch == ':') dot = 0;
+        name[n++] = ch;
+    }
+    name[n] = 0;
+    if (!n) return -1;
+    *rest = args + n;
+    while (**rest == ' ') (*rest)++;
+    if (!dot) { name[n++] = '.'; name[n++] = 'E'; name[n++] = 'X'; name[n++] = 'E'; name[n] = 0; }
+    if (name[1] == ':') {
+        scpy(out, name, max);
+        return 0;
+    }
+    if (name[0] == '\\') {
+        out[k++] = cwd[0]; out[k++] = ':';
+    } else {
+        for (i = 0; cwd[i] && k < max - 1; i++) out[k++] = cwd[i];
+        if (k && out[k - 1] != '\\' && k < max - 1) out[k++] = '\\';
+    }
+    for (i = 0; name[i] && k < max - 1; i++) out[k++] = name[i];
+    out[k] = 0;
+    return 0;
+}
+
 int dpmi_run(const char *path, const char *args, const char *cwd,
              dpmi_out_fn outf, void *ctx)
 {
+    return dpmi_run_on(path, args, cwd, outf, ctx, 0);
+}
+
+int dpmi_run_on(const char *path, const char *args, const char *cwd,
+                dpmi_out_fn outf, void *ctx, const struct dpmi_host *host)
+{
+    static int via_loader;
     struct vfs_dirent e;
     struct vfs_file *f;
     struct le_image img;
@@ -2459,26 +2632,62 @@ int dpmi_run(const char *path, const char *args, const char *cwd,
     }
     vfs_close(f);
 
-    /* Not an extender's program: a real-mode one, which is dosrm.c's. */
+    /* Not an extender's program: a real-mode one, which is dosrm.c's -
+       unless it is DOS/4GW's own loader naming one. */
     if (le_probe(file, len, &img) != 0) {
+        char target[96];
+        const char *rest;
+        int loader = !via_loader && is_dos4g_loader(file, len)
+                     && loader_target(args, cwd, target, (int)sizeof(target), &rest) == 0
+                     && vfs_stat(target, &e) == 0;
+
         kfree(file);
         g_out = 0;
+        if (loader) {
+            kprintf("dpmi: %s is DOS/4GW's loader; running %s on this extender\n",
+                    path, target);
+            via_loader = 1;
+            code = dpmi_run_on(target, rest, cwd, outf, ctx, host);
+            via_loader = 0;
+            return code;
+        }
         return -2;
     }
 
-    raw = kalloc_low(REGION + 4096);
-    if (!raw) {
-        kfree(file);
-        out("Not enough memory for an MS-DOS program.\r\n", -1);
-        return -1;
+    g_host = host;
+    raw = 0;
+    if (host) {
+        /* The parent's memory is the address space, whole; the program
+           goes into the extended memory it lent, and the PSP, the
+           environment, the stubs and a real-mode stack into the block of
+           conventional memory it gave - see dpmi.h. */
+        g_mem = host->mem;
+        g_region = host->memsz;
+        g_prog_at = host->ext_at;
+        g_top = host->ext_at + host->ext_size;
+        g_env_para = host->seg;
+        g_psp_para = host->seg + 0x100u;
+        g_stub = ((uint32_t)host->seg + 0x110u) << 4;
+    } else {
+        raw = kalloc_low(REGION + 4096);
+        if (!raw) {
+            kfree(file);
+            out("Not enough memory for an MS-DOS program.\r\n", -1);
+            return -1;
+        }
+        g_mem = (uint8_t *)(((uint64_t)raw + 4095) & ~4095ull);
+        g_region = g_top = REGION;
+        g_prog_at = PROG_AT;
+        g_env_para = ENV_PARA;
+        g_psp_para = PSP_PARA;
+        g_stub = 0x500;
+        for (len = 0; len < PROG_AT; len++) g_mem[len] = 0;
     }
-    g_mem = (uint8_t *)(((uint64_t)raw + 4095) & ~4095ull);
     g_base = (uint32_t)(uint64_t)g_mem;
-    for (len = 0; len < PROG_AT; len++) g_mem[len] = 0;
     len = e.size;
 
-    g_cs = ldt_alloc32(g_base, REGION, 1);
-    g_ds = ldt_alloc32(g_base, REGION, 0);
+    g_cs = ldt_alloc32(g_base, g_region, 1);
+    g_ds = ldt_alloc32(g_base, g_region, 0);
     g_nsels = 0;
     if (!g_cs || !g_ds) {
         out("No descriptors for an MS-DOS program.\r\n", -1);
@@ -2486,7 +2695,7 @@ int dpmi_run(const char *path, const char *args, const char *cwd,
         goto done;
     }
 
-    if (le_load(file, len, &img, g_mem, REGION, PROG_AT, g_cs, g_ds) != 0) {
+    if (le_load(file, len, &img, g_mem, g_top, g_prog_at, g_cs, g_ds) != 0) {
         out("The program's image could not be loaded.\r\n", -1);
         code = -1;
         goto done;
@@ -2501,7 +2710,8 @@ int dpmi_run(const char *path, const char *args, const char *cwd,
     g_dos_next = DOSMEM_LO;
     for (i = 0; i < MAX_BLOCKS; i++) { g_blk[i].at = 0; g_blk[i].used = 0; }
     for (i = 0; i < 256; i++) {
-        g_pmvec[i] = (i >= 8 && i < 16) ? STUB_IRQ : STUB_IRET;
+        g_pmvec[i] = (i >= 8 && i < 16) ? (host ? STUB_REFL + 16u * (uint32_t)(i - 8) : STUB_IRQ)
+                                         : STUB_IRET;
         g_pmvec_sel[i] = g_cs;
         g_hooked[i] = 0;
         g_rmvec[i] = 0;
@@ -2512,10 +2722,16 @@ int dpmi_run(const char *path, const char *args, const char *cwd,
         g_mem[STUB_IRET] = 0xCF;
         g_mem[STUB_RET] = 0xF4;
         g_mem[STUB_CB] = 0xF4;
+        for (i = 0; i < 8; i++) {
+            uint32_t k;
+            g_mem[STUB_REFL + 16u * (uint32_t)i] = 0xF4;
+            for (k = 0; k < sizeof(irq); k++)
+                g_mem[STUB_REFL + 16u * (uint32_t)i + 1 + k] = irq[k];
+        }
     }
     for (i = 0; i < 8; i++) g_ret[i].used = 0;
     g_ret_next = 0;
-    g_pic_mask = 0; g_pit_div = 0; g_pit_hi = 0;
+    g_pic_mask = 0; g_pit_div = host ? host->pit_div : 0; g_pit_hi = 0;
     g_irq0_pend = 0; g_irq0_acc = 0; g_irq0_ms = timer_ms();
     g_kbh = g_kbt = 0; g_kb_cur = 0; g_nframes = 0;
     adlib_start(adlib_clock());
@@ -2542,16 +2758,16 @@ int dpmi_run(const char *path, const char *args, const char *cwd,
     for (i = 0; i < 64; i++) g_quiet[i] = 0;
     for (i = 0; i < MAX_FILES; i++) g_fh[i] = 0;
     scpy(g_cwd, cwd, sizeof(g_cwd));
-    g_dta = (uint32_t)PSP_PARA * 16 + 0x80;
+    g_dta = g_psp_para * 16 + 0x80;
     g_vif = 1;
     g_cur = 0; g_cur_sp = 0; g_banner_row = 0; g_banner_seen = 0;
     g_delivered[0] = g_delivered[1] = 0;
 
     /* The PSP and the environment, in conventional memory. */
-    psp = g_mem + PSP_PARA * 16;
-    put_env(g_mem + ENV_PARA * 16, path);
-    g_env_sel = new_sel(ENV_PARA * 16, 0x1000, 0);
-    g_psp_sel = new_sel(PSP_PARA * 16, 0x100, 0);
+    psp = g_mem + g_psp_para * 16;
+    put_env(g_mem + g_env_para * 16, path);
+    g_env_sel = new_sel(g_env_para * 16, 0x1000, 0);
+    g_psp_sel = new_sel(g_psp_para * 16, 0x100, 0);
     psp[0] = 0xCD; psp[1] = 0x20;
     psp[2] = 0x00; psp[3] = 0xA0;                   /* top of memory */
     psp[0x2C] = (uint8_t)g_env_sel;
@@ -2571,8 +2787,9 @@ int dpmi_run(const char *path, const char *args, const char *cwd,
     g_dpmi_sel[4] = 0;
     g_dpmi_sel[5] = 0;
 
-    kprintf("dpmi: entering %s at %04x:%08x, region at 0x%08x, %u KB heap\n",
-            path, (uint32_t)g_cs, img.eip, g_base, heap_free() / 1024);
+    kprintf("dpmi: entering %s at %04x:%08x, region at 0x%08x, %u KB heap%s\n",
+            path, (uint32_t)g_cs, img.eip, g_base, heap_free() / 1024,
+            host ? ", on its parent's machine" : "");
 
     saved_ksp  = g_call16_sp;
     saved_rsp0 = thread_get_rsp0();
@@ -2598,8 +2815,9 @@ done:
     if (g_cs) ldt_free(g_cs);
     if (g_ds) ldt_free(g_ds);
     g_cs = g_ds = 0;
-    vm_revoke_user((uint64_t)g_base, REGION);
-    kfree(raw);
+    vm_revoke_user((uint64_t)g_base, g_region);
+    if (raw) kfree(raw);
+    g_host = 0;
     if (file) kfree(file);
     g_mem = 0;
     g_out = 0;
