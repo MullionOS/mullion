@@ -76,6 +76,38 @@ static uint8_t from_bcd(uint8_t v)
 /* And back, for `rtc_set`. The flag rather than two functions, because
    whether the chip is in BCD is one bit of status B that both
    directions have to read the same way. */
+static uint8_t to_bcd(uint8_t v, int bcd);
+
+uint8_t rtc_cmos_dos(uint8_t index)
+{
+    struct rtc_time t;
+    int64_t days;
+
+    index &= 0x7F;
+    switch (index) {
+    case 0x0A: return 0x26;                 /* 32768 Hz, 1024 Hz, no UIP */
+    case 0x0B: return 0x02;                 /* 24-hour, BCD */
+    case 0x0C: return 0x00;
+    case 0x0D: return 0x80;                 /* the battery is good */
+    }
+    if (index > 0x09 && index != 0x32) return 0;
+    rtc_now(&t);
+    if (!t.valid) return 0;
+    switch (index) {
+    case 0x00: return to_bcd(t.second, 1);
+    case 0x02: return to_bcd(t.minute, 1);
+    case 0x04: return to_bcd(t.hour, 1);
+    case 0x06:                              /* 1 is Sunday */
+        days = rtc_time_from_civil(t.year, t.month, t.day, 0, 0, 0) / 86400;
+        return (uint8_t)(((days + 4) % 7 + 7) % 7 + 1);
+    case 0x07: return to_bcd(t.day, 1);
+    case 0x08: return to_bcd(t.month, 1);
+    case 0x09: return to_bcd((uint8_t)(t.year % 100), 1);
+    case 0x32: return to_bcd((uint8_t)(t.year / 100), 1);
+    }
+    return 0;                               /* the alarm registers */
+}
+
 static uint8_t to_bcd(uint8_t v, int bcd)
 {
     if (!bcd) return v;

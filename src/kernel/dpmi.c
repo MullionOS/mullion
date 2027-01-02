@@ -404,6 +404,12 @@ static void int21(struct regs *r)
         set16(&r->rcx, 512);
         set16(&r->rdx, 0xFFFF);
         return;
+    case 0x2B: case 0x2D:
+        /* Setting the date or the time: accepted, as the interpreter's
+           DOS does, and the clock left alone - a game's idea of the
+           time is not the machine's. Rise of the Triad asks. */
+        set8l(&r->rax, 0);
+        return;
     case 0x2A: case 0x2C: {
         struct rtc_time t;
         int cs = rtc_now_cs(&t);
@@ -1032,6 +1038,9 @@ static void int10(struct regs *r)
      * console and the positioning is answered without being honoured -
      * the prompt is a stream, not a screen with addressable cells.
      */
+    case 0x01:
+        /* The cursor's shape; the prompt draws its own caret. */
+        return;
     case 0x02:
         /* DOOM redraws its title bar on row 0 after every stage of its
            startup; a stream shows it once - see dos_text. */
@@ -1171,6 +1180,7 @@ static void fault(struct regs *r, const char *why)
 
 /* The virtual 8259 and 8254, and what has been asked of them. */
 static uint8_t  g_pic_mask;
+static uint8_t  g_cmos_i;                  /* the CMOS index, port 70h */
 static uint32_t g_delivered[16];
 static uint32_t g_eois;                 /* acknowledgements seen */
 static int      g_nframes;              /* frames in the live chain      */
@@ -1571,6 +1581,9 @@ static void out8(uint16_t port, uint8_t v)
         if (++g_dacw_c == 3) { dac_set(g_dacw & 255); g_dacw_c = 0; g_dacw++; }
         return;
     case 0x3C0: case 0x3C2: case 0x3C6: return;
+    case 0x201: return;                         /* the game port's one-shots */
+    case 0x70: g_cmos_i = (uint8_t)v; return;
+    case 0x71: case 0x80: return;
     }
     once(11, "OUT to port", port, v);
 }
@@ -1601,6 +1614,9 @@ static uint8_t in8(uint16_t port)
         return v;
     }
     case 0x3CC: return 0x63;
+    case 0x201: return 0xFF;                    /* no joystick */
+    case 0x70: return 0xFF;
+    case 0x71: return rtc_cmos_dos(g_cmos_i);
     case 0x3DA:
         /*
          * The retrace bit, which a game waits on in both directions -

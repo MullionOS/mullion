@@ -371,6 +371,7 @@ static int      g_pit_rd[3];
 static uint64_t g_pit_epoch, g_pit_next;
 static uint32_t g_pit_owed;
 static uint8_t  g_port61;
+static uint8_t  g_cmos_i;                  /* the CMOS index, port 70h */
 
 static volatile uint8_t g_kq[64];
 static volatile int     g_kqh, g_kqt;
@@ -573,7 +574,7 @@ static uint8_t io_in(void *ctx, uint16_t port)
     }
     case 0x64: return (uint8_t)(0x14 | (g_kb_obf ? 1 : 0));
     case 0x70: return 0xFF;
-    case 0x71: return 0x00;
+    case 0x71: return rtc_cmos_dos(g_cmos_i);
     case 0x201: return 0xFF;                    /* no joystick */
     case 0x3DA: case 0x3BA: {
         /*
@@ -670,7 +671,8 @@ static void io_out(void *ctx, uint16_t port, uint8_t v)
     case 0x61:
         g_port61 = v;
         return;
-    case 0x70: case 0x71: case 0x80: return;
+    case 0x70: g_cmos_i = v; return;
+    case 0x71: case 0x80: return;
     case 0x201: return;
     }
     if (vga_out(g_vga, port, v)) return;

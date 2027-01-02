@@ -6748,7 +6748,9 @@ with music. XMS is there too. `docs/screenshots/18-jazz.png`; see
 resident music driver serves the game, which runs on our extender on
 the launcher's own memory, with real-mode calls interpreted.
 `docs/screenshots/18-omf.png`; see "18.18: a native child on its
-parent's machine".
+parent's machine". **And it fights, and Rise of the Triad plays**, as of
+18.19, with Blake Stone and Cosmo interpreted beside them; see "18.19:
+three more games, a fight, and a clock read through its ports".
 
 **AND THEY PLAY ON REAL SILICON**, as of 18.9: DOOM, Keen, Wolfenstein 3D,
 Prince of Persia, SimCity 2000, Duke 3D, Police Quest 3 and Blue Force on
@@ -11005,6 +11007,14 @@ movable entries.
           game's resident music driver plays, and it reaches its pilot
           screen natively. See "18.18: a native child on its parent's
           machine".
+    18.19 ~~**Three more games, and a clock read through its ports.**~~
+          Done, January 2027: One Must Fall fights natively; Blake Stone
+          and Cosmo's Cosmic Adventure run interpreted with nothing
+          refused; Rise of the Triad plays its demo natively, once set
+          date and time, the cursor shape and a CMOS for both DOS paths
+          (`rtc_cmos_dos`, writes dropped) answered what it asked. See
+          "18.19: three more games, a fight, and a clock read through its
+          ports".
 
 19. **Wi-Fi, then printing.** Decided together in November 2026 by the
     person whose project this is - see the non-goals, which both left.
@@ -15848,6 +15858,17 @@ been consistent with nothing having changed.
   byte is heard until the Sound Source's first pulse.
 - **EMS MAPPED BY COPYING NEEDS ONE PAGE IN ONE PLACE**, and a move that
   names the frame has to be read as the page mapped there.
+
+### Three more games, paid for in 18.19
+
+- **THE EXTENDER LOGS ONLY THE FIRST UNKNOWN PORT**, so answering one
+  shows the next: ROTT's CMOS reads were hidden behind the game port
+  until 201h had a case of its own.
+- **A LOGGED VALUE OF NOUGHT IS A PLACEHOLDER**: "IN from port 0x201
+  0x0" had answered 0xFF all along.
+- **A GAME'S SOUND MAY BE OFF IN THE COPY**: ROTT's shareware SOUND.ROT
+  says MusicMode 0 and FXMode 0, and a silent run measured nothing about
+  the card.
 
 ### A child on its parent's machine, paid for in 18.18
 

@@ -110,4 +110,15 @@ int rtc_now_cs(struct rtc_time *out);
 int64_t rtc_time_from_civil(int year, int month, int day,
                             int hour, int minute, int second);
 
+/*
+ * The CMOS a DOS program reads through ports 70h and 71h: the clock's
+ * registers in BCD and 24-hour form, status A with no update in
+ * progress, status B saying so, status D saying the battery is good,
+ * and nought for the rest. **A PROGRAM NEVER WRITES THE REAL ONE** -
+ * both DOS paths keep the index and drop the data - so a game that
+ * sets the clock or scribbles on the setup bytes changes nothing
+ * outside itself. Rise of the Triad reads the time this way.
+ */
+uint8_t rtc_cmos_dos(uint8_t index);
+
 #endif

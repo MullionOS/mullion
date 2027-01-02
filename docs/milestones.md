@@ -19600,6 +19600,52 @@ its child runs on a region of its own as before, which the log says:
 DOOM's SETUP is given the whole of it by DOS, and "Save parameters and
 launch DOOM" still plays DOOM that way.
 
+## 18.19: three more games, a fight, and a clock read through its ports
+
+Measured before anything was changed, as 18.16 was: three more shareware
+games fetched for the purpose and never committed, and One Must Fall
+2097 taken past the pilot screen 18.18 stopped at.
+
+    One Must Fall 2097  a whole fight, natively, with the launcher's
+                        music driver on the Sound Blaster; lost, and the
+                        news screen after it
+    Blake Stone         its menu, AdLib music and Sound Blaster effects,
+                        interpreted; nothing refused
+    Cosmo's Cosmic      its EGA menu and AdLib music, interpreted; nothing
+      Adventure         refused
+    Rise of the Triad   its demo, natively under our DOS/4GW; refused
+                        four things, below
+
+`docs/screenshots/18-omf-fight.png`, `18-bstone.png`, `18-cosmo.png` and
+`18-rott.png`.
+
+### What Rise of the Triad asked for
+
+- **INT 21h AH=2Dh, setting the time**, which the interpreter's DOS has
+  answered since 18.4 and the extender's had not: accepted on both paths
+  now, with 2Bh, and the clock left alone, because a game's idea of the
+  time is not the machine's.
+- **INT 10h AH=01h**, the cursor's shape, which the prompt draws itself.
+- **The game port at 201h**, which read 0xFF already - no joystick - and
+  only said so as an unknown port.
+- **And the CMOS clock at 70h and 71h**, which the log could not show
+  until the three above were answered, the extender naming only the
+  first unknown port. Both paths answered the data port with nought or
+  0xFF. `rtc_cmos_dos` is one small CMOS for both: the clock's registers
+  in BCD and 24-hour form, status A with no update in progress, status B
+  saying so, status D saying the battery is good, nought for the rest.
+  **A program never writes the real one**: the index is kept and the
+  data dropped.
+
+With them ROTT asks for nothing, and with its SOUND.ROT set to the Sound
+Blaster - the shareware copy ships with sound off - it plays its effects
+through the card and its music through the FM chip at 388h, natively.
+
+### What is still open
+
+- A photograph of a fight in progress: under an emulator a lost round is
+  over before the screendump lands.
+
 ## 19.1: Wi-Fi, and an address read out of the vector table
 
 Decided in November 2026 by the person whose project this is, together
