@@ -19646,6 +19646,61 @@ through the card and its music through the FM chip at 388h, natively.
 - A photograph of a fight in progress: under an emulator a lost round is
   over before the screendump lands.
 
+## 18.20: a BIOS data area, and a key DOS waits for
+
+Four more shareware games, fetched and never committed, measured the way
+18.19's three were:
+
+    Bio Menace          interpreted, its help page and AdLib music;
+                        nothing refused
+    Monster Bash        interpreted, its menu and AdLib music; asked for
+                        INT 10h AX=1009h
+    Heretic             natively; a divide by zero at its start
+    Hexen, the demo     natively, to its menu; asked for INT 21h AH=08h
+
+### Heretic, and a region with no BIOS in it
+
+The divide is Heretic's own code: it multiplies two words it took from
+the BIOS data area - the screen's columns and rows - into the size of a
+text page, and divides by that. **A program on a region of its own had
+a BIOS data area of nought**, all 256 bytes, since 18.3: the region's
+first megabyte is cleared and nothing filled 400h to 4FFh, where DOS/4GW
+ran on a machine whose BIOS had. DOOM and Descent never read it.
+
+So the extender writes one: the equipment word, 640 KB, the mode, the
+columns, the page size, the rows, the character height, the CRTC port
+and an empty key buffer, kept up to date at each mode set - VESA's too -
+and the tick count at 46Ch, 18.2 a second since midnight by the wall
+clock, moved on at each delivery. **On its parent's machine, 18.18's
+case, the area is the parent's** and left alone. Heretic then plays its
+demo with the Sound Blaster in stereo and its music
+(`docs/screenshots/18-heretic.png`); it also reads the second 8259 at
+A0h, answered as the first is.
+
+### Hexen, and "Press any key"
+
+Hexen's demo prints "Press any key to continue" and asks DOS for a key
+with AH=08h, which the extender had never answered: it went on at once.
+INT 21h 01h, 07h and 08h now wait, halting with interrupts on - which
+they are inside a DOS call - until a key arrives among the scancodes
+waiting for IRQ 1, turned into a character by the keyboard's own table,
+a key with none being a nought and then its scancode. Only while the
+program has not hooked INT 9, because one that has reads its keys itself
+and taking them would rob it; that one is answered Enter. Ctrl+Alt+Del
+answers Enter too, so that its request is honoured back at ring 3.
+Hexen waits, and then plays its demo (`18-hexen.png`).
+
+### Monster Bash
+
+INT 10h AX=1009h reads back all sixteen palette registers and the border
+that 1002h sets; with 1008h, the border alone, the interpreter has both
+(`18-bash.png`).
+
+### Checked
+
+The self-test boot's 91 self-checks and APITEST; DOOM, Descent and Rise
+of the Triad natively as before, with their cards.
+
 ## 19.1: Wi-Fi, and an address read out of the vector table
 
 Decided in November 2026 by the person whose project this is, together

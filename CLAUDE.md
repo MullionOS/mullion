@@ -6750,7 +6750,9 @@ the launcher's own memory, with real-mode calls interpreted.
 `docs/screenshots/18-omf.png`; see "18.18: a native child on its
 parent's machine". **And it fights, and Rise of the Triad plays**, as of
 18.19, with Blake Stone and Cosmo interpreted beside them; see "18.19:
-three more games, a fight, and a clock read through its ports".
+three more games, a fight, and a clock read through its ports". **And
+Heretic and Hexen**, as of 18.20; see "18.20: a BIOS data area, and a key
+DOS waits for".
 
 **AND THEY PLAY ON REAL SILICON**, as of 18.9: DOOM, Keen, Wolfenstein 3D,
 Prince of Persia, SimCity 2000, Duke 3D, Police Quest 3 and Blue Force on
@@ -11015,6 +11017,13 @@ movable entries.
           (`rtc_cmos_dos`, writes dropped) answered what it asked. See
           "18.19: three more games, a fight, and a clock read through its
           ports".
+    18.20 ~~**A BIOS data area, and a key DOS waits for.**~~ Done,
+          January 2027: a program on a region of its own sees a BIOS data
+          area - mode, columns, rows, tick count - where it had nought,
+          and Heretic no longer divides by zero at its start; INT 21h
+          01h, 07h and 08h wait for a key, so Hexen's demo stops at
+          "Press any key"; and INT 10h 1008h and 1009h. See "18.20: a
+          BIOS data area, and a key DOS waits for".
 
 19. **Wi-Fi, then printing.** Decided together in November 2026 by the
     person whose project this is - see the non-goals, which both left.
@@ -15858,6 +15867,16 @@ been consistent with nothing having changed.
   byte is heard until the Sound Source's first pulse.
 - **EMS MAPPED BY COPYING NEEDS ONE PAGE IN ONE PLACE**, and a move that
   names the frame has to be read as the page mapped there.
+
+### A BIOS data area, paid for in 18.20
+
+- **A REGION OF ITS OWN HAD NO BIOS IN IT**: 400h to 4FFh were nought
+  from 18.3 on, and a program reading the columns and rows divided by
+  the page size they make. What a program's machine held below a
+  megabyte is part of what the extender owes, not only what DOS/4GW
+  itself answered.
+- **A KEY TAKEN FOR DOS IS A KEY TAKEN FROM IRQ 1**: so only while INT 9
+  is not hooked.
 
 ### Three more games, paid for in 18.19
 

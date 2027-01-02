@@ -50,6 +50,7 @@
 #include "kalloc.h"
 #include "vm.h"
 #include "rtc.h"
+#include "ps2.h"
 #include "timer.h"
 #include "thread.h"
 #include "serial.h"
@@ -356,6 +357,8 @@ static void dos_exit(int code)
     dpmi_leave((uint32_t)code & 0xFF);
 }
 
+static int kb_getch(void);
+
 static void int21(struct regs *r)
 {
     char path[VFS_MAX_PATH];
@@ -380,6 +383,13 @@ static void int21(struct regs *r)
         if ((p = at(a, n))) out((const char *)p, n);
         return;
     }
+    case 0x01: case 0x07: case 0x08:
+        /* A key, waited for: Hexen's demo says "Press any key to
+           continue" this way before it takes the keyboard. */
+        n = kb_getch();
+        set8l(&r->rax, (uint8_t)n);
+        if (AH(r) == 0x01 && n >= ' ') { char ch = (char)n; out(&ch, 1); }
+        return;
     case 0x0B: set8l(&r->rax, 0); return;            /* no key waiting */
     case 0x0E: set8l(&r->rax, 26); return;
     case 0x19: set8l(&r->rax, (uint8_t)(g_cwd[0] - 'A')); return;
@@ -1344,9 +1354,69 @@ static void present(void)
 }
 
 /* Mode 13h or text, from INT 10h AH=00h. */
+/*
+ * **THE BIOS DATA AREA**, for a program on a region of its own: DOS/4GW
+ * ran on a machine whose BIOS had filled 400h to 4FFh, and its linear
+ * addresses below a megabyte were that machine's. A program reads the
+ * mode, the columns, the rows and the tick count out of it - Heretic
+ * works out the text page's size from the columns and rows and divides
+ * by it, so a region left at nought was a divide by zero. On its
+ * parent's machine the area is the parent's, and left alone.
+ */
+static uint32_t g_bda_ms0, g_bda_tick0;
+
+static void bda_w8(uint32_t a, uint8_t v) { g_mem[a] = v; }
+static void bda_w16(uint32_t a, uint16_t v) { g_mem[a] = (uint8_t)v; g_mem[a + 1] = (uint8_t)(v >> 8); }
+
+static void bda_mode(unsigned mode)
+{
+    int gfx = mode == 0x13 || mode >= 0x100;
+    if (g_host) return;
+    bda_w8(0x449, (uint8_t)(mode < 0x100 ? mode : 0x13));
+    bda_w16(0x44A, (uint16_t)(mode == 0x13 ? 40 : 80));
+    bda_w16(0x44C, (uint16_t)(gfx ? 0 : 4096));
+    bda_w16(0x44E, 0);
+    bda_w8(0x462, 0);
+    bda_w8(0x484, 24);                          /* rows less one */
+    bda_w16(0x485, (uint16_t)(mode == 0x13 ? 8 : 16));
+    bda_w8(0x465, (uint8_t)(gfx ? 0x0E : 0x29));
+}
+
+static void bda_init(void)
+{
+    struct rtc_time t;
+    rtc_now(&t);
+    bda_w16(0x410, 0x0063);                     /* FPU, colour 80x25, 2 drives */
+    bda_w16(0x413, 640);
+    bda_w16(0x460, 0x0607);
+    bda_w16(0x463, 0x3D4);
+    bda_w8(0x466, 0x30);
+    bda_w8(0x487, 0x60);
+    bda_w8(0x488, 0x09);
+    bda_w8(0x489, 0x11);
+    bda_w16(0x41A, 0x1E); bda_w16(0x41C, 0x1E); /* an empty key buffer */
+    bda_w16(0x480, 0x1E); bda_w16(0x482, 0x3E);
+    g_bda_ms0 = timer_ms();
+    g_bda_tick0 = t.valid ? (uint32_t)(((uint64_t)t.hour * 3600 + t.minute * 60 + t.second)
+                                       * 1193182u / 65536u) : 0;
+    bda_mode(3);
+}
+
+/* The tick count at 46Ch, 18.2 a second since midnight; kept by the
+   wall clock, which is what a program chaining to the BIOS's INT 8 saw. */
+static void bda_tick(void)
+{
+    uint32_t n;
+    if (g_host) return;
+    n = g_bda_tick0 + (uint32_t)((uint64_t)(timer_ms() - g_bda_ms0) * 1193182u / 65536000u);
+    bda_w16(0x46C, (uint16_t)n); bda_w16(0x46E, (uint16_t)(n >> 16));
+}
+
 static void video_mode(uint8_t mode)
 {
     int i;
+
+    bda_mode(mode);
 
     if (mode == 0x13) {
         g_seq[2] = 0x0F;
@@ -1456,6 +1526,7 @@ static void vbe(struct regs *r)
         video_mode(3);
         g_seq[2] = 0x0F; g_seq[4] = 0x0E;
         g_vesa = k + 1;
+        bda_mode(g_vbe_modes[k].mode);
         if (!(BX(r) & 0x8000))
             for (i = 0; i < 0x80000; i++) g_planes[i] = 0;
         fb_hold(1);
@@ -1596,7 +1667,7 @@ static uint8_t in8(uint16_t port)
     if (mpu_in(port, &sbv, adlib_clock())) return sbv;
     if (lpt_in(port, &sbv, adlib_clock())) return sbv;
     switch (port) {
-    case 0x20: return 0;
+    case 0x20: case 0xA0: return 0;
     case 0x21: return g_pic_mask;
     case 0xA1: return 0xFF;
     case 0x40: return (uint8_t)(timer_ms() * 1193);
@@ -2143,6 +2214,7 @@ static void deliver(struct regs *r)
     struct chain_ret *ret;
 
     tick();
+    bda_tick();
 
     /* A handler that never returns - longjmp'd out of - lets go. Its
        return record stays, in case it was only slow - see chain_returned. */
@@ -2278,6 +2350,52 @@ static void chain_returned(struct regs *r)
  * picture having been the screen's blue.
  */
 static volatile int g_end_asked;
+
+/*
+ * A character for DOS's 01h, 07h and 08h, waited for with interrupts on -
+ * which they are inside a DOS call, see dpmi_trap. Taken out of the
+ * scancodes waiting for IRQ 1, so only while the program has not hooked
+ * INT 9: one that has reads its keys itself, and is answered Enter at
+ * once rather than robbed. A key with no character is two answers, a
+ * nought and then its scancode, as DOS gave it. Ctrl+Alt+Del answers
+ * Enter too, so that the request is honoured back at ring 3.
+ */
+static int g_getch_next = -1;
+
+static int kb_getch(void)
+{
+    static int shift;
+    int c;
+
+    if (g_getch_next >= 0) { c = g_getch_next; g_getch_next = -1; return c; }
+    if (g_hooked[9]) return 13;
+    for (;;) {
+        while (g_kbh != g_kbt) {
+            int sc = g_kbq[g_kbh], ext = 0;
+            char plain, shifted;
+            g_kbh = (g_kbh + 1) & 63;
+            if (sc == 0xE0) {
+                if (g_kbh == g_kbt) continue;
+                sc = g_kbq[g_kbh]; g_kbh = (g_kbh + 1) & 63; ext = 1;
+            }
+            if ((sc & 0x7F) == 0x2A || (sc & 0x7F) == 0x36) {
+                shift = !(sc & 0x80);
+                continue;
+            }
+            if (sc & 0x80) continue;                /* a release */
+            if ((sc == 0x1D || sc == 0x38) && !ext) continue;
+            ps2_chars_of(sc, &plain, &shifted);
+            c = (uint8_t)(shift ? shifted : plain);
+            if (ext && sc == 0x1C) c = 13;
+            else if (ext && sc == 0x35) c = '/';
+            else if (ext) c = 0;
+            if (!c) g_getch_next = sc;
+            return c;
+        }
+        if (g_end_asked) return 13;
+        __asm__ volatile ("hlt");
+    }
+}
 
 int  dpmi_endable(void) { return g_dpmi_active; }
 
@@ -2698,6 +2816,7 @@ int dpmi_run_on(const char *path, const char *args, const char *cwd,
         g_psp_para = PSP_PARA;
         g_stub = 0x500;
         for (len = 0; len < PROG_AT; len++) g_mem[len] = 0;
+        bda_init();
     }
     g_base = (uint32_t)(uint64_t)g_mem;
     len = e.size;

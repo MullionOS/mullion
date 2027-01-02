@@ -1783,6 +1783,11 @@ static void int10(void)
             if (BL) g_vga->attr[0x10] |= 0x08; else g_vga->attr[0x10] &= ~0x08;
             return;
         case 0x07: sethi(X86_BX, g_vga->attr[BL & 0x1F]); return;
+        case 0x08: sethi(X86_BX, g_vga->attr[0x11]); return;
+        case 0x09:                              /* 02h read back; Monster Bash */
+            for (i = 0; i < 16; i++) x86_wr8(&g_cpu, es + (uint32_t)i, g_vga->attr[i]);
+            x86_wr8(&g_cpu, es + 16, g_vga->attr[0x11]);
+            return;
         case 0x10:
             g_vga->dac[BL][0] = (uint8_t)(DH & 63);
             g_vga->dac[BL][1] = (uint8_t)(CH & 63);
